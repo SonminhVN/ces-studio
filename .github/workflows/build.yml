@@ -73,6 +73,7 @@ jobs:
           Start-Process "dist\AutoPhotoDesk_Setup_$env:VER.exe" -ArgumentList "/S", "/D=$dir" -Wait
           if (-not (Test-Path "$dir\AutoPhotoDesk.exe")) { throw "Cài xong nhưng không thấy AutoPhotoDesk.exe" }
           Start-Process "$dir\uninstall.exe" -ArgumentList "/S" -Wait
+          if (Test-Path "$dir\AutoPhotoDesk.exe") { throw "Gỡ xong nhưng AutoPhotoDesk.exe vẫn còn" }
 
       - uses: actions/upload-artifact@v6
         with:

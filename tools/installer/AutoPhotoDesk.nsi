@@ -11,7 +11,6 @@
 ;  * Chạy im lặng: Setup.exe /S  (gỡ im lặng: uninstall.exe /S giữ cài đặt).
 ; =====================================================================================================
 Unicode true
-Target amd64-unicode
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 ManifestDPIAware true
@@ -37,6 +36,7 @@ RequestExecutionLevel user
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "WordFunc.nsh"
+!include "x64.nsh"
 
 Name "${APPNAME}"
 OutFile "${OUTDIR}\AutoPhotoDesk_Setup_${VERSION}.exe"
@@ -128,6 +128,11 @@ Function DirLeave
 FunctionEnd
 
 Function .onInit
+  ; trình cài là 32-bit (NSIS bản Windows không kèm lõi 64-bit), còn app chỉ có bản 64-bit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK|MB_ICONSTOP "${APPNAME} cần Windows 64-bit." /SD IDOK
+    Abort
+  ${EndIf}
   System::Call 'kernel32::CreateMutex(p 0, i 0, t "AutoPhotoDeskSetupMutex") p .r1 ?e'
   Pop $0
   ${If} $0 == 183
