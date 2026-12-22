@@ -7,8 +7,8 @@ import os
 import shutil
 import time
 
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer
+from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
 from autoedit.design import compose
 from autoedit import paths
@@ -209,8 +209,9 @@ class JobsMixin:
                 fn()
         if path == self.current_path:
             self.update_info()
-            self.preview.suggest = it.auto_crop
-            self.preview.update()
+            if not self.show_edited:
+                self.preview.suggest = self.suggest_crop(it)
+                self.preview.update()
 
     # ------------------------------------------------------------ Full Auto: lọc + loạt chụp
     def fa_feed(self, it):
@@ -491,7 +492,7 @@ class JobsMixin:
         return os.path.join(d, exporter.file_name(it.path, es, idx, total, self.cfg["output"].get("suffix", "")))
 
     def logo_path(self):
-        """Logo CLB dùng cho watermark "@logo": logo trong Cài đặt, không có thì logo đi kèm app."""
+        """Logo CES dùng cho watermark "@logo": logo trong Cài đặt, không có thì logo đi kèm app."""
         p = self.cfg["logo"].get("path")
         return p if p and os.path.isfile(p) else paths.asset("club_logo.png")
 
@@ -577,22 +578,28 @@ class JobsMixin:
                 self._reselect(it)
 
     def delete_rejected(self):
-        """Ctrl+Backspace (như "Delete Rejected Photos" của LrC): xoá các ảnh bị loại."""
+        """Delete / Ctrl+Backspace (như "Delete Rejected Photos" của LrC): xoá mọi ảnh bị loại, không đụng ảnh khác."""
         if not self.catalog:
             return
+        win = QApplication.activeWindow() or self          # bấm từ cửa sổ preview riêng: hộp hỏi hiện trên cửa sổ đó
         rej = [it for it in self.model.items if it.rejected]
         if not rej:
-            QMessageBox.information(self, "Xoá ảnh bị loại", "Không có ảnh nào bị loại (cờ ✕).")
+            QMessageBox.information(win, "Xoá ảnh bị loại", "Không có ảnh nào bị loại (cờ ✕).\n"
+                                    "Lệnh này chỉ xoá ảnh bị loại: bấm Chạy lọc, hoặc chọn ảnh rồi bấm X để loại trước.")
             return
-        m = QMessageBox(self)
+        shown = {id(self.proxy.index(r, 0).data(ItemRole)) for r in range(self.proxy.rowCount())}
+        hidden = sum(id(it) not in shown for it in rej)
+        m = QMessageBox(win)
         m.setWindowTitle("Xoá ảnh bị loại")
         m.setIcon(QMessageBox.Warning)
-        m.setText(f"Có {len(rej)} ảnh bị loại (cờ ✕). Bạn muốn xoá thế nào?")
+        m.setText(f"Có {len(rej)} ảnh bị loại (cờ ✕)" + (f", trong đó {hidden} ảnh đang ẩn do bộ lọc hoặc stack" if hidden else "")
+                  + ". Bạn muốn xoá thế nào?")
         m.setInformativeText("• Chuyển vào Thùng rác: xoá file khỏi thư mục, khôi phục được từ Thùng rác.\n"
                              "• Chỉ bỏ khỏi danh sách: file vẫn còn trên ổ, chỉ không hiện trong app nữa.")
         b_trash = m.addButton("Chuyển vào Thùng rác", QMessageBox.DestructiveRole)
         b_list = m.addButton("Chỉ bỏ khỏi danh sách", QMessageBox.AcceptRole)
         m.addButton("Huỷ", QMessageBox.RejectRole)
+        m.setDefaultButton(b_trash)                        # Delete rồi Enter; vẫn khôi phục được từ Thùng rác
         m.exec()
         c = m.clickedButton()
         if c not in (b_trash, b_list):
@@ -601,7 +608,14 @@ class JobsMixin:
         if c is b_trash:
             from PySide6.QtCore import QFile
             spare = os.path.join(self.catalog.folder, ".autoedit", "thung_rac")
-            for it in rej:
+            dlg = QProgressDialog("Đang chuyển ảnh bị loại vào Thùng rác...", "Dừng", 0, len(rej), win)
+            dlg.setWindowTitle("Xoá ảnh bị loại")
+            dlg.setWindowModality(Qt.ApplicationModal)
+            dlg.setMinimumDuration(500)
+            for n, it in enumerate(rej):
+                dlg.setValue(n)
+                if dlg.wasCanceled():                      # ảnh chưa tới lượt vẫn nguyên chỗ cũ
+                    break
                 r = QFile.moveToTrash(it.path)
                 ok = r[0] if isinstance(r, tuple) else bool(r)
                 if not ok and os.path.exists(it.path):
@@ -613,8 +627,9 @@ class JobsMixin:
                     except OSError:
                         ok = False
                 (done if ok or not os.path.exists(it.path) else failed).append(it)
+            dlg.close()
             if fallback:
-                QMessageBox.information(self, "Xoá ảnh bị loại",
+                QMessageBox.information(win, "Xoá ảnh bị loại",
                                         f"{len(fallback)} ảnh nằm trên ổ không có Thùng rác nên được chuyển vào:\n"
                                         f"{spare}\n(khôi phục: chép ngược ra thư mục ảnh).")
         else:
@@ -622,8 +637,9 @@ class JobsMixin:
         self.remove_items(done, ignore=c is b_list)
         verb = "chuyển vào Thùng rác" if c is b_trash else "bỏ khỏi danh sách"
         self.log(f"Đã {verb} {len(done)} ảnh bị loại" + (f", {len(failed)} ảnh không xoá được" if failed else ""))
+        self.statusBar().showMessage(f"Đã {verb} {len(done)} ảnh bị loại", 6000)
         if failed:
-            QMessageBox.warning(self, "Xoá ảnh bị loại", f"{len(failed)} ảnh không chuyển được vào Thùng rác "
+            QMessageBox.warning(win, "Xoá ảnh bị loại", f"{len(failed)} ảnh không chuyển được vào Thùng rác "
                                 f"(file đang mở hoặc ổ không có Thùng rác), vd: {failed[0].name}")
 
     def remove_items(self, items, ignore=False):
@@ -729,7 +745,7 @@ class JobsMixin:
         mark, logo = None, False
         if es["watermark_on"]:
             if es["watermark"] == "auto":
-                logo = self.item_logo(it, opts)            # logo CLB theo Cài đặt
+                logo = self.item_logo(it, opts)            # logo CES theo Cài đặt
             elif self._ov(it, "logo", True):               # ảnh này không bị tắt logo riêng
                 mark = self.watermark_spec(es["watermark"])
         return {"src": it.path, "dst": dst, "crop": self.item_crop(it, opts) if es["use_crop"] else None, "auto": auto,

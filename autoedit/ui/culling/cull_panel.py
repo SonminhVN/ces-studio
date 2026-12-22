@@ -5,7 +5,7 @@ Library trong Lightroom Classic. Gồm 3 mục con thu gọn được (tam giác
   để đặt ngưỡng), ô số và số ảnh sẽ bị loại cập nhật ngay; công tắc Xét mắt nhắm (AI) + bỏ qua mặt biểu cảm.
 - Ảnh trùng: loạt chụp theo thời gian hoặc nhận diện chuỗi ảnh lặp, giữ N ảnh tốt nhất.
 - Màu: đích Auto màu, Bù màu theo máy, Preset màu..., Hiệu chỉnh màu theo máy... (mục "LỌC & MÀU" cũ).
-- Thanh Chạy lọc luôn hiện ở đáy panel (runbar): số ảnh sẽ bị loại, phạm vi, Chạy lọc / Bỏ dấu, kết quả.
+- Thanh Chạy lọc ở đáy panel (runbar): số ảnh sẽ bị loại, phạm vi, Chạy lọc / Bỏ dấu, kết quả.
 
 Mọi thay đổi được lưu vào cấu hình ngay (không cần nút Lưu)."""
 from __future__ import annotations
@@ -89,6 +89,8 @@ CP_CSS = """
 #cullRun QLabel#cpTotal { color:#c8c8c8; }
 #cullRun QPushButton#cpRun { font-weight:bold; padding:3px 10px; }
 #cullRun QPushButton#cpFlat { padding:3px 7px; }
+#cullRun QPushButton#cpDel { padding:3px 7px; }
+#cullRun QPushButton#cpDel:enabled { color:#ff8f8f; }
 """
 
 CRIT = [  # key, on_key, thr_key, nhãn, mặc định, tooltip
@@ -286,7 +288,7 @@ class CullPanel(QWidget):
 
         lay.addStretch(1)
 
-        # ---------------------------------------------------------------- thanh Chạy lọc (luôn hiện ở đáy panel)
+        # ---------------------------------------------------------------- thanh Chạy lọc (đáy panel)
         rb = self.runbar = QWidget()
         rb.setObjectName("cullRun")
         rb.setAttribute(Qt.WA_StyledBackground, True)
@@ -318,6 +320,13 @@ class CullPanel(QWidget):
         hb.addWidget(self.b_run, 1)
         hb.addWidget(self.b_clear)
         rl.addLayout(hb)
+        self.b_del = QPushButton()
+        self.b_del.setObjectName("cpDel")
+        self.b_del.setToolTip("Xoá mọi ảnh bị loại, cả ảnh lọc tự động lẫn ảnh bạn bấm X. App hỏi trước: chuyển vào Thùng rác "
+                              "hoặc chỉ bỏ khỏi danh sách. Phím Delete.")
+        self.b_del.clicked.connect(self.main.delete_rejected)
+        self.set_rejected(0)
+        rl.addWidget(self.b_del)
         b = QPushButton("📁 Chép ảnh đạt sang thư mục...")
         b.setObjectName("cpFlat")
         b.setToolTip("Chép file gốc của các ảnh không bị loại sang thư mục khác (đổi được nhóm ảnh trong hộp thoại)")
@@ -443,6 +452,11 @@ class CullPanel(QWidget):
         self.refresh()
 
     # ------------------------------------------------------------ số đếm
+    def set_rejected(self, n):
+        """Số ảnh đang bị loại trong thư mục (tự động + bấm X) -> chữ trên nút xoá."""
+        self.b_del.setText(f"🗑 Xoá {n} ảnh bị loại...  (Delete)" if n else "🗑 Chưa có ảnh bị loại")
+        self.b_del.setEnabled(n > 0)
+
     def _analyses(self):
         return [it.analysis for it in self.main.model.items if it.analysis and not it.reject]
 
@@ -522,12 +536,14 @@ class CullPanel(QWidget):
             txt += f" · bỏ qua {st['skipped']} ảnh loại tay / đã Tag"
         self.result.setText(txt)
         self.refresh()
+        self.main.update_status()
 
     def clear(self):
         n = self.main.clear_auto_reject(self._items())
         self.result.setText(f"Đã bỏ đánh dấu loại tự động cho {n} ảnh.")
         self.result.setVisible(True)
         self.refresh()
+        self.main.update_status()
 
 
 

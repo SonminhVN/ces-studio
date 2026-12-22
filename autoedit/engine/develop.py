@@ -11,6 +11,7 @@ Thứ tự xử lý gần với LrC:
 from __future__ import annotations
 
 import math
+import unicodedata
 
 import cv2
 import numpy as np
@@ -28,6 +29,7 @@ DEFAULTS: dict = {
     "auto_crop": None,       # None = theo chế độ; True/False = ép bật/tắt auto crop cho riêng ảnh này
     "logo": None,            # None = theo chế độ; True/False = ép gắn / không gắn logo
     "preset": None,          # None = đích màu chung; "" = ảnh mẫu (ref); "tên" = preset màu riêng cho ảnh này
+    "scene": None,           # "indoor" = preset đã áp dành cho ảnh trong nhà (AI Auto Tone dùng); None = tự nhận
     "bw": False,
     "profile": "color", "profile_amount": 100.0,
     "temp": 0.0, "tint": 0.0,
@@ -77,7 +79,7 @@ for _c in COLORS8:
     DEFAULTS[f"bw_{_c}"] = 0.0
 
 GROUPS = {
-    "treatment": ("Xử lý & Profile (B&W, preset auto riêng)", ["auto", "auto_crop", "logo", "preset", "bw", "profile",
+    "treatment": ("Xử lý & Profile (B&W, preset auto riêng)", ["auto", "auto_crop", "logo", "preset", "scene", "bw", "profile",
                                                              "profile_amount"]),
     "wb": ("Cân bằng trắng", ["temp", "tint"]),
     "tone": ("Tone cơ bản", ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"]),
@@ -225,11 +227,18 @@ def clean(s):
 
 
 OVERRIDES = ("auto", "auto_crop", "logo", "preset")
+INDOOR_WORDS = ("nhà thi đấu", "trong nhà", "futsal", "indoor", "gym", "hội trường")
+
+
+def scene_of(*names):
+    """Tên preset (và tên nhóm) nói ảnh chụp trong nhà -> "indoor", còn lại None."""
+    text = unicodedata.normalize("NFC", " ".join(n for n in names if n)).lower()
+    return "indoor" if any(w in text for w in INDOOR_WORDS) else None
 
 
 def is_edited(s):
     c = clean(s)
-    for k in OVERRIDES:
+    for k in (*OVERRIDES, "scene"):
         c.pop(k, None)
     return bool(c)
 
@@ -782,7 +791,8 @@ def _tone_stats(rgb, faces=None):
     L = np.concatenate([lab[..., 0].ravel(), Lc]) / 100.0
     p = np.percentile(L, (0.5, 25, 50, 75, 99.5))
     st = {"p005": p[0], "p25": p[1], "med": p[2], "p75": p[3], "p995": p[4], "clip": float(np.mean(L > 0.985)),
-          "C": float(np.mean(np.hypot(lab[..., 1], lab[..., 2])))}
+          "C": float(np.mean(np.hypot(lab[..., 1], lab[..., 2]))),
+          "hot": float(np.mean((rgb.max(-1) > 0.985) & (rgb.min(-1) < 0.6)))}     # màu đậm bị cháy một kênh (vàng ngả chanh)
     if faces:
         from autoedit.engine.ai_tone import face_lum
         f, _ = face_lum(lab[..., 0] / 100.0, faces)
@@ -807,12 +817,20 @@ def auto_targets(st):
             "C": float(np.clip(st["C"] + (30.0 - st["C"]) * 0.35, st["C"], st["C"] + 3))}
 
 
+FACE_ROOM = 0.06           # mặt được sáng hơn mức mong muốn chừng này trước khi phải ghìm lại ...
+FACE_MAX = 0.78            # ... và không bao giờ sáng quá mức này
+
+
 def _tone_cost(st, t, e):
     c = (40 * (st["med"] - t["med"]) ** 2 + 25 * (st["p25"] - t["p25"]) ** 2 + 25 * (st["p995"] - t["p995"]) ** 2
          + 25 * (st["p005"] - t["p005"]) ** 2 + 8 * ((st["p75"] - st["p25"]) - t["spread"]) ** 2
          + 400 * max(0.0, st["clip"] - t["clip"]) ** 2)
-    if "face" in t and "face" in st:                  # AI Auto Tone: khuôn mặt đủ sáng (chủ thể ảnh sự kiện)
-        c += 30 * (st["face"] - t["face"]) ** 2
+    if "face" in st:            # bước 2 (đo mặt): mặt phải đủ sáng và không cháy, mà khung KHÔNG được tối hơn bước 1
+        hi = min(t["face"] + FACE_ROOM, max(t["face"], FACE_MAX))
+        c += 40 * max(0.0, t["face"] - st["face"]) ** 2 + 400 * max(0.0, st["face"] - hi) ** 2
+        c += 250 * max(0.0, t["frame"] - st["med"]) ** 2
+    if "hot" in t:
+        c += 4 * max(0.0, st["hot"] - t["hot"])
     if "p75" in t:
         c += 15 * (st["p75"] - t["p75"]) ** 2
     reg = 0.004 * e.get("exposure", 0) ** 2 + 1.2e-5 * sum(v * v for k, v in e.items() if k != "exposure")
@@ -822,10 +840,11 @@ def _tone_cost(st, t, e):
 def auto_tone(rgb, base_edit=None, vibrance=True, targets=None, faces=None):
     """Auto Tone kiểu LrC: tìm đồng thời Exposure / Contrast / Highlights / Shadows / Whites / Blacks (+ Vibrance)
     sao cho histogram ảnh đạt các đích tính riêng cho ảnh này (auto_targets). Dựng thử bằng chính apply_global
-    trên ảnh nhỏ (~320 px), dò từng thanh với bước giảm dần -> mỗi ảnh ra bộ số riêng, khớp đúng thanh kéo."""
+    trên ảnh nhỏ (~240 px), dò từng thanh với bước giảm dần -> mỗi ảnh ra bộ số riêng, khớp đúng thanh kéo.
+    Có mặt người (targets["face"] + faces) thì đo hai bước: toàn khung trước, rồi dò tiếp từ đó cho khuôn mặt."""
     small = rgb
-    if max(rgb.shape[:2]) > 320:
-        f = 320 / max(rgb.shape[:2])
+    if max(rgb.shape[:2]) > 240:
+        f = 240 / max(rgb.shape[:2])
         small = cv2.resize(np.clip(rgb, 0, 1).astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
     base = {k: v for k, v in (base_edit or {}).items() if k not in TONE_KEYS and k != "vibrance"}
     base["auto"] = False
@@ -833,27 +852,33 @@ def auto_tone(rgb, base_edit=None, vibrance=True, targets=None, faces=None):
     def render(e):
         return apply_global(small, {**base, **e})
     t = targets or auto_targets(_tone_stats(render({})))     # targets: đích có sẵn (vd từ AI Auto Tone)
-    fc = faces if (targets and "face" in targets) else None
-    e = dict.fromkeys(AUTO_RANGES, 0.0)
-    best = _tone_cost(_tone_stats(render(e), fc), t, e)
-    step = dict(AUTO_STEP)
-    for _ in range(6):
-        moved = False
-        for k in ("exposure", "highlights", "shadows", "whites", "blacks", "contrast"):
-            for d in (1, -1):
-                lo, hi = AUTO_RANGES[k]
-                v = float(np.clip(e[k] + d * step[k], lo, hi))
-                if v == e[k]:
-                    continue
-                cand = {**e, k: v}
-                c = _tone_cost(_tone_stats(render(cand), fc), t, cand)
-                if c < best:
-                    best, e, moved = c, cand, True
+
+    def search(e, t, fc, step, rounds):
+        best = _tone_cost(_tone_stats(render(e), fc), t, e)
+        for _ in range(rounds):
+            moved = False
+            for k in ("exposure", "highlights", "shadows", "whites", "blacks", "contrast"):
+                for d in (1, -1):
+                    lo, hi = AUTO_RANGES[k]
+                    v = float(np.clip(e[k] + d * step[k], lo, hi))
+                    if v == e[k]:
+                        continue
+                    cand = {**e, k: v}
+                    c = _tone_cost(_tone_stats(render(cand), fc), t, cand)
+                    if c < best:
+                        best, e, moved = c, cand, True
+                        break
+            if not moved:
+                step = {k: v / 2 for k, v in step.items()}
+                if step["contrast"] < 2:
                     break
-        if not moved:
-            step = {k: v / 2 for k, v in step.items()}
-            if step["contrast"] < 2:
-                break
+        return e
+    e = search(dict.fromkeys(AUTO_RANGES, 0.0), t, None, dict(AUTO_STEP), 6)
+    if faces and "face" in t:
+        st = _tone_stats(render(e), faces)
+        f = st.get("face")
+        if f is not None and not t["face"] - 0.015 <= f <= min(t["face"] + FACE_ROOM, FACE_MAX):
+            e = search(e, {**t, "frame": min(st["med"], t["med"])}, faces, {k: v / 2 for k, v in AUTO_STEP.items()}, 4)
     out = {k: (round(v, 2) if k == "exposure" else float(round(v))) for k, v in e.items()}
     if vibrance:                       # màu: đưa độ đậm trung bình về đích (dò nhị phân, đơn điệu)
         C0 = _tone_stats(render(out))["C"]

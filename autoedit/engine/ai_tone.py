@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 
 from autoedit import paths
+from autoedit.engine.core import _linear_to_srgb_exact, srgb_to_linear
 
 MODEL_FILE = "lut3d_fivek.npz"
 _W = None
@@ -153,6 +154,8 @@ def tone_vec(rgb, boxes=()):
 # ------------------------------------------------------------------ bộ dự đoán phong cách CES (v2)
 CES_FILE = "ai_tone_ces.npz"
 _CES = None
+FRAME_GAIN, FRAME_MAX = 0.7, 0.08       # kéo trung độ cả khung lên phía quy tắc đo toàn khung (70 %, tối đa 0,08)
+INDOOR_TOP, INDOOR_FACE = 0.87, 0.72    # ảnh trong nhà: điểm sáng nhất dừng ở đây, biểu đồ lệch nhẹ sang trái
 NOVEL_START, NOVEL_END = 1.3, 2.2       # khoảng cách loại cảnh: dưới 1,3 tin hẳn mô hình CES, trên 2,2 tin ít nhất
 
 
@@ -217,6 +220,17 @@ def style_stats(img, faces=None):
     return out
 
 
+def _indoor_targets(s0, t, delta):
+    """Đích cho ảnh trong nhà: giữ dáng biểu đồ của chính ảnh, chỉ dời cho điểm sáng nhất về INDOOR_TOP. Không dùng
+    trung độ đoán theo ảnh CES (học từ sân đêm nên kéo tường, sàn sáng xuống quá tối)."""
+    gain = float(srgb_to_linear(np.float32(INDOOR_TOP)) / srgb_to_linear(np.float32(max(s0["p995"], 0.05))))
+    gain = float(np.clip(gain, 0.6 if s0["med"] > 0.55 else 0.85, 4.0))      # cửa sổ, đèn trong khung: không vì chúng mà hạ cả ảnh
+    out = {**t, "p995": INDOOR_TOP}
+    for k in ("med", "p25", "p75"):
+        out[k] = float(_linear_to_srgb_exact(np.float32(min(1.0, srgb_to_linear(np.float32(s0[k])) * gain)))) + delta.get(k, 0.0)
+    return out
+
+
 def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     """Nhận diện ảnh + dự đoán đích độ sáng (phong cách CES + phong cách đã học của người dùng).
     -> info: faces, emb, labels, pred (đích), delta (phần cá nhân hoá), targets (cho develop.auto_tone)..."""
@@ -233,7 +247,8 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     model = model or ces_model()
     info = {"raw": raw, "base": base, "faces": list(faces or []), "emb": emb, "labels": labels, "delta": {},
             "style_n": len(style) if style is not None else 0}
-    t0 = dv.auto_targets(dv._tone_stats(cur))
+    s0 = dv._tone_stats(cur)
+    t0 = dv.auto_targets(s0)
     if model is None or not available():          # thiếu mô hình v2: đích kiểu v1 (3D-LUT + quy tắc)
         info["targets"] = targets(cur) if available() else t0
         return info
@@ -251,7 +266,7 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     info["pred"] = pred
     t = {"med": pred["med"], "p25": pred["p25"], "p75": pred["p75"], "p995": min(pred["p995"], 0.99),
          "p005": max(pred["p005"], 0.0), "spread": pred["p75"] - pred["p25"], "clip": t0["clip"],
-         "C": pred["C"] * 100.0}
+         "hot": s0["hot"] + 0.004, "C": pred["C"] * 100.0}
     conf = model.confidence(emb) if info["labels"] else 1.0
     info["confidence"] = conf
     if conf < 0.999:                        # cảnh lạ với dữ liệu CES: nghiêng về đích an toàn kiểu v1
@@ -261,8 +276,21 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
             sk = safe[k] + (delta.get(k, 0.0) * (100.0 if k == "C" else 1.0) if k != "spread" else 0.0)
             t[k] = conf * t[k] + (1 - conf) * sk
         t["p75"] = t["p25"] + t["spread"]
+    # đo toàn khung: bộ dự đoán hay để khung tối theo ảnh đêm đã học, quy tắc đo cả khung cho sáng hơn thì nghiêng theo
+    if "indoor" in (base.get("scene"), dv.scene_of(base.get("preset"))):         # đã áp preset nhà thi đấu / trong nhà
+        inside = 1.0
+    else:
+        inside = float(np.clip((ai_scene.indoor(emb) - 0.4) / 0.2, 0, 1)) if info["labels"] else 0.0
+    info["indoor"] = inside
+    up = min(max(0.0, t0["med"] + info["delta"].get("med", 0.0) - t["med"]) * FRAME_GAIN, FRAME_MAX)
+    for k, g in (("med", 1.0), ("p25", 0.7), ("p75", 1.0)):
+        t[k] += up * g
+    if inside:
+        room = _indoor_targets(s0, t, info["delta"])
+        t = {k: v + (room[k] - v) * inside for k, v in t.items()}
+    t["spread"] = t["p75"] - t["p25"]
     if info["faces"] and tv[FEAT_TONE.index("face_on")] > 0:
-        t["face"] = pred["face"]
+        t["face"] = pred["face"] + (min(pred["face"], INDOOR_FACE) - pred["face"]) * inside
     info["targets"] = t
     return info
 
@@ -303,11 +331,13 @@ def describe(info):
     labs = [ai_scene.label_vi(n) for n, p in info.get("labels", []) if p >= 0.08][:2]
     if labs:
         parts.append("nhận ra: " + ", ".join(labs))
+    if info.get("indoor", 0) > 0.5:
+        parts.append("ảnh trong nhà: chừa vùng sáng")
     if info.get("confidence", 1.0) < 0.75:
         parts.append("cảnh ít gặp: chỉnh thận trọng")
     nf = len(info.get("faces") or [])
     if nf:
-        parts.append(f"{nf} khuôn mặt (đo sáng theo mặt)")
+        parts.append(f"{nf} khuôn mặt (đo sáng toàn khung, rồi tới mặt)")
     if info.get("delta"):
         si = info.get("style_info", {})
         parts.append(f"áp phong cách của bạn (học từ {si.get('n', 0)} ảnh" +

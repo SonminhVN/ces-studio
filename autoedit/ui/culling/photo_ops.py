@@ -288,13 +288,14 @@ class PhotoOpsMixin:
             self.log(f"Không thấy preset '{name}': ảnh mới không được áp preset")
             return
         if d.get("match"):                       # khớp màu theo bộ ảnh mẫu: tính riêng từng ảnh, chạy nền
+            dt._write(items, dt._preset_scene(d))
             QTimer.singleShot(0, lambda: self._match_new(d["match"], name, items))
             return
         pe, groups = dt._preset_data(d)
         if pe is None:
             return
         for it in items:
-            it.edit = {**dt._merge_preset(it.edit, pe, groups), **develop.overrides(it.edit)}
+            it.edit = develop.clean({**dt._merge_preset(it.edit, pe, groups), **develop.overrides(it.edit), **dt._preset_scene(d)})
         self.flicker.fill_later(items)
         self.sdn.fill(items)
         self.log(f"Áp preset '{name}' cho {len(items)} ảnh mới")

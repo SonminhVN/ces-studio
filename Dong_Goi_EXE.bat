@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
 REM ================================================================
-REM  Dong goi Auto Photo Desk thanh FILE CAI DAT .exe giong cac app thuong mai
+REM  Dong goi CES Studio thanh FILE CAI DAT .exe giong cac app thuong mai
 REM  Can: Windows 10/11 64-bit + Python 3.10 - 3.13 (python.org, tick "Add to PATH")
 REM  Ket qua:
-REM    dist\AutoPhotoDesk_Setup_<phien ban>.exe   <- gui 1 file nay cho moi nguoi
-REM    dist\AutoPhotoDesk\                        <- ban chay thang, khong can cai
+REM    dist\CES_Studio_Setup_<phien ban>.exe   <- gui 1 file nay cho moi nguoi
+REM    dist\CES Studio\                           <- ban chay thang, khong can cai
 REM  File cai dat duoc tao bang NSIS 3 (mien phi). Chua co thi script tu cai qua winget.
 REM ================================================================
 cd /d "%~dp0"
@@ -20,8 +20,8 @@ if not exist .venv-build (
 echo [1/4] Dang cai thu vien (lan dau mat vai phut)...
 .venv-build\Scripts\python -m pip install --disable-pip-version-check -q -r requirements.txt pyinstaller || goto :err
 echo [2/4] Dang dong goi app (2-5 phut)...
-.venv-build\Scripts\pyinstaller --noconfirm --clean AutoPhotoDesk.spec || goto :err
-set OUT=dist\AutoPhotoDesk
+.venv-build\Scripts\pyinstaller --noconfirm --clean CES_Studio.spec || goto :err
+set "OUT=dist\CES Studio"
 if not exist "%OUT%\config.json" copy /Y config.json "%OUT%\" >nul
 xcopy /E /I /Y /Q ref "%OUT%\ref" >nul
 xcopy /E /I /Y /Q logo "%OUT%\logo" >nul
@@ -38,7 +38,7 @@ if not defined MAKENSIS (
 )
 if not defined MAKENSIS goto :nonsis
 echo [4/4] Dang tao file cai dat (1-3 phut)...
-"%MAKENSIS%" /V2 /DDIST="%CD%\%OUT%" /DVERSION=%VER% /DOUTDIR="%CD%\dist" tools\installer\AutoPhotoDesk.nsi || goto :err
+"%MAKENSIS%" /V2 "/DDIST=%CD%\%OUT%" /DVERSION=%VER% "/DOUTDIR=%CD%\dist" tools\installer\CES_Studio.nsi || goto :err
 
 REM bo cai 1 click dang script cho ban chay thang (chep sau khi tao Setup de khong lot vao file cai)
 copy /Y Cai_Dat.bat "%OUT%\" >nul
@@ -46,10 +46,10 @@ copy /Y Go_Cai_Dat.bat "%OUT%\" >nul
 xcopy /E /I /Y /Q tools\installer "%OUT%\tools\installer" >nul
 echo.
 echo ===== XONG =====
-echo FILE CAI DAT: dist\AutoPhotoDesk_Setup_%VER%.exe
+echo FILE CAI DAT: dist\CES_Studio_Setup_%VER%.exe
 echo   Gui 1 file nay cho moi nguoi: nhap dup - Tiep - Cai dat - Xong.
 echo   Go cai dat: Settings - Apps - CES Studio - Uninstall.
-echo Ban chay thang (khong cai): %OUT%\AutoPhotoDesk.exe
+echo Ban chay thang (khong cai): %OUT%\CES Studio.exe
 pause
 exit /b 0
 

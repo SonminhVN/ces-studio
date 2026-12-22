@@ -108,6 +108,13 @@ def chapters(m):
             {"title": "Histogram", "target": lambda: dt.hist, "also": pv, "prepare": lambda: (dt.set_tool(None), shot(m, "dark")),
              "text": "Biểu đồ độ sáng: trái là tối, phải là sáng. Dồn hết sang trái là thiếu sáng, chạm mép phải là cháy. Kéo ngang trên biểu đồ để chỉnh trực tiếp. "
                      "Phím <b>J</b> tô đỏ chỗ cháy, xanh chỗ mất chi tiết tối.", "learn": "Histogram"},
+            {"title": "Vectorscope", "target": lambda: dt.scope, "also": pv, "prepare": lambda: (dt.scope.show_scope(True), shot(m, "warm")),
+             "text": "Mỗi điểm là một màu trong ảnh: hướng là sắc màu, càng xa tâm càng đậm. Ảnh demo này ám đèn vàng nên cả đám lệch về phía <b>Y</b>. "
+                     "Kéo Temp cho chỗ trắng về giữa tâm là hết ám.", "learn": "Histogram", "items": [
+                 ("Đường da", "Vệt màu da nằm dọc đường nét đứt <b>da</b> thì da đúng màu. Lệch về Y là da vàng, về R là da đỏ.", lambda: dt.scope.plot),
+                 ("Thu gọn", "Nhấp chữ <b>Vectorscope</b> để thu gọn hoặc mở.", lambda: dt.scope.b_title),
+                 ("Phóng to và ẩn", "<b>2×</b> phóng phần giữa để xem màu nhạt, <b>⤢</b> đổi cỡ, <b>×</b> ẩn đi. Hiện lại bằng chuột phải vào histogram.",
+                  lambda: [dt.scope.b_zoom, dt.scope.b_hide])]},
         ]},
         {"title": "Crop và xoay thẳng", "steps": [
             {"title": "Crop & Straighten (R)", "target": lambda: dt.tool_btns["crop"], "also": pv, "prepare": tool("crop", "tilt"),
@@ -171,7 +178,7 @@ def chapters(m):
                      "Bấm <b>Xem lại</b> để xem thanh tự chạy, hoặc tự kéo.", "items": [
                  ("Treatment", "Ảnh màu hoặc đen trắng (phím <b>V</b>).", lambda: dt.seg_treat),
                  ("Profile", "Kiểu màu nền trước khi chỉnh. <b>Amount</b> tăng giảm độ mạnh của profile.", lambda: dt.c_profile),
-                 ("AI Auto Tone", "AI đọc ảnh rồi tự đặt các thanh sáng tối. Bấm trước để có điểm khởi đầu, sau đó sửa theo ý bạn. App ghi nhớ cách bạn sửa cho lần sau.",
+                 ("AI Auto Tone", "AI đo sáng toàn khung, rồi tới khuôn mặt, và tự đặt các thanh sáng tối. Ảnh trong nhà được chừa vùng sáng (áp preset <b>Nhà thi đấu</b> là nhận ngay). Bấm trước để có điểm khởi đầu, sau đó sửa theo ý bạn. App ghi nhớ cách bạn sửa cho lần sau.",
                   lambda: dt.b_ai_tone, lambda: (shot(m, "dark"), dt.b_ai_tone.click()))]},
             {"title": "Cân bằng trắng", "target": lambda: dt.c_wb, "also": pv, "prepare": on("Basic", "warm"),
              "text": "Ảnh này chụp dưới đèn vàng nên áo trắng bị ám.", "items": [
@@ -212,8 +219,10 @@ def chapters(m):
             {"title": "Color Mixer", "target": lambda: panel(dt.panels, "Color Mixer"), "also": pv, "learn": "Khớp màu theo ảnh mẫu (Color Mixer)",
              "prepare": on("Color Mixer", "ok", lambda: seg(dt.seg_mixmode, "hsl"), lambda: seg(dt.seg_hsl, "hue")),
              "text": "Chỉnh riêng từng màu. <b>Hue</b> đổi sắc, <b>Saturation</b> đậm nhạt, <b>Luminance</b> sáng tối.", "items": [
-                 ("Auto", "Tự cân bằng trắng và kéo da, cỏ, trời về màu tự nhiên cho ảnh này.",
-                  lambda: by_text(panel(dt.panels, "Color Mixer"), "Auto"), lambda: (shot(m, "warm"), dt.auto_mixer())),
+                 ("Auto", "Tự kéo da, cỏ, trời về màu tự nhiên bằng các thanh ở đây. Cân bằng trắng giữ nguyên.",
+                  lambda: dt.b_mix_auto, lambda: (shot(m, "warm"), dt.auto_mixer())),
+                 ("Auto từng mục", "Mỗi mục Hue, Saturation, Luminance có nút <b>Auto</b> và <b>Reset</b> riêng: chỉ đổi mục đó, hai mục kia giữ nguyên.",
+                  lambda: dt.b_hsl_auto["hue", "hue"], lambda: (shot(m, "warm"), dt.auto_mixer(("hue",)))),
                  ("Kéo trên ảnh", "Bật nút tròn rồi kéo lên xuống trên một màu trong ảnh, không cần nhớ tên màu.", lambda: dt.b_tat_mix),
                  ("Color", "Cách xem gom ba thanh của một màu vào một chỗ.", lambda: by_text(dt.seg_mixmode, "Color")),
                  ("B&W", "Khi ảnh ở chế độ đen trắng: mỗi thanh quyết định màu đó thành xám sáng hay xám tối.", lambda: by_text(dt.seg_mixmode, "B&W"))]},
@@ -321,7 +330,7 @@ def chapters(m):
             {"title": "Áp cho nhiều ảnh", "target": lambda: dt.b_sync.parentWidget(), "hands": False, "learn": "Copy / Paste / Sync (giống LrC)",
              "prepare": lambda: (loupe(), dt.set_tool(None)),
              "text": "Chỉnh một ảnh chuẩn rồi đem sang cả loạt.", "items": [
-                 ("Sync", "Chọn một ảnh: lấy thiết lập của ảnh vừa chỉnh gần nhất. Chọn từ hai ảnh: nút thành <b>Quick Sync</b>, đồng bộ ngay từ ảnh đang xem.",
+                 ("Sync", "Chọn một ảnh: lấy thiết lập của ảnh vừa chỉnh gần nhất. Chọn từ hai ảnh: nút thành <b>Quick Sync</b>: tích mục cần chép, app chép từ ảnh bạn chọn trước sang các ảnh chọn sau.",
                   lambda: [dt.b_sync, dt.b_sync_more]),
                  ("Auto Sync", "Bật lên thì mỗi lần kéo thanh, mọi ảnh đang chọn cùng đổi. Nhớ tắt khi xong.", lambda: dt.k_autosync),
                  ("Reset", "Xoá hết chỉnh sửa của các ảnh đang chọn (<b>Ctrl+Shift+R</b>).", lambda: dt.b_reset)]},

@@ -40,9 +40,9 @@ jobs:
 
       - name: Đóng gói app
         run: |
-          pyinstaller --noconfirm --clean AutoPhotoDesk.spec
+          pyinstaller --noconfirm --clean CES_Studio.spec
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $out = "dist\AutoPhotoDesk"
+          $out = "dist\CES Studio"
           Copy-Item config.json, HUONG_DAN.md $out
           Copy-Item ref, logo -Destination $out -Recurse
           New-Item -ItemType Directory -Force "$out\presets" | Out-Null
@@ -50,9 +50,9 @@ jobs:
       - name: Chạy thử bản đóng gói (chép ra thư mục tên có dấu)
         run: |
           $dir = Join-Path $env:RUNNER_TEMP "Thử có dấu"
-          Copy-Item dist\AutoPhotoDesk $dir -Recurse
+          Copy-Item "dist\CES Studio" $dir -Recurse
           $env:APD_SMOKE_TEST = Join-Path $env:RUNNER_TEMP "smoke.txt"
-          $p = Start-Process "$dir\AutoPhotoDesk.exe" -PassThru
+          $p = Start-Process "$dir\CES Studio.exe" -PassThru
           if (-not $p.WaitForExit(420000)) { $p.Kill($true); throw "App không tự thoát sau 7 phút" }
           Get-Content $env:APD_SMOKE_TEST -Encoding utf8
           if (-not (Select-String -Path $env:APD_SMOKE_TEST -Pattern "SMOKE OK" -Quiet)) { exit 1 }
@@ -63,22 +63,64 @@ jobs:
           "VER=$ver" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
-          & $nsis /V2 "/DDIST=$PWD\dist\AutoPhotoDesk" "/DVERSION=$ver" "/DOUTDIR=$PWD\dist" tools\installer\AutoPhotoDesk.nsi
+          & $nsis /V2 "/DDIST=$PWD\dist\CES Studio" "/DVERSION=$ver" "/DOUTDIR=$PWD\dist" tools\installer\CES_Studio.nsi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-Item "dist\AutoPhotoDesk_Setup_$ver.exe" | Select-Object Name, @{n="MB"; e={[math]::Round($_.Length / 1MB)}}
+          Get-Item "dist\CES_Studio_Setup_$ver.exe" | Select-Object Name, @{n="MB"; e={[math]::Round($_.Length / 1MB)}}
 
-      - name: Cài thử im lặng rồi gỡ
+      - name: Cài thử im lặng, nâng cấp từ bản cũ, rồi gỡ
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          $setup = "dist\CES_Studio_Setup_$env:VER.exe"
+          function Run($exe, [string[]]$a) { Start-Process $exe -ArgumentList $a -Wait }
+          function Need($ok, $msg) { if (-not $ok) { throw $msg }; "OK  $msg" }
+          $reg = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
+          # 1. cài mới vào thư mục tự chọn, rồi gỡ
           $dir = Join-Path $env:RUNNER_TEMP "caidat"
-          Start-Process "dist\AutoPhotoDesk_Setup_$env:VER.exe" -ArgumentList "/S", "/D=$dir" -Wait
-          if (-not (Test-Path "$dir\AutoPhotoDesk.exe")) { throw "Cài xong nhưng không thấy AutoPhotoDesk.exe" }
-          Start-Process "$dir\uninstall.exe" -ArgumentList "/S" -Wait
-          if (Test-Path "$dir\AutoPhotoDesk.exe") { throw "Gỡ xong nhưng AutoPhotoDesk.exe vẫn còn" }
+          Run $setup @("/S", "/D=$dir")
+          Need (Test-Path "$dir\CES Studio.exe") "cài mới có CES Studio.exe"
+          Run "$dir\uninstall.exe" @("/S")
+          Need (-not (Test-Path "$dir\CES Studio.exe")) "gỡ xong không còn exe"
+          # 2. máy đang dùng bản 1.0.1 (tên cũ AutoPhotoDesk): cài đè phải giữ cài đặt, preset và dọn tên cũ
+          gh release download v1.0.1 --pattern "*_Setup_1.0.1.exe" --dir $env:RUNNER_TEMP
+          Run (Get-Item "$env:RUNNER_TEMP\*_Setup_1.0.1.exe").FullName @("/S")
+          $old = "$env:LOCALAPPDATA\AutoPhotoDesk"; $new = "$env:LOCALAPPDATA\CES Studio"
+          Need (Test-Path "$old\AutoPhotoDesk.exe") "bản 1.0.1 đã cài"
+          $cfg = Get-Content "$old\config.json" -Raw -Encoding utf8 | ConvertFrom-Json
+          $cfg.app | Add-Member thu_nang_cap "giu" -Force
+          $cfg | ConvertTo-Json -Depth 30 | Set-Content "$old\config.json" -Encoding utf8
+          Set-Content "$old\presets\cua_toi.json" "{}"
+          Run $setup @("/S")
+          Need (Test-Path "$new\CES Studio.exe") "nâng cấp: app nằm ở thư mục mới"
+          Need (Select-String "$new\config.json" -Pattern "thu_nang_cap" -Quiet) "nâng cấp: giữ cài đặt"
+          Need (Test-Path "$new\presets\cua_toi.json") "nâng cấp: giữ preset"
+          Need (-not (Test-Path $old)) "nâng cấp: thư mục cũ đã chuyển hết"
+          Need (-not (Test-Path "$new\AutoPhotoDesk.exe")) "nâng cấp: không còn exe cũ"
+          Need (-not (Test-Path "$reg\AutoPhotoDesk")) "nâng cấp: không còn mục cũ trong Settings"
+          Need ((Get-ItemProperty "$reg\CES Studio").DisplayVersion -eq $env:VER) "Settings ghi đúng phiên bản"
+          $env:APD_SMOKE_TEST = Join-Path $env:RUNNER_TEMP "smoke2.txt"
+          $p = Start-Process "$new\CES Studio.exe" -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill($true); throw "App sau nâng cấp không tự thoát" }
+          Need (Select-String -Path $env:APD_SMOKE_TEST -Pattern "SMOKE OK" -Quiet) "app chạy được sau nâng cấp"
+          # 3. cài đè cùng phiên bản, rồi gỡ (giữ cài đặt)
+          Run $setup @("/S")
+          Need (Test-Path "$new\presets\cua_toi.json") "cài đè lần nữa vẫn giữ preset"
+          Run "$new\uninstall.exe" @("/S")
+          Need (-not (Test-Path "$new\CES Studio.exe")) "gỡ bản nâng cấp"
+          Need (-not (Test-Path "$reg\CES Studio")) "gỡ xong không còn mục trong Settings"
+
+      - name: Kiểm tra cú pháp bộ cài dạng script
+        run: |
+          foreach ($f in Get-ChildItem tools\installer\*.ps1) {
+            $e = $null; [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            if ($e) { $e | Out-String; exit 1 }
+            "OK  $($f.Name)"
+          }
 
       - uses: actions/upload-artifact@v6
         with:
-          name: AutoPhotoDesk_Setup
-          path: dist/AutoPhotoDesk_Setup_*.exe
+          name: CES_Studio_Setup
+          path: dist/CES_Studio_Setup_*.exe
           compression-level: 0
 
       - name: Đăng ở Releases
@@ -86,7 +128,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          $f = "dist\AutoPhotoDesk_Setup_$env:VER.exe"
+          $f = "dist\CES_Studio_Setup_$env:VER.exe"
           gh release view "v$env:VER" *> $null
           if ($LASTEXITCODE -eq 0) { gh release upload "v$env:VER" $f --clobber }
           else { gh release create "v$env:VER" $f --target $env:GITHUB_SHA --title "CES Studio $env:VER" --notes "Tải file Setup bên dưới rồi nhấp đúp để cài. Có gì mới: xem đầu file HUONG_DAN.md." }

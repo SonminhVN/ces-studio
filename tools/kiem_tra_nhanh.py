@@ -60,7 +60,7 @@ def _imports():
 def _version():
     from autoedit import APP_VERSION
     ps1 = os.path.join(ROOT, "tools", "installer", "cai_dat.ps1")
-    assert not os.path.isfile(ps1) or f'$AppVersion = "{APP_VERSION}"' in open(ps1, encoding="utf-8-sig").read(), "sửa $AppVersion trong cai_dat.ps1"
+    assert not os.path.isfile(ps1) or f'$AppVersion = "{APP_VERSION}"' in open(ps1, encoding="utf-8-sig").read(), "đổi phiên bản bằng tools/doi_phien_ban.py"
     return APP_VERSION
 
 
@@ -162,6 +162,7 @@ def gui():
     from autoedit.ui.learn import picker
     assert "MIT" in About(w).findChild(QPlainTextEdit).toPlainText()
     names.append(f"{sum(len(picker.lessons(k).chapters(w)) for k in picker.KEYS)} phần học")
+    w.confirm_exit = lambda: True                              # không có người bấm "Thoát"
     w.close()
     app.processEvents()
     return ", ".join(names)

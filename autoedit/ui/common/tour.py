@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QPen, QPolygonF, QShortcut, QTextCursor
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                                QTextBrowser, QVBoxLayout, QWidget)
@@ -259,7 +259,10 @@ def _ensure_visible(w):
         if isinstance(p, QScrollArea) and p.widget() is not None and p.widget().isAncestorOf(w):
             hb = p.horizontalScrollBar()
             x = hb.value()
-            p.ensureWidgetVisible(w, 0, 40)
+            if w.height() > p.viewport().height():       # dài hơn khung: đưa đầu của nó lên trên cùng
+                p.verticalScrollBar().setValue(w.mapTo(p.widget(), QPoint(0, 0)).y())
+            else:
+                p.ensureWidgetVisible(w, 0, 40)
             hb.setValue(x)
             return p
         p = p.parentWidget()

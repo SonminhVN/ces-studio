@@ -6,11 +6,11 @@ import os
 import threading
 import time
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
-                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QSizePolicy, QToolButton,
-                               QVBoxLayout, QWidget)
+                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
+                               QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from autoedit.library import copier
 from autoedit.library.catalog import COLORS, read_meta
@@ -264,7 +264,7 @@ class _PanelTitle(QLabel):
 
 class PMPanel(QWidget):
     """Panel kiểu Photo Mechanic: thanh tiêu đề xám + thân trắng. collapsible=True: nhấp tiêu đề để thu gọn /
-    mở ra như panel của Lightroom (tam giác ▾ / ▸); trong QSplitter, panel thu gọn chỉ còn thanh tiêu đề."""
+    mở ra như panel của Lightroom (tam giác ▾ / ▸)."""
     expandedChanged = Signal(bool)
 
     def __init__(self, title, body: QWidget, name="", collapsible=False, expanded=True):
@@ -289,7 +289,6 @@ class PMPanel(QWidget):
         wl.addWidget(body)
         lay.addWidget(wrap, 1)
         self.expanded = True
-        self._open_h = None
         if collapsible:
             t.setCursor(Qt.PointingHandCursor)
             t.setToolTip("Nhấp để thu gọn / mở ra")
@@ -306,40 +305,50 @@ class PMPanel(QWidget):
         on = bool(on)
         if on == self.expanded:
             return
-        sp = self.parentWidget()
-        split = sp if sp is not None and sp.inherits("QSplitter") else None
-        if not on and split is not None and self.height() > self.title.sizeHint().height() + 4:
-            self._open_h = self.height()
         self.expanded = on
         self.wrap.setVisible(on)
         self._label()
-        if on:
-            self.setMaximumHeight(16777215)
-            if split is not None:
-                i = split.indexOf(self)
-                sizes = split.sizes()
-                want = max(self._open_h or 0, 160)
-                # lấy chỗ từ panel đang mở lớn nhất
-                others = [j for j in range(len(sizes)) if j != i and sizes[j] > 60]
-                if others:
-                    j = max(others, key=lambda j: sizes[j])
-                    give = min(want - sizes[i], sizes[j] - 60)
-                    if give > 0:
-                        sizes[i] += give
-                        sizes[j] -= give
-                        split.setSizes(sizes)
-        else:
-            self._fix_collapsed_h()
         self.expandedChanged.emit(on)
 
-    def _fix_collapsed_h(self):
-        self.title.ensurePolished()
-        self.setMaximumHeight(max(18, self.title.sizeHint().height()))
 
-    def showEvent(self, e):
-        super().showEvent(e)
-        if not self.expanded:            # stylesheet của trang chỉ có hiệu lực khi đã gắn vào cửa sổ
-            self._fix_collapsed_h()
+class PanelColumn(QScrollArea):
+    """Chồng PMPanel ở cột trái, như cột panel của Lightroom: panel mở luôn cao đủ mọi dòng của nó (không cuộn riêng,
+    không bị bóp), panel thu gọn nằm ngay bên dưới, chỗ trống dồn xuống đáy. Dài hơn màn hình thì cả cột cuộn chung."""
+
+    def __init__(self, css=""):
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setStyleSheet("QScrollArea, #panelCol{background:transparent;border:none}" + css)
+        col = QWidget()
+        col.setObjectName("panelCol")
+        self._lay = QVBoxLayout(col)
+        self._lay.setContentsMargins(0, 0, 0, 0)
+        self._lay.setSpacing(0)
+        self._lay.addStretch(1)
+        self.setWidget(col)
+        self._opened = None
+        self._later = QTimer(self)          # chờ bố cục tính xong chiều cao mới rồi mới cuộn
+        self._later.setSingleShot(True)
+        self._later.timeout.connect(self._reveal)
+
+    def add(self, panel):
+        panel.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)      # không thấp hơn nội dung
+        self._lay.insertWidget(self._lay.count() - 1, panel)
+        panel.expandedChanged.connect(lambda on: self._toggled(panel, on))
+
+    def _toggled(self, panel, on):
+        if on:
+            self._opened = panel
+            self._later.start(0)
+
+    def _reveal(self):
+        """Panel vừa mở nằm khuất dưới đáy: cuộn vừa đủ cho thấy nó (dài hơn cột thì đưa tiêu đề lên đầu)."""
+        self.widget().layout().activate()
+        p, bar = self._opened, self.verticalScrollBar()
+        y, v = p.y(), bar.value()
+        bar.setValue(min(y, max(v, y + p.height() - self.viewport().height())))
 
 
 class ActionButton(QPushButton):
@@ -439,6 +448,11 @@ class RatingColorFilter(QWidget):
             c.toggled.connect(self._emit)
             self.flags.append(c)
             lay.addWidget(c)
+        self.b_del = QToolButton()                 # chỉ hiện khi đang xem riêng ảnh bị loại
+        self.b_del.setText("🗑")
+        self.b_del.setToolTip("Xoá mọi ảnh bị loại (hỏi trước khi xoá). Phím Delete.")
+        self.b_del.setVisible(False)
+        lay.addWidget(self.b_del)
         lay.addSpacing(10)
         self.k_col = QCheckBox()
         self.k_col.setToolTip("Bật lọc theo nhãn màu")

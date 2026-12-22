@@ -6,7 +6,7 @@ Tài liệu dành cho người bảo trì hoặc nhận bàn giao code. Hướng
 
 - Ngôn ngữ: Python 3.11+ (đang dùng 3.13). Giao diện: PySide6 (Qt 6). Xử lý ảnh: numpy, OpenCV, Pillow.
 - Mọi mô hình AI (`.onnx`, `.tflite`) chạy bằng `cv2.dnn`; riêng Smart Denoise ưu tiên `onnxruntime` (Windows: DirectML), thiếu thì cũng về `cv2.dnn`. Danh sách thư viện: `requirements.txt` (thêm `anthropic` cho Trợ lý AI; thiếu thư viện này app vẫn chạy).
-- Tên app ở `autoedit/__init__.py`: `APP_NAME` = "CES Studio", `APP_SUB` = "Ban điều hành Thể thao Nhân văn CES" (dòng nhỏ trên tên ở logo chữ góc trên trái). Định danh nội bộ `APP_ID` = "AutoPhotoDesk" (thư mục cài, registry, tên exe) giữ nguyên để bản cài mới ghi đè bản cũ.
+- Tên app ở `autoedit/__init__.py`: `APP_NAME` = "CES Studio", `APP_SUB` = "Ban điều hành Thể thao Nhân văn CES" (dòng nhỏ trên tên ở logo chữ góc trên trái). Thư mục cài, tên exe và khoá registry đều là `CES Studio`. Tên cũ "AutoPhotoDesk" (tới 1.0.1) chỉ còn trong phần chuyển dữ liệu: `core._upgrade()` và hai bộ cài.
 - Chỉ làm việc với **JPG**. Ảnh gốc không bao giờ bị sửa: mọi chỉnh sửa lưu thành dữ liệu (JSON / `.apd`) rồi dựng lại khi xem hoặc xuất.
 - Hai cách chạy:
   - Giao diện: `python run_gui.py` (hoặc `Chay_Giao_Dien.bat`).
@@ -38,8 +38,8 @@ autoedit/
     region.py         dựng riêng vùng đang nhìn ở cỡ gốc cho preview Develop / Retouch khi phóng to
     retouch.py        tab Retouch: tìm mặt, mask da, Heal, Dodge & Burn, Portrait Volumes
     ai_assist.py      Trợ lý AI: gọi Claude (thư viện anthropic), kiểm tra + kẹp thông số trả về
-    ai_tone.py        AI Auto Tone: 3D LUT + mô hình phong cách CES -> đích độ sáng cho Auto Tone; learn() ghi lại chỗ người dùng sửa
-    ai_scene.py       nhận diện cảnh (EfficientNet-Lite0) + khuôn mặt, dùng cho ai_tone
+    ai_tone.py        AI Auto Tone: 3D LUT + mô hình phong cách CES -> đích độ sáng cho Auto Tone (toàn khung rồi tới mặt; đích riêng cho ảnh trong nhà); learn() ghi lại chỗ người dùng sửa
+    ai_scene.py       nhận diện cảnh (EfficientNet-Lite0) + khuôn mặt + trong nhà / ngoài trời (scene_indoor.npz), dùng cho ai_tone
     ai_style.py       StyleMemory: học gu người dùng từ các lần chỉnh lại thanh (presets/ai_style.json)
     autocrop.py       khung crop theo người / mặt
   ai/               mô hình AI (file trong autoedit/models)
@@ -61,11 +61,11 @@ autoedit/
     inpaint.py        content-aware fill (shift-map + belief propagation; dự phòng PatchMatch nhiều tầng) + heal (trộn liền mép)
     compose.py        Document / Layer, dựng ảnh nhiều lớp (27 blend mode, mask, clipping, layer style), lưu .apd
   ui/               giao diện PySide6
-    splash.py         màn hình khởi động + run() (điểm vào của run_gui.py)
+    splash.py         màn hình khởi động + run() (điểm vào của run_gui.py): nạp sẵn mô hình AI ở luồng nền, dựng sẵn tab, giữ ít nhất READ_SECONDS
     mainwindow.py     MainWindow: thanh module, tab Culling (lưới, panel trái, preview), menu, phím tắt
     folder_io.py      mixin của MainWindow: mở thư mục, thêm ảnh, quét Live Ingest ở luồng nền
     main_jobs.py      mixin của MainWindow: phân tích nền, lọc, Full Auto, xuất, FTP
-    common/           dùng chung: theme, widgets, shell, dialogs, jobs, tour (lớp phủ hướng dẫn) + tours (nội dung), hovercard + hovertext (thẻ mô tả khi rê chuột)
+    common/           dùng chung: theme, widgets, shell, dialogs, jobs, tour (lớp phủ hướng dẫn) + tours (nội dung), hovercard + hovertext (thẻ mô tả khi rê chuột), quotes (câu nói ở màn hình khởi động)
     culling/          tab Culling: cull_panel, quick_develop, big_preview, color_dialogs, merge_dialog,
                       photo_ops (mixin của MainWindow), copy_dialog, caption
     develop/          tab Develop: develop_tab (DevelopTab) + tools, library, keys, colormatch_ui, flicker_ui, smartdn_ui, lr_import (mixin), get_more, ai_panel, preview, widgets
@@ -74,7 +74,7 @@ autoedit/
     export/           tab Export: export_tab, form (các mục thiết lập), watermark_dialog
     learn/            chế độ Learn: session, player, picker, demo + bài học l_import / l_develop / l_edit / l_retouch / l_export
   models/           yolox_nano.onnx, u2net_human_seg.onnx (fp16), restore_srvgg.onnx, face_detection_yunet.onnx, face_landmarks / face_blendshapes.tflite
-  assets/           logo CLB, icon app, ui/ (mũi tên, dấu tích, tay nắm thanh kéo dạng PNG + @2x)
+  assets/           logo CES, icon app, ui/ (mũi tên, dấu tích, tay nắm thanh kéo dạng PNG + @2x)
 tools/kiem_tra_nhanh.py   tự kiểm tra sau khi sửa code (mục 6)
 ```
 
@@ -154,6 +154,10 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 **Smart Denoise**: thiết lập chỉ có `sd_amt` (mức khử) và `sd_sharp` (phục hồi nét), nên copy / sync / preset được. `engine/smartdn.py`: `make(path)` đo rồi khử một ảnh, lưu JPG ở `.autoedit/denoise/<tên>.<crc>.jpg` (ảnh sạch: file `.clean` rỗng); `find()` tra bản đã khử; `apply()` hoà ảnh gốc với bản đó theo hai thanh, chạy đầu dây chuyền trước khử nháy và chỉnh màu. Đổi cách xử lý thì tăng `VERSION`. `ui/develop/smartdn_ui.py`: `DenoiseService` (`main.sdn`) xếp hàng, chạy ở **một tiến trình riêng kiểu spawn** (driver card đồ hoạ sập thì app vẫn sống, chạy lại bằng CPU); `SmartBox` là khối nút + thanh dùng chung cho Develop và Quick Develop. Ảnh nào có `sd_amt` mà chưa có bản đã khử thì `on_edit_changed` tự xếp hàng; `export_items` chờ dò nháy và khử xong mới xuất. `run_gui.py` phải gọi `freeze_support()` trước khi nạp gì khác.
 
+**Vectorscope**: `ui/develop/scope.py`. `scope_data()` chạy ở luồng dựng ảnh cùng `histogram()` (chỉ khi khối đang mở), `VectorScope` vẽ bảng 128 × 128. Trạng thái nằm ở `cfg["app"]["scope"]` (Retouch: `scope_retouch`).
+
+**Cột trái Culling**: `PanelColumn` (`ui/common/shell.py`) xếp panel từ trên xuống, panel không bao giờ thấp hơn nội dung của nó, thiếu chỗ thì cuộn cả cột. **Mở / thoát**: `MainWindow.open_window()` (đầy màn hình hoặc F11 như lần trước), `confirm_exit()` hỏi khi thoát và liệt kê việc đang chạy.
+
 ### Thẻ mô tả khi rê chuột
 - `ui/common/hovercard.py`: `HoverCards` (`main.cards`) hỏi vị trí chuột 8 lần mỗi giây, không lọc sự kiện của cả app. Lời mô tả lấy theo thứ tự: bài Learn của tab đang mở (so theo widget đích), `toolTip`, rồi `hovertext.py` (theo chữ trên nút). **Thêm công cụ mới** thì thêm một dòng vào bài Learn, hoặc đặt `toolTip` với dòng đầu là tên. Trong lúc hiện thẻ, `toolTip` của widget được cất tạm để Qt không hiện thêm khung của nó.
 
@@ -182,7 +186,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
   - `apply(rgb, spec, logo_path)` gắn chữ (PIL + font trên máy, `font_index()`) hoặc ảnh, có bóng đổ, opacity, size, inset, anchor, rotate.
   - `export_job` gắn sau `output_sharpen`.
   - Watermark người dùng ở `cfg["watermarks"]`; watermark có sẵn ở `watermark.BUILTIN`.
-  - `es["watermark"] == "auto"` là logo CLB cũ (`core.apply_logo` trong `render`).
+  - `es["watermark"] == "auto"` là logo CES (cách gắn cũ, `core.apply_logo` trong `render`).
   - Giao diện: `ui/export/watermark_dialog.py` (`WatermarkEditor`).
 
 ### Copy / Sync / Preset Develop
@@ -223,10 +227,10 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 - `ThumbDelegate` vẽ huy hiệu `⧉ n` / `i/n` và 2 khung lệch phía sau; nhấp huy hiệu -> `on_stack`. **Không** đặt thuộc tính tên `flags` cho proxy (đè `QSortFilterProxyModel.flags()`): bộ lọc cờ là `flag_filter`.
 
 ### Auto Tone, Color Mixer AUTO, Smart Denoise
-- `develop.auto_tone(rgb, edit)`: dò toạ độ (coordinate descent) 6 thanh tone + Vibrance để thống kê sáng (`_tone_stats`, vùng giữa ảnh nặng ×2) tiến tới `auto_targets` (học từ ảnh mẫu LrC của CLB). Chi phí `_tone_cost` có phạt nhẹ để không đẩy thanh ra biên; khoảng ở `AUTO_RANGES`.
-- **AI Auto Tone v2**: `ai_tone.analyze(rgb)` lấy đặc trưng cảnh + mặt (`ai_scene`), `CESModel` dự đoán các đích độ sáng theo phong cách CES (học từ ảnh ban đã chỉnh, càng lạ thì càng ít tin), cộng độ lệch cá nhân từ `ai_style.StyleMemory`, rồi `develop.auto_tone(..., targets=...)` dò các thanh kéo. Người dùng sửa thanh rồi sang ảnh khác thì `ai_tone.learn()` lưu chênh lệch. File học: `presets/ai_style.json` (đổi chỗ bằng biến môi trường `CES_STYLE_FILE`, dùng khi chạy thử để không đụng dữ liệu thật).
+- `develop.auto_tone(rgb, edit)`: dò toạ độ (coordinate descent) 6 thanh tone + Vibrance để thống kê sáng (`_tone_stats`, vùng giữa ảnh nặng ×2) tiến tới `auto_targets` (học từ ảnh mẫu LrC của CES). Chi phí `_tone_cost` có phạt nhẹ để không đẩy thanh ra biên; khoảng ở `AUTO_RANGES`.
+- **AI Auto Tone v2**: `ai_tone.analyze(rgb)` lấy đặc trưng cảnh + mặt (`ai_scene`), `CESModel` dự đoán các đích độ sáng theo phong cách CES (học từ ảnh ban đã chỉnh, càng lạ thì càng ít tin), cộng độ lệch cá nhân từ `ai_style.StyleMemory`, rồi `develop.auto_tone(..., targets=...)` dò các thanh kéo. Người dùng sửa thanh rồi sang ảnh khác thì `ai_tone.learn()` lưu chênh lệch. `develop.auto_tone` giải hai bước: đo toàn khung trước, mặt nằm ngoài khoảng cho phép (`t.face` .. `FACE_MAX`) mới dò tiếp với `t["frame"]` giữ khung không tối đi. **Trong nhà**: `edit["scene"] == "indoor"` (đặt bởi `dv.scene_of(tên preset)` khi áp preset, cả lúc ingest) thì chắc chắn, không có thì `ai_scene.indoor(emb)`; đích do `_indoor_targets` tính từ chính ảnh (điểm sáng nhất về `INDOOR_TOP`), không dùng trung độ của `CESModel`. File học: `presets/ai_style.json` (đổi chỗ bằng biến môi trường `CES_STYLE_FILE`, dùng khi chạy thử để không đụng dữ liệu thật).
 - **Thành phần 3D LUT của AI Auto Tone** (`engine/ai_tone.py`): mô hình Image-Adaptive 3D LUT (Apache-2.0, `models/lut3d_fivek.npz`). `lut_weights` chạy CNN (5 tích chập stride 2 + InstanceNorm + LeakyReLU, tích chập 8×8 cuối) bằng numpy trên ảnh 256×256 -> 3 trọng số; `build_lut` trộn 3 bảng 33³ đánh số [kênh, b, g, r]; `apply_lut` nội suy tam tuyến như `trilinear.c` gốc. `targets(cur)`: trung độ = trung bình (mô hình, `auto_targets`), các đích khác theo `auto_targets`; `auto_tone` gọi `develop.auto_tone(..., targets=...)`. Develop (nút Basic, Ctrl+U) và Quick Develop dùng hàm này. `QuickDevelop.run_tone(items, label)` chạy theo lô ở QThreadPool (nhiều lô song song, `busy("tone")`); `MainWindow.poll_ingest` gọi nó cho ảnh mới khi `cfg["live"]["ai_tone"]` bật (ô tick trong Quick Develop, các bảng đồng bộ qua `main._quick_devs`). Trọng số .pth gốc được đổi bằng bộ đọc pickle chỉ cho phép tensor (không cần torch); app chỉ đọc .npz.
-- `colormatch.auto_balance(rgb, edit)`: giải WB đúng bằng `_solve_wb`, rồi đặt Hue / Sat từng dải theo `BALANCED_HUE` (màu ký ức: da, trời, cỏ) và `BALANCED_SAT`. Chỉ kéo dải đang lệch trong ±20° / ±6°, không đẩy hai dải kề nhau ngược chiều.
+- `colormatch.auto_balance(rgb, edit, parts=("hue", "sat", "lum"))`: chỉ đặt các thanh HSL thuộc `parts` (không đụng Temp / Tint; Lum kẹp ±20) theo `BALANCED_HUE` (màu ký ức: da, trời, cỏ) và `BALANCED_SAT`. Chỉ kéo dải đang lệch trong ±20° / ±6°, không đẩy hai dải kề nhau ngược chiều.
 - `denoise.smart_params(lum, col)` (Smart Denoise khi nhiễu nhẹ, dưới `AI_FROM`): từ mức nhiễu đo ở độ phân giải gốc (`estimate_file`) -> `nr_lum ≈ 0,75 × Auto`, `nr_color`, và làm nét bù chỉ ở viền (`sharp_masking` cao). Hệ số chọn bằng thí nghiệm SSIM so với ảnh sạch.
 
 ### GPU (`engine/accel.py`)
@@ -325,7 +329,7 @@ def my_action(self):
 
 ## 5. Đường dẫn, cấu hình, mô hình
 
-- Mọi đường dẫn đều lấy từ `autoedit/paths.py`. Khi đóng gói exe, `APP_ROOT` là thư mục chứa `AutoPhotoDesk.exe`, còn package nằm trong `_internal/`.
+- Mọi đường dẫn đều lấy từ `autoedit/paths.py`. Khi đóng gói exe, `APP_ROOT` là thư mục chứa `CES Studio.exe`, còn package nằm trong `_internal/`.
 - `config.json` nằm cạnh app. Khi nạp, `core.load_config` trộn file này đè lên `core.DEFAULT_CONFIG`. Khi thêm cấu hình mới, thêm khoá vào `DEFAULT_CONFIG` để file config cũ vẫn chạy được.
 - Mật khẩu FTP lưu dạng chữ thường trong `config.json` (giao diện có cảnh báo).
 - Thư mục `presets/` cạnh app:
@@ -359,11 +363,11 @@ Nên chạy thêm:
 
 ## 7. Đóng gói exe (Windows)
 
-- Chạy `Dong_Goi_EXE.bat`. File này dùng PyInstaller với `AutoPhotoDesk.spec` (chế độ onedir) và kết quả nằm ở `dist/AutoPhotoDesk/`.
-- `tools/installer/AutoPhotoDesk.nsi` (NSIS 3) tạo file cài đặt `dist/AutoPhotoDesk_Setup_<phiên bản>.exe`. `Dong_Goi_EXE.bat` gọi bước này, phiên bản lấy từ `autoedit/__init__.py` qua `tools/installer/version.py`.
-  - Trình cài tiếng Việt, ảnh lấy từ `tools/installer/res/`. Hai ảnh này được tạo từ logo CLB: wizard 328×628 và header 300×114, đều là BMP.
-  - Mục trong Settings → Apps dùng chung khoá `HKCU\...\Uninstall\AutoPhotoDesk` với bộ cài dạng script.
-  - Biên dịch được cả trên Linux (`apt install nsis`) để kiểm tra script: `makensis -WX -DDIST=<thư mục dist> tools/installer/AutoPhotoDesk.nsi`.
+- Chạy `Dong_Goi_EXE.bat`. File này dùng PyInstaller với `CES_Studio.spec` (chế độ onedir) và kết quả nằm ở `dist/CES Studio/`.
+- `tools/installer/CES_Studio.nsi` (NSIS 3) tạo file cài đặt `dist/CES_Studio_Setup_<phiên bản>.exe`. `Dong_Goi_EXE.bat` gọi bước này, phiên bản lấy từ `autoedit/__init__.py` qua `tools/installer/version.py`.
+  - Trình cài tiếng Việt, ảnh lấy từ `tools/installer/res/`. Hai ảnh này được tạo từ logo CES (`ve_hinh.py`): wizard 328×628 và header 300×114, đều là BMP.
+  - Mục trong Settings → Apps dùng chung khoá `HKCU\...\Uninstall\CES Studio` với bộ cài dạng script. Gặp bản cũ (khoá `AutoPhotoDesk`) thì chuyển dữ liệu sang rồi dọn.
+  - Biên dịch được cả trên Linux (`apt install nsis`) để kiểm tra script: `makensis -WX -DDIST=<thư mục dist> tools/installer/CES_Studio.nsi`.
 - Spec đã loại các thư viện Qt không dùng: Quick / QML / PDF / WebEngine / bàn phím ảo / opengl32sw / file dịch Qt. Nếu sau này dùng thêm module Qt nào, kiểm tra danh sách `DROP` và `excludes` trong spec.
 - Kiểm tra bản đóng gói: đặt biến môi trường `APD_SMOKE_TEST=<file kết quả>` rồi chạy exe. App mở xong, chạy thử AI khử nhiễu ở tiến trình riêng, ghi `SMOKE OK ...` vào file đó và tự thoát.
 - GitHub: `.github/workflows/build.yml` làm đúng các bước của `Dong_Goi_EXE.bat` trên máy Windows của GitHub, chạy thử bản đóng gói rồi tạo file cài đặt. Tự chạy khi đổi `APP_VERSION` trên nhánh `main` (hoặc bấm Run workflow), file cài đặt được đăng ở mục Releases với thẻ `v<phiên bản>`.
@@ -371,11 +375,11 @@ Nên chạy thêm:
 ### Bộ cài / gỡ 1 click
 - `Cai_Dat.bat` gọi `tools/installer/cai_dat.ps1`, `Go_Cai_Dat.bat` gọi `tools/installer/go_cai_dat.ps1`. Cả hai chạy bằng Windows PowerShell 5.1, không cần Admin.
 - Bộ cài tự chọn chế độ:
-  - **exe**: cạnh script có `AutoPhotoDesk.exe` hoặc `dist\AutoPhotoDesk\`.
+  - **exe**: cạnh script có `CES Studio.exe` hoặc `dist\CES Studio\`.
   - **source**: tìm hoặc cài Python 3.10–3.13, tạo `.venv` trong thư mục cài, `pip install -r requirements.txt`, chạy `tools/kiem_tra_nhanh.py --no-gui`.
-- Cài vào `%LOCALAPPDATA%\AutoPhotoDesk`, ghi `install_info.json`, đăng ký `HKCU\...\Uninstall\AutoPhotoDesk`.
+- Cài vào `%LOCALAPPDATA%\CES Studio`, ghi `install_info.json`, đăng ký `HKCU\...\Uninstall\CES Studio`.
 - Danh sách dữ liệu người dùng không bị ghi đè khi cài lại (`$UserData`: config.json, presets, logo, ref, splash_logo.png) phải **giống nhau ở cả hai script**.
-- Đổi phiên bản: sửa `APP_VERSION` trong `autoedit/__init__.py` **và** `$AppVersion` trong `cai_dat.ps1`.
+- Đổi phiên bản: `python tools/doi_phien_ban.py sua` (bản sửa lỗi, tăng số cuối) hoặc `tinh-nang` (thêm tính năng, tăng số giữa). Lệnh sửa cả `APP_VERSION`, `$AppVersion` và dòng đầu sách hướng dẫn.
 - File `.ps1` lưu UTF-8 **có BOM** (PowerShell 5.1 mới đọc đúng tiếng Việt); file `.bat` chỉ dùng chữ không dấu.
 
 ## 8. Quy ước

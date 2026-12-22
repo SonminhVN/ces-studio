@@ -165,8 +165,8 @@ class WatermarkEditor(QDialog):
         b = QPushButton("Choose...")
         b.setToolTip("Chọn ảnh PNG (nên có nền trong suốt) hoặc JPG")
         b.clicked.connect(self._choose_image)
-        b2 = QPushButton("Logo CLB")
-        b2.setToolTip("Dùng logo CLB trong Cài đặt")
+        b2 = QPushButton("Logo CES")
+        b2.setToolTip("Dùng logo CES trong Cài đặt")
         b2.clicked.connect(lambda: self._set_image("@logo"))
         s.row(None, self.l_img)
         s.row(None, b, b2, stretch_last=False)
@@ -356,7 +356,7 @@ class WatermarkEditor(QDialog):
 
     def _set_image(self, path, refresh=True):
         self._image = path or "@logo"
-        shown = "Logo CLB (trong Cài đặt)" if self._image == "@logo" else os.path.basename(self._image)
+        shown = "Logo CES (trong Cài đặt)" if self._image == "@logo" else os.path.basename(self._image)
         self.l_img.setText(shown)
         self.l_img.setToolTip("" if self._image == "@logo" else self._image)
         if refresh:

@@ -69,7 +69,7 @@ EXPORT_DEFAULTS = {
     "use_design": True,             # khung / lớp thiết kế của tab Edit
     # Watermarking
     "watermark_on": True,
-    "watermark": "auto",            # auto (logo CLB theo Cài đặt) | tên watermark có sẵn / của tôi (engine/watermark.py)
+    "watermark": "auto",            # auto (logo CES theo Cài đặt) | tên watermark có sẵn / của tôi (engine/watermark.py)
     # Retouch (engine/retouch.for_export)
     "retouch_on": False,
     "retouch_tools": ("rt_heal", "rt_db", "rt_vol"),

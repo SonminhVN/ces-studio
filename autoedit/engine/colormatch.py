@@ -418,44 +418,47 @@ def match_error(rgb, ref):
 BALANCED_HUE = {"red": 2.0, "orange": 25.0, "yellow": 52.0, "green": 105.0, "aqua": 185.0, "blue": 215.0,
                 "purple": 270.0, "magenta": 320.0}
 BALANCED_SAT = (0.28, 0.55)        # độ đậm trung bình dễ chịu của một kênh
+# khoảng độ sáng L (Lab) tự nhiên của từng kênh: da sáng, cỏ và trời trầm hơn
+BALANCED_LUM = {"red": (38, 58), "orange": (56, 76), "yellow": (60, 84), "green": (38, 62), "aqua": (44, 72), "blue": (36, 64),
+                "purple": (34, 62), "magenta": (40, 66)}
 
 
 def balanced_profile(st):
     """Hồ sơ "màu cân đối" dựng từ chính ảnh (band_stats): hue kéo 35 % về màu nhớ (tối đa 6°), độ đậm kéo 50 % vào
-    vùng BALANCED_SAT, độ sáng giữ nguyên, vùng trắng / xám về trung tính."""
+    vùng BALANCED_SAT, độ sáng kéo 50 % vào khoảng BALANCED_LUM. -> 8 x {h, s, L}"""
     bands = []
     for c, b in zip(dv.COLORS8, st["bands"]):
         d = _wrap(BALANCED_HUE[c] - b["h"])
         # chỉ kéo khi kênh thật sự chứa màu đó (gần màu nhớ); kênh chỉ có màu tràn từ kênh bên cạnh thì để yên
         h = b["h"] + (float(np.clip(d * 0.35, -6, 6)) if abs(d) <= 20 else 0.0)
-        lo, hi = BALANCED_SAT
-        s = b["s"] + ((lo - b["s"]) * 0.5 if b["s"] < lo else (hi - b["s"]) * 0.5 if b["s"] > hi else 0.0)
-        bands.append({"frac": b["frac"], "h": h % 360, "s": s, "L": b["L"]})
-    return {"name": "Auto", "bands": bands, "neutral_ab": [0.0, 0.0], "L_median": st["L_median"],
-            "spread": {"bands": [{"h": 0.5, "s": 0.005, "L": 0.5} for _ in dv.COLORS8], "neutral_ab": [0.6, 0.6]}}
+        s, L = (x + (float(np.clip(x, *rng)) - x) * 0.5 for x, rng in ((b["s"], BALANCED_SAT), (b["L"], BALANCED_LUM[c])))
+        bands.append({"h": h % 360, "s": s, "L": L})
+    return bands
 
 
-def auto_balance(base, edit, wb=True):
-    """Nút AUTO của Color Mixer: tự đặt Temp / Tint + thanh HSL cho màu cân đối, tự nhiên.
-    WB giải chính xác (vùng trắng / xám về trung tính); HSL tính THẲNG từng kênh từ độ lệch so với hồ sơ cân đối
-    (không giải nghịch đảo: kênh chồng nhau như cỏ vàng-xanh sẽ không bị 2 thanh kéo ngược nhau ra biên)."""
-    e = {k: v for k, v in dv.clean(dict(edit or {})).items() if k not in HSL_KEYS}
+def hsl_keys(parts):
+    return {f"{p}_{c}" for p in parts for c in dv.COLORS8}
+
+
+def auto_balance(base, edit, parts=("hue", "sat", "lum")):
+    """Nút AUTO của Color Mixer: chỉ tự đặt các thanh HSL thuộc `parts` cho màu cân đối, tự nhiên. Cân bằng trắng
+    (Temp / Tint) và các mục khác giữ nguyên như đang chỉnh. Tính THẲNG từng kênh từ độ lệch so với hồ sơ cân đối (không giải nghịch đảo: kênh chồng
+    nhau như cỏ vàng-xanh sẽ không bị 2 thanh kéo ngược nhau ra biên)."""
+    e = {k: v for k, v in dv.clean(dict(edit or {})).items() if k not in hsl_keys(parts)}
     e["auto"] = False
     small = base.astype(np.float32)
     if max(small.shape[:2]) > SOLVE_SIDE:
         small = core.resize_long(small, SOLVE_SIDE)
     out = {}
-    if wb:
-        out["temp"], out["tint"] = _solve_wb(small, e, [0.0, 0.0], [0.6, 0.6], 1.0)
-        e.update(temp=out["temp"], tint=out["tint"])
     st = band_stats(_render(small, e))
-    ref = balanced_profile(st)
-    for c, b, r in zip(dv.COLORS8, st["bands"], ref["bands"]):
+    for c, b, r in zip(dv.COLORS8, st["bands"], balanced_profile(st)):
         if b["frac"] < 2 * MIN_FRAC or b["s"] <= 0.05:
             continue
         dh = _wrap(r["h"] - b["h"])
-        if abs(dh) > 0.5:
+        if "hue" in parts and abs(dh) > 0.5:
             out[f"hue_{c}"] = int(round(np.clip(dh / 0.30, -20, 20)))       # 1 nấc Hue = 0,3°
-        if abs(r["s"] - b["s"]) > 0.01:
+        if "sat" in parts and abs(r["s"] - b["s"]) > 0.01:
             out[f"sat_{c}"] = int(round(np.clip((r["s"] / b["s"] - 1) * 100, -30, 30)))
+        if "lum" in parts and abs(r["L"] - b["L"]) > 0.5:
+            out[f"lum_{c}"] = int(round(np.clip((r["L"] - b["L"]) / (0.22 * math.sqrt(b["s"])), -20, 20)))     # L / 1 nấc như develop
     return {k: v for k, v in out.items() if v}

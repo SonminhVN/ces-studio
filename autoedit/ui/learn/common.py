@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QAbstractButton
 
-from autoedit.ui.common.tours import _expand, _panel, _qsec
+from autoedit.ui.common.tours import _expand, _panel, _qbox, _qsec
 from autoedit.ui.common.widgets import ItemRole
 from autoedit.ui.learn.demo import NAMES
 from autoedit.ui.learn.player import slide
 
 __all__ = ["shot", "seg", "opener", "sliders", "quick", "slide", "expand", "panel", "by_text"]
-expand, panel, quick = _expand, _panel, _qsec
+expand, panel, quick, quick_box = _expand, _panel, _qsec, _qbox
 
 
 def shot(m, key, keep=False):

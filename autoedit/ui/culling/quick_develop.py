@@ -72,7 +72,7 @@ def _mix_fn(it, auto, target, cfg, cam):
 
 
 # các thanh bị thay khi chạy Auto (thanh khác giữ nguyên)
-DROP = {"tone": set(TONE_KEYS) | {"vibrance"}, "mix": set(colormatch.HSL_KEYS) | {"temp", "tint"}}
+DROP = {"tone": set(TONE_KEYS) | {"vibrance"}, "mix": set(colormatch.HSL_KEYS)}
 
 
 class QuickDevelop(QWidget):
@@ -125,7 +125,7 @@ class QuickDevelop(QWidget):
         r += 1
         g.addWidget(self._name("Tone Control"), r, 0)
         self.b_auto = QPushButton("✨ AI Auto")
-        self.b_auto.setToolTip("AI Auto Tone cho từng ảnh: mô hình AI ước lượng độ sáng đẹp rồi tự đặt Exposure, "
+        self.b_auto.setToolTip("AI Auto Tone cho từng ảnh: đo sáng toàn khung, rồi tới khuôn mặt, và tự đặt Exposure, "
                                "Contrast, Highlights, Shadows, Whites, Blacks (sửa lại được ở tab Develop)")
         self.b_auto.clicked.connect(self.auto_tone)
         g.addWidget(self.b_auto, r, 1)
@@ -133,8 +133,8 @@ class QuickDevelop(QWidget):
         r += 1
         g.addWidget(self._name("Color Mixer"), r, 0)
         self.b_mix = QPushButton("Auto")
-        self.b_mix.setToolTip("Tự cân màu cho từng ảnh: cân bằng trắng + kéo các kênh màu (da, cỏ, trời...) về màu tự nhiên,\n"
-                              "như nút Auto của Color Mixer trong Develop. Sửa lại được ở tab Develop.")
+        self.b_mix.setToolTip("Tự cân màu cho từng ảnh: kéo các kênh màu (da, cỏ, trời...) về màu tự nhiên, chỉ đổi các thanh Color Mixer,\n"
+                              "cân bằng trắng giữ nguyên. Như nút Auto của Color Mixer trong Develop. Sửa lại được ở tab Develop.")
         self.b_mix.clicked.connect(self.auto_mix)
         g.addWidget(self.b_mix, r, 1)
         r += 1

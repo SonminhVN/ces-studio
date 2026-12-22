@@ -3,7 +3,7 @@
 APP_ROOT   thư mục chứa config.json, presets/, HUONG_DAN.md (cạnh file .exe khi đóng gói)
 PKG_DIR    thư mục package autoedit (trong _internal/ khi đóng gói)
 MODELS_DIR mô hình AI (.onnx / .tflite)
-ASSETS_DIR logo CLB, icon app, ảnh nhỏ cho giao diện (assets/ui)
+ASSETS_DIR logo CES, icon app, ảnh nhỏ cho giao diện (assets/ui)
 """
 from __future__ import annotations
 

@@ -9,10 +9,9 @@ Các gói con:
     app.py    chạy dòng lệnh (không giao diện)
     paths.py  mọi đường dẫn cố định (config, mô hình, assets)
 """
-APP_NAME = "CES Studio"          # tên hiển thị (cửa sổ, splash, file cài đặt)
-APP_VERSION = "1.0.1"            # phiên bản (splash, Giới thiệu, file Setup); đổi thì sửa cả $AppVersion trong tools/installer/cai_dat.ps1
+APP_NAME = "CES Studio"          # tên hiển thị (cửa sổ, splash, file cài đặt); đổi thì chạy lại tools/installer/ve_hinh.py
+APP_VERSION = "1.1.0"            # phiên bản; đổi bằng tools/doi_phien_ban.py (sửa lỗi: số cuối, thêm tính năng: số giữa)
 APP_SUB = "Ban điều hành Thể thao Nhân văn CES"   # dòng chữ nhỏ phía trên tên app ở góc trên trái (logo chữ 2 dòng)
-APP_ID = "AutoPhotoDesk"         # tên nội bộ (thư mục cài, registry, exe) — giữ để bản cài cũ cập nhật / gỡ đúng
 
 try:
     # Ảnh JPG bị thiếu đoạn cuối (thẻ nhớ lỗi, chép dở) vẫn mở được như Lightroom: phần thiếu thành xám,

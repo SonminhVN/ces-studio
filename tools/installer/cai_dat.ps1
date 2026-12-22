@@ -1,11 +1,11 @@
-﻿# Cài Auto Photo Desk 1 click (Windows 10/11, không cần quyền Admin). Gọi qua Cai_Dat.bat.
+﻿# Cài CES Studio 1 click (Windows 10/11, không cần quyền Admin). Gọi qua Cai_Dat.bat.
 #
 # Tự chọn cách cài:
-#   * Bản exe : nếu cạnh file .bat có AutoPhotoDesk.exe (thư mục dist đã đóng gói) hoặc có dist\AutoPhotoDesk\.
+#   * Bản exe : nếu cạnh file .bat có "CES Studio.exe" (thư mục dist đã đóng gói) hoặc có dist\CES Studio\.
 #               Chép nguyên thư mục, không cần Python.
 #   * Mã nguồn: còn lại. Tự tìm Python 3.10–3.13 (không có thì tự cài Python 3.12 cho user hiện tại),
 #               tạo môi trường .venv riêng trong thư mục app và cài thư viện (requirements.txt).
-# Cài vào %LOCALAPPDATA%\AutoPhotoDesk, tạo shortcut Desktop + Start Menu, đăng ký trong
+# Cài vào %LOCALAPPDATA%\CES Studio, tạo shortcut Desktop + Start Menu, đăng ký trong
 # Settings → Apps (gỡ được từ đó hoặc bằng Go_Cai_Dat.bat).
 # Cài đè bản mới GIỮ NGUYÊN config.json (FTP, cài đặt), presets\, logo\, ref\, splash_logo.png.
 #
@@ -24,16 +24,18 @@ $env:PYTHONIOENCODING = "utf-8"          # Python in tiếng Việt ra ống d�
 $env:PYTHONUTF8 = "1"
 
 $AppName = "CES Studio"
-$AppVersion = "1.0.1"                    # giữ khớp APP_VERSION trong autoedit/__init__.py
+$AppVersion = "1.1.0"                    # giữ khớp APP_VERSION trong autoedit/__init__.py
 $Publisher = "Ban điều hành Thể thao Nhân văn CES"
-$RegKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AutoPhotoDesk"
+$RegKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CES Studio"
+$OldName = "AutoPhotoDesk"               # tên nội bộ của bản 1.0.1 trở về trước
+$OldKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\" + $OldName
 $PyVersions = @("3.12", "3.13", "3.11", "3.10")      # thứ tự ưu tiên
 $PyInstallerUrl = "https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe"
 $UserData = @("config.json", "presets", "logo", "ref", "splash_logo.png")   # không ghi đè khi cài lại
 
 $Src = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-if (-not $Dir) { $Dir = Join-Path $env:LOCALAPPDATA "AutoPhotoDesk" }
-$Log = Join-Path $env:TEMP "AutoPhotoDesk_cai_dat.log"
+if (-not $Dir) { $Dir = Join-Path $env:LOCALAPPDATA $AppName }
+$Log = Join-Path $env:TEMP "CES_Studio_cai_dat.log"
 Set-Content -Path $Log -Value ("Cai dat " + (Get-Date)) -Encoding UTF8
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -208,17 +210,22 @@ Write-Host "  ==============================================" -ForegroundColor W
 
 # 1. nguồn cài
 $ExeSrc = $null
-if (Test-Path (Join-Path $Src "AutoPhotoDesk.exe")) { $ExeSrc = $Src }
-elseif (Test-Path (Join-Path $Src "dist\AutoPhotoDesk\AutoPhotoDesk.exe")) { $ExeSrc = Join-Path $Src "dist\AutoPhotoDesk" }
+if (Test-Path (Join-Path $Src "CES Studio.exe")) { $ExeSrc = $Src }
+elseif (Test-Path (Join-Path $Src "dist\CES Studio\CES Studio.exe")) { $ExeSrc = Join-Path $Src "dist\CES Studio" }
 $HasSource = (Test-Path (Join-Path $Src "autoedit\__init__.py")) -and (Test-Path (Join-Path $Src "run_gui.py"))
 if ($Mode -eq "auto") { if ($ExeSrc) { $Mode = "exe" } else { $Mode = "source" } }
-if ($Mode -eq "exe" -and -not $ExeSrc) { Fail "Không thấy AutoPhotoDesk.exe. Hãy chạy Dong_Goi_EXE.bat trước, hoặc cài dạng mã nguồn." }
+if ($Mode -eq "exe" -and -not $ExeSrc) { Fail "Không thấy CES Studio.exe. Hãy chạy Dong_Goi_EXE.bat trước, hoặc cài dạng mã nguồn." }
 if ($Mode -eq "source" -and -not $HasSource) { Fail ("Thiếu mã nguồn (autoedit\, run_gui.py) trong " + $Src + ". Hãy giải nén đầy đủ file zip.") }
 if ($Mode -eq "exe") { $From = $ExeSrc } else { $From = $Src }
 Say ("Cách cài   : " + $(if ($Mode -eq "exe") { "bản exe (không cần Python)" } else { "mã nguồn + Python" }))
 Say ("Lấy từ     : " + $From)
 Say ("Cài vào    : " + $Dir)
-$Upgrade = Test-Path (Join-Path $Dir "install_info.json")
+# bản 1.0.1 trở về trước nằm ở thư mục tên cũ: chuyển cả thư mục sang tên mới
+$OldDir = Join-Path $env:LOCALAPPDATA $OldName
+if (Test-Path $OldKey) { $loc = "" + (Get-ItemProperty -Path $OldKey).InstallLocation; if ($loc) { $OldDir = $loc.TrimEnd("\") } }
+$MoveOld = (Test-Path (Join-Path $OldDir "config.json")) -and -not (Test-Path (Join-Path $OldDir ".git")) -and
+    -not (Test-Path (Join-Path $Dir "config.json")) -and -not (Same-Path $From $OldDir) -and -not (Same-Path $OldDir $Dir)
+$Upgrade = $MoveOld -or (Test-Path (Join-Path $Dir "install_info.json"))
 if ($Upgrade) { Say "Đã có bản cài trước: cài đè, giữ nguyên cài đặt / preset / logo." "Yellow" }
 
 if (-not $Quiet -and -not $Upgrade) {
@@ -229,6 +236,24 @@ if (-not $Quiet -and -not $Upgrade) {
 # 2. đóng app đang chạy
 Step "Kiểm tra app đang mở"
 Stop-App $Dir
+if ($MoveOld) {
+    Stop-App $OldDir
+    Say ("Chuyển cài đặt, preset, logo từ: " + $OldDir)
+    try {
+        New-Item -ItemType Directory -Force -Path (Split-Path $Dir -Parent) | Out-Null
+        if ((Test-Path $Dir) -and @(Get-ChildItem -LiteralPath $Dir -Force).Count -eq 0) { Remove-Item -LiteralPath $Dir -Force }
+        if (Test-Path $Dir) { throw "thư mục mới đã có file" }
+        Move-Item -LiteralPath $OldDir -Destination $Dir
+    } catch {
+        New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+        foreach ($u in $UserData) {
+            $p = Join-Path $OldDir $u
+            if (Test-Path $p) { Copy-Item -LiteralPath $p -Destination $Dir -Recurse -Force }
+        }
+        Say ("Không đổi tên được thư mục cũ nên đã chép dữ liệu sang. Thư mục cũ còn ở " + $OldDir) "Yellow"
+    }
+    if (Test-Path $OldKey) { Remove-Item $OldKey -Recurse -Force }
+}
 
 # 3. Python (chế độ mã nguồn)
 $Py = $null
@@ -245,7 +270,7 @@ if (Same-Path $From $Dir) {
     Say "Đang chạy ngay trong thư mục cài: bỏ qua bước chép."
 } else {
     # xoá phần chương trình cũ để không sót file thừa của bản trước (giữ dữ liệu người dùng và .venv)
-    foreach ($old in @("autoedit", "_internal", "tools", "AutoPhotoDesk.exe", "uninstall.exe")) {
+    foreach ($old in @("autoedit", "_internal", "tools", "CES Studio.exe", "AutoPhotoDesk.exe", "uninstall.exe")) {
         $p = Join-Path $Dir $old
         if (Test-Path $p) { Remove-Item $p -Recurse -Force }
     }
@@ -296,7 +321,7 @@ if ($Mode -eq "source") {
     $TargetArgs = '"' + (Join-Path $Dir "run_gui.py") + '"'
     $Icon = Join-Path $Dir "autoedit\assets\app.ico"
 } else {
-    $Target = Join-Path $Dir "AutoPhotoDesk.exe"
+    $Target = Join-Path $Dir "CES Studio.exe"
     $TargetArgs = ""
     $Icon = $Target + ",0"
 }

@@ -135,15 +135,9 @@ class Session(QObject):
         """Đưa các ô ở cột trái, tab Export về đúng thiết lập đang dùng (thật hoặc nháp)."""
         m = self.m
         a = m.cfg["app"]
-        pairs = ((m.k_crop, "auto_crop"), (m.k_color, "auto_color"), (m.k_logo, "auto_logo"), (m.k_ontag, "export_on_tag"),
-                 (m.k_ftp, "auto_ftp"))
-        for w in [m.c_mode] + [p[0] for p in pairs]:
-            w.blockSignals(True)
+        m.c_mode.blockSignals(True)
         m.c_mode.setCurrentIndex(max(0, m.c_mode.findData(a.get("mode", "partial"))))
-        for w, key in pairs:
-            w.setChecked(bool(a.get(key)))
-        for w in [m.c_mode] + [p[0] for p in pairs]:
-            w.blockSignals(False)
+        m.c_mode.blockSignals(False)
         m.apply_mode_ui()
         m.act_adv.setChecked(bool(a.get("auto_advance")))
         m.reload_preset_combo()

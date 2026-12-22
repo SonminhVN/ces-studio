@@ -17,6 +17,7 @@ from autoedit.library import pipeline
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.widgets import cap_label
 
+HSL_NAMES = {"hue": "Hue", "sat": "Saturation", "lum": "Luminance"}      # ba mục của Color Mixer
 IMG_EXT = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp")
 
 
@@ -178,17 +179,24 @@ class ColorMatchMixin:
         self._match_save_opts()
 
     # ------------------------------------------------------------ AUTO cân màu (không cần ảnh mẫu)
-    def auto_mixer(self):
+    def auto_mixer(self, parts=tuple(HSL_NAMES)):
+        """Auto cho cả Color Mixer, hoặc riêng vài mục trong Hue / Saturation / Luminance."""
         rgb = self.last.get("geom")
-        if rgb is None or not self.item:
-            return
-        res = colormatch.auto_balance(rgb, self.item.edit or {})
+        if rgb is not None and self.item:
+            self._put_mixer(parts, colormatch.auto_balance(rgb, self.item.edit or {}, parts), "Auto")
+
+    def reset_mixer(self, parts):
+        if self.item:
+            self._put_mixer(parts, {}, "Reset")
+
+    def _put_mixer(self, parts, values, what):
         items = self.targets()
-        self._write(items, res, drop=set(colormatch.HSL_KEYS) | {"temp", "tint"})
+        self._write(items, values, drop=colormatch.hsl_keys(parts))
         e = self.item.edit or {}
         for k in set(self.rows) | set(self.mirrors):
             self._show_value(k, dv.get(e, k))
-        self._commit(items, "Color Mixer: Auto")
+        self._load_color_rows()
+        self._commit(items, f"Color Mixer: {what}" + ("" if len(parts) == 3 else " " + HSL_NAMES[parts[0]]))
 
     # ------------------------------------------------------------ khớp màu
     def match_targets(self):

@@ -21,9 +21,12 @@ def _expand(p):
 def _qsec(m, key):
     """Mở panel Thao tác nhanh + mục con `key` (không lưu trạng thái)."""
     _expand(m.lp_quick)
-    head, box, setx = m.quick_secs[key]
-    setx(True, save=False)
-    return box
+    m.quick_secs[key][2](True, save=False)
+
+
+def _qbox(m, key):
+    """Mục con `key` của Thao tác nhanh. Chỉ tra, không mở panel: thẻ mô tả khi rê chuột cũng gọi các "target"."""
+    return m.quick_secs[key][1]
 
 
 def culling(m):
@@ -37,7 +40,7 @@ def culling(m):
          "text": "<b>Culling</b> lọc ảnh · <b>Develop</b> chỉnh màu · <b>Edit</b> ghép thiết kế (PSD) · "
                  "<b>Retouch</b> da mặt · <b>Export</b> xuất ảnh.<br>Chuyển nhanh: phím <b>G</b> / <b>D</b> hoặc <b>Ctrl+Alt+1…5</b>.",
          "learn": "Giao diện Culling (tối"},
-        {"target": lambda: _qsec(m, "import"), "title": "Nhập ảnh",
+        {"target": lambda: _qbox(m, "import"), "prepare": lambda: _qsec(m, "import"), "title": "Nhập ảnh",
          "text": "<b>Mở thư mục</b> ảnh có sẵn, <b>Ingest</b> chép từ thẻ nhớ, hoặc bật <b>Live Ingest</b> để ảnh mới "
                  "(từ máy ảnh / FTP) tự hiện vào lưới khi đang chụp.",
          "learn": "Ingest (chép ảnh từ thẻ nhớ)"},
@@ -63,7 +66,7 @@ def culling(m):
          "text": "Chọn các ảnh ISO cao rồi bấm <b>✨ Smart Denoise</b>: AI khử nhiễu và bù nét lại cho từng ảnh, ánh sáng giữ nguyên. "
                  "Kéo thanh ở tấm đầu, cả loạt nhận theo. Tích <b>Smart Deflicker</b> nếu ảnh bị nháy đèn LED.",
          "learn": "Smart Denoise"},
-        {"target": lambda: _qsec(m, "export"), "title": "Xuất & gửi",
+        {"target": lambda: _qbox(m, "export"), "prepare": lambda: _qsec(m, "export"), "title": "Xuất & gửi",
          "text": "<b>Ctrl+Shift+E</b> xuất ngay theo thiết lập lần trước, tab <b>Export</b> để đặt chi tiết "
                  "(cỡ ảnh, tên file, watermark). Có upload <b>FTP</b> tự động.",
          "learn": "Tab Export"},
@@ -95,7 +98,7 @@ def develop(m):
          "learn": "Panel trái"},
         {"target": lambda: dt.hist, "title": "Histogram",
          "text": "Phân bố sáng tối của ảnh. Kéo ngang trên biểu đồ để chỉnh vùng tối / sáng; tam giác ở góc báo "
-                 "vùng cháy sáng hoặc bệt đen.",
+                 "vùng cháy sáng hoặc bệt đen. Bên dưới là <b>Vectorscope</b>: xem ảnh ám màu gì, da có đúng màu không.",
          "learn": "Histogram"},
         {"target": lambda: dt.tool_btns["crop"].parentWidget(), "title": "Công cụ",
          "text": "<b>Crop</b> (R) cắt & xoay thẳng · <b>Spot</b> (Q) xoá đốm · mắt đỏ · <b>Masking</b> chỉnh riêng "
@@ -107,7 +110,7 @@ def develop(m):
          "learn": "Các panel chỉnh"},
         {"target": lambda: dt.b_ai_tone.parentWidget(), "prepare": lambda: _expand(basic()),
          "title": "✨ AI Auto Tone",
-         "text": "1 click (<b>Ctrl+U</b>): AI nhận diện cảnh và khuôn mặt rồi tự đặt các thanh sáng tối theo "
+         "text": "1 click (<b>Ctrl+U</b>): AI đo sáng toàn khung, rồi tới khuôn mặt, và tự đặt các thanh sáng tối theo "
                  "phong cách CES. <b>Kéo lại thanh theo ý bạn</b>: AI ghi nhớ và lần sau làm giống bạn hơn "
                  "(nút <b>⋯</b> để xem phong cách đã học).",
          "learn": "AI Auto Tone (Develop → Basic, Ctrl+U)"},

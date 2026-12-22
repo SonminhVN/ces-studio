@@ -18,8 +18,10 @@ import numpy as np
 from autoedit import paths
 
 MODEL_FILE = "scene_efficientnet_lite0.tflite"
+INDOOR_FILE = "scene_indoor.npz"
 EMB_LAYER = "efficientnet-lite0/model/head/Squeeze1"
 _net = None
+_indoor = None
 _labels: list[str] = []
 _lock = threading.Lock()
 
@@ -70,6 +72,19 @@ def recognize(rgb, top=3):
     idx = np.argsort(-prob)[:top]
     labs = [(_labels[i] if i < len(_labels) else str(i), float(prob[i])) for i in idx]
     return emb.ravel().astype(np.float32), labs
+
+
+def indoor(emb) -> float:
+    """Xác suất ảnh chụp trong nhà (0..1), tính từ đặc trưng của recognize(). Bộ phân loại tuyến tính học từ 640 ảnh
+    Open Images (trong nhà / ngoài trời, nửa là thể thao) cộng ảnh sân đêm; đúng 96 % khi kiểm chéo."""
+    global _indoor
+    if _indoor is None:
+        p = paths.model(INDOOR_FILE)
+        if not os.path.isfile(p):
+            return 0.0
+        with np.load(p) as z:
+            _indoor = z["w"].astype(np.float32), float(z["b"])
+    return float(1 / (1 + np.exp(-(np.dot(_indoor[0], emb) + _indoor[1]))))
 
 
 def label_vi(name: str) -> str:

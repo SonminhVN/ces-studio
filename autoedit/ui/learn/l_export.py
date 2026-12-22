@@ -79,7 +79,7 @@ def chapters(m):
              "text": "Bật để mọi ảnh trong nhóm được làm da khi xuất. Tích công cụ muốn dùng, bấm <b>Cài đặt...</b> để sang tab Retouch chỉnh mức trên ảnh thật, "
                      "bấm xác nhận thì app đưa bạn về lại đây."},
             {"title": "Watermarking", "target": body("watermark"), "also": out, "prepare": sec("watermark", k_wm=True), "learn": "Watermark Editor",
-             "text": "Gắn logo CLB hoặc chữ bản quyền. Nút <b>Sửa...</b> mở Watermark Editor để đặt vị trí, cỡ, độ mờ và lưu nhiều mẫu."},
+             "text": "Gắn logo CES hoặc chữ bản quyền. Nút <b>Sửa...</b> mở Watermark Editor để đặt vị trí, cỡ, độ mờ và lưu nhiều mẫu."},
         ]},
         {"title": "Thông tin file và sau khi xuất", "steps": [
             {"title": "Metadata", "target": body("metadata"), "prepare": sec("metadata"), "learn": learn,

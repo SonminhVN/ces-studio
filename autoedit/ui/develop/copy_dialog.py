@@ -49,7 +49,7 @@ QCheckBox:disabled { color:#777; }
 class GroupDialog(QDialog):
     """GroupDialog(tiêu đề, các mục đang chọn, parent, name_field=True khi tạo preset, ok_text="Copy"...)."""
 
-    def __init__(self, title, preset, parent=None, name_field=False, ok_text="OK"):
+    def __init__(self, title, preset, parent=None, name_field=False, ok_text="OK", note=""):
         super().__init__(parent)
         self.setObjectName("copyDlg")
         self.setStyleSheet(CSS)
@@ -57,6 +57,10 @@ class GroupDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 12, 14, 12)
         self.e_name = self.e_folder = None
+        if note:
+            head = QLabel(note)
+            head.setObjectName("copyNote")
+            lay.addWidget(head)
         if name_field:
             f = QFormLayout()
             self.e_name = QLineEdit()

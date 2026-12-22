@@ -12,7 +12,7 @@ Phần mềm Windows để lọc, chỉnh màu, khử nhiễu, ghép thiết k�
 
 ## Cài đặt
 
-Vào mục **Releases**, tải `AutoPhotoDesk_Setup_<phiên bản>.exe` rồi nhấp đúp. Không cần quyền Admin. File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**.
+Vào mục **Releases**, tải `CES_Studio_Setup_<phiên bản>.exe` rồi nhấp đúp. Không cần quyền Admin. File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**.
 
 Mới dùng lần đầu: bấm **🎓 Learn** ở đầu cột trái tab Culling để học trên ảnh demo. Rê chuột lên một công cụ rồi để yên để xem nó làm gì. Hướng dẫn đầy đủ: [HUONG_DAN.md](HUONG_DAN.md).
 
@@ -38,7 +38,18 @@ Cấu trúc mã nguồn: [KIEN_TRUC.md](KIEN_TRUC.md).
 
 ## Ra bản mới
 
-1. Đổi `APP_VERSION` trong `autoedit/__init__.py` và `$AppVersion` trong `tools/installer/cai_dat.ps1`.
+1. Đổi số phiên bản. Sửa lỗi thì tăng số cuối (1.1.0 → 1.1.1):
+
+   ```bash
+   python tools/doi_phien_ban.py sua
+   ```
+
+   Có tính năng mới thì tăng số giữa (1.1.1 → 1.2.0):
+
+   ```bash
+   python tools/doi_phien_ban.py tinh-nang
+   ```
+
 2. Đẩy lên nhánh `main`. GitHub Actions tự đóng gói, chạy thử trên Windows, tạo file cài đặt và đăng ở mục Releases. Có thể chạy tay ở **Actions → Build installer → Run workflow**.
 
 Đóng gói trên máy của bạn thì nhấp đúp `Dong_Goi_EXE.bat`.

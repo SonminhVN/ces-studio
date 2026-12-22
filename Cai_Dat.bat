@@ -1,10 +1,10 @@
 @echo off
 REM ================================================================
-REM  CAI DAT Auto Photo Desk - nhap dup la xong (khong can quyen Admin)
+REM  CAI DAT CES Studio - nhap dup la xong (khong can quyen Admin)
 REM  - Thu muc ma nguon: tu tim / tu cai Python, cai thu vien, tao shortcut
-REM  - Thu muc dist da dong goi (co AutoPhotoDesk.exe): chep app, tao shortcut
-REM  Cai vao %LOCALAPPDATA%\AutoPhotoDesk. Cai de ban moi van giu config.json, presets, logo.
-REM  Go cai dat: Go_Cai_Dat.bat hoac Settings - Apps - Auto Photo Desk.
+REM  - Thu muc dist da dong goi (co CES Studio.exe): chep app, tao shortcut
+REM  Cai vao %LOCALAPPDATA%\CES Studio. Cai de ban moi van giu config.json, presets, logo.
+REM  Go cai dat: Go_Cai_Dat.bat hoac Settings - Apps - CES Studio.
 REM ================================================================
 set "PS1=%~dp0tools\installer\cai_dat.ps1"
 if not exist "%PS1%" (

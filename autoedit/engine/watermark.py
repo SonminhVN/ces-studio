@@ -2,7 +2,7 @@
 
 Một watermark là dict `spec` (khoá xem DEFAULT):
   style "text"  : chữ (nhiều dòng), font (family + style), căn lề, màu, bóng đổ (opacity / offset / radius / angle)
-  style "graphic": ảnh PNG (giữ nền trong suốt) hoặc JPG; image "@logo" = logo CLB trong Cài đặt
+  style "graphic": ảnh PNG (giữ nền trong suốt) hoặc JPG; image "@logo" = logo CES trong Cài đặt
   hiệu ứng chung : opacity, size (proportional % bề rộng ảnh | fit | fill), inset ngang / dọc (% cạnh ảnh),
                    anchor 9 điểm (tl tc tr / ml mc mr / bl bc br), rotate (0 / 90 / 180 / 270 độ, theo chiều kim đồng hồ)
 apply(rgb, spec) -> (ảnh đã gắn, khung (x, y, w, h)).
@@ -44,11 +44,11 @@ DEFAULT = {
     "rotate": 0,
 }
 ANCHORS = ["tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br"]
-# Watermark có sẵn (ngoài "Logo CLB theo Cài đặt" = cách gắn logo cũ, khoá "auto" trong thiết lập xuất)
+# Watermark có sẵn (ngoài "Logo CES theo Cài đặt" = cách gắn logo cũ, khoá "auto" trong thiết lập xuất)
 BUILTIN = {
     "Bản quyền đơn giản (chữ)": {"style": "text", "text": "© Ban điều hành Thể thao Nhân văn CES", "font_style": "Regular", "size": 18,
                                  "anchor": "br", "inset_h": 2, "inset_v": 2, "opacity": 85},
-    "Logo CLB góc dưới phải": {"style": "graphic", "image": "@logo", "size": 12, "anchor": "br",
+    "Logo CES góc dưới phải": {"style": "graphic", "image": "@logo", "size": 12, "anchor": "br",
                                "inset_h": 2.5, "inset_v": 2.5},
 }
 TEXT_BASE = 160                  # cỡ chữ dựng gốc (px) trước khi co theo ảnh

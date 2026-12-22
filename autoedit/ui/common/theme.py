@@ -72,7 +72,9 @@ def dev_css(root="#devRoot"):
 {root} QCheckBox::indicator:hover {{ border-color:#a0a0a0; }}
 {root} QCheckBox::indicator:checked, {root} QListWidget::indicator:checked {{ background:#c8c8c8;
   border-color:#dedede; image:url("{_u('check.png')}"); }}
-{root} QCheckBox::indicator:disabled {{ border-color:#444; }}
+{root} QCheckBox:disabled, {root} QRadioButton:disabled {{ color:#646464; }}
+{root} QCheckBox::indicator:disabled {{ border-color:#444; background:#282828; }}
+{root} QCheckBox::indicator:checked:disabled {{ background:#5a5a5a; border-color:#5a5a5a; }}
 {root} QRadioButton::indicator {{ width:10px; height:10px; border:1px solid #6e6e6e; border-radius:6px;
   background:#1f1f1f; }}
 {root} QRadioButton::indicator:checked {{ background:qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,

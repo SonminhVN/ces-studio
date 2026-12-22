@@ -1,12 +1,13 @@
 ﻿; =====================================================================================================
-;  File cài đặt Auto Photo Desk (AutoPhotoDesk_Setup_<phiên bản>.exe) — giống các app thương mại:
+;  File cài đặt CES Studio (CES_Studio_Setup_<phiên bản>.exe) — giống các app thương mại:
 ;  trình cài tiếng Việt có hình, chọn thư mục, chọn shortcut, gỡ trong Settings → Apps.
 ;
 ;  Dong_Goi_EXE.bat tự biên dịch file này sau khi PyInstaller xong (cần NSIS 3: winget install NSIS.NSIS).
-;  Biên dịch tay:  makensis /DDIST=<đường dẫn dist\AutoPhotoDesk> /DVERSION=1.0.1 tools\installer\AutoPhotoDesk.nsi
+;  Biên dịch tay:  makensis "/DDIST=<đường dẫn dist\CES Studio>" /DVERSION=<phiên bản> tools\installer\CES_Studio.nsi
 ;
-;  * Cài cho tài khoản hiện tại, không cần quyền Admin: %LOCALAPPDATA%\AutoPhotoDesk
+;  * Cài cho tài khoản hiện tại, không cần quyền Admin: %LOCALAPPDATA%\CES Studio
 ;  * Cài đè bản mới giữ nguyên config.json (cài đặt, FTP), presets\, logo\, ref\, splash_logo.png.
+;  * Máy có bản 1.0.1 trở về trước (tên cũ AutoPhotoDesk): chuyển cả thư mục cũ sang CES Studio, không mất gì.
 ;  * Gỡ: hỏi giữ lại cài đặt hay xoá sạch. Không đụng tới ảnh và thư mục .autoedit của người dùng.
 ;  * Chạy im lặng: Setup.exe /S  (gỡ im lặng: uninstall.exe /S giữ cài đặt).
 ; =====================================================================================================
@@ -17,19 +18,22 @@ ManifestDPIAware true
 RequestExecutionLevel user
 
 !ifndef DIST
-  !define DIST "..\..\dist\AutoPhotoDesk"
+  !define DIST "..\..\dist\CES Studio"
 !endif
 !ifndef VERSION
-  !define VERSION "1.0.1"
+  !searchparse /file "..\..\autoedit\__init__.py" 'APP_VERSION = "' VERSION '"'
 !endif
 !ifndef OUTDIR
   !define OUTDIR "..\..\dist"
 !endif
 
 !define APPNAME "CES Studio"
-!define EXE "AutoPhotoDesk.exe"
+!define EXE "CES Studio.exe"
 !define PUBLISHER "Ban điều hành Thể thao Nhân văn CES"
-!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AutoPhotoDesk"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CES Studio"
+; bản 1.0.1 trở về trước cài dưới tên này
+!define OLD_NAME "AutoPhotoDesk"
+!define OLD_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${OLD_NAME}"
 !define ROOT "..\.."
 
 !include "MUI2.nsh"
@@ -39,8 +43,8 @@ RequestExecutionLevel user
 !include "x64.nsh"
 
 Name "${APPNAME}"
-OutFile "${OUTDIR}\AutoPhotoDesk_Setup_${VERSION}.exe"
-InstallDir "$LOCALAPPDATA\AutoPhotoDesk"
+OutFile "${OUTDIR}\CES_Studio_Setup_${VERSION}.exe"
+InstallDir "$LOCALAPPDATA\${APPNAME}"
 InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 BrandingText "${APPNAME} ${VERSION} · ${PUBLISHER}"
 ShowInstDetails show
@@ -95,17 +99,27 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "© ${PUBLISHER}"
 ; Đóng app đang chạy (hỏi trước). $0 = 1 nếu người dùng huỷ.
 !macro CLOSE_APP UN
 Function ${UN}CloseApp
+  StrCpy $3 "${EXE}"
+  Call ${UN}CloseOne
+  ${If} $0 == 0
+    StrCpy $3 "${OLD_NAME}.exe"
+    Call ${UN}CloseOne
+  ${EndIf}
+FunctionEnd
+
+Function ${UN}CloseOne
   StrCpy $0 0
-  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${EXE}" /NH'
+  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq $3" /NH'
   Pop $1
   Pop $2
-  ${${UN}WordFind} "$2" "${EXE}" "E+1{" $3
+  ClearErrors
+  ${${UN}WordFind} "$2" "$3" "E+1{" $4
   IfErrors done
   MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "${APPNAME} đang mở.$\r$\nBấm OK để đóng app và tiếp tục (ảnh và thiết kế đã tự lưu)." /SD IDOK IDOK kill
   StrCpy $0 1
   Goto done
   kill:
-    nsExec::Exec 'taskkill /F /IM ${EXE}'
+    nsExec::Exec 'taskkill /F /IM "$3"'
     Pop $1
     Sleep 1500
   done:
@@ -122,9 +136,74 @@ FunctionEnd
 ; Thư mục cài luôn có tên riêng (tránh cài thẳng vào Desktop / ổ C rồi lúc gỡ xoá nhầm).
 Function DirLeave
   ${GetFileName} "$INSTDIR" $0
-  ${If} $0 != "AutoPhotoDesk"
-    StrCpy $INSTDIR "$INSTDIR\AutoPhotoDesk"
+  ${If} $0 != "${APPNAME}"
+    StrCpy $INSTDIR "$INSTDIR\${APPNAME}"
   ${EndIf}
+FunctionEnd
+
+Var OldDir      ; thư mục của bản cũ (AutoPhotoDesk), rỗng nếu không có
+
+Function FindOld
+  ReadRegStr $OldDir HKCU "${OLD_KEY}" "InstallLocation"
+  ${If} $OldDir == ""
+    StrCpy $OldDir "$LOCALAPPDATA\${OLD_NAME}"      ; đã gỡ nhưng giữ lại cài đặt
+  ${EndIf}
+  ${IfNot} ${FileExists} "$OldDir\config.json"
+  ${OrIf} ${FileExists} "$OldDir\.git\*.*"         ; chạy từ thư mục mã nguồn: không đụng tới
+    StrCpy $OldDir ""
+  ${EndIf}
+  ; bản cũ nằm ở ổ khác thì bản mới cũng về đó (trừ khi người dùng đã chỉ định thư mục)
+  ${If} $OldDir != ""
+  ${AndIf} $INSTDIR == "$LOCALAPPDATA\${APPNAME}"
+    ${GetParent} "$OldDir" $0
+    StrCpy $INSTDIR "$0\${APPNAME}"
+  ${EndIf}
+FunctionEnd
+
+; Chuyển bản cũ sang thư mục mới: đổi tên cả thư mục; không đổi được (đang mở trong Explorer...) thì chép dữ liệu.
+Function MoveOld
+  ${If} $OldDir == ""
+  ${OrIf} $OldDir == $INSTDIR
+    Return
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\config.json"        ; đã có bản mới đang dùng: không ghi đè
+    Return
+  ${EndIf}
+  DetailPrint "Chuyển cài đặt, preset, logo từ $OldDir"
+  ${GetParent} "$INSTDIR" $0
+  CreateDirectory "$0"
+  RMDir "$INSTDIR"                                   ; chỉ xoá được khi thư mục rỗng
+  ClearErrors
+  Rename "$OldDir" "$INSTDIR"
+  ${If} ${Errors}
+    CreateDirectory "$INSTDIR"
+    ClearErrors
+    CopyFiles /SILENT "$OldDir\config.json" "$INSTDIR"
+    ${If} ${FileExists} "$OldDir\splash_logo.png"
+      CopyFiles /SILENT "$OldDir\splash_logo.png" "$INSTDIR"
+    ${EndIf}
+    ${If} ${FileExists} "$OldDir\presets\*.*"
+      CopyFiles /SILENT "$OldDir\presets" "$INSTDIR"
+    ${EndIf}
+    ${If} ${FileExists} "$OldDir\logo\*.*"
+      CopyFiles /SILENT "$OldDir\logo" "$INSTDIR"
+    ${EndIf}
+    ${If} ${FileExists} "$OldDir\ref\*.*"
+      CopyFiles /SILENT "$OldDir\ref" "$INSTDIR"
+    ${EndIf}
+    ${If} ${Errors}
+    ${OrIfNot} ${FileExists} "$INSTDIR\config.json"
+      DetailPrint "Chưa chép hết được: giữ nguyên thư mục cũ $OldDir"
+      Return
+    ${EndIf}
+    ; đã chép đủ: dọn chương trình cũ, dữ liệu cũ vẫn để lại
+    RMDir /r "$OldDir\_internal"
+    Delete "$OldDir\${OLD_NAME}.exe"
+    Delete "$OldDir\uninstall.exe"
+  ${EndIf}
+  DeleteRegKey HKCU "${OLD_KEY}"
+  Delete "$DESKTOP\${APPNAME}.lnk"                   ; shortcut đang trỏ tới file .exe tên cũ, tạo lại ở dưới
+  Delete "$SMPROGRAMS\${APPNAME}.lnk"
 FunctionEnd
 
 Function .onInit
@@ -133,12 +212,13 @@ Function .onInit
     MessageBox MB_OK|MB_ICONSTOP "${APPNAME} cần Windows 64-bit." /SD IDOK
     Abort
   ${EndIf}
-  System::Call 'kernel32::CreateMutex(p 0, i 0, t "AutoPhotoDeskSetupMutex") p .r1 ?e'
+  System::Call 'kernel32::CreateMutex(p 0, i 0, t "CESStudioSetupMutex") p .r1 ?e'
   Pop $0
   ${If} $0 == 183
     MessageBox MB_ICONINFORMATION "Trình cài đặt ${APPNAME} đang chạy rồi."
     Abort
   ${EndIf}
+  Call FindOld
 FunctionEnd
 
 ; ----------------------------------------------------------------- phần cài
@@ -149,11 +229,13 @@ Section "${APPNAME} (bắt buộc)" SecApp
     Abort "Đã huỷ: ${APPNAME} đang mở."
   ${EndIf}
 
+  Call MoveOld
   SetOutPath "$INSTDIR"
   ; xoá chương trình bản cũ để không sót file thừa (dữ liệu người dùng giữ nguyên)
   DetailPrint "Xoá chương trình bản cũ (nếu có)..."
   RMDir /r "$INSTDIR\_internal"
   Delete "$INSTDIR\${EXE}"
+  Delete "$INSTDIR\${OLD_NAME}.exe"
   ; bản cài trước bằng Cai_Dat.bat (dạng mã nguồn)
   RMDir /r "$INSTDIR\.venv"
   RMDir /r "$INSTDIR\autoedit"
@@ -184,7 +266,7 @@ Section "${APPNAME} (bắt buộc)" SecApp
   FileClose $1
 
   ; Start Menu luôn có (giống app thương mại); Desktop tuỳ chọn ở phần dưới
-  Delete "$SMPROGRAMS\Auto Photo Desk.lnk"   ; shortcut tên cũ
+  Delete "$SMPROGRAMS\Auto Photo Desk.lnk"   ; shortcut tên cũ nhất
   CreateShortcut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
 
   ; Settings → Apps

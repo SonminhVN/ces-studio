@@ -11,11 +11,10 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QObject, QThreadPool, QTimer, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QKeySequence, QPalette, QPixmap, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFrame,
-                               QHBoxLayout, QLabel, QLineEdit, QListView, QMainWindow, QMessageBox, QPlainTextEdit,
-                               QProgressBar, QPushButton, QScrollArea, QSlider, QSplitter, QTabBar, QTabWidget,
-                               QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtGui import QAction, QColor, QKeySequence, QPalette, QPixmap, QShortcut, QTextCursor
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout,
+                               QLabel, QLineEdit, QListView, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
+                               QPushButton, QSlider, QSplitter, QTabBar, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from autoedit import APP_NAME, paths
 from autoedit.engine import colorprofile as cp
@@ -40,7 +39,7 @@ from autoedit.ui.export.export_tab import ExportPage
 from autoedit.ui.edit.edit_module import EditModule
 from autoedit.ui.main_jobs import JobsMixin
 from autoedit.ui.culling.quick_develop import QuickDevelop
-from autoedit.ui.common.shell import ActionButton, IngestDialog, ModuleHeader, PMPanel, PM_CSS, RatingColorFilter
+from autoedit.ui.common.shell import ActionButton, IngestDialog, ModuleHeader, PMPanel, PM_CSS, PanelColumn, RatingColorFilter
 from autoedit.ui.common.widgets import (FilterProxy, ItemRole, LoadTask, PhotoModel, PreviewWidget, ThumbCache,
                                         ThumbDelegate, _Sig, pil_to_qimage, rgb_to_qimage)
 
@@ -212,7 +211,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             tip="Sửa caption, tiêu đề, từ khoá, bản quyền... cho một hoặc nhiều ảnh")
         act("export", "⇪  Xuất... (tab Export)\tCtrl+Alt+Shift+E", lambda: self.open_export())
         act("export_prev", "⇪  Xuất ngay theo thiết lập lần trước\tCtrl+Shift+E", self.export_previous)
-        act("del_rej", "🗑  Xoá ảnh bị loại...\tCtrl+Backspace", self.delete_rejected,
+        act("del_rej", "🗑  Xoá ảnh bị loại...\tDelete", self.delete_rejected,
             tip="Xoá các ảnh bị loại (cờ ✕) khỏi danh sách hoặc chuyển vào Thùng rác")
         act("export_tag", "⇪  Xuất tất cả ảnh đã Tag", self.export_tagged, "Ctrl+Alt+X")
         act("ftp_up", "⇧  FTP: upload ảnh đang chọn\tCtrl+U", lambda: self.upload_items(self.selected_items()))
@@ -232,6 +231,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             tip="Đọc chỉnh màu Lightroom lưu trong ảnh (hoặc file .xmp cạnh ảnh) cho các ảnh đang chọn")
         act("camcal", "📷  Hiệu chỉnh màu theo máy...", lambda: CameraDialog(self).exec())
         act("settings", "⚙  Cài đặt...", self.settings)
+        act("fullscreen", "Toàn màn hình (ẩn cả thanh Windows)", self.toggle_window_fs, "F11")
         act("quit", "Thoát", self.close, "Ctrl+Q")
 
     def _ui_modules(self):
@@ -317,27 +317,17 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
 
     def _ui_left(self):
         """Cột trái: nút Learn, Thao tác nhanh, Lọc hỗ trợ, Quick Develop, Tác vụ."""
-        left = QSplitter(Qt.Vertical)
-        left.setChildrenCollapsible(False)
+        left = self.left_col = PanelColumn("#pmQuick,#quickDev{background:#282828}")
         lp = self.cfg["app"].get("left_panels", {})
-
-        def scrolled(w, css=""):
-            sc = QScrollArea()
-            sc.setWidgetResizable(True)
-            sc.setFrameShape(QFrame.NoFrame)
-            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-            sc.setWidget(w)
-            sc.setStyleSheet("QScrollArea{background:#282828;border:none}" + css)
-            return sc
 
         def lpanel(key, title, body, dflt=True):
             pnl = PMPanel(title, body, collapsible=True, expanded=lp.get(key, dflt))
             pnl.expandedChanged.connect(lambda on, key=key: self._left_panel_saved(key, on))
-            left.addWidget(pnl)
+            left.add(pnl)
             return pnl
         quick, colors = self._ui_quick()
         tasks = self._ui_tasks()
-        self.lp_quick = lpanel("quick", "Thao tác nhanh", scrolled(quick, " #pmQuick{background:#282828}"))
+        self.lp_quick = lpanel("quick", "Thao tác nhanh", quick)
         # --- Lọc hỗ trợ (Assisted Culling) thu gọn được, như panel của Library trong LrC
         self.cull_panel = CullPanel(self)
         self.cull_panel.add_color_widget(colors)
@@ -345,13 +335,12 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         cbl = QVBoxLayout(cp_box)
         cbl.setContentsMargins(0, 0, 0, 0)
         cbl.setSpacing(0)
-        cbl.addWidget(scrolled(self.cull_panel), 1)
-        cbl.addWidget(self.cull_panel.runbar)        # thanh Chạy lọc luôn hiện ở đáy panel
+        cbl.addWidget(self.cull_panel)
+        cbl.addWidget(self.cull_panel.runbar)
         self.lp_cull = lpanel("cull", "Lọc hỗ trợ (Assisted Culling)", cp_box)
         self.quick_dev = QuickDevelop(self)
-        self.lp_qd = lpanel("qd", "Quick Develop", scrolled(self.quick_dev, "#quickDev{background:#282828}"), False)
+        self.lp_qd = lpanel("qd", "Quick Develop", self.quick_dev, False)
         self.lp_tasks = lpanel("tasks", "Tác vụ", tasks)
-        left.setSizes([300, 380, 260, 170])
         left.setMinimumWidth(285)
 
         self.b_learn = QPushButton("🎓  Learn: học dùng từng công cụ")
@@ -421,6 +410,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         ph.setContentsMargins(8, 2, 6, 2)
         ph.addWidget(QLabel("Preset khi nhập:"))
         self.c_ingest_preset = QComboBox()
+        self.c_ingest_preset.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)   # tên dài không nới rộng cột
+        self.c_ingest_preset.setMinimumContentsLength(8)
         self.c_ingest_preset.setToolTip("Preset Develop tự áp cho mọi ảnh mới ngay khi nhập (Ingest / Live Ingest)")
         self.c_ingest_preset.activated.connect(lambda _i: self.set_ingest_preset(self.c_ingest_preset.currentData()))
         ph.addWidget(self.c_ingest_preset, 1)
@@ -445,8 +436,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.k_logo = QCheckBox("Gắn logo")
         self.k_ontag = QCheckBox("Xuất ngay khi Tag")
         self.k_ftp = QCheckBox("Tự upload FTP sau khi xuất")
-        for k, key in ((self.k_crop, "auto_crop"), (self.k_color, "auto_color"), (self.k_logo, "auto_logo"),
-                       (self.k_ontag, "export_on_tag"), (self.k_ftp, "auto_ftp")):
+        self.mode_boxes = ((self.k_crop, "auto_crop"), (self.k_color, "auto_color"), (self.k_logo, "auto_logo"),
+                           (self.k_ontag, "export_on_tag"), (self.k_ftp, "auto_ftp"))
+        for k, key in self.mode_boxes:
             k.setChecked(bool(a.get(key)))
             k.toggled.connect(self.on_options_changed)
             mf.addWidget(k)
@@ -529,7 +521,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.c_show = QComboBox()
         for k, v in SHOW:
             self.c_show.addItem(v, k)
-        self.c_show.currentIndexChanged.connect(lambda: self.proxy.set_filter(show=self.c_show.currentData()))
+        self.c_show.currentIndexChanged.connect(lambda: self._grid_filter(show=self.c_show.currentData()))
         fl.addWidget(self.c_show)
         self.e_search = QLineEdit()
         self.e_search.setPlaceholderText("Tìm tên, caption...")
@@ -538,12 +530,18 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         fl.addWidget(self.e_search)
         fl.addStretch(1)
         self.rc_filter = RatingColorFilter()
-        self.rc_filter.changed.connect(lambda r, c, f: self.proxy.set_filter(ratings=r, colors=c, flag_filter=f))
+        self.rc_filter.changed.connect(lambda r, c, f: self._grid_filter(ratings=r, colors=c, flag_filter=f))
+        self.rc_filter.b_del.clicked.connect(self.delete_rejected)
         fl.addWidget(self.rc_filter)
         self.l_count = QLabel("")
         fl.addWidget(self.l_count)
         self.pm_bar = fl
         return fb
+
+    def _grid_filter(self, **kw):
+        self.proxy.set_filter(**kw)
+        rc = self.rc_filter
+        rc.b_del.setVisible(self.c_show.currentData() == "rejected" or any(f.key == "reject" and f.isChecked() for f in rc.flags))
 
     def _ui_grid(self):
         """Lưới ảnh (contact sheet)."""
@@ -565,6 +563,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.thumbs.display = self.delegate.size
         self.view.setItemDelegate(self.delegate)
         self.view.selectionModel().currentChanged.connect(self.on_current_changed)
+        self.pick_order = {}                       # đường dẫn các ảnh đang chọn, theo thứ tự được chọn
+        self.prev_path = None                      # ảnh xem ngay trước ảnh hiện tại
+        self.view.selectionModel().selectionChanged.connect(self._note_picks)
         self.view.selectionModel().selectionChanged.connect(lambda *_: (self.update_status(), self.smart_kick()))
         self.view.doubleClicked.connect(lambda _: self.toggle_big_preview())
 
@@ -679,7 +680,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         et = self.develop_tab
         item(m, "Copy thiết lập chỉnh màu...\tCtrl+Shift+C", et.copy_settings)
         item(m, "Paste thiết lập\tCtrl+Shift+V", et.paste_settings)
-        item(m, "Quick Sync sang ảnh đang chọn\tCtrl+Alt+S", lambda: et.sync(dialog=False))
+        item(m, "Quick Sync: ảnh chọn trước → ảnh chọn sau...\tCtrl+Alt+S", et.quick_sync)
         m.addSeparator()
         m.addAction(A["settings"])
         m = mb.addMenu("&Image")
@@ -730,6 +731,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.acts["smaller"] = item(m, "Thu nhỏ ô ảnh", lambda: self.sl_size.setValue(self.sl_size.value() - 20),
                                     "Ctrl+-")
         self.acts["pane"] = self.act_pane
+        m.addSeparator()
+        item(m, "Hiện / ẩn Vectorscope (Develop)", lambda: self.develop_tab.scope.show_scope(not self.develop_tab.scope.state.get("show", True)))
+        m.addAction(A["fullscreen"])
         m = mb.addMenu("&Tools")
         item(m, "Smart Deflicker: dò nháy đèn mọi ảnh trong thư mục", self.flicker_scan)
         for k in ("cull", "eyes", "preset", "camcal"):
@@ -788,12 +792,12 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         sc("Ctrl+Shift+C", et.copy_settings)
         sc("Ctrl+Shift+V", et.paste_settings)
         sc("Ctrl+Shift+S", lambda: et.sync(dialog=True))
-        sc("Ctrl+Alt+S", lambda: et.sync(dialog=False))
+        sc("Ctrl+Alt+S", et.quick_sync)
         sc("Ctrl+Alt+V", et.paste_previous)
         sc("Ctrl+Shift+R", lambda: (rt() if self.in_retouch() else et).reset_selected())
         sc("Ctrl+Shift+E", self.export_shortcut)        # xuất ngay theo thiết lập lần trước (không hỏi)
         sc("Ctrl+Alt+Shift+E", lambda: self.open_export())
-        sc("Ctrl+Backspace", lambda: self.delete_rejected() if self.in_culling() else None)
+        sc("Ctrl+Backspace", self._ctrl_backspace)
         sc("S", lambda: self.toggle_stack() if (self.in_culling() or self.in_edit()) else None)
         sc("I", lambda: self.edit_caption() if self.in_culling() else None)
         sc("Ctrl+I", lambda: self.focus_caption() if self.in_culling() else None)
@@ -814,9 +818,30 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
                 s.activated.connect(fn)
                 s.setEnabled(self.in_edit())
                 self._dev_only_sc.append(s)
+            # Delete: chỉ bật ở Culling (Develop, Edit dùng phím này để xoá mask, vết sửa, lớp)
+            self._cull_del = QShortcut(QKeySequence("Delete"), self)
+            self._cull_del.setContext(Qt.WindowShortcut)
+            self._cull_del.activated.connect(self.delete_rejected)
+            self._cull_del.setEnabled(self.in_culling())
         if host is not self:
+            sc("Delete", lambda: self.delete_rejected() if self.in_culling() else None)
             sc("Left", lambda: self.move_current(-1))
             sc("Right", lambda: self.move_current(1))
+
+    def _ctrl_backspace(self):
+        """Đang gõ chữ thì Ctrl+Backspace xoá một từ như mọi ô nhập, ngoài ra là xoá ảnh bị loại (Culling)."""
+        fw = QApplication.focusWidget()
+        if isinstance(fw, QLineEdit) and not fw.isReadOnly():
+            if not fw.hasSelectedText():
+                fw.cursorWordBackward(True)
+            fw.del_()
+        elif isinstance(fw, QPlainTextEdit) and not fw.isReadOnly():
+            c = fw.textCursor()
+            if not c.hasSelection():
+                c.movePosition(QTextCursor.PreviousWord, QTextCursor.KeepAnchor)
+            c.removeSelectedText()
+        elif self.in_culling():
+            self.delete_rejected()
 
     def save_cfg(self):
         save_config(self.cfg)
@@ -837,18 +862,22 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         return self.c_mode.currentData()
 
     def apply_mode_ui(self):
+        """Ô mà chế độ đang chọn không cho đổi: làm mờ và hiện đúng điều đang áp dụng. Lựa chọn của bạn vẫn nằm trong
+        cfg, về lại chế độ cũ là có lại."""
         m = self.mode()
         full = m == "full"
         manual = m == "manual"
-        for k in (self.k_crop, self.k_logo):
-            k.setEnabled(not full)
-        self.k_crop.setEnabled(m == "partial")
-        self.k_color.setEnabled(not manual)
-        self.k_ontag.setEnabled(not full)
+        lock = {"manual": {"auto_crop": False, "auto_color": False, "export_on_tag": False},
+                "full": {"auto_crop": True, "auto_logo": True, "export_on_tag": False}}.get(m, {})
+        for k, key in self.mode_boxes:
+            k.blockSignals(True)
+            k.setEnabled(key not in lock)
+            k.setChecked(bool(lock.get(key, self.cfg["app"].get(key))))
+            k.blockSignals(False)
         if full:
             self.statusBar().showMessage("Full Auto: ảnh mới tự lọc và crop. Logo, màu (nếu tích) áp khi bạn bấm Xuất", 5000)
         elif manual:
-            self.statusBar().showMessage("Thủ công: chỉ áp crop tay (và logo nếu bật) khi xuất", 5000)
+            self.statusBar().showMessage("Thủ công: các ô tự động bị khoá. Khi xuất chỉ áp crop tay, và logo nếu bật", 5000)
 
     def effective(self):
         """Tuỳ chọn xử lý đang áp dụng theo chế độ."""
@@ -917,7 +946,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         b.setVisible(s is not None)
         b.setText(("Không dùng " if word != "gợi ý" else "Bỏ ") + word if cls.same_crop(crop, s) else "Dùng " + word)
         b.setToolTip("Không dùng crop gợi ý, lấy lại cả ảnh" if cls.same_crop(crop, s) else
-                     "Áp khung app gợi ý theo chủ thể (khung vàng nét đứt khi đang crop), sau đó vẫn kéo sửa được")
+                     "Áp khung app gợi ý theo chủ thể (khung vàng nét đứt trên ảnh), sau đó vẫn kéo sửa được")
 
     @staticmethod
     def same_crop(a, b):
@@ -1012,6 +1041,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
     def on_tab_changed(self, idx):
         QTimer.singleShot(600, lambda: self.maybe_tour(self.TOUR_NAMES[idx]))
         dev = self.tabs.widget(idx) is self.develop_tab
+        self._cull_del.setEnabled(self.in_culling())
         # khung crop đang kéo dở ở tab vừa rời: áp luôn, để tab mới thấy đúng crop
         if self.tabs.widget(idx) is not self.culling_page:
             self.preview.exit_crop(apply=True)
@@ -1058,10 +1088,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         return self.tabs.currentWidget() is self.culling_page
 
     def on_options_changed(self):
-        a = self.cfg["app"]
-        a.update(auto_crop=self.k_crop.isChecked(), auto_color=self.k_color.isChecked(),
-                 auto_logo=self.k_logo.isChecked(), export_on_tag=self.k_ontag.isChecked(),
-                 auto_ftp=self.k_ftp.isChecked())
+        self.cfg["app"].update({key: k.isChecked() for k, key in self.mode_boxes if k.isEnabled()})
         self.save_cfg()
         self.refresh_preview()
 
@@ -1479,6 +1506,23 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
                 items = [cur.data(ItemRole)]
         return items
 
+    def _note_picks(self, added, removed):
+        for i in removed.indexes():
+            if it := i.data(ItemRole):
+                self.pick_order.pop(it.path, None)
+        for i in added.indexes():
+            if it := i.data(ItemRole):
+                self.pick_order.pop(it.path, None)
+                self.pick_order[it.path] = True
+
+    def picked_first(self, items):
+        """Ảnh được chọn trước nhất trong `items` (không theo thứ tự sắp xếp). Chỉ một ảnh: ảnh xem ngay trước nó."""
+        by = {i.path: i for i in items}
+        if len(items) > 1:
+            return next((by[p] for p in self.pick_order if p in by), items[0])
+        prev = self.catalog.by_path.get(self.prev_path) if self.catalog and self.prev_path else None
+        return prev if prev is not None and prev.path not in by else None
+
     def _touch(self, items):
         for it in items:
             self.model.changed(it.path)
@@ -1643,6 +1687,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         if old is not None and old is not it:
             self.preview.exit_crop(apply=True)       # đang kéo khung crop: áp cho ảnh cũ, như LrC
             self.reexport_stale([old])
+            self.prev_path = old.path
         self.current_path = it.path if it else None
         self._unpin(it)
         self.develop_tab.load_item(it)
@@ -1727,7 +1772,10 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             if pm is None:
                 return
             self.preview.full_size = None
-            self.preview.set_image(pm, edited=True)
+            c = self.item_crop(it)                      # bản chỉnh đã cắt theo crop thì khung gợi ý không còn chỗ vẽ
+            whole = not c or (c[2] > 0.985 and c[3] > 0.985)
+            self.preview.show_suggest = False
+            self.preview.set_image(pm, suggest=self.suggest_crop(it) if whole else None, edited=True)
         else:
             pm = self.preview_cache.get(("orig", it.path)) or self.preview_cache.get(("fast", it.path))
             if pm is None:
@@ -1738,7 +1786,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             if (fw > fh) != (pm.width() > pm.height()):
                 fw, fh = fh, fw
             self.preview.full_size = (fw, fh)
-            self.preview.set_image(pm, crop=it.crop, suggest=it.auto_crop, key=it.path)
+            self.preview.set_image(pm, crop=it.crop, suggest=self.suggest_crop(it), key=it.path)
             if self.preview.zoom:
                 fpm = self.preview_cache.get(("full", it.path))
                 if fpm is not None:
@@ -1964,6 +2012,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         folder = self.catalog.folder if self.catalog else "(chưa mở thư mục)"
         self.l_status.setText(f"Chọn {len(sel)} / {n}  ({mb:.1f} MB)   |   Tag {tags} · Loại {rej} · Đã xuất {exp}   |   "
                               f"Live Ingest: {live}   |   {folder}")
+        self.cull_panel.set_rejected(rej)
         self._task("an", done, n, f"{done}/{n}" + (f"  (đang {self.n_analyzing})" if self.n_analyzing else ""))
         self._task("ex", self.n_exporting, 0, f"đang xuất {self.n_exporting} · đã xuất {exp}")
         self._task("ftp", self.n_ftp, 0, f"chờ {self.n_ftp}")
@@ -1988,14 +2037,39 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             self._shown_once = True
             QTimer.singleShot(1200, lambda: self.maybe_tour(self.TOUR_NAMES[self.tabs.currentIndex()]))
 
+    # ------------------------------------------------------------------ mở / đóng cửa sổ
+    def open_window(self):
+        """Mở app: đầy màn hình; lần trước đang bật F11 (ẩn cả thanh Windows) thì mở lại đúng như vậy."""
+        self.showFullScreen() if self.cfg["app"].get("fullscreen") else self.showMaximized()
+
+    def toggle_window_fs(self):
+        if getattr(self.develop_tab, "_fs_state", None) is not None:      # Develop đang chỉ hiện ảnh (phím F): thoát ra trước
+            self.develop_tab.toggle_fullscreen()
+        on = not self.isFullScreen()
+        self.showFullScreen() if on else self.showMaximized()
+        self.cfg["app"]["fullscreen"] = on
+        self.save_cfg()
+
+    def confirm_exit(self):
+        """Hỏi trước khi thoát, kèm việc đang chạy dở sẽ bị dừng. -> True nếu thoát."""
+        left = [f"{n} ảnh {t}" for n, t in ((self.n_files("cp"), "đang chép"), (self.n_exporting, "đang xuất"), (self.n_ftp, "chờ gửi FTP")) if n]
+        box = QMessageBox(QMessageBox.Warning if left else QMessageBox.Question, f"Thoát {APP_NAME}", "Bạn có chắc muốn thoát?", parent=self)
+        box.setInformativeText("Còn " + ", ".join(left) + ". Thoát bây giờ thì phần này dừng lại." if left else
+                               "Ảnh đã chọn, chỉnh màu và thiết kế đều được tự lưu.")
+        go = box.addButton("Thoát", QMessageBox.AcceptRole)
+        stay = box.addButton("Ở lại", QMessageBox.RejectRole)
+        box.setDefaultButton(stay if left else go)
+        box.setEscapeButton(stay)
+        box.exec()
+        return box.clickedButton() is go
+
     def closeEvent(self, e):
+        if not QApplication.instance().isSavingSession() and not self.confirm_exit():     # Windows đang tắt máy thì không hỏi
+            e.ignore()
+            return
         if self.learn is not None:
             self.learn.end(restore_folder=False)          # trả thiết lập thật trước khi lưu
         self.caption_bar.save()
-        n = self.n_files("cp")
-        if n and QMessageBox.question(self, "Đang chép ảnh", f"Còn {n} ảnh chưa chép xong. Vẫn thoát?") != QMessageBox.Yes:
-            e.ignore()
-            return
         self.stop_files("cp")
         if "file_pool" in self.__dict__:
             self.file_pool.waitForDone(60000)           # ghi nốt caption và ảnh đang chép dở
@@ -2053,11 +2127,3 @@ def dark_palette(app):
     app.setPalette(p)
     app.setStyleSheet("QPushButton:checked, QToolButton:checked { background:#4b6ea0; color:white; "
                       "border:1px solid #7fa6dd; }")
-
-
-def main():
-    app = QApplication.instance() or QApplication(sys.argv)
-    dark_palette(app)
-    w = MainWindow()
-    w.show()
-    return app.exec()

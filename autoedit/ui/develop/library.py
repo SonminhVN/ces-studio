@@ -4,6 +4,7 @@ LibraryMixin được DevelopTab kế thừa."""
 from __future__ import annotations
 
 import copy
+import html
 import json
 import os
 import time
@@ -372,6 +373,11 @@ class LibraryMixin:
         return dict(raw), list(PRESET_GROUPS)        # định dạng cũ: dict thiết lập
 
     @staticmethod
+    def _preset_scene(d):
+        """Preset dành cho ảnh trong nhà thì ghi dấu vào ảnh, preset khác thì bỏ dấu cũ."""
+        return {"scene": dv.scene_of(d.get("name"), os.path.basename(os.path.dirname(d.get("path") or "")))}
+
+    @staticmethod
     def _merge_preset(cur, pe, groups):
         """Áp preset nhưng giữ các tuỳ chọn riêng của ảnh (auto màu, crop tự động, logo...)."""
         pe = {k: v for k, v in pe.items() if k not in dv.OVERRIDES}
@@ -401,6 +407,7 @@ class LibraryMixin:
 
     def _apply_preset(self, d, items):
         if d.get("match"):
+            self._write(items, self._preset_scene(d))
             self.color_match(d["match"], items)
             return
         pe, groups = self._preset_data(d)
@@ -408,7 +415,7 @@ class LibraryMixin:
             return
         for it in items:
             ov = dv.overrides(it.edit)
-            it.edit = {**self._merge_preset(it.edit, pe, groups), **ov}
+            it.edit = dv.clean({**self._merge_preset(it.edit, pe, groups), **ov, **self._preset_scene(d)})
         self._push_history(items, f"Preset: {d['name']}")
         self.editChanged.emit(items)
         self.refresh()
@@ -623,30 +630,42 @@ class LibraryMixin:
         a.setEnabled(len(src) > 1)
         a.triggered.connect(lambda: self.sync_recent(1))
         m.addSeparator()
-        a = m.addAction("Quick Sync từ ảnh đang xem\tCtrl+Alt+S")
-        a.setEnabled(multi)
-        a.triggered.connect(lambda: self.sync(dialog=False))
-        a = m.addAction("Sync... (chọn mục)\tCtrl+Shift+S")
+        first = self.main.picked_first(self.main.selected_items())
+        a = m.addAction("Quick Sync từ ảnh chọn trước..." + (f"  —  {first.name}" if first else "") + "\tCtrl+Alt+S")
+        a.setEnabled(first is not None)
+        a.triggered.connect(self.quick_sync)
+        a = m.addAction("Sync từ ảnh đang xem...\tCtrl+Shift+S")
         a.setEnabled(multi)
         a.triggered.connect(lambda: self.sync(dialog=True))
         m.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
 
-    def sync(self, dialog=False):
-        if not self.item:
+    def quick_sync(self):
+        """Hỏi mục cần chép, rồi chép từ ảnh được chọn trước sang các ảnh chọn sau (không theo thứ tự sắp xếp)."""
+        src = self.main.picked_first(self.main.selected_items()) if self.item else None
+        if src is None:
+            self.main.log("Quick Sync: hãy chọn ảnh mẫu trước, rồi chọn (Ctrl / Shift + nhấp) các ảnh cần chép sang")
+        else:
+            self.sync(src=src)
+
+    def sync(self, dialog=True, src=None):
+        """Chép thiết lập từ `src` (mặc định: ảnh đang xem) sang các ảnh còn lại đang chọn."""
+        src = src or self.item
+        if not src:
             return
-        items = [i for i in self.main.selected_items() if i is not self.item]
+        items = [i for i in self.main.selected_items() if i.path != src.path]
         if not items:
             self.main.log("Sync: hãy chọn thêm ảnh ở filmstrip (Ctrl/Shift + nhấp) trước khi Sync")
             return
         if dialog:
-            d = GroupDialog(f"Synchronize Settings — Đồng bộ sang {len(items)} ảnh", self.sync_groups, self,
-                            ok_text="Synchronize")
+            to = items[0].name if len(items) == 1 else f"{len(items)} ảnh"
+            d = GroupDialog(f"Đồng bộ thiết lập: {src.name} → {to}", self.sync_groups, self, ok_text="Synchronize",
+                            note=f"Lấy từ  <b>{html.escape(src.name)}</b>  →  chép sang  <b>{html.escape(to)}</b>")
             if not d.exec():
                 return
             self.sync_groups = d.groups()
             self._remember_groups()
-        self._apply_to(items, self.item.edit, self.item.crop, self.sync_groups, f"Sync từ {self.item.name}")
-        self.main.log(f"Sync thiết lập của {self.item.name} → {len(items)} ảnh")
+        self._apply_to(items, src.edit, src.crop, self.sync_groups, f"Sync từ {src.name}")
+        self.main.log(f"Sync thiết lập của {src.name} → {len(items)} ảnh")
 
     def _remember_groups(self):
         """Nhớ lựa chọn của hộp Copy / Sync giữa các lần mở app (như LrC)."""

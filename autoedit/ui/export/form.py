@@ -290,7 +290,7 @@ class ExportForm(QWidget):
     def _watermark(self):
         s = self._add("watermark", "Watermarking: logo, chữ bản quyền")
         self.k_wm = QCheckBox("Gắn:")
-        self.c_wm = combo([("auto", "Logo CLB (theo Cài đặt)")])
+        self.c_wm = combo([("auto", "Logo CES (theo Cài đặt)")])
         self.b_wm = QPushButton("Sửa...")
         self.b_wm.setToolTip("Mở Watermark Editor")
         self.b_wm.clicked.connect(self.edit_watermark)
@@ -475,7 +475,7 @@ class ExportForm(QWidget):
         mine = self.main.cfg.get("watermarks") or {}
         self.c_wm.blockSignals(True)
         self.c_wm.clear()
-        self.c_wm.addItem("Logo CLB (theo Cài đặt)", "auto")
+        self.c_wm.addItem("Logo CES (theo Cài đặt)", "auto")
         for n in wm.BUILTIN:
             self.c_wm.addItem(f"★ {n}", n)
         for n in sorted(mine):

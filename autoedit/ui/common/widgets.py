@@ -684,6 +684,14 @@ class ZoomAnim(QVariantAnimation):
         self._w.update()
 
 
+def draw_suggest(p, r, used):
+    """Khung crop gợi ý: vàng nét đứt, có chữ cho biết đang dùng hay chỉ là gợi ý."""
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(QColor("#ffd54f"), 1.5, Qt.DashLine))
+    p.drawRect(r)
+    p.drawText(QRectF(r.left() + 5, r.top() + 3, 260, 18), Qt.AlignLeft, "crop gợi ý (đang dùng)" if used else "crop gợi ý")
+
+
 class PreviewWidget(QWidget):
     navigate = Signal(int)
     cropApplied = Signal(object)     # list hoặc None
@@ -700,8 +708,8 @@ class PreviewWidget(QWidget):
         self.pix: QPixmap | None = None
         self.message = "Chọn một ảnh để xem"
         self.crop = None          # crop đã lưu
-        self.suggest = None       # gợi ý auto
-        self.show_suggest = True
+        self.suggest = None       # khung gợi ý (luôn vẽ nét đứt vàng khi ảnh có)
+        self.show_suggest = True  # khung gợi ý đang được dùng làm crop
         self.faces = []
         self.key = None            # ảnh đang hiện (đường dẫn)
         self.crop_mode = False
@@ -1058,20 +1066,15 @@ class PreviewWidget(QWidget):
             p.setPen(QColor("white"))
             p.drawText(QRectF(rr.left() + 4, rr.top() + 2, 200, 18), Qt.AlignLeft,
                        f"{(x1 - x0) / iw * 100:.0f}% x {(y1 - y0) / ih * 100:.0f}%")
-        elif not self.edited:
-            if self.crop:
+        else:
+            if self.crop and not self.edited:
                 rr = nrect(self.crop)
                 dim_outside(rr, 110)
                 p.setBrush(Qt.NoBrush)
                 p.setPen(QPen(QColor("white"), 1.5))
                 p.drawRect(rr)
-            elif self.suggest and self.show_suggest:
-                rr = nrect(self.suggest)
-                p.setBrush(Qt.NoBrush)
-                pen = QPen(QColor("#ffd54f"), 1.5, Qt.DashLine)
-                p.setPen(pen)
-                p.drawRect(rr)
-                p.drawText(QRectF(rr.left() + 4, rr.top() + 2, 220, 18), Qt.AlignLeft, "gợi ý auto crop")
+            if self.suggest and self.suggest != self.crop:
+                draw_suggest(p, nrect(self.suggest), self.show_suggest and not self.crop)
         if self.edited:
             p.setPen(QColor("#80cbc4"))
             p.drawText(QRectF(vr.left() + 6, vr.top() + 4, 300, 18), Qt.AlignLeft, "BẢN ĐÃ CHỈNH (xem trước)")

@@ -1,4 +1,4 @@
-# CES Studio 1.0.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.1.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -9,6 +9,19 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.1.0**
+- **Xoá ảnh bị loại bằng nút hoặc phím Delete** (Culling): nút **Xoá n ảnh bị loại** ở panel *Lọc hỗ trợ* và nút thùng rác trên thanh lọc. App hỏi trước, rồi chuyển vào Thùng rác. Phím này chỉ xoá ảnh đang bị đánh dấu loại, không đụng tới ảnh khác.
+- **Khung crop gợi ý màu vàng luôn hiện trên ảnh**, ở mọi chế độ, không cần bấm Crop.
+- **Chế độ Thủ công**: các ô chỉ dành cho Auto 1 phần và Full Auto xám đi, không tích được. Đổi chế độ thì lựa chọn cũ trở lại.
+- **Cột trái Culling**: các panel xếp từ trên xuống. Panel đang mở luôn hiện đủ các dòng, thiếu chỗ thì cuộn cả cột.
+- **AI Auto Tone đo toàn khung trước, rồi mới tới khuôn mặt**: ảnh có mặt sáng không còn làm cả khung bị tối. **Ảnh trong nhà** được giữ biểu đồ sáng lệch nhẹ sang trái, chừa vùng sáng nhất. Áp preset **Nhà thi đấu** là app coi ảnh chụp trong nhà ngay; không áp thì app tự nhận.
+- **Auto của Color Mixer chỉ đổi Color Mixer**, giữ nguyên cân bằng trắng (Temp / Tint). Hue, Saturation và Luminance có nút **Auto** và **Reset** riêng.
+- **Vectorscope** ngay dưới histogram của Develop: xem ảnh ám màu gì, da có đúng màu không. Thu gọn, phóng to hoặc ẩn được (xem mục *Histogram*).
+- **Quick Sync** (Develop) hiện cửa sổ chọn mục cần chép, và chép từ ảnh **chọn trước** sang ảnh **chọn sau**, không theo thứ tự sắp xếp.
+- **Mở app là đầy màn hình**. **F11** ẩn cả thanh Windows, app nhớ cho lần sau. **Thoát** thì app hỏi lại, và báo nếu còn ảnh đang chép, đang xuất hoặc chờ gửi FTP.
+- **Màn hình khởi động** hiện mỗi lần một câu nói của danh nhân, khoảng 3 giây (nhấp chuột để vào ngay). Trong lúc đó app nạp sẵn mô hình AI và các tab, nên vào là dùng được ngay.
+- **Bộ cài mang tên CES Studio**: file cài đặt, thư mục cài và mục trong Settings → Apps. Cài đè lên bản cũ thì cài đặt, FTP, preset và logo được chuyển sang. Nếu bạn đã ghim app cũ ở thanh taskbar thì ghim lại một lần.
 
 **Learn: học từng công cụ trên ảnh demo** (xem mục *Chế độ Learn*)
 - Nút **🎓 Learn** ở đầu cột trái tab Culling. Chọn một trong 5 mô-đun: Nhập ảnh, Hậu kỳ ảnh, Edit ảnh, Retouch ảnh, Xuất ảnh. App nhảy tới đúng tab, giải thích từng thanh, tự kéo thử cho xem, phần nào biết rồi thì bỏ qua.
@@ -88,7 +101,7 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 
 **Hướng dẫn trực quan cho người mới**: lần đầu mở mỗi module, app tự chạy một lượt giới thiệu ngắn: làm sáng từng công cụ chính, kèm bong bóng giải thích. Bấm **Tiếp** / **Quay lại** (hoặc phím → ←), **Esc** để bỏ qua. **Tìm hiểu thêm** mở đúng mục trong sách hướng dẫn. Xem lại bất cứ lúc nào bằng nút **?** ở góc trên phải, hoặc menu Help. **F1** mở sách hướng dẫn đầy đủ ngay trong app (có ô tìm).
 
-**Tên mới: CES Studio**, theo Ban điều hành Thể thao Nhân văn CES. Góc trên trái giữ kiểu logo chữ 2 dòng như cũ: "Ban điều hành Thể thao Nhân văn CES" / "CES Studio". Bản cài mới tự xoá shortcut "Auto Photo Desk" cũ; thư mục cài, cài đặt và dữ liệu ảnh giữ nguyên. Muốn đổi tên khác: sửa `APP_NAME` / `APP_SUB` trong `autoedit/__init__.py`.
+**Tên mới: CES Studio**, theo Ban điều hành Thể thao Nhân văn CES. Góc trên trái giữ kiểu logo chữ 2 dòng như cũ: "Ban điều hành Thể thao Nhân văn CES" / "CES Studio". Bản cài mới tự dọn tên cũ (AutoPhotoDesk) và chuyển cài đặt sang thư mục mới; dữ liệu ảnh giữ nguyên. Muốn đổi tên khác: sửa `APP_NAME` / `APP_SUB` trong `autoedit/__init__.py`.
 
 **Xuất ảnh**
 - **Ctrl+Shift+E**: xuất ngay theo thiết lập lần trước. Lần đầu (chưa có thiết lập) thì mở tab Export. Muốn lần nào cũng xem lại: tích **"Ctrl+Shift+E mở tab này"** trong tab Export.
@@ -96,7 +109,7 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 
 **Lọc theo cờ và xoá ảnh bị loại**
 - Thanh lọc trên lưới có 3 chip cờ: **⚑** (có Tag), **⚐** (không cờ), **✕** (bị loại). Bấm nhiều chip để xem kết hợp, bấm lại để bỏ.
-- **Ctrl+Backspace** (File → **Xoá ảnh bị loại...**): chọn **Chuyển vào Thùng rác** (khôi phục được) hoặc **Chỉ bỏ khỏi danh sách** (file vẫn còn trên ổ). Nếu ổ không có Thùng rác (USB, ổ mạng), ảnh được chuyển vào `<thư mục ảnh>/.autoedit/thung_rac`.
+- **Delete** (hoặc Ctrl+Backspace, nút **Xoá n ảnh bị loại** ở panel Lọc hỗ trợ, nút thùng rác trên thanh lọc, File → **Xoá ảnh bị loại...**): chọn **Chuyển vào Thùng rác** (khôi phục được) hoặc **Chỉ bỏ khỏi danh sách** (file vẫn còn trên ổ). Nếu ổ không có Thùng rác (USB, ổ mạng), ảnh được chuyển vào `<thư mục ảnh>/.autoedit/thung_rac`.
 
 **Huỷ tác vụ đang chạy**: mỗi dòng trên thanh **Activity** (góc trên trái) có nút **✕**: dừng xuất ảnh, upload FTP và cả **phân tích ảnh**.
 
@@ -108,8 +121,10 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Ctrl+K**: gom các ảnh đang chọn thành một stack. **Ctrl+Shift+K**: **Unstack** (tách các ảnh ra, lần lọc sau không gom lại). Menu Image → **Stack (ảnh trùng)** có thêm Mở / Gộp tất cả stack.
 
 **AI Auto Tone (Develop → Basic, Ctrl+U)**: nút **✨ AI Auto Tone** dưới chữ "Tone" (Quick Develop → **✨ AI Auto** cũng dùng nó). Một lần bấm, AI làm 4 việc, tất cả chạy trên máy, không cần mạng, khoảng 0,6 giây mỗi ảnh:
-  1. **Nhận diện ảnh**: loại cảnh (đá bóng, trong nhà, sân khấu...) bằng mô hình EfficientNet-Lite0, và khuôn mặt để đo sáng theo mặt người.
+  1. **Nhận diện ảnh**: loại cảnh (đá bóng, trong nhà, sân khấu...) bằng mô hình EfficientNet-Lite0, khuôn mặt, và ảnh chụp trong nhà hay ngoài trời. Ảnh đã áp preset có tên *nhà thi đấu*, *trong nhà*, *futsal*, *indoor*, *gym* thì luôn tính là trong nhà.
   2. **Dự đoán độ sáng theo phong cách CES**: mô hình học từ 300 ảnh ban đã chỉnh.
+     - **Đo toàn khung trước, khuôn mặt sau**: mặt tối thì được nâng lên, còn mặt vốn đã sáng thì không kéo cả khung tối xuống. Mặt và màu áo rực được chặn để không cháy.
+     - **Ảnh trong nhà**: giữ dáng biểu đồ của chính ảnh, điểm sáng nhất dừng ở khoảng 87 %, nên biểu đồ lệch nhẹ sang trái và tường, áo trắng còn chi tiết.
   3. **Cộng phong cách riêng của bạn** (xem dưới).
   4. **Đặt các thanh** Exposure / Contrast / Highlights / Shadows / Whites / Blacks (+ Vibrance). Kết quả là thanh kéo, sửa tiếp được. Dòng chữ nhỏ dưới nút cho biết AI nhận ra gì.
 
@@ -129,9 +144,9 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
   - Với cảnh lạ (quán cà phê, sân khấu, lễ), AI tự nhận ra và **chỉnh thận trọng** hơn. Ở ảnh quán cà phê bạn gửi, v2 lệch Auto của Lightroom Classic nhiều hơn v1 (2,80 so với 1,31) vì nó theo gu CES: mặt người sáng hơn. Chỉnh lại vài ảnh loại đó là AI học theo.
   - **Tự áp cho ảnh Live Ingest**: tab Culling → Quick Develop → tích **"Tự AI Auto Tone cho ảnh Live Ingest"**. Ảnh đã xuất sẽ tự xuất lại.
 
-**Auto Tone (Develop) viết lại**: mỗi ảnh tự tính riêng Exposure, Contrast, Highlights, Shadows, Whites, Blacks và Vibrance theo biểu đồ sáng của chính nó, ưu tiên vùng giữa ảnh (chủ thể). Ảnh khác nhau cho số khác nhau, kết quả gần với Auto của Lightroom Classic trên ảnh mẫu của CLB. Phím Ctrl+U như cũ.
+**Auto Tone (Develop) viết lại**: mỗi ảnh tự tính riêng Exposure, Contrast, Highlights, Shadows, Whites, Blacks và Vibrance theo biểu đồ sáng của chính nó, ưu tiên vùng giữa ảnh (chủ thể). Ảnh khác nhau cho số khác nhau, kết quả gần với Auto của Lightroom Classic trên ảnh mẫu của CES. Phím Ctrl+U như cũ.
 
-**Color Mixer → nút AUTO**: tự cân bằng màu cho ảnh đang xem: chỉnh cân bằng trắng (Temp / Tint) và từng dải màu (Hue / Saturation) về màu tự nhiên (da, trời, cỏ), giảm dải màu quá rực. Không cần ảnh mẫu. Ctrl+Z để hoàn tác.
+**Color Mixer → nút AUTO**: tự chỉnh từng dải màu (Hue, Saturation và một chút Luminance) của ảnh đang xem về màu tự nhiên (da, trời, cỏ), giảm dải màu quá rực. Muốn chỉnh riêng một mục thì bấm **Auto** cạnh tên Hue, Saturation hoặc Luminance; **Reset** cạnh đó đưa riêng mục ấy về 0. Không cần ảnh mẫu. Cân bằng trắng (Temp / Tint) giữ nguyên; muốn chỉnh tự động thì dùng Ctrl+Shift+U. Ctrl+Z để hoàn tác.
 
 **Live Ingest**
 - Ngay dưới nút Live Ingest có **📂 Chọn thư mục Live Ingest...** và **⚙ Cài đặt Live Ingest...**
@@ -183,8 +198,8 @@ Panel **Trợ lý AI (Claude)** ở đầu cột phải tab Develop (nhấp tiê
 Tab Culling dùng giao diện tối giống Library của LrC (cùng tông với tab Develop): panel xám đậm, nút bo góc, ô chọn không viền, thanh cuộn mảnh. Cách thao tác và phím tắt vẫn như Photo Mechanic. Cửa sổ xem ảnh lớn (Space) cũng dùng giao diện tối.
 
 
-- **Menu** (File / Edit / Image / View / Tools / Help) giống Photo Mechanic. File có: Mở thư mục (Ctrl+O), Mở gần đây, Ingest (Ctrl+G), Live Ingest (Ctrl+Alt+G), Chép ảnh sang thư mục (Ctrl+Y), FTP (Ctrl+U), Xuất... (Ctrl+Alt+Shift+E, mở tab Export), Xuất ngay theo thiết lập lần trước (Ctrl+Shift+E), Xoá ảnh bị loại (Ctrl+Backspace), Xuất ảnh đã Tag (Ctrl+Alt+X). **Ctrl+E** mở ảnh đang chọn ở module Edit (như "Edit in Photoshop" của LrC).
-- **Cột trái gồm các panel thu gọn được như Library của Lightroom**: nhấp thanh tiêu đề (▾ / ▸) để mở hoặc thu gọn; panel thu gọn chỉ còn thanh tiêu đề, nhường chỗ cho panel khác. App nhớ panel nào đang mở. Thứ tự: Thao tác nhanh · **Lọc hỗ trợ (Assisted Culling)** · Quick Develop · Tác vụ.
+- **Menu** (File / Edit / Image / View / Tools / Help) giống Photo Mechanic. File có: Mở thư mục (Ctrl+O), Mở gần đây, Ingest (Ctrl+G), Live Ingest (Ctrl+Alt+G), Chép ảnh sang thư mục (Ctrl+Y), FTP (Ctrl+U), Xuất... (Ctrl+Alt+Shift+E, mở tab Export), Xuất ngay theo thiết lập lần trước (Ctrl+Shift+E), Xoá ảnh bị loại (Delete), Xuất ảnh đã Tag (Ctrl+Alt+X). **Ctrl+E** mở ảnh đang chọn ở module Edit (như "Edit in Photoshop" của LrC).
+- **Cột trái gồm các panel thu gọn được như Library của Lightroom**: nhấp thanh tiêu đề (▾ / ▸) để mở hoặc thu gọn; panel thu gọn chỉ còn thanh tiêu đề. Panel đang mở luôn hiện đủ các dòng; cột dài hơn màn hình thì lăn chuột để cuộn cả cột. App nhớ panel nào đang mở. Thứ tự: Thao tác nhanh · **Lọc hỗ trợ (Assisted Culling)** · Quick Develop · Tác vụ.
 - **Panel "Thao tác nhanh"** (cột trái) gồm các mục thu gọn được (nhấp ▾ / ▸ ở tên mục, app nhớ trạng thái):
   - **NHẬP ẢNH**: Mở thư mục, **Ingest**, **Live Ingest** (nút sáng lên khi đang chạy).
   - **XUẤT & GỬI**: Xuất ảnh đang chọn, Xuất ảnh Tag, **FTP Upload**, Cài đặt FTP.
@@ -197,7 +212,7 @@ Tab Culling dùng giao diện tối giống Library của LrC (cùng tông với
   - **White Balance**: Như lúc chụp / Auto (theo ảnh mẫu) / Trời mây / Bóng râm / Đèn sợi đốt / Đèn huỳnh quang / Flash. Bấm ◀ để mở thêm Temp, Tint.
   - **Tone Control**:
     - **Auto**: Auto Tone cho từng ảnh. Phần mềm tự tính Exposure / Highlights / Shadows / Whites / Blacks riêng cho mỗi ảnh, sau đó vẫn sửa được ở tab Develop. Ảnh vốn đã sáng vừa thì gần như giữ nguyên.
-  - **Color Mixer → Auto**: tự cân màu riêng cho từng ảnh (cân bằng trắng + các kênh da, cỏ, trời...), giống nút **Auto** của Color Mixer trong Develop. Các thanh sáng tối giữ nguyên.
+  - **Color Mixer → Auto**: tự chỉnh từng kênh màu (da, cỏ, trời...) riêng cho từng ảnh, giống nút **Auto** của Color Mixer trong Develop. Cân bằng trắng và các thanh sáng tối giữ nguyên.
     - Bấm **◀ / ▼** ở Tone Control để thu gọn (chỉ Exposure, Clarity, Vibrance) hoặc mở chi tiết (Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Clarity, Vibrance, Saturation).
   - **Nút « ‹ › »**: cộng / trừ **tương đối** vào thiết lập hiện có của từng ảnh, như Lightroom. Exposure: ‹ › = 1/3 stop, « » = 1 stop. Các thanh khác: ‹ › = 5, « » = 20.
   - **Reset All**: xoá chỉnh tay. **↶ Hoàn tác**: lùi lại các lần áp gần nhất (tối đa 20 lần).
@@ -259,11 +274,11 @@ Caption lưu **vào file JPG gốc** theo chuẩn IPTC và XMP, nên Photo Mecha
 1. Giải nén **đầy đủ** file zip ra một thư mục, ví dụ `Downloads\auto-photo-editor`. Không chạy thẳng trong cửa sổ xem zip.
 2. Nhấp đúp **`Cai_Dat.bat`**. Bộ cài tự làm hết các việc sau:
    - tìm Python 3.10–3.13 trên máy; không có thì tự cài Python 3.12 (qua winget hoặc tải từ python.org);
-   - chép app vào `%LOCALAPPDATA%\AutoPhotoDesk` (không cần quyền Admin);
+   - chép app vào `%LOCALAPPDATA%\CES Studio` (không cần quyền Admin);
    - cài thư viện vào môi trường riêng của app (lần đầu 3–10 phút, cần mạng), rồi tự kiểm tra nhanh;
    - tạo shortcut **"CES Studio"** ngoài Desktop và trong Start Menu;
    - đăng ký app trong **Settings → Apps**.
-3. Xong, bộ cài hỏi có mở app ngay không. Mỗi lần chạy app sẽ hiện màn hình khởi động có logo CLB.
+3. Xong, bộ cài hỏi có mở app ngay không. Mỗi lần chạy app sẽ hiện màn hình khởi động có logo CES.
 4. Đặt logo xuất ảnh vào `logo\logo.png` trong thư mục cài (PNG nền trong suốt; nhiều logo thì ghép sẵn thành 1 file).
 
 **Cập nhật bản mới**: giải nén bản mới rồi nhấp đúp `Cai_Dat.bat` lần nữa. Bộ cài tự đóng app nếu đang mở (có hỏi trước). Cài đặt và FTP (`config.json`), preset, logo, ảnh mẫu `ref\` được **giữ nguyên**.
@@ -275,7 +290,7 @@ Caption lưu **vào file JPG gốc** theo chuẩn IPTC và XMP, nên Photo Mecha
 Shortcut và mục trong Settings luôn được xoá. Ảnh của bạn và thư mục `.autoedit\` trong các thư mục ảnh (sao, nhãn, chỉnh màu, thiết kế) **không bị đụng tới**.
 
 Ghi chú:
-- Nhật ký cài đặt nằm ở `%TEMP%\AutoPhotoDesk_cai_dat.log`. Gửi file này nếu cài bị lỗi.
+- Nhật ký cài đặt nằm ở `%TEMP%\CES_Studio_cai_dat.log`. Gửi file này nếu cài bị lỗi.
 - Chạy không cần cài (bản "xách tay"): nhấp đúp `Chay_Giao_Dien.bat` ngay trong thư mục giải nén. Cách này cần máy đã có Python, tick "Add Python to PATH".
 - Tham số cho người quản trị: `Cai_Dat.bat -Quiet` cài không hỏi; `-Mode source` / `-Mode exe` chọn cách cài; `-Dir D:\APD` chọn thư mục khác. Bộ gỡ dùng `-Quiet` (giữ cài đặt) hoặc `-Quiet -Purge` (xoá sạch).
 
@@ -289,25 +304,25 @@ Làm **một lần** trên một máy Windows có Python:
    - tìm NSIS (chương trình miễn phí tạo file cài đặt), chưa có thì tự cài qua winget (Windows có thể hỏi quyền, bấm Yes);
    - tạo file cài đặt.
 2. Kết quả:
-   - **`dist\AutoPhotoDesk_Setup_1.0.1.exe`**: **file cài đặt duy nhất**, gửi cho cả đội (khoảng 200–250 MB).
-   - `dist\AutoPhotoDesk\AutoPhotoDesk.exe`: bản chạy thẳng, không cần cài.
+   - **`dist\CES_Studio_Setup_<phiên bản>.exe`**: **file cài đặt duy nhất**, gửi cho cả đội (khoảng 200–250 MB).
+   - `dist\CES Studio\CES Studio.exe`: bản chạy thẳng, không cần cài.
 
 **Người dùng cài bằng file Setup.exe** (như cài các phần mềm khác):
 - Nhấp đúp file Setup, rồi đi qua các bước:
-  1. **Chào mừng**: màn hình có logo CLB.
+  1. **Chào mừng**: màn hình có logo và tên CES Studio.
   2. **Chọn thành phần**: có tạo shortcut Desktop không.
-  3. **Chọn thư mục**: mặc định `%LOCALAPPDATA%\AutoPhotoDesk`, không cần quyền Admin.
+  3. **Chọn thư mục**: mặc định `%LOCALAPPDATA%\CES Studio`, không cần quyền Admin.
   4. **Cài đặt**.
   5. **Hoàn tất**: tick "Mở app ngay".
 - Có shortcut trong Start Menu (và Desktop nếu chọn). App có mục trong **Settings → Apps**, kèm biểu tượng, phiên bản và nhà phát hành.
-- **Cập nhật**: chạy file Setup bản mới. Trình cài tự đóng app đang mở (có hỏi trước) và giữ nguyên `config.json` (cài đặt, FTP), preset, logo, ảnh mẫu.
+- **Cập nhật**: chạy file Setup bản mới. Trình cài tự đóng app đang mở (có hỏi trước) và giữ nguyên `config.json` (cài đặt, FTP), preset, logo, ảnh mẫu. Bản 1.0.1 trở về trước nằm ở thư mục `AutoPhotoDesk`: trình cài chuyển sang `CES Studio` rồi dọn thư mục, shortcut và mục Settings cũ.
 - **Gỡ**: Settings → Apps → CES Studio → Uninstall. Trình gỡ hỏi giữ lại cài đặt hay xoá sạch. Ảnh và dữ liệu `.autoedit` trong các thư mục ảnh không bị đụng tới.
 - Cài / gỡ im lặng cho người quản trị:
-  - `AutoPhotoDesk_Setup_1.0.1.exe /S` cài không hỏi;
+  - `CES_Studio_Setup_<phiên bản>.exe /S` cài không hỏi;
   - `uninstall.exe /S` gỡ và giữ cài đặt.
 
 Ghi chú:
-- **Đổi logo màn hình khởi động**: đặt file `splash_logo.png` (PNG nền trong suốt) cạnh `AutoPhotoDesk.exe` (hoặc cạnh `run_gui.py`). Logo đóng kèm: `autoedit/assets/club_logo.png`. Biểu tượng app: `autoedit/assets/app.ico` (đổi xong thì đóng gói lại).
+- **Đổi logo màn hình khởi động**: đặt file `splash_logo.png` (PNG nền trong suốt) cạnh `CES Studio.exe` (hoặc cạnh `run_gui.py`). Logo đóng kèm: `autoedit/assets/club_logo.png`. Biểu tượng app: `autoedit/assets/app.ico` (đổi xong thì đóng gói lại).
 - File `.exe` tự đóng gói chưa có chữ ký số nên lần đầu Windows SmartScreen có thể hỏi: bấm **More info → Run anyway**. Một số phần mềm diệt virus báo nhầm với app đóng gói bằng PyInstaller; nếu bị chặn, thêm thư mục app vào danh sách loại trừ.
 - `config.json`, `ref\`, `logo\`, `presets\` nằm cạnh file exe, sửa trực tiếp được.
 
@@ -340,7 +355,7 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 
 | Chế độ | Phần mềm làm gì |
 |---|---|
-| **Thủ công** | Bạn tự lọc (tag, sao, loại) và tự crop. Khi xuất chỉ áp crop tay, gắn logo nếu tích "Gắn logo". Không chỉnh màu. |
+| **Thủ công** | Bạn tự lọc (tag, sao, loại) và tự crop. Khi xuất chỉ áp crop tay, gắn logo nếu tích "Gắn logo". Không chỉnh màu. Các ô của hai chế độ kia xám đi, không tích được. |
 | **Auto 1 phần** (mặc định) | Bạn tự lọc và chọn ảnh. Khi xuất, phần mềm tự làm những phần bạn tích: **Auto crop**, **Auto màu/sáng**, **Gắn logo**. **Auto màu/sáng mặc định tắt**: màu giữ đúng như máy chụp + những gì bạn chỉnh ở Develop (hoặc dùng Khớp màu theo ảnh mẫu). Tích lại nếu muốn tự chỉnh màu như trước. Tích thêm **"Xuất ngay khi Tag"** thì ảnh được xuất ngay khi bấm T. |
 | **Full Auto** | Ảnh mới đến được tự lọc: đánh dấu loại theo các ô đã tích ở panel Lọc hỗ trợ; tự crop. **Không tự xuất**: bạn xem lại rồi bấm Xuất (Ctrl+Shift+E), lúc đó ảnh được crop, gắn logo, và chỉnh màu nếu bạn tích **Auto màu / sáng** (mặc định tắt). Khi bật chế độ này, phần mềm hỏi có lọc luôn các ảnh đã có hay không. |
 
@@ -366,11 +381,12 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 | **Z** | zoom 100% / về vừa khung (nhấp đúp vào ảnh cũng được) |
 | **Ctrl+Shift+E** | xuất ngay theo thiết lập lần trước (lần đầu thì mở tab Export) |
 | **Ctrl+Alt+Shift+E** | mở tab **Export** cho các ảnh đang chọn |
-| **Ctrl+Backspace** | xoá ảnh bị loại (Thùng rác / chỉ bỏ khỏi danh sách) |
+| **Delete** (hoặc **Ctrl+Backspace**) | xoá các ảnh bị loại (Thùng rác / chỉ bỏ khỏi danh sách) |
 | **S** · **Ctrl+K** · **Ctrl+Shift+K** | mở / gộp stack · gom ảnh đang chọn thành stack · unstack |
 | **Ctrl+H** · **Ctrl+M** | Photo Merge: HDR · Panorama |
 | **Ctrl+E** | mở ảnh ở module Edit |
 | **Ctrl+U** | upload FTP các ảnh đang chọn (đã xuất) |
+| **F11** | ẩn / hiện thanh Windows (toàn màn hình) |
 | **Ctrl+A** | chọn tất cả (Shift / Ctrl + nhấp chuột để chọn nhiều) |
 
 Các thao tác tag, sao, nhãn, loại áp dụng cho mọi ảnh đang chọn. Thanh lọc phía trên lưới cho phép xem theo: Đã Tag / Chưa Tag / Ảnh đạt / Bị loại / Đã xuất / Chưa xuất / Lỗi, theo số sao, theo nhãn màu, tìm theo tên. Sắp xếp được theo giờ chụp (ảnh từ nhiều máy xếp chung theo thời gian), tên file, thứ tự nhận, hoặc điểm chất lượng.
@@ -384,7 +400,7 @@ Bấm **✂ Crop (C)**, chọn tỉ lệ (theo ảnh gốc, 3:2, 4:5, 1:1, 16:9,
 - kéo bên trong khung để di chuyển,
 - kéo ngoài khung để vẽ khung mới.
 
-Khung vàng nét đứt là **gợi ý auto crop**. Bấm **Dùng crop gợi ý** để nhận, **Không dùng crop gợi ý** để lấy lại cả ảnh (nút chỉ hiện khi ảnh có gợi ý). **Xoá crop** bỏ crop tay; nếu đang bật Auto crop hoặc Full Auto thì ảnh quay về gợi ý.
+Khung vàng nét đứt là **gợi ý auto crop**, luôn hiện trên ảnh ở mọi chế độ khi ảnh có gợi ý. Bấm **Dùng crop gợi ý** để nhận, **Không dùng crop gợi ý** để lấy lại cả ảnh (nút chỉ hiện khi ảnh có gợi ý). **Xoá crop** bỏ crop tay; nếu đang bật Auto crop hoặc Full Auto thì ảnh quay về gợi ý.
 
 ## Tab Develop: chỉnh màu kiểu Lightroom Classic
 
@@ -392,7 +408,7 @@ Bấm **Develop** trên thanh module (phím **D**; phím **G** để quay lại 
 
 - **Trái:** Navigator · Presets · Snapshots · History · Copy... / Paste
 - **Giữa:** ảnh lớn + thanh công cụ (Loupe / Trước-Sau, cờ, sao, Zoom)
-- **Phải:** Histogram · dải công cụ (Crop, Spot, Mắt đỏ, Masking) · các panel chỉnh · Auto Sync / Sync (Quick Sync) / Reset
+- **Phải:** Histogram · Vectorscope · dải công cụ (Crop, Spot, Mắt đỏ, Masking) · các panel chỉnh · Auto Sync / Sync (Quick Sync) / Reset
 - **Dưới:** filmstrip
 
 **Giao diện mềm kiểu LrC:** thanh kéo mảnh với con trượt tam giác nhỏ (sáng lên khi rê chuột, trắng khi kéo; thanh Temp / Tint / Hue... có dải màu). Nhấp vào đâu trên thanh thì con trượt nhảy tới đó và kéo tiếp được ngay. Nhấp đúp vào nhãn hoặc thanh để về mặc định, rê chuột lên thanh rồi lăn chuột để chỉnh từng nấc. Nút bo góc chuyển màu nhẹ, ô chọn không viền (chỉ hiện khung khi rê chuột), thanh cuộn mảnh. Dải công cụ dưới histogram là các biểu tượng (Crop, Spot, Mắt đỏ, Masking; tên hiện khi rê chuột). Filmstrip dùng ô xám bo góc như LrC: cờ ở góc trái (nhấp để Tag), sao ở đáy, dấu **±** là ảnh đã chỉnh.
@@ -411,6 +427,12 @@ Mọi panel đều mở/đóng được bằng cách nhấp vào tiêu đề. Ch
 - **Kéo ngang trên histogram** để chỉnh trực tiếp Blacks, Shadows, Exposure, Highlights, Whites (vùng đang trỏ được tô sáng).
 - Nhấp hai tam giác ở góc, hoặc bấm **J**, để hiện cảnh báo: đỏ là vùng cháy sáng, xanh là vùng bệt đen.
 - Dòng dưới histogram ghi ISO, tiêu cự, khẩu, tốc từ EXIF.
+
+**Vectorscope** (ngay dưới histogram): mỗi điểm là một màu có trong ảnh. Hướng là sắc màu (R, Y, G, C, B, M), càng xa tâm càng đậm.
+- **Cân bằng trắng**: chỗ trắng, xám phải nằm ở tâm. Cả đám lệch về một phía là ảnh ám màu phía đó.
+- **Màu da**: vệt da nên nằm dọc đường nét đứt ghi *da*. Lệch về Y là da vàng, lệch về R / M là da đỏ.
+- **Độ đậm**: chạm các ô vuông là màu đã rất rực.
+- Nhấp chữ **Vectorscope** để thu gọn hoặc mở, **2×** (hoặc nhấp đúp vào hình) để phóng phần giữa, **⤢** đổi cỡ nhỏ / to, **×** để ẩn. Hiện lại: chuột phải vào histogram, hoặc menu View. App nhớ trạng thái. Tab Retouch cũng có, mặc định ẩn.
 
 ### Công cụ (dải ngay dưới histogram)
 
@@ -508,9 +530,9 @@ Khử nhiễu ảnh ISO cao như Denoise của Lightroom, nhưng dùng được 
 
 ### Khớp màu theo ảnh mẫu (Color Mixer)
 
-Dùng khi muốn cả loạt ảnh có **tông màu giống bộ ảnh mẫu** mà bạn đã ưng (ảnh đã chỉnh của CLB, ảnh của một nhiếp ảnh gia...).
+Dùng khi muốn cả loạt ảnh có **tông màu giống bộ ảnh mẫu** mà bạn đã ưng (ảnh đã chỉnh của CES, ảnh của một nhiếp ảnh gia...).
 
-**Hồ sơ có sẵn (★):** **bóng đá-sân cỏ-tối**: bóng đá sân cỏ buổi tối dưới đèn (cỏ xanh-vàng tươi, áo trắng sạch, màu áo rực, nền tối), đo từ 300 ảnh mẫu của CLB. Hồ sơ có sẵn cũng nằm ở panel **Presets** (cột trái), nhóm **Có sẵn · Theo ảnh mẫu**: chọn các ảnh ở filmstrip rồi nhấp tên hồ sơ là khớp màu luôn. Hồ sơ bạn tự tạo cũng hiện ở nhóm này.
+**Hồ sơ có sẵn (★):** **bóng đá-sân cỏ-tối**: bóng đá sân cỏ buổi tối dưới đèn (cỏ xanh-vàng tươi, áo trắng sạch, màu áo rực, nền tối), đo từ 300 ảnh mẫu của CES. Hồ sơ có sẵn cũng nằm ở panel **Presets** (cột trái), nhóm **Có sẵn · Theo ảnh mẫu**: chọn các ảnh ở filmstrip rồi nhấp tên hồ sơ là khớp màu luôn. Hồ sơ bạn tự tạo cũng hiện ở nhóm này.
 
 1. **Tạo hồ sơ màu** (làm 1 lần): mở panel **Color Mixer**, bấm **+** cạnh ô "Hồ sơ", chọn *Tạo từ các file ảnh...*, *Tạo từ một thư mục...* hoặc *Tạo từ các ảnh đang chọn ở filmstrip*, rồi đặt tên. Phần mềm đo màu từng kênh (hue, độ bão hoà, độ sáng của 8 kênh màu và màu của các vùng trắng / xám) và lưu ở `presets/match/<tên>.json`. Nên dùng 5–30 ảnh mẫu cùng tông, nội dung giống ảnh bạn hay chụp (cùng môn thể thao / cùng kiểu sân).
 2. **Khớp màu:** chọn hồ sơ rồi bấm **Khớp màu**. Ảnh đang xem được chỉnh; nếu đang chọn nhiều ảnh ở filmstrip thì **mọi ảnh đang chọn** được chỉnh (mỗi ảnh tính riêng, chạy nền, khoảng 0,3 giây một ảnh).
@@ -551,12 +573,12 @@ Chọn chế độ cũng được ở thanh công cụ dưới ảnh. Bấm lạ
 | **Copy...** | Ctrl+Shift+C | mở hộp **Copy Settings** (giống LrC) để chọn mục cần sao chép từ ảnh đang xem |
 | **Paste** | Ctrl+Shift+V | dán cho tất cả ảnh đang chọn |
 | **Sync** (khi chọn 1 ảnh) | | mở menu: **Sync thiết lập gần nhất** (Ctrl+Alt+V, thiết lập của ảnh vừa chỉnh gần nhất) hoặc **Sync thiết lập trước đó** (ảnh chỉnh trước đó nữa). Rê chuột lên nút để xem tên 2 ảnh nguồn |
-| **Quick Sync** (khi chọn từ 2 ảnh) | Ctrl+Alt+S | nút **Sync tự đổi chữ thành "Quick Sync" và chuyển xanh dương**. Bấm là đồng bộ ngay từ ảnh đang xem sang các ảnh đang chọn, không hỏi. Mặc định là tất cả trừ Transform, Spot, Red Eye, Mask và Crop |
-| nút **▾** cạnh Sync | | menu đủ: Sync gần nhất / trước đó, Quick Sync, **Sync... (chọn mục)** (Ctrl+Shift+S, mở hộp Synchronize Settings) |
+| **Quick Sync** (khi chọn từ 2 ảnh) | Ctrl+Alt+S | nút **Sync tự đổi chữ thành "Quick Sync" và chuyển xanh dương**. Bấm là hiện cửa sổ tích mục cần chép (app nhớ lựa chọn lần trước, mặc định là tất cả trừ Transform, Spot, Red Eye, Mask và Crop), rồi chép từ **ảnh chọn trước** sang **các ảnh chọn sau**, không phụ thuộc thứ tự sắp xếp. Cửa sổ ghi rõ lấy từ ảnh nào. Đang chọn 1 ảnh mà bấm Ctrl+Alt+S: lấy từ ảnh bạn vừa xem trước đó |
+| nút **▾** cạnh Sync | | menu đủ: Sync gần nhất / trước đó, Quick Sync, **Sync từ ảnh đang xem...** (Ctrl+Shift+S) |
 | công tắc **Auto Sync** | | bật lên thì mỗi thay đổi áp cho **tất cả** ảnh đang chọn (nút ghi "Auto Sync") |
 | **Reset** | Ctrl+Shift+R | xoá chỉnh của các ảnh đang chọn |
 
-Chọn nhiều ảnh ở filmstrip bằng Ctrl/Shift + nhấp (dùng chung lựa chọn với Culling). Quy trình nhanh: chỉnh một ảnh chuẩn → chọn cả loạt cùng ánh sáng → nút chuyển xanh **Quick Sync** → bấm.
+Chọn nhiều ảnh ở filmstrip bằng Ctrl/Shift + nhấp (dùng chung lựa chọn với Culling). Quy trình nhanh: chọn và chỉnh một ảnh chuẩn → giữ Ctrl / Shift chọn thêm cả loạt cùng ánh sáng → nút chuyển xanh **Quick Sync** → bấm → Enter.
 
 Ảnh đã chỉnh có huy hiệu **✎**. Nếu ảnh **đã xuất** rồi mới chỉnh, ảnh có huy hiệu **↻** và **tự xuất lại** (cùng upload lại nếu đang bật tự upload) khi bạn chuyển sang ảnh khác hoặc quay về Culling.
 
@@ -927,7 +949,7 @@ Chi tiết kiến trúc, luồng dữ liệu, cách chạy thử và quy ước 
 | `autoedit/ui/` | giao diện: `mainwindow.py` (cửa sổ chính), `common/`, `culling/`, `develop/`, `edit/` |
 | `autoedit/paths.py` | mọi đường dẫn cố định (config.json, mô hình, assets) |
 | `autoedit/app.py` | chạy dòng lệnh không giao diện |
-| `run_gui.py`, `AutoPhotoDesk.spec`, `Dong_Goi_EXE.bat`, `tools/installer/AutoPhotoDesk.nsi` | khởi chạy giao diện, đóng gói exe, file cài đặt Setup.exe (NSIS) |
+| `run_gui.py`, `CES_Studio.spec`, `Dong_Goi_EXE.bat`, `tools/installer/CES_Studio.nsi` | khởi chạy giao diện, đóng gói exe, file cài đặt Setup.exe (NSIS) |
 | `Cai_Dat.bat`, `Go_Cai_Dat.bat`, `tools/installer/` | cài / gỡ 1 click (PowerShell) |
 
 ## Tab Export
@@ -950,7 +972,7 @@ Mở bằng tên **Export** ở thanh trên, **Ctrl+Alt+5**, hoặc **Ctrl+Alt+S
 | **Output Sharpening** | Làm nét cho Màn hình / Giấy mờ / Giấy bóng, mức Nhẹ / Vừa / Mạnh |
 | **Nội dung ảnh** | Chọn áp phần nào vào ảnh xuất: chỉnh màu + retouch + khử nhiễu + khử nháy đèn · crop · khung và lớp thiết kế của tab Edit. Bỏ hết để xuất ảnh như gốc |
 | **Retouch** | Retouch da mặt cả loạt khi xuất, xem mục *Retouch khi xuất* |
-| **Watermarking** | Logo CLB (theo Cài đặt) · watermark có sẵn · watermark của bạn · **Sửa...** mở Watermark Editor. Bỏ tích = không gắn gì |
+| **Watermarking** | Logo CES (theo Cài đặt) · watermark có sẵn · watermark của bạn · **Sửa...** mở Watermark Editor. Bỏ tích = không gắn gì |
 | **Metadata** | Tất cả EXIF / chỉ bản quyền / không. Bỏ tên người, vị trí GPS, caption và từ khoá. Điền **Tác giả**, **Bản quyền** cho cả loạt |
 | **Post-Processing** | Sau khi xuất: không làm gì / mở thư mục / mở bằng ứng dụng khác. Thêm: upload **FTP**, kêu bíp khi xong |
 
@@ -974,7 +996,7 @@ Mở từ tab Export → Watermarking → **Sửa...**. Bố cục giống Water
 
 - **Trên:** ô preset watermark, nút **◀ ▶** để xem trước trên các ảnh đang xuất, và **Watermark Style: Text / Graphic**.
 - **Giữa:** ảnh xem trước có watermark (khung nét đứt quanh watermark). Ô dưới ảnh để gõ chữ, được nhiều dòng, có dấu tiếng Việt.
-- **Image Options** (kiểu Graphic): **Choose...** chọn ảnh PNG (nên nền trong suốt) hoặc JPG; nút **Logo CLB** dùng logo trong ⚙ Cài đặt.
+- **Image Options** (kiểu Graphic): **Choose...** chọn ảnh PNG (nên nền trong suốt) hoặc JPG; nút **Logo CES** dùng logo trong ⚙ Cài đặt.
 - **Text Options** (kiểu Text):
   - **Font** và **Style** lấy từ các font cài trên máy.
   - Align Left / Center / Right, **Color**.
@@ -986,7 +1008,7 @@ Mở từ tab Export → Watermarking → **Sửa...**. Bố cục giống Water
   - **Anchor** 9 điểm (vị trí: góc, cạnh, giữa).
   - **Rotate** ↶ ↷ (xoay 90°).
 - **Save** đặt tên và lưu watermark. Nó hiện ngay trong danh sách Watermark của tab Export và được nhớ cho lần sau.
-- Watermark có sẵn: **Bản quyền đơn giản (chữ)** "© Ban điều hành Thể thao Nhân văn CES" góc dưới phải; **Logo CLB góc dưới phải**.
+- Watermark có sẵn: **Bản quyền đơn giản (chữ)** "© Ban điều hành Thể thao Nhân văn CES" góc dưới phải; **Logo CES góc dưới phải**.
 - Watermark được gắn **sau khi đổi cỡ và làm nét**, nên luôn đúng tỉ lệ trên ảnh xuất.
 - Ảnh nào đã tắt logo riêng (thao tác nhanh / Quick Develop) thì không bị gắn watermark.
 

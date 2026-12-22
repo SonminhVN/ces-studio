@@ -1,4 +1,4 @@
-﻿# Gỡ Auto Photo Desk 1 click. Gọi qua Go_Cai_Dat.bat hoặc Settings → Apps → Auto Photo Desk → Uninstall.
+﻿# Gỡ CES Studio 1 click. Gọi qua Go_Cai_Dat.bat hoặc Settings → Apps → CES Studio → Uninstall.
 #
 # Hỏi có giữ lại cài đặt không:
 #   * Giữ (mặc định): xoá chương trình, giữ config.json (FTP, cài đặt), presets\, logo\, ref\, splash_logo.png
@@ -18,7 +18,7 @@ $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 
 $AppName = "CES Studio"
-$RegKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AutoPhotoDesk"
+$RegKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CES Studio"
 $UserData = @("config.json", "presets", "logo", "ref", "splash_logo.png")
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -36,7 +36,7 @@ if (-not $App) {
     } elseif (Test-Path $RegKey) {
         $App = (Get-ItemProperty -Path $RegKey).InstallLocation
     }
-    if (-not $App) { $App = Join-Path $env:LOCALAPPDATA "AutoPhotoDesk" }
+    if (-not $App) { $App = Join-Path $env:LOCALAPPDATA $AppName }
 }
 $App = [IO.Path]::GetFullPath($App).TrimEnd("\")
 
@@ -56,7 +56,7 @@ if (-not $installed) {
 
 # Script đang nằm trong thư mục sắp xoá: chép ra TEMP rồi chạy lại từ đó.
 if ($PSCommandPath -and ([IO.Path]::GetFullPath($PSCommandPath)).StartsWith($App + "\", [StringComparison]::OrdinalIgnoreCase)) {
-    $tmp = Join-Path $env:TEMP "AutoPhotoDesk_go_cai_dat.ps1"
+    $tmp = Join-Path $env:TEMP "CES_Studio_go_cai_dat.ps1"
     Copy-Item -Path $PSCommandPath -Destination $tmp -Force
     $a = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ('"' + $tmp + '"'), "-App", ('"' + $App + '"'))
     if ($Quiet) { $a += "-Quiet" }

@@ -80,11 +80,32 @@ def deep_merge(base: dict, over: dict) -> dict:
     return out
 
 
+_RENAMED = {"Logo CLB góc dưới phải": "Logo CES góc dưới phải"}     # watermark có sẵn đã đổi tên
+_APP_DIRS = ("logo", "ref", "presets", "_internal")
+
+
+def _upgrade(v, base):
+    """Giá trị do bản cũ lưu: tên đã đổi, và đường dẫn vào thư mục cài cũ (bản 1.0.2 đổi tên thư mục cài)."""
+    if isinstance(v, dict):
+        return {k: _upgrade(x, base) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_upgrade(x, base) for x in v]
+    if not isinstance(v, str):
+        return v
+    if os.path.isabs(v):
+        parts = v.replace("\\", "/").split("/")
+        for i in range(len(parts) - 2, 0, -1):
+            if parts[i] in _APP_DIRS:
+                new = os.path.join(base, *parts[i:])
+                return new if os.path.exists(new) and not os.path.exists(v) else v
+    return _RENAMED.get(v, v)
+
+
 def load_config(path: str | None) -> dict:
     if path and os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            cfg = deep_merge(DEFAULT_CONFIG, json.load(f))
         base = os.path.dirname(os.path.abspath(path))
+        with open(path, encoding="utf-8") as f:
+            cfg = deep_merge(DEFAULT_CONFIG, _upgrade(json.load(f), base))
         for sec, k in (("logo", "path"), ("logo", "path_dark"), ("app", "ref")):
             v = cfg[sec].get(k)   # đường dẫn tương đối -> tính theo thư mục chứa config
             if v and not os.path.isabs(v):

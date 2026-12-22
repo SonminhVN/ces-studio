@@ -57,7 +57,7 @@ MORE = {
     "Hồ sơ màu": "Tính màu bằng cách so ảnh của bạn với bộ ảnh mẫu bạn ưng ý.",
     "Trước / Sau": "Cách so sánh ảnh gốc với ảnh đã chỉnh: hai ảnh cạnh nhau, trên dưới, hoặc chia đôi một ảnh.",
     "Zoom": "Chọn mức phóng. Trên ảnh: bấm chuột trái để phóng vào chỗ đó, giữ Ctrl và lăn chuột để phóng từ từ.",
-    "Các lựa chọn Sync": "Sync với hộp chọn mục, Quick Sync không hỏi, hoặc lấy thiết lập của ảnh trước.",
+    "Các lựa chọn Sync": "Quick Sync từ ảnh chọn trước, Sync từ ảnh đang xem, hoặc dán thiết lập vừa chỉnh gần đây.",
     "Loupe: một ảnh": "Xem một ảnh lớn, không so sánh.",
     "Tag / bỏ Tag": "Đánh dấu ảnh giữ lại. Ảnh đã Tag có thể xuất cả loạt ở tab Export.",
     "Loại / bỏ loại": "Đánh dấu bỏ. Ảnh vẫn còn trên đĩa, bấm lần nữa để lấy lại.",

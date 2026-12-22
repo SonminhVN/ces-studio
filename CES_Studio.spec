@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Cấu hình PyInstaller: đóng gói Auto Photo Desk thành thư mục chạy (onedir) có file AutoPhotoDesk.exe.
-# Dùng qua Dong_Goi_EXE.bat (Windows) hoặc: pyinstaller --noconfirm AutoPhotoDesk.spec
+# Cấu hình PyInstaller: đóng gói CES Studio thành thư mục chạy (onedir) có file "CES Studio.exe".
+# Dùng qua Dong_Goi_EXE.bat (Windows) hoặc: pyinstaller --noconfirm CES_Studio.spec
 import os
 import re
 import sys
@@ -14,7 +14,7 @@ if sys.platform == "win32":               # chuột phải vào file exe -> Prop
         ffi=vi.FixedFileInfo(filevers=nums, prodvers=nums),
         kids=[vi.StringFileInfo([vi.StringTable("042A04B0", [vi.StringStruct(k, v) for k, v in (
                   ("CompanyName", "Ban điều hành Thể thao Nhân văn CES"), ("FileDescription", "CES Studio"), ("FileVersion", VER),
-                  ("ProductName", "CES Studio"), ("ProductVersion", VER), ("OriginalFilename", "AutoPhotoDesk.exe"))])]),
+                  ("ProductName", "CES Studio"), ("ProductVersion", VER), ("OriginalFilename", "CES Studio.exe"))])]),
               vi.VarFileInfo([vi.VarStruct("Translation", [0x042A, 1200])])])
 
 ICON = "autoedit/assets/app.ico" if sys.platform == "win32" else None
@@ -46,10 +46,10 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="AutoPhotoDesk",
+    name="CES Studio",
     icon=ICON,
     console=False,            # app cửa sổ, không hiện cửa sổ đen
     upx=False,
     version=VERINFO,
 )
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="AutoPhotoDesk")
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="CES Studio")

@@ -42,7 +42,7 @@ SHORTCUT_HELP = [
                ("Ctrl+Shift+0 … 3", "Navigator, Presets, Snapshots, History")]),
     ("Copy / Sync", [("Ctrl+Shift+C / Ctrl+Shift+V", "Copy / Paste thiết lập"),
                      ("Ctrl+Alt+V", "Sync thiết lập gần nhất (Previous)"), ("Ctrl+Shift+S", "Sync... (chọn mục)"),
-                     ("Ctrl+Alt+S", "Quick Sync (không hỏi)"), ("Ctrl+N", "Tạo Snapshot"),
+                     ("Ctrl+Alt+S", "Quick Sync (ảnh chọn trước → chọn sau)"), ("Ctrl+N", "Tạo Snapshot"),
                      ("Ctrl+Shift+N", "Tạo preset mới")]),
     ("Tệp", [("Ctrl+Shift+E", "Xuất ngay theo thiết lập lần trước"), ("Ctrl+Alt+Shift+E", "Mở tab Export"), ("Ctrl+R", "Mở thư mục chứa ảnh"), ("Ctrl+/", "Bảng phím tắt này")]),
 ]
@@ -235,7 +235,8 @@ class KeysMixin:
             for w in ws:
                 w.hide()
             self.preview.bg = QColor("#000000")
-            mw.showFullScreen()
+            if not mw.isFullScreen():
+                mw.showFullScreen()
             self._esc = QShortcut(QKeySequence("Esc"), mw)
             self._esc.setContext(Qt.WindowShortcut)
             self._esc.activated.connect(self.toggle_fullscreen)

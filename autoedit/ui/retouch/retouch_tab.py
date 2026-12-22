@@ -26,6 +26,7 @@ PRESETS = [("Tự nhiên", {"rt_heal": 80, "rt_db": 30, "rt_color": 20, "rt_vol"
 
 
 class RetouchTab(DevelopTab):
+    scope_key, scope_show = "scope_retouch", False     # vectorscope: mặc định ẩn, chuột phải vào histogram để hiện
     before_from_base = True               # "Trước" = ảnh đã chỉnh màu nhưng chưa retouch
 
     def _build_right(self):

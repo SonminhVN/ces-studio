@@ -1,4 +1,4 @@
-"""Màn hình khởi động (splash): logo CLB + tên app + dòng trạng thái + thanh tiến trình, kiểu màn hình tải của
+"""Màn hình khởi động (splash): logo CES + tên app + một câu nói của danh nhân (quotes.py) + thanh tiến trình, kiểu màn hình tải của
 các phần mềm đồ hoạ. Chỉ dùng PySide6 để hiện ngay, trước khi nạp các module nặng.
 
 Đổi logo: đặt file `splash_logo.png` (nền trong suốt) cạnh file chạy / thư mục dự án — app ưu tiên file đó,
@@ -7,17 +7,20 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QRadialGradient)
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
 from autoedit import APP_NAME, APP_SUB, APP_VERSION, paths
+from autoedit.ui.common import quotes
 
 ASSETS = paths.ASSETS_DIR
 W, H = 760, 440
+READ_SECONDS = 3.0          # giữ màn hình khởi động ít nhất chừng này để đọc câu nói (nhấp chuột để vào ngay)
 
 
 def app_root():
@@ -43,15 +46,27 @@ class Splash(QSplashScreen):
     def __init__(self):
         self.ratio = QGuiApplication.primaryScreen().devicePixelRatio() if QGuiApplication.primaryScreen() else 1.0
         self.logo = QPixmap(logo_path() or "")
+        self.quote, self.quotes_seen = quotes.pick(paths.CONFIG_PATH)
         self.msg = "Đang khởi động…"
         self.prog = 0.0
+        self.skip = False
+        self.back = self._backdrop()
         super().__init__(self._compose())
         self.setWindowFlags(Qt.SplashScreen | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)     # góc bo tròn trong suốt
         self.t0 = time.time()
+        self.t_modal = QTimer(self, interval=200, timeout=self._yield_to_dialog)
+        self.t_modal.start()
+
+    def _yield_to_dialog(self):
+        """App cần hỏi gì trong lúc khởi động thì màn hình này lùi đi, không che hộp thoại."""
+        if QApplication.activeModalWidget() is not None:
+            self.skip = True
+            self.hide()
 
     # --- vẽ
-    def _compose(self):
+    def _backdrop(self):
+        """Phần không đổi (nền, logo, chữ): vẽ một lần, mỗi nhịp chỉ vẽ thêm dòng trạng thái và thanh tiến trình."""
         r = self.ratio
         pm = QPixmap(int(W * r), int(H * r))
         pm.setDevicePixelRatio(r)
@@ -61,7 +76,7 @@ class Splash(QSplashScreen):
         path = QPainterPath()
         path.addRoundedRect(QRectF(0, 0, W, H), 10, 10)
         p.setClipPath(path)
-        # nền: xanh than -> đỏ đô (màu CLB), thêm quầng sáng sau logo
+        # nền: xanh than -> đỏ đô (màu CES), thêm quầng sáng sau logo
         g = QLinearGradient(0, 0, W, H)
         g.setColorAt(0.0, QColor(10, 14, 38))
         g.setColorAt(0.55, QColor(28, 16, 40))
@@ -106,19 +121,46 @@ class Splash(QSplashScreen):
         p.setFont(f)
         p.drawText(QRectF(42, 88, 420, 110), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, APP_NAME)
         f = QFont()
-        f.setPointSizeF(11)
+        f.setPointSizeF(13)
+        f.setWeight(QFont.DemiBold)
         p.setFont(f)
-        p.setPen(QColor(215, 215, 225))
-        p.drawText(QRectF(44, 196, 400, 60), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap,
-                   "Culling · Develop · Edit (PSD) · Tách người\nChỉnh và xuất ảnh sự kiện thể thao")
-        p.setPen(QColor(160, 160, 175))
+        p.setPen(QColor(236, 232, 240))
+        p.drawText(QRectF(44, 160, 410, 60), Qt.AlignLeft | Qt.AlignTop, quotes.TAGLINE)
+        # câu nói của danh nhân, có vạch vàng bên trái
+        f = QFont()
+        f.setPointSizeF(10.5)
+        f.setItalic(True)
+        p.setFont(f)
+        room, flags = QRectF(58, 244, 372, 78), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap
+        text = "“" + self.quote[0] + "”"
+        used = p.boundingRect(room, flags, text)
+        p.setPen(QColor(205, 203, 216))
+        p.drawText(room, flags, text)
+        f = QFont()
         f.setPointSizeF(9)
         p.setFont(f)
-        p.drawText(QRectF(44, 262, 300, 20), Qt.AlignLeft | Qt.AlignVCenter, f"Phiên bản {APP_VERSION}")
-        # trạng thái + thanh tiến trình
-        p.setPen(QColor(230, 230, 235))
+        p.setPen(QColor(255, 200, 40, 220))
+        p.drawText(QRectF(58, used.bottom() + 5, 372, 18), Qt.AlignLeft | Qt.AlignVCenter, self.quote[1])
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 200, 40, 170))
+        p.drawRoundedRect(QRectF(44, 246, 2.5, used.height() + 20), 1.2, 1.2)
+        p.setPen(QColor(160, 160, 175))
+        p.drawText(QRectF(W - 244, H - 64, 200, 20), Qt.AlignRight | Qt.AlignVCenter, f"Phiên bản {APP_VERSION}")
+        p.setClipping(False)
+        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(QRectF(0.5, 0.5, W - 1, H - 1), 10, 10)
+        p.end()
+        return pm
+
+    def _compose(self):
+        pm = QPixmap(self.back)
+        p = QPainter(pm)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
+        f = QFont()
         f.setPointSizeF(9.5)
         p.setFont(f)
+        p.setPen(QColor(230, 230, 235))
         p.drawText(QRectF(44, H - 64, W - 88, 20), Qt.AlignLeft | Qt.AlignVCenter, self.msg)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(255, 255, 255, 40))
@@ -128,10 +170,6 @@ class Splash(QSplashScreen):
         gp.setColorAt(1, QColor(230, 40, 40))
         p.setBrush(gp)
         p.drawRoundedRect(QRectF(44, H - 36, max(4.0, (W - 88) * self.prog), 4), 2, 2)
-        p.setClipping(False)
-        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
-        p.setBrush(Qt.NoBrush)
-        p.drawRoundedRect(QRectF(0.5, 0.5, W - 1, H - 1), 10, 10)
         p.end()
         return pm
 
@@ -141,13 +179,48 @@ class Splash(QSplashScreen):
         self.setPixmap(self._compose())
         QApplication.processEvents()
 
-    def finish_after(self, w, min_seconds=1.6):
-        """Đóng splash khi cửa sổ chính đã hiện (giữ tối thiểu min_seconds cho người xem kịp thấy logo)."""
-        self.step("Sẵn sàng", 1.0)
-        while time.time() - self.t0 < min_seconds:
+    def glide(self, msg, prog, until):
+        """Cho thanh chạy êm tới `prog` trong lúc chờ until() thành đúng."""
+        while True:
+            left = prog - self.prog
+            if msg != self.msg or left > 0.002:
+                self.step(msg, self.prog + max(0.003, left * 0.08) if left > 0.002 else self.prog)
             QApplication.processEvents()
-            time.sleep(0.02)
-        self.finish(w)
+            if until():
+                return
+            time.sleep(0.03)
+
+    def mousePressEvent(self, _e):
+        self.skip = True                       # nhấp vào màn hình khởi động: không chờ đọc hết câu nói nữa
+
+    def read_done(self):
+        return self.skip or time.time() - self.t0 >= READ_SECONDS
+
+
+def _load_models():
+    """Nạp sẵn các mô hình AI ở luồng nền, để lần bấm đầu tiên trong app không phải chờ. Thiếu file thì bỏ qua."""
+    def people():
+        from autoedit.ai import people as m
+        m._get_net()
+
+    def subject():
+        from autoedit.ai import segment as m
+        if m.available():
+            m._get_net()
+
+    def face():
+        from autoedit.ai import faceai as m
+        m._detector()
+        m._nets()
+
+    def scene():
+        from autoedit.engine import ai_scene as m
+        m._load()
+    for fn in (people, face, scene, subject):
+        try:
+            fn()
+        except Exception:   # noqa: BLE001   (máy thiếu file / thư viện: app vẫn mở, tính năng đó tự báo khi dùng)
+            pass
 
 
 def run():
@@ -159,31 +232,28 @@ def run():
     sp = Splash()
     sp.show()
     app.processEvents()
-    sp.step("Đang nạp thư viện xử lý ảnh…", 0.08)
+    sp.step("Đang nạp thư viện xử lý ảnh…", 0.06)
     __import__("numpy")
     __import__("cv2")
-    sp.step("Đang nạp giao diện…", 0.30)
+    sp.step("Đang nạp giao diện…", 0.18)
     from autoedit.ui import mainwindow as mw
-    sp.step("Đang nạp mô hình nhận diện người…", 0.55)
-    try:
-        from autoedit.ai import people
-        people._get_net() if hasattr(people, "_get_net") else None
-    except Exception:
-        pass
-    sp.step("Đang nạp mô hình tách người…", 0.72)
-    try:
-        from autoedit.ai import segment
-        segment._get_net() if segment.available() else None
-    except Exception:
-        pass
-    sp.step("Đang mở cửa sổ làm việc…", 0.88)
+    models = threading.Thread(target=_load_models, daemon=True)
+    models.start()
+    sp.glide("Đang đánh thức các mô hình AI…", 0.6, lambda: not models.is_alive())
+    sp.step("Đang dựng không gian làm việc…", 0.66)
     mw.dark_palette(app)
     w = mw.MainWindow()
     w.setWindowIcon(app_icon())
-    w.show()
-    sp.finish_after(w)
+    w.cfg["app"]["quotes_seen"] = sp.quotes_seen
+    w.save_cfg()
+    sp.step("Đang chuẩn bị Retouch và Export…", 0.82)
+    w.retouch_tab.ensure()                     # hai tab này bình thường chỉ dựng khi mở lần đầu
+    w.export_tab.ensure()
+    sp.glide("Sẵn sàng", 1.0, lambda: sp.read_done())
+    sp.step("Sẵn sàng", 1.0)
+    w.open_window()
+    sp.finish(w)
     if os.environ.get("APD_SMOKE_TEST"):
-        from PySide6.QtCore import QTimer
         QTimer.singleShot(800, lambda: app.exit(_smoke(w, os.environ["APD_SMOKE_TEST"])))
     return app.exec()
 

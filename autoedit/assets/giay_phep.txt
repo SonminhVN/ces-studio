@@ -25,6 +25,9 @@ OpenPresets, Ganesh Sekhar: CC0 1.0. https://github.com/ganeshsekhar/openpresets
 Preset cài thêm qua Get more thuộc về tác giả của từng bộ. Bộ ghi "Chỉ dùng cá nhân" không được dùng cho việc
 thương mại và không được chia sẻ lại.
 
+Bộ nhận ảnh trong nhà của AI Auto Tone (scene_indoor.npz) học từ ảnh của Open Images Dataset (Google): nhãn CC BY 4.0,
+ảnh CC BY 2.0 của từng tác giả. App chỉ chứa trọng số, không chứa ảnh. https://storage.googleapis.com/openimages/web/index.html
+
 Adobe, Lightroom, Photoshop là nhãn hiệu của Adobe. CES Studio không liên quan tới Adobe.
 
 ----------------------------------------------------------------------
