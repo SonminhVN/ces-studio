@@ -1,0 +1,24 @@
+# môi trường và kết quả đóng gói
+.venv*/
+__pycache__/
+*.pyc
+build/
+dist/
+.ruff_cache/
+
+# dữ liệu app tạo ra khi chạy ở thư mục mã nguồn
+.autoedit/
+presets/*
+!presets/.gitkeep
+splash_logo.png
+
+# mật khẩu, khoá: app ghi vào config.json trên máy người dùng, đừng đẩy bản đó lên
+config.local.json
+*.key
+.env
+
+# ảnh
+*.CR2
+*.CR3
+*.ARW
+*.NEF

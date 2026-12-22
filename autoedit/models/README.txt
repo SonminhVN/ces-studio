@@ -1,0 +1,45 @@
+yolox_nano.onnx — mô hình nhận diện người YOLOX-Nano (Megvii, giấy phép Apache-2.0)
+Nguồn: https://github.com/Megvii-BaseDetection/YOLOX (bản phát hành 0.1.1rc0)
+Dùng để: tìm người trong ảnh (auto crop, lọc ảnh quay lưng). Nếu thiếu file này phần mềm tự dùng HOG của OpenCV.
+
+u2net_human_seg.onnx — mô hình tách người U²-Net (bản huấn luyện cho người), giấy phép Apache-2.0
+Nguồn: U²-Net (https://github.com/xuebinqin/U-2-Net), file ONNX từ bản phát hành v0.0.0 của rembg
+(https://github.com/danielgatis/rembg, MIT). Chạy bằng OpenCV DNN, không cần thư viện khác.
+Đã chuyển trọng số sang float16 (thêm nút Cast về float32) để giảm từ 176 MB xuống 88 MB; mặt nạ gần
+như y hệt bản gốc (IoU 0,9999 trên ảnh thử).
+Dùng để: module Tách người, Xoá nền nhanh, Chọn chủ thể trong tab Edit. Nếu thiếu file này phần mềm dùng
+nhận diện người + GrabCut (kém hơn).
+
+face_detection_yunet.onnx — mô hình dò mặt YuNet (libfacedetection, Shiqi Yu), giấy phép BSD-3-Clause
+Nguồn: https://github.com/ShiqiYu/libfacedetection.train (onnx/yunet_n_320_320.onnx)
+Dùng để: dò mặt (lọc ảnh, auto crop). Chạy bằng cv2.FaceDetectorYN. Thiếu file -> dùng Haar cũ.
+
+face_landmarks.tflite, face_blendshapes.tflite — MediaPipe Face Landmarker (Google), giấy phép Apache-2.0
+Nguồn: gói face_landmarker.task (float16, v1) của MediaPipe:
+https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+(face_landmarks_detector.tflite -> face_landmarks.tflite; face_blendshapes.tflite giữ nguyên tên)
+Dùng để: 478 điểm trên mặt + biểu cảm -> độ mở mắt, hướng đầu, nụ cười khi lọc ảnh. Chạy bằng
+cv2.dnn.readNetFromTFLite (cần OpenCV 4.8 trở lên).
+
+lut3d_fivek.npz — "Image-Adaptive 3D LUT" (Hui Zeng, Jianrui Cai, Lida Li, Zisheng Cao, Lei Zhang,
+IEEE TPAMI 2020), bản sRGB huấn luyện có cặp trên MIT-Adobe FiveK (chuyên gia C). Giấy phép Apache-2.0
+(bản sao: LICENSE_lut3d_fivek.txt). Nguồn: https://github.com/HuiZeng/Image-Adaptive-3DLUT
+(pretrained_models/sRGB/LUTs.pth + classifier.pth). Đã đổi sang .npz (3 bảng 33×33×33 + trọng số CNN),
+không đổi giá trị; đọc file .pth bằng bộ giải mã chỉ cho phép tensor, không cần PyTorch.
+Dùng để: nút "AI Auto Tone" (Develop → Basic, Ctrl+U, Quick Develop). Chạy bằng numpy (engine/ai_tone.py).
+Thiếu file -> dùng Auto Tone thuật toán cũ.
+
+scene_efficientnet_lite0.tflite — EfficientNet-Lite0 (ImageNet, 1000 lớp), bản float32 của Google MediaPipe
+Image Classifier. Giấy phép Apache-2.0. Nguồn:
+https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite0/float32/1/efficientnet_lite0.tflite
+Dùng để: AI Auto Tone nhận diện loại cảnh (engine/ai_scene.py). Thiếu file -> bỏ phần nhận diện cảnh.
+
+ai_tone_ces.npz — bộ dự đoán độ sáng "phong cách CES" cho AI Auto Tone, tự huấn luyện từ 300 ảnh ban đã chỉnh
+(Ridge + Gradient Boosting, xuất sang mảng numpy, không cần scikit-learn khi chạy). Thiếu file -> AI Auto Tone
+dùng lut3d_fivek.npz (bản v1).
+
+restore_srvgg.onnx — SRVGGNetCompact của Real-ESRGAN (Xintao Wang), giấy phép BSD-3-Clause (toàn văn: assets/giay_phep.txt)
+Nguồn: https://github.com/xinntao/Real-ESRGAN, bản phát hành v0.2.5.0: realesr-general-x4v3 và realesr-general-wdn-x4v3
+trộn trọng số 50/50 (đúng cách "denoise strength" của tác giả), xuất sang ONNX, đầu vào 1×3×288×288, đầu ra thu về x2.
+Dùng để: Smart Denoise cho ảnh ISO cao (engine/smartdn.py), vừa khử nhiễu vừa phục hồi nét. Chạy bằng onnxruntime
+(Windows: GPU qua DirectML), không có thì OpenCV DNN. Thiếu file -> chỉ còn khử nhiễu thường.

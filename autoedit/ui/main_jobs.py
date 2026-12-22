@@ -1,0 +1,912 @@
+"""Cửa sổ chính, phần công việc nền: phân tích ảnh, Full Auto (lọc + loạt chụp), Lọc ảnh, xuất file, upload FTP.
+
+JobsMixin được MainWindow kế thừa."""
+from __future__ import annotations
+
+import os
+import shutil
+import time
+
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QTimer
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from autoedit.design import compose
+from autoedit import paths
+from autoedit.engine import flicker, retouch, watermark
+from autoedit.ui.culling.photo_ops import steady
+from autoedit.library import cull, exporter, pipeline
+from autoedit.ui.common.dialogs import FtpDialog
+from autoedit.ui.common.widgets import ItemRole
+
+
+def _file_sig(path):
+    try:
+        st = os.stat(path)
+        return [st.st_size, int(st.st_mtime)]
+    except OSError:
+        return None
+
+
+GROUP_KEYS = ("group", "group_n", "group_best", "stack_top", "stack_t", "stack_i", "stack_man")
+CANCELLED = "__cancelled__"      # mã lỗi riêng: người dùng huỷ xuất (không phải lỗi)
+
+
+class JobsMixin:
+    # ------------------------------------------------------------ phân tích
+    # ------------------------------------------------------------ Activity (góc trái thanh trên, như LrC)
+    def _act(self, key):
+        """Bộ đếm của một loạt việc: total, done, err, cancel (về 0 khi bắt đầu loạt mới)."""
+        a = self.__dict__.setdefault("_act_counts", {})
+        return a.setdefault(key, {"total": 0, "done": 0, "err": 0, "cancel": 0})
+
+    def _act_kick(self):
+        t = self.__dict__.get("_act_timer")
+        if t is None:
+            t = self._act_timer = QTimer(self)
+            t.setSingleShot(True)
+            t.setInterval(80)                 # gộp sự kiện: tối đa ~12 lần cập nhật / giây
+            t.timeout.connect(self.refresh_activity)
+        if not t.isActive():                  # không khởi động lại (nếu không, việc dồn dập sẽ không bao giờ cập nhật)
+            t.start()
+
+    def _quick_busy(self, kind):
+        """Bảng Quick Develop nào (Culling, cửa sổ xem lớn) đang chạy Auto loại này."""
+        return any(q.busy(kind) for q in self.__dict__.get("_quick_devs", []))
+
+    def refresh_activity(self):
+        av = self.header.activity
+        for key, running, verb, done_verb, can in (
+                ("an", self.n_analyzing, "Đang phân tích ảnh", "Đã phân tích", True),
+                ("ex", self.n_exporting, "Đang xuất ảnh", "Đã xuất", True),
+                ("ftp", self.n_ftp, "Đang upload FTP", "Đã upload FTP", True),
+                ("cp", self.n_files("cp"), "Đang chép ảnh", "Đã chép", True),
+                ("tone", self._quick_busy("tone"), "AI Auto Tone đang chạy", "AI Auto Tone xong", True),
+                ("mix", self._quick_busy("mix"), "Color Mixer Auto đang chạy", "Color Mixer Auto xong", True),
+                ("flk", self.flicker.busy(), "Đang dò nháy đèn", "Đã dò nháy đèn", True),
+                ("sdn", self.sdn.busy(), self.sdn.verb(), "Smart Denoise xong", True),
+                ("cap", self.n_files("cap"), "Đang ghi caption", "Đã ghi caption", False)):
+            c = self._act(key)
+            if running:
+                part = self.sdn.fraction() if key == "sdn" else 0       # việc dài: thanh chạy cả trong từng ảnh
+                av.set_task(key, f"{verb}   {c['done']} / {c['total']}", round(100 * (c["done"] + part)), 100 * c["total"], cancellable=can)
+            elif c["total"]:
+                ok = c["done"] - c["err"] - c["cancel"]
+                parts = [f"{done_verb} {ok} ảnh"] if ok or not c["cancel"] else []
+                if c["err"]:
+                    parts.append(f"{c['err']} lỗi")
+                if c["cancel"]:
+                    parts.append(f"đã huỷ {c['cancel']} ảnh")
+                msg = " · ".join(parts)
+                msg = msg[0].upper() + msg[1:]
+                av.finish(key, msg)
+                c.update(total=0, done=0, err=0, cancel=0)
+
+    def cancel_task(self, key):
+        if key == "an":
+            n = sum(1 for f in list(self.__dict__.get("_an_futs", {}).values()) if f.cancel())
+            self.cull_after = None                     # huỷ luôn lượt "Lọc ảnh" đang chờ phân tích
+            self.log(f"Huỷ phân tích: bỏ {n} ảnh chưa xử lý (phân tích lại sau bằng Lọc ảnh / mở lại thư mục)")
+        elif key == "ex":
+            self.__dict__.get("_ex_queue", []).clear()
+            n = sum(1 for f in list(self.__dict__.get("_ex_futs", {}).values()) if f.cancel())
+            self.log(f"Huỷ xuất: bỏ {n} ảnh chưa xử lý" + (" (ảnh đang xử lý dở sẽ xuất nốt)" if self.n_exporting > n else ""))
+        elif key in ("tone", "mix"):
+            n = sum(q.stop(key) for q in self._quick_devs)
+            self.log(f"Huỷ {'AI Auto Tone' if key == 'tone' else 'Color Mixer Auto'}: bỏ {n} ảnh chưa tính (ảnh đã tính xong vẫn được áp)")
+        elif key == "flk":
+            self.log(f"Huỷ dò nháy đèn: bỏ {self.flicker.cancel()} ảnh chưa dò")
+        elif key == "sdn":
+            n, stopped = self.sdn.cancel()
+            self.log(f"Huỷ Smart Denoise: bỏ {n} ảnh chưa khử" + (", dừng luôn lượt xuất đang chờ" if stopped else ""))
+        elif key == "cp":
+            self.stop_files("cp")
+            self.log("Huỷ chép ảnh: bỏ các ảnh chưa chép")
+        elif key == "ftp":
+            keys = self.uploader.clear()
+            for k in keys:
+                it = self.catalog.by_path.get(k) if self.catalog else None
+                if it:
+                    it.ftp = ""
+                    self.model.changed(k)
+            self.n_ftp = max(0, self.n_ftp - len(keys))
+            c = self._act("ftp")
+            c["cancel"] += len(keys)
+            c["done"] += len(keys)
+            self.log(f"Huỷ upload FTP: bỏ {len(keys)} ảnh trong hàng chờ")
+        self._act_kick()
+
+    def submit_analysis(self, it):
+        it.status = "analyzing"
+        if self.n_analyzing == 0:
+            self._act("an").update(total=0, done=0, err=0, cancel=0)
+        self._act("an")["total"] += 1
+        self._act_kick()
+        self.n_analyzing += 1
+        fut = self.pool.submit(pipeline.analyze_job, it.path, self.cfg)
+        path = it.path
+        self.__dict__.setdefault("_an_futs", {})[path] = fut
+
+        def done(f):
+            if f.cancelled():
+                if self.__dict__.get("_dropping"):          # đổi thư mục: đã trừ số đếm trong drop_analysis
+                    return
+                self.bridge.analyzed.emit(path, None, CANCELLED)
+                return
+            try:
+                self.bridge.analyzed.emit(path, f.result(), "")
+            except Exception as e:  # noqa: BLE001
+                self.bridge.analyzed.emit(path, None, f"{type(e).__name__}: {e}")
+        fut.add_done_callback(done)
+
+    def drop_analysis(self):
+        """Đổi / đóng thư mục: bỏ các ảnh cũ còn xếp hàng để thư mục mới được phân tích ngay."""
+        self.flicker.reset()
+        self.sdn.reset()
+        futs = self.__dict__.setdefault("_an_futs", {})
+        self._dropping = True
+        try:
+            n = sum(1 for f in list(futs.values()) if f.cancel())
+        finally:
+            self._dropping = False
+        futs.clear()
+        self.n_analyzing = max(0, self.n_analyzing - n)
+        self.cull_wait.clear()
+        self.cull_after = None
+        if n:
+            self._act("an").update(total=self.n_analyzing, done=0, err=0, cancel=0)
+            self._act_kick()
+
+    @steady
+    def on_analyzed(self, path, res, err):
+        self.n_analyzing = max(0, self.n_analyzing - 1)
+        self.__dict__.get("_an_futs", {}).pop(path, None)
+        c = self._act("an")
+        c["done"] += 1
+        c["cancel"] += err == CANCELLED
+        c["err"] += bool(err) and err != CANCELLED
+        self._act_kick()
+        if err == CANCELLED:
+            it = self.catalog.by_path.get(path) if self.catalog else None
+            if it:
+                it.status = "new" if not it.analysis else ("exported" if it.export_path else "ready")
+                self.model.changed(path)
+            self.cull_wait.discard(path)
+            return
+        it = self.catalog.by_path.get(path) if self.catalog else None
+        if not it:
+            return
+        if err:
+            it.status = "error"
+            it.message = "Phân tích lỗi: " + err
+            it.extra["err_sig"] = _file_sig(path)     # file không đổi thì không phân tích lại nữa (tránh lặp)
+            self.log(f"LỖI phân tích {it.name}: {err}")
+        else:
+            it.extra.pop("err_sig", None)
+            if res.get("truncated"):
+                if not it.extra.get("truncated"):
+                    self.log(f"Cảnh báo: {it.name} bị thiếu dữ liệu cuối file (thẻ nhớ lỗi / chép dở). "
+                             "Vẫn mở được, phần cuối ảnh có thể bị xám — nên chép lại từ thẻ nếu còn.")
+                it.extra["truncated"] = True
+                it.message = "File ảnh bị cắt dở (thiếu dữ liệu cuối)"
+            else:
+                it.extra.pop("truncated", None)
+            it.analysis = res["analysis"]
+            it.score = res["score"]
+            it.cull_ok = res["cull_ok"]
+            it.cull_reason = res["cull_reason"]
+            it.auto_crop = res["auto_crop"]
+            it.extra["faces"] = res["faces"]
+            if it.status == "analyzing":
+                it.status = "exported" if it.export_path else "ready"
+            if self.mode() == "full" and not it.export_path and not it.extra.get("fa_done"):
+                self.fa_feed(it)
+        self.catalog.dirty = True
+        self.model.changed(path)
+        if path in self.cull_wait:
+            self.cull_wait.discard(path)
+            if not self.cull_wait and self.cull_after:
+                fn, self.cull_after = self.cull_after, None
+                fn()
+        if path == self.current_path:
+            self.update_info()
+            self.preview.suggest = it.auto_crop
+            self.preview.update()
+
+    # ------------------------------------------------------------ Full Auto: lọc + loạt chụp
+    def fa_feed(self, it):
+        """Gom ảnh vào nhóm (loạt chụp / ảnh lặp). Ảnh phân tích xong không theo thứ tự chụp, nên giữ
+        nhiều nhóm mở cho mỗi máy; nhóm chốt khi không có ảnh mới nhập vào một lúc."""
+        c = self.cfg["cull"]
+        if cull.group_mode(c) == "off":
+            self.fa_decide([it])
+            return
+        groups = self.bursts.setdefault(it.camera or "?", [])
+        for g in groups:
+            if any(cull.same_group(p, it, c) for p in g["items"]):
+                g["items"].append(it)
+                g["t"] = time.time()
+                return
+        groups.append({"items": [it], "t": time.time()})
+
+    def check_bursts(self):
+        now = time.time()
+        c = self.cfg["cull"]
+        wait = max(2.5, c.get("dup_window", 1.0) + 1.5) if c.get("dup_enabled") else 2.5
+        for cam in list(self.bursts):
+            groups = self.bursts[cam]
+            for g in list(groups):
+                if now - g["t"] > wait:
+                    groups.remove(g)
+                    self.fa_decide(g["items"])
+            if not groups:
+                del self.bursts[cam]
+
+    def _group_reason(self, n, keep):
+        if self.cfg["cull"].get("dup_enabled"):
+            return f"ảnh lặp (nhóm {n} ảnh, giữ {keep} tấm tốt nhất)"
+        return f"trùng loạt chụp ({n} ảnh, giữ {keep} ảnh tốt nhất)"
+
+    @staticmethod
+    def _clear_group(it):
+        for k in GROUP_KEYS:
+            it.extra.pop(k, None)
+
+    def _mark_group(self, group, ok, keep):
+        """Đánh dấu nhóm + stack (ảnh tốt nhất lên đầu); trả về danh sách ảnh được giữ trong ok.
+        keep = 0: không loại ảnh nào, chỉ gom thành stack."""
+        key = group[0].name
+        for it in group:
+            self._clear_group(it)
+            if len(group) > 1:
+                it.extra["group"], it.extra["group_n"] = key, len(group)
+        ranked = cull.group_rank(ok, self.cfg["cull"])   # nét trước; nét ngang nhau thì tấm chớp mắt xếp sau
+        if len(group) > 1:                                # stack: tốt nhất (trong ảnh đạt) đứng đầu
+            rest = [it for it, _s, _b in cull.group_rank([g for g in group if g not in ok], self.cfg["cull"])]
+            order = [it for it, _s, _b in ranked] + rest
+            for i, it in enumerate(order):
+                it.extra["stack_i"] = i + 1
+                it.extra["stack_t"] = order[0].capture or 0
+            order[0].extra["stack_top"] = True
+        ok = [it for it, _s, _b in ranked]
+        blink = {id(it) for it, _s, b in ranked if b}
+        if keep > 0 and len(ok) > keep:
+            for it in ok[keep:]:
+                it.auto_reject = True
+                it.cull_reason = self._group_reason(len(group), keep) + (
+                    " — mắt nhắm so với ảnh khác cùng nhóm" if id(it) in blink else "")
+                it.extra["cull_kind"] = "dup"
+            ok = ok[:keep]
+        if len(group) > 1:
+            for it in ok:
+                it.extra["group_best"] = True
+        return ok
+
+    @steady
+    def fa_decide(self, items):
+        """Chốt giữ / loại cho ảnh mới. Không tự xuất: người dùng xem lại rồi tự bấm Xuất."""
+        keep = cull.keep_count(self.cfg["cull"])
+        ok = []
+        for it in items:
+            it.extra["fa_done"] = True
+            if it.reject:
+                continue
+            if not it.cull_ok:
+                it.auto_reject = True
+            else:
+                ok.append(it)
+        ok = self._mark_group(items, ok, keep)
+        for it in items:
+            self.model.changed(it.path)
+        n_rej = len(items) - len(ok)
+        if len(items) > 1 or n_rej:
+            kind = "nhóm ảnh lặp" if self.cfg["cull"].get("dup_enabled") else "loạt"
+            self.log(f"Full Auto: {kind} {len(items)} ảnh → giữ {len(ok)}, loại {n_rej}")
+
+    # ------------------------------------------------------------ lọc ảnh theo yêu cầu (hộp thoại Lọc ảnh)
+    def on_sig(self, path, sig):
+        it = self.catalog.by_path.get(path) if self.catalog else None
+        if it and it.analysis is not None:
+            it.analysis = {**it.analysis, "sig2": sig or {}}     # thay object (catalog nhận biết để ghi lại)
+            self.catalog.dirty = True
+        if path in self.cull_wait:
+            self.cull_wait.discard(path)
+            if not self.cull_wait and self.cull_after:
+                fn, self.cull_after = self.cull_after, None
+                fn()
+
+    # ------------------------------------------------------------ stack (ảnh trùng gom lại, tốt nhất lên đầu)
+    def toggle_stack(self, it=None):
+        """S: mở / gộp stack của ảnh đang chọn."""
+        it = it or self.current_item()
+        key = it.extra.get("group") if it else None
+        if not key:
+            return
+        ex = self.proxy.expanded
+        (ex.discard if key in ex else ex.add)(key)
+        self.proxy.invalidateFilter()
+        self._reselect(it)
+
+    def set_all_stacks(self, expand):
+        self.proxy.expanded = {it.extra["group"] for it in self.model.items if it.extra.get("group")} if expand \
+            else set()
+        cur = self.current_item()
+        self.proxy.invalidateFilter()
+        self._reselect(cur)
+
+    def unstack(self, items=None):
+        """Ctrl+Shift+K: bỏ stack của các ảnh đang chọn (cả stack chứa chúng); Lọc ảnh sau không gom lại."""
+        items = items or self.selected_items()
+        keys = {it.extra.get("group") for it in items if it.extra.get("group")}
+        if not keys:
+            return
+        n = 0
+        for it in self.model.items:
+            if it.extra.get("group") in keys:
+                self._clear_group(it)
+                it.extra["nostack"] = True
+                self.model.changed(it.path)
+                n += 1
+        self.catalog.dirty = True
+        self.proxy.invalidate()
+        self.log(f"Unstack: tách {n} ảnh khỏi {len(keys)} stack")
+
+    def stack_selected(self):
+        """Ctrl+K: gom các ảnh đang chọn thành 1 stack (ảnh tốt nhất lên đầu)."""
+        items = [it for it in self.selected_items() if it]
+        if len(items) < 2:
+            return
+        for it in items:
+            it.extra.pop("nostack", None)
+        self._mark_group(sorted(items, key=lambda i: (i.capture or 0, i.name)), [i for i in items if not i.rejected],
+                         0)
+        for it in items:
+            it.extra["stack_man"] = True              # gom tay: Chạy lọc không tự tách khi ô "Ảnh trùng" tắt
+            self.model.changed(it.path)
+        self.catalog.dirty = True
+        self.proxy.invalidate()
+        self.log(f"Stack: gom {len(items)} ảnh")
+
+    def _reselect(self, it):
+        if it is None:
+            return
+        for r in range(self.proxy.rowCount()):
+            if self.proxy.index(r, 0).data(ItemRole) is it:
+                self.view.selectionModel().setCurrentIndex(self.proxy.index(r, 0), QItemSelectionModel.ClearAndSelect)
+                self.view.scrollTo(self.proxy.index(r, 0))
+                return
+
+    @staticmethod
+    def _needs_reanalysis(it, c):
+        a = it.analysis
+        if not a:
+            return True
+        from autoedit.ai import faceai
+        if a.get("ai", 0) < faceai.AI_VERSION and faceai.eyes_available():
+            return True        # chưa có / phân tích AI khuôn mặt bản cũ (mắt nhắm, biểu cảm) -> phân tích lại 1 lần
+        return "subj_sharp" not in a      # phân tích của bản cũ (chưa có thang nét mặt/chủ thể)
+
+    def run_cull(self, items, callback=None):
+        """Áp các lựa chọn lọc hiện tại cho items. Ảnh loại thủ công / đã Tag không bị đổi."""
+        c = self.cfg["cull"]
+        items = list(items)
+        need = [it for it in items if self._needs_reanalysis(it, c) and it.status != "analyzing"
+                and not (it.status == "error" and it.extra.get("err_sig") == _file_sig(it.path))]
+        if need:
+            self.cull_wait = {it.path for it in need}
+            self.cull_after = lambda: self.run_cull(items, callback)
+            for it in need:
+                self.submit_analysis(it)
+            self.log(f"Lọc ảnh: phân tích lại {len(need)} ảnh trước khi lọc")
+            if callback:
+                callback({"waiting": len(need)})
+            return
+        need_sig = [it for it in items if cull.group_mode(c) == "dup" and it.analysis and "sig2" not in it.analysis]
+        if need_sig:                    # ảnh phân tích bằng bản cũ: chỉ tính chữ ký ảnh trùng (nhanh)
+            self.cull_wait = {it.path for it in need_sig}
+            self.cull_after = lambda: self.run_cull(items, callback)
+            for it in need_sig:
+                fut = self.pool.submit(pipeline.dup_sig_job, it.path)
+                fut.add_done_callback(lambda f, p=it.path: self.bridge.sig.emit(
+                    p, None if f.cancelled() or f.exception() else f.result()))
+            self.log(f"Lọc ảnh: tính chữ ký ảnh trùng cho {len(need_sig)} ảnh")
+            if callback:
+                callback({"waiting": len(need_sig)})
+            return
+        st = {"n": len(items), "kept": 0, "rejected": 0, "quality": 0, "noface": 0, "faceblur": 0, "subjblur": 0, "eyes": 0, "dup": 0, "groups": 0, "skipped": 0}
+        pool = []
+        for it in items:
+            if not it.analysis:
+                continue
+            if it.reject or it.tag:
+                st["skipped"] += 1
+                continue
+            it.auto_reject = False
+            it.extra.pop("cull_kind", None)
+            ok, reason = cull.verdict(it.analysis, c)
+            it.cull_ok, it.cull_reason = ok, reason
+            it.score = round(cull.score(it.analysis), 2)
+            pool.append(it)
+        keep = cull.keep_count(c)
+        singles = [[it] for it in pool if it.extra.get("nostack")]     # đã Unstack: không gom lại
+        for g in cull.group_items([it for it in pool if not it.extra.get("nostack")], c) + singles:
+            ok = []
+            for it in g:
+                if it.cull_ok:
+                    ok.append(it)
+                else:
+                    it.auto_reject = True
+                    it.extra["cull_kind"] = cull.kind_of(it.analysis, c) or "quality"
+            if cull.group_mode(c) == "off":
+                for it in g:
+                    if not it.extra.get("stack_man"):
+                        self._clear_group(it)
+            else:
+                ok = self._mark_group(g, ok, keep)
+            if len(g) > 1:
+                st["groups"] += 1
+        for it in pool:
+            if it.auto_reject:
+                st["rejected"] += 1
+                st[it.extra.get("cull_kind", "quality")] += 1
+            else:
+                st["kept"] += 1
+            self.model.changed(it.path)
+        if self.catalog:
+            self.catalog.dirty = True
+        self.proxy.invalidate()
+        self.update_info()
+        self.log(f"Lọc ảnh: {st['n']} ảnh → giữ {st['kept']}, loại {st['rejected']} "
+                 f"(không mặt {st['noface']}, mặt mờ {st['faceblur']}, chủ thể mờ {st['subjblur']}, mắt nhắm {st['eyes']}, "
+                 f"cháy/tối {st['quality']}, lặp {st['dup']}), {st['groups']} nhóm")
+        if callback:
+            callback(st)
+        return st
+
+    def clear_auto_reject(self, items):
+        n = 0
+        for it in items:
+            if it.auto_reject:
+                it.auto_reject = False
+                it.extra.pop("cull_kind", None)
+                n += 1
+                self.model.changed(it.path)
+        if self.catalog:
+            self.catalog.dirty = True
+        self.proxy.invalidate()
+        return n
+
+    # ------------------------------------------------------------ xuất
+    def export_settings(self):
+        """Thiết lập xuất hiện tại (lần Export gần nhất), đủ mọi khoá."""
+        return exporter.settings(self.cfg.get("export"), self.cfg["output"])
+
+    def default_export_dir(self):
+        return self.cfg["app"].get("output") or os.path.join(self.catalog.folder, "_XUAT")
+
+    def out_path(self, it, es=None, idx=0, total=1):
+        es = es or self.export_settings()
+        d = exporter.export_dir(es, self.default_export_dir(), it.path)
+        if os.sep in it.name and self.cfg.get("live", {}).get("export_prefix", True):
+            es = {**es, "_prefix": it.name.split(os.sep)[0]}     # CamA/DSC_0001.jpg -> CamA_DSC_0001.jpg
+        return os.path.join(d, exporter.file_name(it.path, es, idx, total, self.cfg["output"].get("suffix", "")))
+
+    def logo_path(self):
+        """Logo CLB dùng cho watermark "@logo": logo trong Cài đặt, không có thì logo đi kèm app."""
+        p = self.cfg["logo"].get("path")
+        return p if p and os.path.isfile(p) else paths.asset("club_logo.png")
+
+    def watermark_spec(self, name):
+        if not name or name == "auto":
+            return None
+        return watermark.BUILTIN.get(name) or (self.cfg.get("watermarks") or {}).get(name)
+
+    def open_export(self, items=None, show=None):
+        """Mở tab Export với các ảnh đang chọn (hoặc `items`). show: mục cần mở sẵn."""
+        if items:
+            self.select_items(items)
+        self.export_tab.ensure().open_at(show, selected=bool(items))
+        self.tabs.setCurrentWidget(self.export_tab)
+
+    def select_items(self, items):
+        sel, chosen = QItemSelection(), {i.path for i in items}
+        for r in range(self.proxy.rowCount()):
+            ix = self.proxy.index(r, 0)
+            if ix.data(ItemRole).path in chosen:
+                sel.select(ix, ix)
+        self.view.selectionModel().select(sel, QItemSelectionModel.ClearAndSelect)
+
+    def export_retouch(self, items, es, done):
+        """Nút Cài đặt của mục Retouch: sang tab Retouch với ảnh đầu tiên, xác nhận hoặc huỷ thì về lại tab Export."""
+        chosen = self.selected_items()
+
+        def finish(rt):
+            self.tabs.setCurrentWidget(self.export_tab)
+            self.select_items(chosen)                       # có thể đã bấm xem ảnh khác
+            done(rt)
+        rows = {self.proxy.index(r, 0).data(ItemRole).path: r for r in range(self.proxy.rowCount())}
+        first = min(items, key=lambda i: rows.get(i.path, 1 << 30))
+        self.retouch_tab.start_session(first, rows.get(first.path), len(items), retouch.export_set(es), finish)
+
+    # ------------------------------------------------------------ Photo Merge (HDR / Panorama / HDR Panorama)
+    def photo_merge(self, kind):
+        """Ctrl+H HDR, Ctrl+M Panorama (như LrC): ghép các ảnh đang chọn, kết quả lưu cạnh ảnh đầu tiên."""
+        if not self.catalog:
+            return
+        items = sorted(self.selected_items(), key=lambda i: (i.capture or 0, i.name))
+        if len(items) < 2:
+            QMessageBox.information(self, "Photo Merge", "Chọn ít nhất 2 ảnh để ghép (Ctrl / Shift + nhấp).")
+            return
+        from autoedit.ui.culling.merge_dialog import MergeDialog, out_path, run
+        d = MergeDialog(kind, [i.path for i in items], self)
+        if not d.exec():
+            return
+        opts, paths = d.options(), [i.path for i in items]
+        dst = out_path(kind, paths)
+        name = {"hdr": "HDR", "pano": "Panorama", "hdrpano": "HDR Panorama"}[kind]
+        av = self.header.activity
+        av.set_task("merge", f"Đang ghép {name} ({len(paths)} ảnh)...")
+        from PySide6.QtCore import QThreadPool
+        from autoedit.ui.common.jobs import FnJob, FnSignal
+        pool = self.__dict__.setdefault("_merge_pool", QThreadPool())
+        pool.setMaxThreadCount(1)
+        sig = self.__dict__.get("_merge_sig")
+        if sig is None:
+            sig = self._merge_sig = FnSignal()
+            sig.done.connect(self._merge_done)
+
+        def job():
+            from autoedit.engine import core
+            out = run(kind, paths, opts)
+            exif = core.load_image(paths[len(paths) // 2])[1]
+            core.save_image(dst, out, quality=96, exif=exif)
+            return {"dst": dst, "name": name, "shape": out.shape}
+        pool.start(FnJob(0, job, sig, name))
+
+    def _merge_done(self, _gen, res, name):
+        av = self.header.activity
+        if isinstance(res, str):
+            av.finish("merge", f"Ghép {name} lỗi")
+            QMessageBox.warning(self, "Photo Merge", f"Ghép {name} không thành công:\n{res.splitlines()[0]}")
+            return
+        av.finish("merge", f"Đã ghép {name}: {os.path.basename(res['dst'])}")
+        self.log(f"Photo Merge: {name} {res['shape'][1]}×{res['shape'][0]} → {res['dst']}")
+        if self.catalog and res["dst"] not in self.catalog.by_path:
+            self.ingest([res["dst"]])
+            it = self.catalog.by_path.get(res["dst"])
+            if it is not None:
+                self._reselect(it)
+
+    def delete_rejected(self):
+        """Ctrl+Backspace (như "Delete Rejected Photos" của LrC): xoá các ảnh bị loại."""
+        if not self.catalog:
+            return
+        rej = [it for it in self.model.items if it.rejected]
+        if not rej:
+            QMessageBox.information(self, "Xoá ảnh bị loại", "Không có ảnh nào bị loại (cờ ✕).")
+            return
+        m = QMessageBox(self)
+        m.setWindowTitle("Xoá ảnh bị loại")
+        m.setIcon(QMessageBox.Warning)
+        m.setText(f"Có {len(rej)} ảnh bị loại (cờ ✕). Bạn muốn xoá thế nào?")
+        m.setInformativeText("• Chuyển vào Thùng rác: xoá file khỏi thư mục, khôi phục được từ Thùng rác.\n"
+                             "• Chỉ bỏ khỏi danh sách: file vẫn còn trên ổ, chỉ không hiện trong app nữa.")
+        b_trash = m.addButton("Chuyển vào Thùng rác", QMessageBox.DestructiveRole)
+        b_list = m.addButton("Chỉ bỏ khỏi danh sách", QMessageBox.AcceptRole)
+        m.addButton("Huỷ", QMessageBox.RejectRole)
+        m.exec()
+        c = m.clickedButton()
+        if c not in (b_trash, b_list):
+            return
+        done, failed, fallback = [], [], []
+        if c is b_trash:
+            from PySide6.QtCore import QFile
+            spare = os.path.join(self.catalog.folder, ".autoedit", "thung_rac")
+            for it in rej:
+                r = QFile.moveToTrash(it.path)
+                ok = r[0] if isinstance(r, tuple) else bool(r)
+                if not ok and os.path.exists(it.path):
+                    try:            # ổ không có Thùng rác (ổ mạng, USB...): chuyển vào thư mục dự phòng
+                        os.makedirs(spare, exist_ok=True)
+                        shutil.move(it.path, exporter.unique_path(os.path.join(spare, os.path.basename(it.path))))
+                        fallback.append(it)
+                        ok = True
+                    except OSError:
+                        ok = False
+                (done if ok or not os.path.exists(it.path) else failed).append(it)
+            if fallback:
+                QMessageBox.information(self, "Xoá ảnh bị loại",
+                                        f"{len(fallback)} ảnh nằm trên ổ không có Thùng rác nên được chuyển vào:\n"
+                                        f"{spare}\n(khôi phục: chép ngược ra thư mục ảnh).")
+        else:
+            done = rej
+        self.remove_items(done, ignore=c is b_list)
+        verb = "chuyển vào Thùng rác" if c is b_trash else "bỏ khỏi danh sách"
+        self.log(f"Đã {verb} {len(done)} ảnh bị loại" + (f", {len(failed)} ảnh không xoá được" if failed else ""))
+        if failed:
+            QMessageBox.warning(self, "Xoá ảnh bị loại", f"{len(failed)} ảnh không chuyển được vào Thùng rác "
+                                f"(file đang mở hoặc ổ không có Thùng rác), vd: {failed[0].name}")
+
+    def remove_items(self, items, ignore=False):
+        if not items:
+            return
+        cur = self.current_item()
+        self.catalog.remove(items, ignore=ignore)
+        for it in items:
+            self.thumbs.invalidate(it.path)
+        self.model.set_items(self.catalog.items)
+        self.catalog.dirty = True
+        if self.proxy.rowCount():
+            row = 0
+            if cur is not None and cur not in items:
+                for r in range(self.proxy.rowCount()):
+                    if self.proxy.index(r, 0).data(ItemRole) is cur:
+                        row = r
+                        break
+            self.view.selectionModel().setCurrentIndex(self.proxy.index(row, 0), QItemSelectionModel.ClearAndSelect)
+        self.update_status()
+
+    def export_shortcut(self):
+        """Ctrl+Shift+E: xuất ngay theo thiết lập lần trước. Chỉ mở tab Export khi chưa thiết lập lần nào
+        hoặc khi bạn tích "Ctrl+Shift+E mở tab này" trong tab Export."""
+        if not self.cfg.get("export") or self.cfg.get("export_ui", {}).get("ask", False):
+            self.open_export()
+        else:
+            self.export_previous()
+            self.statusBar().showMessage("Xuất theo thiết lập lần trước — đổi thiết lập: tab Export "
+                                         "(Ctrl+Alt+5)", 6000)
+
+    def export_previous(self):
+        """Xuất ngay ảnh đang chọn với thiết lập lần trước (Export with Previous)."""
+        self.export_items(self.selected_items(), force=True)
+
+    def _plan_export(self, items, es, interactive):
+        """-> [(ảnh, file đích)] sau khi áp mục "Existing Files"; None nếu người dùng huỷ."""
+        policy = es.get("existing", "ask")
+        if not interactive and policy == "ask":
+            policy = "overwrite"            # xuất tự động (tự xuất lại ảnh đã sửa): ghi đè như trước
+        plan, taken, conflicts = [], set(), []
+        for i, it in enumerate(items):
+            own = it.export_path if it.export_path and os.path.isfile(it.export_path) else None
+            dst = own if (own and not interactive) else self.out_path(it, es, i, len(items))
+            # tự xuất lại (không hỏi) được ghi đè bản xuất cũ của chính ảnh; người dùng bấm xuất thì hỏi như LrC
+            clash = dst in taken or (os.path.exists(dst) and (interactive or dst != own))
+            plan.append([it, dst, clash])
+            taken.add(dst)
+            if clash:
+                conflicts.append(dst)
+        if conflicts and policy == "ask":
+            m = QMessageBox(self)
+            m.setWindowTitle("File đã tồn tại")
+            m.setIcon(QMessageBox.Question)
+            more = f" (và {len(conflicts) - 1} file khác)" if len(conflicts) > 1 else ""
+            m.setText(f"Trong thư mục xuất đã có “{os.path.basename(conflicts[0])}”{more}.\nBạn muốn làm gì?")
+            b_new = m.addButton("Đặt tên mới", QMessageBox.AcceptRole)
+            b_over = m.addButton("Ghi đè", QMessageBox.DestructiveRole)
+            b_skip = m.addButton("Bỏ qua các file đó", QMessageBox.RejectRole)
+            m.addButton("Huỷ", QMessageBox.NoRole)
+            m.setDefaultButton(b_new)
+            m.exec()
+            c = m.clickedButton()
+            policy = "unique" if c is b_new else "overwrite" if c is b_over else "skip" if c is b_skip else None
+            if policy is None:
+                return None
+        out, used = [], set()
+        for it, dst, clash in plan:
+            if clash and policy == "skip":
+                self.log(f"Bỏ qua {it.name}: đã có {os.path.basename(dst)}")
+                continue
+            if (clash and policy == "unique") or dst in used:
+                dst = exporter.unique_path(dst, used)
+            used.add(dst)
+            out.append((it, dst))
+        return out
+
+    def export_tagged(self):
+        items = [it for it in self.model.items if it.tag and not it.rejected]
+        if not items:
+            QMessageBox.information(self, "Xuất", "Chưa có ảnh nào được Tag.")
+            return
+        self.export_items(items, force=True)
+
+    def compose_of(self, it):
+        """File thiết kế (.apd) của module Edit cho ảnh này, nếu có."""
+        if not (it.extra or {}).get("compose"):
+            return None
+        p = compose.doc_path_for(it.path)
+        return p if os.path.isfile(p) else None
+
+    def flicker_scan(self):
+        """Dò nháy đèn cả thư mục (có thanh tiến trình); lọc ở ô Hiện: "Bị nháy đèn"."""
+        if self.catalog and not self.flicker.detect(self.model.items, progress=True):
+            n = sum(map(flicker.flagged, self.model.items))
+            self.statusBar().showMessage(f"Đã dò hết. {n} ảnh bị nháy đèn chưa khử." if self.model.items else "Chưa có ảnh nào.", 6000)
+
+    def make_job(self, it, es, opts=None, dst=""):
+        """Gói việc xuất một ảnh cho pipeline (dùng chung cho xuất thật và xem trước ở tab Export)."""
+        opts = opts or self.effective()
+        edit = it.edit if es["use_edit"] else {}
+        auto = es["use_edit"] and self.item_auto(it, opts)
+        mark, logo = None, False
+        if es["watermark_on"]:
+            if es["watermark"] == "auto":
+                logo = self.item_logo(it, opts)            # logo CLB theo Cài đặt
+            elif self._ov(it, "logo", True):               # ảnh này không bị tắt logo riêng
+                mark = self.watermark_spec(es["watermark"])
+        return {"src": it.path, "dst": dst, "crop": self.item_crop(it, opts) if es["use_crop"] else None, "auto": auto,
+                "edit": retouch.for_export(edit, es) if es["use_edit"] else {}, "logo": logo,
+                "target": self.target_for(it) if auto else None, "config": self.cfg, "export": es, "watermark": mark,
+                "logo_path": self.logo_path(), "cam": self.cam_of(it) if es["use_edit"] else None,
+                "compose": self.compose_of(it) if es["use_design"] else None,
+                "iptc": it.extra.get("iptc") if it.extra.get("iptc_local") else None}
+
+    def export_queue(self, jobs):
+        """jobs: [(ảnh, thiết lập)] xuất lần lượt (nhiều preset cùng lúc ở tab Export)."""
+        self.__dict__.setdefault("_ex_queue", []).extend(jobs)
+        self._ex_next()
+
+    def _ex_next(self):
+        q = self.__dict__.get("_ex_queue") or []
+        while q and not self.n_exporting and not self.__dict__.get("_ex_measuring"):
+            items, es = q.pop(0)
+            self.export_items(items, force=True, es=es)
+
+    def export_items(self, items, opts=None, force=False, es=None):
+        """Xuất ảnh. force=True: người dùng bấm xuất (hỏi khi trùng tên file); False: xuất tự động.
+        es: thiết lập của tab Export (mặc định: lần trước)."""
+        if not self.catalog or not items:
+            return
+        opts = opts or self.effective()
+        es = exporter.settings(es, self.cfg["output"]) if es else self.export_settings()
+        for svc, todo, what in ((self.flicker, self.flicker.unmeasured(items), "Dò nháy đèn"),
+                                (self.sdn, self.sdn.pending(items), "Smart Denoise")) if es["use_edit"] else ():
+            if todo:                               # đã bật (copy, sync, preset) nhưng chưa chạy: làm xong mới xuất
+                self.log(f"{what} {len(todo)} ảnh trước khi xuất")
+                self._ex_measuring = what
+
+                def go():
+                    self._ex_measuring = False
+                    self.export_items(items, opts, force, es)
+                    self._ex_next()
+                svc.fill(todo, then=go, **({"again": True} if svc is self.sdn else {}))
+                return
+        plan = self._plan_export([it for it in items if it.status != "exporting"], es, interactive=force)
+        if not plan:
+            return
+        if self.n_exporting == 0:
+            self._act("ex").update(total=0, done=0, err=0, cancel=0)
+        self._act("ex")["total"] += len(plan)
+        self._act_kick()
+        futs = self.__dict__.setdefault("_ex_futs", {})
+        if force and (es["after"] != "nothing" or es["ftp"] or es["beep"]):
+            self._export_batch = {"left": {it.path for it, _d in plan}, "dirs": [], "files": [],
+                                  "after": es["after"], "app": es["app_path"], "ftp": es["ftp"], "beep": es["beep"]}
+        if force and es["retouch_on"] and es["use_edit"]:
+            self.log(f"Retouch khi xuất: {retouch.export_summary(es)}")
+        for it, dst in plan:
+            job = self.make_job(it, es, opts, dst)
+            it.extra.pop("stale", None)
+            it.status = "exporting"
+            it.extra["last_opts"] = opts
+            self.n_exporting += 1
+            self.model.changed(it.path)
+            fut = self.pool.submit(pipeline.export_job, job)
+            path = it.path
+
+            futs[path] = fut
+
+            def done(f, path=path):
+                if f.cancelled():
+                    self.bridge.exported.emit(path, None, CANCELLED)
+                    return
+                try:
+                    self.bridge.exported.emit(path, f.result(), "")
+                except Exception as e:  # noqa: BLE001
+                    self.bridge.exported.emit(path, None, f"{type(e).__name__}: {e}")
+            fut.add_done_callback(done)
+
+    @steady
+    def on_exported(self, path, info, err):
+        self.n_exporting = max(0, self.n_exporting - 1)
+        self.__dict__.get("_ex_futs", {}).pop(path, None)
+        c = self._act("ex")
+        c["done"] += 1
+        c["cancel"] += err == CANCELLED
+        c["err"] += bool(err) and err != CANCELLED
+        self._act_kick()
+        if not self.n_exporting and self.__dict__.get("_ex_queue"):
+            QTimer.singleShot(0, self._ex_next)
+        it = self.catalog.by_path.get(path) if self.catalog else None
+        if not it:
+            return
+        if err == CANCELLED:
+            it.status = "exported" if it.export_path else "ready"
+            it.message = "Đã huỷ xuất"
+            b = getattr(self, "_export_batch", None)
+            if b:
+                b["left"].discard(path)
+            self.model.changed(path)
+            return
+        if err:
+            it.status = "error"
+            it.message = "Xuất lỗi: " + err
+            self.log(f"LỖI xuất {it.name}: {err}")
+        else:
+            it.status = "exported"
+            it.export_path = info["dst"]
+            it.message = ""
+            self.log(f"Đã xuất {it.name} → {os.path.basename(info['dst'])} ({info.get('t')}s)")
+            b = getattr(self, "_export_batch", None)
+            if self.k_ftp.isChecked() or (b and b.get("ftp") and path in b["left"]):
+                self.upload_items([it])
+        b = getattr(self, "_export_batch", None)
+        if b and path in b["left"]:
+            b["left"].discard(path)
+            if not err:
+                b["dirs"].append(os.path.dirname(info["dst"]))
+                b["files"].append(info["dst"])
+            if not b["left"]:
+                self._export_batch = None
+                if b["beep"]:
+                    QApplication.beep()
+                    QApplication.alert(self)
+                if b.get("after") == "explorer" and b["dirs"]:
+                    from PySide6.QtCore import QUrl
+                    from PySide6.QtGui import QDesktopServices
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(b["dirs"][-1]))
+                elif b.get("after") == "app" and b.get("app") and b["files"]:
+                    from PySide6.QtCore import QProcess
+                    if not QProcess.startDetached(b["app"], b["files"]):
+                        self.log(f"Không mở được ứng dụng {b['app']}")
+        self.catalog.dirty = True
+        self.model.changed(path)
+        if path == self.current_path:
+            self.update_info()
+
+    # ------------------------------------------------------------ FTP
+    def ftp_settings(self):
+        d = FtpDialog(self.cfg["ftp"], self)
+        if d.exec():
+            self.cfg["ftp"] = d.value()
+            self.save_cfg()
+            self.log("Đã lưu cài đặt FTP")
+
+    def upload_items(self, items):
+        if not self.cfg["ftp"].get("host"):
+            QMessageBox.warning(self, "FTP", "Chưa cài đặt máy chủ FTP (bấm nút FTP...).")
+            return
+        n = 0
+        for it in items:
+            if it.export_path and os.path.exists(it.export_path) and it.ftp not in ("queued", "uploading"):
+                it.ftp = "queued"
+                if self.n_ftp == 0:
+                    self._act("ftp").update(total=0, done=0, err=0, cancel=0)
+                self._act("ftp")["total"] += 1
+                self._act_kick()
+                self.uploader.put(it.path, it.export_path)
+                self.n_ftp += 1
+                n += 1
+                self.model.changed(it.path)
+        if n == 0 and items:
+            self.log("Không có ảnh đã xuất trong số ảnh chọn để upload")
+
+    @steady
+    def on_ftp(self, key, status, msg):
+        it = self.catalog.by_path.get(key) if self.catalog else None
+        if status in ("done", "error"):
+            self.n_ftp = max(0, self.n_ftp - 1)
+            c = self._act("ftp")
+            c["done"] += 1
+            c["err"] += status == "error"
+            self._act_kick()
+        if not it:
+            return
+        it.ftp = status
+        it.message = msg
+        if status == "done":
+            self.log(f"FTP ✓ {it.name}")
+        elif status == "error":
+            self.log(f"FTP LỖI {it.name}: {msg}")
+        self.catalog.dirty = True
+        self.model.changed(key)
+        if key == self.current_path:
+            self.update_info()

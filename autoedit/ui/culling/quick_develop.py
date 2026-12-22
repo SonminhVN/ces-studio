@@ -1,0 +1,492 @@
+"""Panel Quick Develop kiểu Lightroom (Library) cho module Culling: áp nhanh cho nhiều ảnh một lúc.
+
+Các nút << < > >> CỘNG / TRỪ tương đối vào thiết lập hiện có của từng ảnh (như LrC), không ghi đè."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout,
+                               QWidget)
+
+from autoedit.engine import colormatch, core, develop as dv
+from autoedit.library import pipeline
+from autoedit.engine.develop import TONE_KEYS
+from autoedit.engine.ai_tone import auto_tone
+from autoedit.ui.common.jobs import FnJob, FnSignal
+from autoedit.ui.develop.smartdn_ui import SmartBox
+
+QD_CSS = """
+#quickDev QPushButton#qdStep { min-width:24px; max-width:28px; padding:1px 0px; font-size:11px; }
+#quickDev QComboBox { min-width:90px; combobox-popup:0; }
+#quickDev { background:#282828; }
+#quickDev QToolButton#qdArrow { border:none; background:transparent; color:#9a9a9a; font-size:11px; }
+#quickDev QToolButton#qdArrow:hover { color:#ffffff; }
+#quickDev QLabel { color:#c4c4c4; }
+#quickDev QLabel#qdName { color:#c8c8c8; }
+#quickDev QLabel#qdSub { color:#8a8a8a; }
+"""
+
+# key: (nhãn, bước nhỏ, bước lớn, min, max)
+STEPS = {
+    "temp": ("Temp", 5, 20, -100, 100),
+    "tint": ("Tint", 5, 20, -100, 100),
+    "exposure": ("Exposure", 1 / 3, 1.0, -5, 5),
+    "contrast": ("Contrast", 5, 20, -100, 100),
+    "highlights": ("Highlights", 5, 20, -100, 100),
+    "shadows": ("Shadows", 5, 20, -100, 100),
+    "whites": ("Whites", 5, 20, -100, 100),
+    "blacks": ("Blacks", 5, 20, -100, 100),
+    "clarity": ("Clarity", 5, 20, -100, 100),
+    "vibrance": ("Vibrance", 5, 20, -100, 100),
+    "saturation": ("Saturation", 5, 20, -100, 100),
+}
+
+# cân bằng trắng: (nhãn, temp, tint) tương đối so với lúc chụp (ảnh JPG)
+WB_PRESETS = [
+    ("asshot", "Như lúc chụp", 0, 0),
+    ("auto", "Auto (theo ảnh mẫu)", None, None),
+    ("cloudy", "Trời mây", 10, 2),
+    ("shade", "Bóng râm", 18, 4),
+    ("tungsten", "Đèn sợi đốt", -35, 0),
+    ("fluor", "Đèn huỳnh quang", -22, 12),
+    ("flash", "Flash", 6, 0),
+]
+
+TONE_BASIC = ["exposure", "clarity", "vibrance"]
+TONE_FULL = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks", "clarity", "vibrance"]
+
+
+def _tone_fn(it, auto, target, cfg, cam, style=None):
+    edit = dict(it.edit or {})
+    return lambda: auto_tone(pipeline.base_auto(core.load_rgb(it.path, 512), auto, target, cfg, cam, edit), edit,
+                             style=style)
+
+
+def _mix_fn(it, auto, target, cfg, cam):
+    """Auto của Color Mixer: cùng phép tính với nút Auto trong Develop, nhưng tính riêng cho từng ảnh."""
+    edit = dict(it.edit or {})
+
+    def fn():
+        base = pipeline.base_auto(core.load_rgb(it.path, 900), auto, target, cfg, cam, edit)
+        return colormatch.auto_balance(pipeline.before_color(base, dv.effective(edit)), edit)
+    return fn
+
+
+# các thanh bị thay khi chạy Auto (thanh khác giữ nguyên)
+DROP = {"tone": set(TONE_KEYS) | {"vibrance"}, "mix": set(colormatch.HSL_KEYS) | {"temp", "tint"}}
+
+
+class QuickDevelop(QWidget):
+    """Saved Preset / White Balance / Tone Control (thu gọn được) / Reset All, như Quick Develop của LrC."""
+
+    def __init__(self, main, scope_combo=True):
+        super().__init__()
+        self.main = main
+        self.setObjectName("quickDev")
+        self.setStyleSheet(QD_CSS)
+        self.undo_stack = []
+        self.pool = QThreadPool()
+        self.pool.setMaxThreadCount(2)
+        self.sig = FnSignal()
+        self.stopped = set()             # các lượt Auto đã bấm Huỷ
+        self.sig.done.connect(lambda _g, res, tag: self._auto_done(tag, res))
+        self.batches = {}                 # lô Auto đang tính: id -> {left, items, err, label, kind, btn}
+        self.batch_id = 0
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 6, 6, 6)
+        lay.setSpacing(3)
+
+        g = QGridLayout()
+        g.setContentsMargins(0, 0, 0, 0)
+        g.setHorizontalSpacing(4)
+        g.setVerticalSpacing(3)
+        r = 0
+        if scope_combo:
+            g.addWidget(self._name("Áp cho"), r, 0)
+            self.c_scope = QComboBox()
+            self.c_scope.addItem("Ảnh đang chọn", "sel")
+            self.c_scope.addItem("Tất cả ảnh đang hiện", "all")
+            self.c_scope.activated.connect(lambda _i: self.smart.refresh())
+            g.addWidget(self.c_scope, r, 1, 1, 2)
+            r += 1
+        else:
+            self.c_scope = None
+        g.addWidget(self._name("Saved Preset"), r, 0)
+        self.c_preset = QComboBox()
+        self.c_preset.activated.connect(self._preset_chosen)
+        g.addWidget(self.c_preset, r, 1, 1, 2)
+        r += 1
+        g.addWidget(self._name("White Balance"), r, 0)
+        self.c_wb = QComboBox()
+        for k, t, _a, _b in WB_PRESETS:
+            self.c_wb.addItem(t, k)
+        self.c_wb.activated.connect(self._wb_chosen)
+        g.addWidget(self.c_wb, r, 1)
+        self.a_wb = self._arrow(g, r, lambda: self._expand("wb"))
+        r += 1
+        g.addWidget(self._name("Tone Control"), r, 0)
+        self.b_auto = QPushButton("✨ AI Auto")
+        self.b_auto.setToolTip("AI Auto Tone cho từng ảnh: mô hình AI ước lượng độ sáng đẹp rồi tự đặt Exposure, "
+                               "Contrast, Highlights, Shadows, Whites, Blacks (sửa lại được ở tab Develop)")
+        self.b_auto.clicked.connect(self.auto_tone)
+        g.addWidget(self.b_auto, r, 1)
+        self.a_tone = self._arrow(g, r, lambda: self._expand("tone"))
+        r += 1
+        g.addWidget(self._name("Color Mixer"), r, 0)
+        self.b_mix = QPushButton("Auto")
+        self.b_mix.setToolTip("Tự cân màu cho từng ảnh: cân bằng trắng + kéo các kênh màu (da, cỏ, trời...) về màu tự nhiên,\n"
+                              "như nút Auto của Color Mixer trong Develop. Sửa lại được ở tab Develop.")
+        self.b_mix.clicked.connect(self.auto_mix)
+        g.addWidget(self.b_mix, r, 1)
+        r += 1
+        self.k_live_preset = QCheckBox("Tự áp preset cho ảnh mới (Live Ingest):")
+        self.k_live_preset.setToolTip("Bật: mỗi ảnh mới vào (Live Ingest, Ingest, mở thư mục) được áp ngay preset chọn ở dưới.\n"
+                                      "Tắt: ảnh mới giữ nguyên. Ảnh đã có trong danh sách không bị đổi.")
+        self.k_live_preset.toggled.connect(self._live_preset_toggled)
+        g.addWidget(self.k_live_preset, r, 0, 1, 3)
+        r += 1
+        self.c_live_preset = QComboBox()
+        self.c_live_preset.setToolTip("Preset tự áp cho ảnh mới")
+        self.c_live_preset.activated.connect(lambda _i: self._live_preset_chosen())
+        g.addWidget(self.c_live_preset, r, 0, 1, 3)
+        r += 1
+        self.k_live_tone = QCheckBox("Tự AI Auto Tone cho ảnh Live Ingest")
+        self.k_live_tone.setToolTip("Bật: mỗi ảnh mới vào qua Live Ingest được AI Auto Tone ngay (chạy nền),\n"
+                                    "sau preset khi nhập (nếu có). Ảnh đã xuất sẽ tự xuất lại với độ sáng mới.")
+        self.k_live_tone.setChecked(bool(main.live_cfg().get("ai_tone")))
+        self.k_live_tone.toggled.connect(self._live_tone_toggled)
+        main.__dict__.setdefault("_quick_devs", []).append(self)     # cửa sổ chính + cửa sổ xem lớn
+        g.addWidget(self.k_live_tone, r, 0, 1, 3)
+        lay.addLayout(g)
+
+        self.rows = {}
+        self.gap_rows = []
+        self.wb_box = self._rows(["temp", "tint"])
+        lay.addWidget(self.wb_box)
+        self.tone_box = self._rows(TONE_FULL + ["saturation"], gaps=("highlights", "clarity"))
+        lay.addWidget(self.tone_box)
+
+        self.smart = SmartBox(main, self.items, self._first, self._smart_write, label_w=80)
+        lay.addSpacing(4)
+        lay.addWidget(self.smart)
+        lay.addSpacing(4)
+
+        h = QHBoxLayout()
+        self.b_undo = QPushButton("↶ Hoàn tác")
+        self.b_undo.setToolTip("Hoàn tác lần áp Quick Develop gần nhất")
+        self.b_undo.clicked.connect(self.undo)
+        self.b_undo.setEnabled(False)
+        b = QPushButton("Reset All")
+        b.setToolTip("Xoá mọi chỉnh tay của các ảnh (giữ tuỳ chọn auto riêng)")
+        b.clicked.connect(self.reset_all)
+        h.addWidget(self.b_undo)
+        h.addStretch(1)
+        h.addWidget(b)
+        lay.addLayout(h)
+        self.l_status = QLabel("")
+        self.l_status.setObjectName("qdSub")
+        self.l_status.setWordWrap(True)
+        lay.addWidget(self.l_status)
+
+        app = main.cfg["app"]
+        self.wb_open = bool(app.get("qd_wb_open", False))
+        self.tone_open = bool(app.get("qd_tone_open", False))
+        self._apply_expand()
+        self.reload_presets()
+
+    # ------------------------------------------------------------ dựng
+    def _name(self, t):
+        lab = QLabel(t)
+        lab.setObjectName("qdName")
+        return lab
+
+    def _arrow(self, g, r, fn):
+        b = QToolButton()
+        b.setObjectName("qdArrow")
+        b.setCursor(Qt.PointingHandCursor)
+        b.setToolTip("Mở rộng / thu gọn")
+        b.clicked.connect(fn)
+        b.setFixedWidth(18)
+        g.addWidget(b, r, 2)
+        return b
+
+    def _rows(self, keys, gaps=()):
+        w = QWidget()
+        g = QGridLayout(w)
+        g.setContentsMargins(0, 0, 0, 0)
+        g.setHorizontalSpacing(1)
+        g.setVerticalSpacing(2)
+        for r, k in enumerate(keys):
+            name, small, big, _lo, _hi = STEPS[k]
+            lab = QLabel(name)
+            lab.setObjectName("qdSub")
+            lab.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            lab.setMinimumWidth(70)
+            cells = [lab]
+            g.addWidget(lab, r, 0)
+            g.setColumnStretch(0, 1)
+            for c, (txt, d) in enumerate((("«", -big), ("‹", -small), ("›", small), ("»", big))):
+                b = QPushButton(txt)
+                b.setObjectName("qdStep")
+                b.setAutoRepeat(False)
+                unit = " EV" if k == "exposure" else ""
+                b.setToolTip(f"{name} {'+' if d > 0 else ''}{d:.2f}{unit}".replace(".00", ""))
+                b.clicked.connect(lambda _=False, k=k, d=d: self.step(k, d))
+                g.addWidget(b, r, c + 1)
+                cells.append(b)
+            if k in gaps and r:
+                self.gap_rows.append((g, r))
+            self.rows[k] = cells
+        return w
+
+    def _expand(self, which):
+        if which == "wb":
+            self.wb_open = not self.wb_open
+        else:
+            self.tone_open = not self.tone_open
+        a = self.main.cfg["app"]
+        a["qd_wb_open"], a["qd_tone_open"] = self.wb_open, self.tone_open
+        self._apply_expand()
+
+    def _apply_expand(self):
+        self.wb_box.setVisible(self.wb_open)
+        self.a_wb.setText("▼" if self.wb_open else "◀")
+        self.a_tone.setText("▼" if self.tone_open else "◀")
+        show = set(TONE_FULL + ["saturation"]) if self.tone_open else set(TONE_BASIC)
+        for g, r in self.gap_rows:
+            g.setRowMinimumHeight(r, 24 if self.tone_open else 0)
+        for k in TONE_FULL + ["saturation"]:
+            for wdg in self.rows[k]:
+                wdg.setVisible(k in show)
+
+    def reload_presets(self):
+        from autoedit.ui.common.shell import fill_presets
+        for c, none in ((self.c_preset, "Chọn preset để áp"), (self.c_live_preset, "(chọn preset)")):
+            c.blockSignals(True)
+            fill_presets(c, self.main, none)
+            c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)     # tên dài không nới rộng panel
+            c.view().setMinimumWidth(c.view().sizeHintForColumn(0) + 24)
+            c.blockSignals(False)
+        self.sync_live()
+
+    def sync_live(self):
+        """Ô "Tự áp preset cho ảnh mới" theo cấu hình (đổi được ở nhiều nơi)."""
+        self.k_live_preset.blockSignals(True)
+        self.k_live_preset.setChecked(bool(self.main.ingest_preset()))
+        self.k_live_preset.blockSignals(False)
+        self.c_live_preset.setCurrentIndex(max(0, self.c_live_preset.findData(self.main.live_cfg().get("preset") or "")))
+
+    def _live_preset_toggled(self, on):
+        name = self.c_live_preset.currentData()
+        if on and not name:
+            self.sync_live()
+            self.l_status.setText("Chọn preset ở ô bên dưới để bật.")
+            self.c_live_preset.showPopup()
+            return
+        self.main.set_ingest_preset(on=on)
+        self.l_status.setText(f"Ảnh mới sẽ được áp preset '{name}'." if on else "Đã tắt tự áp preset cho ảnh mới.")
+
+    def _live_preset_chosen(self):
+        name = self.c_live_preset.currentData()
+        self.main.set_ingest_preset(name)
+        self.l_status.setText(f"Ảnh mới sẽ được áp preset '{name}'." if name else "Đã tắt tự áp preset cho ảnh mới.")
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.reload_presets()
+
+    def _live_tone_toggled(self, on):
+        self.main.live_cfg()["ai_tone"] = bool(on)
+        self.main.save_cfg()
+        for q in self.main.__dict__.get("_quick_devs", []):      # đồng bộ ô tick ở mọi bảng Quick Develop
+            if q is not self:
+                try:
+                    q.k_live_tone.blockSignals(True)
+                    q.k_live_tone.setChecked(bool(on))
+                    q.k_live_tone.blockSignals(False)
+                except RuntimeError:       # bảng đã bị huỷ
+                    pass
+        self.l_status.setText("Ảnh mới vào qua Live Ingest sẽ được AI Auto Tone." if on else
+                              "Đã tắt AI Auto Tone tự động cho ảnh Live Ingest.")
+
+    # ------------------------------------------------------------ áp dụng
+    def items(self):
+        m = self.main
+        if self.c_scope is not None and self.c_scope.currentData() == "all":
+            from autoedit.ui.common.widgets import ItemRole
+            return [m.proxy.index(r, 0).data(ItemRole) for r in range(m.proxy.rowCount())]
+        return m.selected_items() or ([m.current_item()] if m.current_item() else [])
+
+    def _first(self):
+        """Ảnh mẫu của khối Smart Denoise: tấm đứng đầu trong các ảnh đang chọn."""
+        its = self.items()
+        if len(its) < 2 or (self.c_scope is not None and self.c_scope.currentData() == "all"):
+            return its[0] if its else None
+        from autoedit.ui.common.widgets import ItemRole
+        return min(self.main.view.selectionModel().selectedIndexes(), key=lambda i: i.row()).data(ItemRole)
+
+    def _smart_write(self, items, updates, label, dragging):
+        """Kéo thanh: chỉ ghi khi thả chuột. Ánh sáng, màu của từng ảnh giữ nguyên."""
+        if dragging or not items:
+            return
+        self._snapshot(items, label)
+        fix = self.main.flicker.with_fix if updates.get("flicker_amt") else lambda _it, e: e
+        for it in items:
+            it.edit = dv.clean(fix(it, {**(it.edit or {}), **updates}))
+        self._commit(items, f"{label} cho {len(items)} ảnh")
+
+    def _snapshot(self, items, label):
+        self.undo_stack.append((label, [(it, dict(it.edit or {})) for it in items]))
+        del self.undo_stack[:-20]
+        self.b_undo.setEnabled(True)
+
+    def _commit(self, items, msg):
+        if not items:
+            return
+        m = self.main
+        m.develop_tab.editChanged.emit(items)
+        m.develop_tab.refresh()
+        cur = m.current_item()
+        m.reexport_stale([i for i in items if i is not cur])
+        self.l_status.setText(msg)
+        m.log("Quick Develop: " + msg)
+        if getattr(m, "big", None) is not None and m.big_open():
+            m.big.refresh_state()
+
+    def step(self, key, delta):
+        items = self.items()
+        if not items:
+            self.l_status.setText("Chưa chọn ảnh nào.")
+            return
+        self._snapshot(items, key)
+        lo, hi = STEPS[key][3], STEPS[key][4]
+        for it in items:
+            e = dict(it.edit or {})
+            v = float(dv.get(e, key)) + delta
+            e[key] = round(min(max(v, lo), hi), 2 if key == "exposure" else 1)
+            it.edit = dv.clean(e)
+        unit = " EV" if key == "exposure" else ""
+        self._commit(items, f"{STEPS[key][0]} {'+' if delta > 0 else ''}{delta:.2f}{unit}".replace(".00", "") +
+                     f" cho {len(items)} ảnh")
+
+    def _preset_chosen(self, _i):
+        name = self.c_preset.currentData()
+        if not name:
+            return
+        items = self.items()
+        if not items:
+            return
+        self._snapshot(items, "preset")
+        self.main.develop_tab.apply_dev_preset(name, items)
+        cur = self.main.current_item()
+        self.main.reexport_stale([i for i in items if i is not cur])
+        self.l_status.setText(f"Preset '{name}' cho {len(items)} ảnh")
+
+    def _wb_chosen(self, _i):
+        k = self.c_wb.currentData()
+        items = self.items()
+        if not items:
+            return
+        self._snapshot(items, "wb")
+        _k, label, t, tn = next(p for p in WB_PRESETS if p[0] == k)
+        for it in items:
+            e = dict(it.edit or {})
+            if k == "auto":
+                e["auto"] = True
+                e.pop("temp", None)
+                e.pop("tint", None)
+            else:
+                e["temp"], e["tint"] = float(t), float(tn)
+            it.edit = dv.clean(e)
+        self._commit(items, f"Cân bằng trắng '{label}' cho {len(items)} ảnh")
+
+    def auto_tone(self):
+        self.run_tone(self.items(), "AI Auto Tone", manual=True)
+
+    def auto_mix(self):
+        self._run("mix", self.items(), "Color Mixer Auto", manual=True)
+
+    def run_tone(self, items, label="AI Auto Tone", manual=False):
+        """AI Auto Tone (nút ✨ AI Auto, hoặc ảnh mới của Live Ingest)."""
+        self._run("tone", items, label, manual)
+
+    def _run(self, kind, items, label, manual):
+        """Tính riêng từng ảnh ở luồng nền rồi ghi vào thiết lập. kind: "tone" / "mix" (= tên trên thanh tiến trình)."""
+        if not items:
+            return
+        m, btn = self.main, self.b_auto if kind == "tone" else self.b_mix
+        if manual:
+            self._snapshot(items, label)
+            btn.setEnabled(False)
+            self.l_status.setText(f"{label}: đang tính {len(items)} ảnh...")
+        self.batch_id += 1
+        b = self.batch_id
+        self.batches[b] = {"left": len(items), "items": items, "err": 0, "label": label, "kind": kind,
+                           "btn": btn if manual else None}
+        m._act(kind)["total"] += len(items)
+        m._act_kick()
+        for it in items:
+            auto = m.item_auto(it)
+            target = m.target_for(it) if auto else None
+            fn = (_tone_fn(it, auto, target, m.cfg, m.cam_of(it), m.ai_style()) if kind == "tone" else
+                  _mix_fn(it, auto, target, m.cfg, m.cam_of(it)))
+            self.pool.start(FnJob(0, self._skippable(b, fn), self.sig, (b, it)))
+
+    def _skippable(self, b, fn):
+        """Bấm Huỷ trên thanh tiến trình: ảnh còn trong hàng chờ trả về None ngay."""
+        return lambda: None if b in self.stopped else fn()
+
+    def stop(self, kind):
+        ids = {b for b, w in self.batches.items() if w["kind"] == kind}
+        self.stopped |= ids
+        return sum(self.batches[b]["left"] for b in ids)
+
+    def busy(self, kind):
+        return any(w["kind"] == kind for w in self.batches.values())
+
+    def _auto_done(self, tag, res):
+        b, it = tag
+        w = self.batches.get(b)
+        if w is None:
+            return
+        c = self.main._act(w["kind"])
+        c["done"] += 1
+        if isinstance(res, dict):
+            drop = DROP[w["kind"]]
+            e = {k: v for k, v in (it.edit or {}).items() if k not in drop}
+            e.update(res)
+            it.edit = dv.clean(e)
+        elif res is None and b in self.stopped:
+            c["cancel"] += 1
+            w["cancel"] = w.get("cancel", 0) + 1
+        else:
+            c["err"] += 1
+            w["err"] += 1
+        w["left"] -= 1
+        self.main._act_kick()
+        if w["left"] <= 0:
+            del self.batches[b]
+            self.stopped.discard(b)
+            if w["btn"] is not None:
+                w["btn"].setEnabled(True)
+            self._commit(w["items"], f"{w['label']} cho {len(w['items']) - w.get('cancel', 0)} ảnh" +
+                         (f" ({w['err']} lỗi)" if w["err"] else ""))
+
+    def reset_all(self):
+        items = self.items()
+        if not items:
+            return
+        self._snapshot(items, "reset")
+        for it in items:
+            it.edit = dv.overrides(it.edit)
+        self.c_preset.setCurrentIndex(0)
+        self.c_wb.setCurrentIndex(0)
+        self._commit(items, f"Reset All cho {len(items)} ảnh")
+
+    def undo(self):
+        if not self.undo_stack:
+            return
+        label, snap = self.undo_stack.pop()
+        for it, e in snap:
+            it.edit = e
+        self.b_undo.setEnabled(bool(self.undo_stack))
+        self._commit([it for it, _ in snap], f"Đã hoàn tác ({label}) cho {len(snap)} ảnh")

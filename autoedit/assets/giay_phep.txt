@@ -1,0 +1,53 @@
+CES Studio dùng các thành phần mở sau. Bản quyền thuộc về tác giả của từng thành phần.
+
+THƯ VIỆN
+PySide6 (Qt for Python), The Qt Company: LGPLv3. https://www.qt.io/licensing
+  Thư viện nằm thành file riêng trong thư mục cài đặt, bạn có quyền thay bằng bản khác.
+OpenCV: Apache License 2.0. https://opencv.org/license
+NumPy: BSD 3-Clause. https://numpy.org/doc/stable/license.html
+ONNX Runtime, Microsoft: MIT. https://github.com/microsoft/onnxruntime
+Pillow: MIT-CMU. https://github.com/python-pillow/Pillow/blob/main/LICENSE
+anthropic (Trợ lý AI): MIT. https://github.com/anthropics/anthropic-sdk-python
+Python: PSF License. https://docs.python.org/3/license.html
+
+MÔ HÌNH AI (chi tiết và nguồn từng file: autoedit/models/README.txt)
+YOLOX-Nano, Megvii: Apache License 2.0
+U²-Net human segmentation, Xuebin Qin và cộng sự: Apache License 2.0
+YuNet, Shiqi Yu: BSD 3-Clause
+MediaPipe Face Landmarker, EfficientNet-Lite0, Google: Apache License 2.0
+Image-Adaptive 3D LUT, Hui Zeng và cộng sự: Apache License 2.0
+Real-ESRGAN (realesr-general-x4v3), Copyright (c) 2021, Xintao Wang: BSD 3-Clause, toàn văn ở cuối trang
+
+PRESET CÓ SẴN (nhóm Thể thao)
+EmulsionPresets, peva3: MIT. https://github.com/peva3/EmulsionPresets
+OpenPresets, Ganesh Sekhar: CC0 1.0. https://github.com/ganeshsekhar/openpresets
+
+Preset cài thêm qua Get more thuộc về tác giả của từng bộ. Bộ ghi "Chỉ dùng cá nhân" không được dùng cho việc
+thương mại và không được chia sẻ lại.
+
+Adobe, Lightroom, Photoshop là nhãn hiệu của Adobe. CES Studio không liên quan tới Adobe.
+
+----------------------------------------------------------------------
+Real-ESRGAN, BSD 3-Clause License
+Copyright (c) 2021, Xintao Wang
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+   disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products
+   derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

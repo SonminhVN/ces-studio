@@ -1,0 +1,2 @@
+# giữ nguyên từng byte: .bat cần CRLF, .ps1 cần BOM, mô hình và ảnh là file nhị phân
+* -text

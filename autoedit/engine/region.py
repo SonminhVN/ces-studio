@@ -1,0 +1,224 @@
+"""Dựng riêng vùng đang nhìn ở độ phân giải gốc (preview Develop / Retouch khi phóng to).
+
+Ở 100% màn hình chỉ thấy khoảng 1/15 ảnh 24 MP, nên chỉ cắt đúng vùng đó (kèm lề cho các phép làm mờ rộng) rồi chạy
+cùng công thức với lúc xuất. Những đại lượng phải tính trên cả ảnh được đưa vào qua View: cạnh dài, mức sáng nền của
+Dehaze, ngưỡng Masking của Sharpening, vị trí Vignette. Phần đứng trước chỉnh màu (retouch, ống kính, Transform, spot)
+cần cả ảnh nên được tính một lần rồi giữ lại."""
+from __future__ import annotations
+
+import threading
+from collections import OrderedDict
+
+import cv2
+import numpy as np
+
+from autoedit.engine import autocrop, colorprofile, core, develop, devlocal, flicker, retouch, smartdn
+
+LOW = 900              # cạnh dài ảnh nhỏ dùng để tính thống kê và mask
+_BROAD = ("clarity", "dehaze", "highlights", "shadows")
+
+
+class View:
+    """Thông tin toàn ảnh cho một vùng. off / size: vị trí vùng trong ảnh đã crop (ở tỉ lệ đang dựng)."""
+    def __init__(self, long, ref):
+        self.long, self.ref = long, ref
+        self.graded = None               # ảnh nhỏ sau chỉnh màu (để vẽ mask)
+        self.to_low = None               # (sx, sy, ox, oy): điểm ảnh vùng -> điểm ảnh nhỏ
+        self.off, self.size, self.thr = (0, 0), None, None
+
+    def mask(self, mk, shape):
+        m = devlocal.mask_raster(mk, self.graded)
+        sx, sy, ox, oy = self.to_low
+        M = np.float64([[sx, 0, (ox + .5) * sx - .5], [0, sy, (oy + .5) * sy - .5]])
+        return cv2.warpAffine(m, M, (shape[1], shape[0]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                              borderMode=cv2.BORDER_REPLICATE)
+
+
+def _float(a):
+    if a.dtype == np.uint8:
+        return a.astype(np.float32) * (1 / 255.0)
+    return a.astype(np.float32) * (1 / 65535.0)
+
+
+def _pre_edit(edit):
+    """Phần thiết lập đứng trước chỉnh màu; None nếu không dùng (lúc đó vùng cắt thẳng từ ảnh gốc)."""
+    g = develop.get
+    if not (retouch.active(edit) or flicker.active(edit) or devlocal.geometry_active(edit) or g(edit, "spots") or g(edit, "redeye") or
+            any(g(edit, k) for k in ("lens_ca", "defringe_purple", "defringe_green", "lens_vig"))):
+        return None
+    return {k: v for k, v in edit.items() if k.startswith(("rt_", "lens_", "defringe_", "tr_", "up_"))
+            or k in ("rotate", "spots", "redeye", "flicker", "flicker_amt")}
+
+
+class _Mix:
+    """Ảnh cỡ gốc hoà với bản Smart Denoise, chỉ tính ở vùng được cắt ra: kéo thanh khử nhiễu ở 100% vẫn tức thì."""
+    def __init__(self, raw, clean, dn):
+        self.raw, self.clean, self.dn, self.shape = raw, clean, dn, raw.shape
+
+    def __getitem__(self, at):
+        ys, xs = at
+        y, x = max(0, ys.start - 5), max(0, xs.start - 5)
+        cut = slice(y, ys.stop + 5), slice(x, xs.stop + 5)
+        out = smartdn.mix(self.raw[cut], self.clean[cut], *self.dn[:2])
+        return out[ys.start - y:ys.stop - y, xs.start - x:xs.stop - x]
+
+
+class Source:
+    """Ảnh cỡ gốc của tấm đang xem (uint8), bản đã Smart Denoise của nó, và vài bản đã qua phần "trước chỉnh màu"
+    (uint16). Dùng được từ nhiều luồng."""
+    def __init__(self):
+        self._raw = self._clean = None
+        self._pre, self._keep = OrderedDict(), 2
+        self._lock = threading.Lock()
+
+    def raw(self, key):
+        with self._lock:
+            if self._raw is None or self._raw[0] != key:
+                self._raw = self._clean = None
+                self._pre.clear()
+                self._raw = (key, np.asarray(core.fast_load(key[0])))
+            return self._raw[1]
+
+    def clean(self, file, shape):
+        """Bản đã Smart Denoise ở cỡ gốc (None: file hỏng hoặc khác cỡ)."""
+        with self._lock:
+            if self._clean is None or self._clean[0] != file:
+                try:
+                    a = np.asarray(core.fast_load(file))
+                except OSError:
+                    a = None
+                self._clean = (file, a if a is not None and a.shape == shape else None)
+            return self._clean[1]
+
+    @staticmethod
+    def _key(key, edit, auto, tkey, cam):
+        pre = _pre_edit(edit)
+        if pre is None and not auto:
+            return None
+        return repr((key, sorted((pre or {}).items(), key=lambda t: t[0]), auto, tkey if auto else "", cam))
+
+    def ready(self, key, edit, auto, tkey, cam):
+        """Có sẵn để dựng ngay (dùng lúc đang kéo thanh)."""
+        raw, edit = self._raw, develop.effective(edit)
+        if raw is None or raw[0] != key:
+            return False
+        k, dn = self._key(key, edit, auto, tkey, cam), smartdn.key(edit, key[0])
+        if dn and (self._clean is None or self._clean[0] != dn[2]):
+            return False
+        return k is None or all(t in self._pre for t in ([(k, None), (k, dn[2])] if dn else [(k, None)]))
+
+    def geom(self, key, edit, auto, target, tkey, cfg, cam):
+        """-> (ảnh cỡ gốc trước chỉnh màu, bản nhỏ float của nó, ma trận máy còn phải áp hoặc None)."""
+        raw = self.raw(key)
+        edit = develop.effective(edit)
+        k = self._key(key, edit, auto, tkey, cam)
+        dn = smartdn.key(edit, key[0])
+        clean = self.clean(dn[2], raw.shape) if dn else None
+        self._keep = 2 if clean is None else 4
+        img, low = self._stage(raw, None, key, k, edit, auto, target, cfg, cam)
+        if clean is not None:       # bước trước chỉnh màu làm riêng cho hai bản rồi mới hoà: đổi mức khử khỏi tính lại
+            img2, low2 = self._stage(clean, dn[2], key, k, edit, auto, target, cfg, cam)
+            low = smartdn.mix(low, low2, *dn[:2], f=max(low.shape[:2]) / max(raw.shape[:2]))
+            img = _Mix(img, img2, dn)
+        return img, low, cam if k is None else None
+
+    def _stage(self, raw, name, key, k, edit, auto, target, cfg, cam):
+        from autoedit.library import pipeline
+        k2 = k or repr((key, "low")), name
+        got = self._pre.get(k2)
+        if got is None:
+            if k is None:
+                img = raw
+            else:
+                rgb = pipeline.base_auto(_float(raw), auto, target, cfg, cam, edit)
+                rgb = pipeline.before_color(rgb, edit)
+                img = (np.clip(rgb, 0, 1) * 65535 + .5).astype(np.uint16)
+            s = min(1.0, LOW / max(img.shape[:2]))
+            low = _float(cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA))
+            if k is None and cam is not None:
+                low = colorprofile.apply_matrix(low, cam)
+            got = self._pre[k2] = (img, low)
+            while len(self._pre) > self._keep:
+                self._pre.popitem(last=False)
+        return got
+
+    def clear(self):
+        with self._lock:
+            self._raw = self._clean = None
+            self._pre.clear()
+
+
+def _pad(edit, long):
+    """Lề cần thêm quanh vùng để các phép làm mờ cho kết quả như khi dựng cả ảnh."""
+    g = develop.get
+    adj = [m.get("adj") or {} for m in g(edit, "masks") or []]
+    p = 12
+    if g(edit, "texture") or any(a.get("texture") for a in adj):
+        p += long * .005
+    if g(edit, "nr_color") or g(edit, "nr_lum"):
+        p += 64
+    if any(g(edit, k) for k in _BROAD) or any(a.get(k) for a in adj for k in _BROAD):
+        p += long * .035
+    return int(p)
+
+
+def _threshold(img, cam, edit, f, view):
+    """Ngưỡng Masking của Sharpening: lấy mẫu 12 ô rải đều cả ảnh (ở đúng tỉ lệ đang dựng)."""
+    H, W = img.shape[:2]
+    n = int(min(220 / f, H, W))
+    out = []
+    for gy in (.1, .5, .9):
+        for gx in (.08, .36, .64, .92):
+            y, x = int((H - n) * gy), int((W - n) * gx)
+            t = _take(img, cam, x, y, x + n, y + n, f)
+            L = cv2.cvtColor(develop.apply_global(t, edit, f, view), cv2.COLOR_RGB2Lab)[..., 0]
+            out.append(develop.edge_strength(L)[6:-6:3, 6:-6:3].ravel())
+    return float(np.percentile(np.concatenate(out), 30 + develop.get(edit, "sharp_masking") * .65))
+
+
+def _take(img, cam, x0, y0, x1, y1, f):
+    a = img[y0:y1, x0:x1]
+    if f < 1:
+        a = cv2.resize(a, (max(1, round((x1 - x0) * f)), max(1, round((y1 - y0) * f))), interpolation=cv2.INTER_AREA)
+    a = _float(a)
+    return colorprofile.apply_matrix(a, cam) if cam is not None else a
+
+
+def render(geom, edit, crop, rect, f=1.0, px_scale=1.0, seed=0):
+    """geom: kết quả Source.geom. rect: (u0, v0, u1, v1) trên ảnh đã crop. f: tỉ lệ dựng (1 = điểm ảnh gốc).
+    -> (ảnh float của vùng, rect thật sau khi làm tròn theo điểm ảnh)."""
+    img, low, cam = geom
+    edit = develop.effective(edit)
+    H, W = img.shape[:2]
+    X0, Y0, X1, Y1 = autocrop.crop_box(crop, W, H)
+    cw, ch = X1 - X0, Y1 - Y0
+    x0, x1 = X0 + int(rect[0] * cw), min(X1, X0 + int(np.ceil(rect[2] * cw)))
+    y0, y1 = Y0 + int(rect[1] * ch), min(Y1, Y0 + int(np.ceil(rect[3] * ch)))
+    x1, y1 = max(x1, x0 + 1), max(y1, y0 + 1)
+    p = _pad(edit, max(H, W))
+    px0, py0, px1, py1 = max(0, x0 - p), max(0, y0 - p), min(W, x1 + p), min(H, y1 + p)
+    view = View(max(H, W) * f, low)
+    rgb = _take(img, cam, px0, py0, px1, py1, f)
+    fy, fx = rgb.shape[0] / (py1 - py0), rgb.shape[1] / (px1 - px0)
+    thr = None
+    if develop.get(edit, "sharp_amount") and develop.get(edit, "sharp_masking"):
+        thr = _threshold(img, cam, edit, f, view)
+    rgb = develop.apply_global(rgb, edit, f, view)
+    masks = develop.get(edit, "masks")
+    if masks:
+        s = View(max(low.shape[:2]), low)
+        view.graded = develop.apply_global(low, edit, max(low.shape[:2]) / max(H, W), s)
+        view.to_low = (low.shape[1] / W / fx, low.shape[0] / H / fy, px0 * fx, py0 * fy)
+        rgb = devlocal.apply_masks(rgb, masks, f, view)
+    # bỏ lề, chừa vài điểm cho Sharpening
+    k = 8
+    ax0, ay0 = max(px0, x0 - k, X0), max(py0, y0 - k, Y0)
+    ax1, ay1 = min(px1, x1 + k, X1), min(py1, y1 + k, Y1)
+
+    def cut(a, ox, oy, l, t, r, b):
+        return a[round((t - oy) * fy):max(1, round((b - oy) * fy)), round((l - ox) * fx):max(1, round((r - ox) * fx))]
+    rgb = cut(rgb, px0, py0, ax0, ay0, ax1, ay1)
+    view.off, view.size, view.thr = ((ax0 - X0) * fx, (ay0 - Y0) * fy), (cw * fx, ch * fy), thr
+    rgb = develop.apply_output(rgb, edit, px_scale * f, seed, view)
+    rgb = cut(rgb, ax0, ay0, x0, y0, x1, y1)
+    return np.ascontiguousarray(rgb), ((x0 - X0) / cw, (y0 - Y0) / ch, (x1 - X0) / cw, (y1 - Y0) / ch)

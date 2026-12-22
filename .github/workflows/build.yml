@@ -1,0 +1,92 @@
+# Đóng gói file cài đặt Windows: cùng các bước với Dong_Goi_EXE.bat, thêm phần chạy thử bản đóng gói.
+# Tự chạy khi đổi số phiên bản trên nhánh main, hoặc bấm tay ở Actions -> Build installer -> Run workflow.
+name: Build installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - autoedit/__init__.py
+      - .github/workflows/build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Cài thư viện
+        run: python -m pip install --disable-pip-version-check -r requirements.txt pyinstaller
+
+      - name: Kiểm tra mã nguồn
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python tools/kiem_tra_nhanh.py
+
+      - name: Đóng gói app
+        run: |
+          pyinstaller --noconfirm --clean AutoPhotoDesk.spec
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $out = "dist\AutoPhotoDesk"
+          Copy-Item config.json, HUONG_DAN.md $out
+          Copy-Item ref, logo -Destination $out -Recurse
+          New-Item -ItemType Directory -Force "$out\presets" | Out-Null
+
+      - name: Chạy thử bản đóng gói (chép ra thư mục tên có dấu)
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "Thử có dấu"
+          Copy-Item dist\AutoPhotoDesk $dir -Recurse
+          $env:APD_SMOKE_TEST = Join-Path $env:RUNNER_TEMP "smoke.txt"
+          $p = Start-Process "$dir\AutoPhotoDesk.exe" -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill($true); throw "App không tự thoát sau 7 phút" }
+          Get-Content $env:APD_SMOKE_TEST -Encoding utf8
+          if (-not (Select-String -Path $env:APD_SMOKE_TEST -Pattern "SMOKE OK" -Quiet)) { exit 1 }
+
+      - name: Tạo file cài đặt
+        run: |
+          $ver = (python tools\installer\version.py).Trim()
+          "VER=$ver" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
+          & $nsis /V2 "/DDIST=$PWD\dist\AutoPhotoDesk" "/DVERSION=$ver" "/DOUTDIR=$PWD\dist" tools\installer\AutoPhotoDesk.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Item "dist\AutoPhotoDesk_Setup_$ver.exe" | Select-Object Name, @{n="MB"; e={[math]::Round($_.Length / 1MB)}}
+
+      - name: Cài thử im lặng rồi gỡ
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "caidat"
+          Start-Process "dist\AutoPhotoDesk_Setup_$env:VER.exe" -ArgumentList "/S", "/D=$dir" -Wait
+          if (-not (Test-Path "$dir\AutoPhotoDesk.exe")) { throw "Cài xong nhưng không thấy AutoPhotoDesk.exe" }
+          Start-Process "$dir\uninstall.exe" -ArgumentList "/S" -Wait
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AutoPhotoDesk_Setup
+          path: dist/AutoPhotoDesk_Setup_*.exe
+          compression-level: 0
+
+      - name: Đăng ở Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $f = "dist\AutoPhotoDesk_Setup_$env:VER.exe"
+          gh release view "v$env:VER" *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload "v$env:VER" $f --clobber }
+          else { gh release create "v$env:VER" $f --target $env:GITHUB_SHA --title "CES Studio $env:VER" --notes "Tải file Setup bên dưới rồi nhấp đúp để cài. Có gì mới: xem đầu file HUONG_DAN.md." }
+          exit $LASTEXITCODE

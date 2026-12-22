@@ -1,0 +1,107 @@
+{
+  "white_balance": {
+    "enabled": true,
+    "strength": 0.9,
+    "max_shift": 25.0,
+    "ref_max_tint": 6.0
+  },
+  "tone_match": {
+    "enabled": true,
+    "strength": 0.85
+  },
+  "face": {
+    "enabled": true,
+    "strength": 0.85,
+    "max_local_boost": 14.0
+  },
+  "saturation_match": {
+    "enabled": true,
+    "strength": 0.5,
+    "min": 0.85,
+    "max": 1.2
+  },
+  "logo": {
+    "path": "logo/logo.png",
+    "path_dark": "",
+    "position": "top-center",
+    "width_ratio": 0.17,
+    "margin_ratio": 0.03,
+    "opacity": 1.0
+  },
+  "output": {
+    "quality": 95,
+    "max_long_edge": 0,
+    "suffix": "",
+    "keep_exif": true
+  },
+  "autocrop": {
+    "aspect": "original",
+    "min_area": 0.6
+  },
+  "cull": {
+    "require_face": false,
+    "face_blur_on": false,
+    "face_min": 40,
+    "subj_blur_on": true,
+    "subj_min": 30,
+    "eyes_check": true,
+    "eyes_emotion": true,
+    "eyes_on": false,
+    "eyes_min": 15,
+    "max_clip_hi": 0.35,
+    "min_L_median": 8,
+    "burst_gap": 0.6,
+    "keep_per_burst": 2,
+    "dup_enabled": false,
+    "dup_sensitivity": "medium",
+    "dup_window": 5.0,
+    "dup_keep": 1
+  },
+  "app": {
+    "incoming": "",
+    "output": "",
+    "ref": "ref/ref_mau.jpg",
+    "mode": "partial",
+    "auto_crop": true,
+    "auto_color": false,
+    "auto_logo": true,
+    "export_on_tag": false,
+    "auto_ftp": false,
+    "workers": 0,
+    "thumb_size": 180,
+    "preset": ""
+  },
+  "ftp": {
+    "host": "",
+    "port": 21,
+    "user": "",
+    "password": "",
+    "remote_dir": "/",
+    "tls": false,
+    "passive": true,
+    "timeout": 30
+  },
+  "fallback_target": {
+    "face_L": 68.0,
+    "L_percentiles": null,
+    "neutral_ab": [
+      0.0,
+      0.0
+    ],
+    "chroma_median": null
+  },
+  "hue_match": {
+    "enabled": true,
+    "strength": 0.7,
+    "max_hue": 12.0,
+    "max_sat": 1.25,
+    "max_L": 6.0,
+    "L_weight": 0.5,
+    "min_frac": 0.005,
+    "skin_strength": 0.8,
+    "anchor_strength": 0.9
+  },
+  "camera_calib": {
+    "enabled": true
+  }
+}

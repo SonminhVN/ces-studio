@@ -1,0 +1,329 @@
+"""Bài học: hậu kỳ (tab Develop), mỗi thanh chỉnh một trang có kéo thử trên ảnh demo."""
+from __future__ import annotations
+
+from autoedit.ui.learn.common import by_text, expand, opener, panel, seg, shot, slide, sliders
+
+TITLE, SUB, ICON, TAB = "Hậu kỳ ảnh", "Tab Develop: sáng tối, màu, crop, mask, khử nhiễu, khử nháy đèn, preset", "🎚", 1
+MIX = (("red", "Đỏ", "Áo đỏ, cờ, môi."), ("orange", "Cam", "Gần như toàn bộ màu da. Chỉnh nhẹ tay."),
+       ("yellow", "Vàng", "Áo vàng, cỏ khô, đèn vàng."), ("green", "Xanh lá", "Cỏ, cây."), ("aqua", "Xanh ngọc", "Tường, sàn nhà thi đấu, nước."),
+       ("blue", "Xanh dương", "Trời, áo xanh."), ("purple", "Tím", "Đèn sân khấu, viền tím."), ("magenta", "Hồng tím", "Đèn LED hồng, da bị ám hồng."))
+
+
+def chapters(m):
+    dt = m.develop_tab
+    tab = lambda: dt                                        # noqa: E731
+    pv = lambda: dt.preview                                 # noqa: E731
+
+    def on(title, key="ok", *then):
+        """Mở panel, chọn ảnh demo hợp với bài, chạy thêm các lệnh trong then."""
+        def before():
+            dt.set_tool(None)
+            shot(m, key)
+            for fn in then:
+                fn()
+        return opener(tab, title, before)
+
+    def left(title):
+        return lambda: panel(dt.left_panels, title)
+
+    def tool(name, key="ok", *then):
+        def fn():
+            shot(m, key)
+            dt.set_tool(name)
+            for f in then:
+                f()
+        return fn
+
+    def mask(kind="subject"):
+        """Chuẩn bị sẵn một mask chủ thể để các thanh chỉnh của mask có chỗ tác dụng."""
+        def fn():
+            it = shot(m, "ok", keep=True)
+            dt.set_tool("mask")
+            if it is not None and not (it.edit or {}).get("masks"):
+                dt.new_mask(kind)
+        return fn
+
+    def local(rows):
+        """Kéo thử thanh của mask: ghi thẳng vào thanh rồi trả về."""
+        def play(k, v):
+            def fn():
+                mask()()
+                dt.local_rows[k].set_value(v)
+                dt._local_value(k, v, False)
+            return fn
+        return [(n, t, lambda k=k: dt.local_rows[k], play(k, v)) for n, t, k, v in rows]
+
+    def spots():
+        tool("spot")()
+        dt._spot_add(.17, .20)
+
+    def compare():
+        shot(m, "dark")
+        dt.auto_tone()
+        dt.set_view("lr")
+
+    def loupe():
+        dt.set_view("loupe")
+        shot(m, "ok")
+
+    def upright(mode):
+        return lambda: (shot(m, "tilt"), dt.set_upright(mode))
+
+    detail = "Các panel chỉnh"
+    return [
+        {"title": "Giao diện Develop", "steps": [
+            {"title": "Develop", "target": pv, "prepare": lambda: (dt.set_tool(None), loupe()),
+             "text": "Ảnh ở giữa, panel chỉnh bên phải, preset và lịch sử bên trái. <b>Nhấp vào ảnh</b> để phóng to đúng chỗ đó, nhấp lần nữa để về vừa khung. "
+                     "Mọi chỉnh sửa chỉ là thiết lập, ảnh gốc không đổi.", "learn": "Tab Develop"},
+            {"title": "Filmstrip", "target": lambda: dt.film,
+             "text": "Dải ảnh của thư mục. Giữ <b>Ctrl</b> hoặc <b>Shift</b> để chọn nhiều ảnh rồi Paste, Sync. Phím ← → sang ảnh khác."},
+            {"title": "Thanh dưới ảnh", "target": lambda: dt.b_loupe.parentWidget(), "also": pv, "prepare": loupe,
+             "text": "Cách xem và đánh dấu ngay trong Develop.", "learn": "Xem Trước / Sau", "items": [
+                 ("Một ảnh", "Xem ảnh đang chỉnh, chế độ thường dùng.", lambda: dt.b_loupe, loupe),
+                 ("Trước / Sau", "Đặt ảnh trước và sau cạnh nhau. Phím <b>Y</b> trái phải, <b>Alt+Y</b> trên dưới, <b>Shift+Y</b> chia đôi.",
+                  lambda: [dt.b_compare, dt.c_view], compare),
+                 ("Trước \\", "Giữ xem ảnh lúc chưa chỉnh, bấm lần nữa để quay lại. Phím <b>\\</b>.", lambda: dt.b_before),
+                 ("Cờ và sao", "Tag, loại, chấm sao mà không cần về Culling. Phím <b>P</b>, <b>X</b>, <b>U</b>, <b>0–5</b>.",
+                  lambda: [dt.t_tag, dt.t_rej, dt.t_stars]),
+                 ("Zoom", "Mức phóng. Phím <b>Z</b> đổi qua lại giữa vừa khung và 100 %, <b>Ctrl</b> + lăn chuột để zoom tại con trỏ.",
+                  lambda: dt.c_zoom)]},
+        ]},
+        {"title": "Navigator, Preset, Lịch sử", "steps": [
+            {"title": "Cột trái", "target": left("Presets"), "also": pv, "learn": "Panel trái",
+             "prepare": lambda: (loupe(), [expand(p) for p in dt.left_panels]),
+             "text": "Áp màu có sẵn và quay lại các bước đã làm.", "items": [
+                 ("Navigator", "Ảnh nhỏ cho biết đang phóng vào đâu, bấm FIT, FILL, 1:1, 2:1 để đổi mức. Rê chuột lên một preset thì ở đây hiện kết quả xem trước.",
+                  left("Navigator")),
+                 ("Presets", "Rê chuột để xem trước, nhấp để áp cho mọi ảnh đang chọn. Bấm <b>+</b> để lưu thiết lập của ảnh này thành preset của bạn.",
+                  lambda: dt.preset_tree),
+                 ("Nhập preset Lightroom", "Nút <b>Nhập</b> đọc preset .xmp, .lrtemplate, .dng, hoặc lấy lại phần chỉnh mà Lightroom đã ghi trong ảnh.",
+                  lambda: dt.b_lr),
+                 ("Get more", "Cuối danh sách preset có mục <b>Get more</b>: tích chọn bộ preset muốn thêm, đọc cam kết sử dụng rồi cài.", lambda: dt.preset_tree),
+                 ("Snapshots", "Chụp lại một trạng thái để so các phương án. Bấm <b>+</b> hoặc <b>Ctrl+N</b>.", left("Snapshots")),
+                 ("History", "Mọi bước đã làm. Nhấp một bước để quay về đó. <b>Ctrl+Z</b> hoàn tác, <b>Ctrl+Shift+Z</b> làm lại.", left("History")),
+                 ("Copy và Paste", "<b>Copy...</b> cho bạn tích những mục cần chép, <b>Paste</b> dán cho mọi ảnh đang chọn.",
+                  lambda: [dt.b_copy, dt.b_paste])]},
+        ]},
+        {"title": "Histogram", "steps": [
+            {"title": "Histogram", "target": lambda: dt.hist, "also": pv, "prepare": lambda: (dt.set_tool(None), shot(m, "dark")),
+             "text": "Biểu đồ độ sáng: trái là tối, phải là sáng. Dồn hết sang trái là thiếu sáng, chạm mép phải là cháy. Kéo ngang trên biểu đồ để chỉnh trực tiếp. "
+                     "Phím <b>J</b> tô đỏ chỗ cháy, xanh chỗ mất chi tiết tối.", "learn": "Histogram"},
+        ]},
+        {"title": "Crop và xoay thẳng", "steps": [
+            {"title": "Crop & Straighten (R)", "target": lambda: dt.tool_btns["crop"], "also": pv, "prepare": tool("crop", "tilt"),
+             "text": "Kéo góc hoặc cạnh để cắt, kéo <b>bên ngoài</b> khung để xoay. <b>Enter</b> để xong, <b>Esc</b> để huỷ.",
+             "learn": "Công cụ (dải ngay dưới histogram)", "items": [
+                 ("Aspect", "Tỉ lệ khung: 3:2, 4:5, 1:1, 16:9... Ổ khoá giữ nguyên tỉ lệ khi kéo.", lambda: [dt.c_crop_aspect, dt.b_lock]),
+                 ("Dùng crop gợi ý", "Nhận hoặc bỏ khung mà app gợi ý ở Culling. Khung đã crop ở Culling cũng chỉnh tiếp được ở đây.",
+                  lambda: [dt.b_suggest, dt.c_crop_aspect]),
+                 ("Angle", "Xoay từng chút. Ảnh demo này nghiêng 4 độ.", lambda: dt.crop_angle),
+                 ("Auto", "Tự tìm đường chân trời hoặc cạnh thẳng đứng rồi xoay cho thẳng.", lambda: by_text(dt.drawer_pages["crop"], "Auto"),
+                  lambda: dt._auto_straighten()),
+                 ("Constrain", "Giữ khung nằm trong ảnh, không lộ góc trống sau khi xoay.", lambda: dt.k_constrain2)]},
+        ]},
+        {"title": "Xoá đốm và mắt đỏ", "steps": [
+            {"title": "Spot Removal (Q)", "target": lambda: dt.tool_btns["spot"], "also": pv, "prepare": tool("spot"),
+             "text": "Nhấp vào vết bụi hoặc vật nhỏ thừa, app tự tìm chỗ sạch gần đó để đắp vào. Vật lớn thì dùng tab Edit.",
+             "learn": "Công cụ (dải ngay dưới histogram)", "items": [
+                 ("Xem thử", "Một chấm được đặt lên tường. Vòng còn lại là chỗ lấy mẫu, kéo được sang chỗ khác.", lambda: dt.tool_btns["spot"], spots),
+                 ("Heal / Clone", "<b>Heal</b> hoà màu với xung quanh, dùng cho hầu hết trường hợp. <b>Clone</b> chép y nguyên, dùng ở sát mép vật.",
+                  lambda: dt.seg_spot),
+                 ("Size", "Cỡ vòng. Đổi nhanh bằng <b>[</b> <b>]</b> hoặc lăn chuột.", lambda: dt.spot_rows["r"]),
+                 ("Feather", "Độ mềm của mép.", lambda: dt.spot_rows["feather"]),
+                 ("Opacity", "Độ đậm của phần đắp, giảm xuống để giữ lại một ít vết cũ.", lambda: dt.spot_rows["opacity"]),
+                 ("Visualize Spots", "Chuyển ảnh sang dạng nét trắng đen để dễ thấy bụi cảm biến.", lambda: dt.k_visualize)]},
+            {"title": "Red Eye", "target": lambda: dt.tool_btns["redeye"], "also": pv, "prepare": tool("redeye", "face"),
+             "text": "Kéo một khung quanh mắt đỏ. <b>Pupil Size</b> là cỡ con ngươi, <b>Darken</b> là độ đen."},
+        ]},
+        {"title": "Masking: chỉnh từng vùng", "steps": [
+            {"title": "Masking (Shift+W)", "target": lambda: dt.tool_btns["mask"], "also": pv, "prepare": tool("mask"),
+             "text": "Tạo vùng chọn rồi chỉnh màu, sáng riêng cho vùng đó. Ví dụ: làm sáng người, làm tối nền.",
+             "learn": "Công cụ (dải ngay dưới histogram)", "items": [
+                 ("Chủ thể", "AI tìm người trong ảnh. Vùng chọn hiện màu đỏ.", lambda: by_text(dt.drawer_pages["mask"], "Chủ thể"), mask()),
+                 ("Bầu trời", "AI tìm bầu trời, dùng khi trời quá sáng.", lambda: by_text(dt.drawer_pages["mask"], "Bầu trời")),
+                 ("Brush", "Tự tô vùng cần chỉnh (<b>K</b>). Giữ <b>Alt</b> để xoá bớt.", lambda: by_text(dt.drawer_pages["mask"], "Brush (K)")),
+                 ("Linear", "Chuyển dần theo một hướng (<b>M</b>): làm tối trời, làm sáng nửa sân bị khuất.",
+                  lambda: by_text(dt.drawer_pages["mask"], "Linear (M)")),
+                 ("Radial", "Hình bầu dục (<b>Shift+M</b>): làm sáng quanh một cầu thủ.", lambda: by_text(dt.drawer_pages["mask"], "Radial (⇧M)")),
+                 ("Dải màu", "Nhấp vào một màu, mọi chỗ cùng màu được chọn.", lambda: by_text(dt.drawer_pages["mask"], "Dải màu")),
+                 ("Dải sáng", "Chọn theo độ sáng, ví dụ chỉ các vùng sáng.", lambda: by_text(dt.drawer_pages["mask"], "Dải sáng"))]},
+            {"title": "Quản lý mask", "target": lambda: dt.mask_list, "also": pv, "prepare": mask(),
+             "text": "Mỗi mask gồm một hoặc nhiều thành phần.", "items": [
+                 ("Danh sách", "Bỏ tích để tắt tạm một mask. Nhấp đúp để đổi tên.", lambda: dt.mask_list),
+                 ("Thêm, Trừ, Giao", "Ghép thêm thành phần: ví dụ Chủ thể <b>trừ</b> Brush để bỏ bớt một người.", lambda: dt.part_list),
+                 ("Đảo mask", "Đổi sang phần còn lại. Chọn Chủ thể rồi đảo là được nền.", lambda: dt.k_minv),
+                 ("Lớp phủ đỏ (O)", "Hiện hoặc ẩn màu đỏ đánh dấu vùng chọn.", lambda: dt.k_overlay),
+                 ("Amount", "Tăng giảm cùng lúc mọi chỉnh sửa của mask này.", lambda: dt.mask_amount)]},
+            {"title": "Thanh chỉnh của mask", "target": lambda: dt.local_rows["exposure"], "also": pv, "prepare": mask(),
+             "text": "Giống các thanh ở panel Basic nhưng chỉ tác dụng trong vùng mask.",
+             "items": local([
+                 ("Exposure", "Làm sáng hoặc tối riêng vùng đó. Xem thử: người sáng lên, nền giữ nguyên.", "exposure", .9),
+                 ("Temp", "Ấm hơn hoặc lạnh hơn, dùng khi người và nền khác màu đèn.", "temp", 40),
+                 ("Shadows", "Kéo sáng phần tối trên mặt, áo.", "shadows", 60),
+                 ("Clarity", "Nổi khối. Giá trị âm làm mềm.", "clarity", 50),
+                 ("Saturation", "Màu đậm nhạt riêng cho vùng.", "saturation", 40)]) + [
+                 ("Các thanh còn lại", "Tint, Contrast, Highlights, Whites, Blacks, Texture, Dehaze, Hue, Sharpness, Noise và ô Color để phủ một màu. "
+                                       "Ý nghĩa như ở các panel bên dưới.", lambda: [dt.local_rows["tint"], dt.local_rows["hue"]])]},
+        ]},
+        {"title": "Basic: sáng tối và màu", "steps": [
+            {"title": "Basic", "target": lambda: panel(dt.panels, "Basic"), "also": pv, "prepare": on("Basic"), "learn": detail,
+             "text": "Panel dùng nhiều nhất. Làm từ trên xuống: cân bằng trắng, độ sáng, rồi độ đậm màu. Nhấp đúp vào tên thanh để về 0. "
+                     "Bấm <b>Xem lại</b> để xem thanh tự chạy, hoặc tự kéo.", "items": [
+                 ("Treatment", "Ảnh màu hoặc đen trắng (phím <b>V</b>).", lambda: dt.seg_treat),
+                 ("Profile", "Kiểu màu nền trước khi chỉnh. <b>Amount</b> tăng giảm độ mạnh của profile.", lambda: dt.c_profile),
+                 ("AI Auto Tone", "AI đọc ảnh rồi tự đặt các thanh sáng tối. Bấm trước để có điểm khởi đầu, sau đó sửa theo ý bạn. App ghi nhớ cách bạn sửa cho lần sau.",
+                  lambda: dt.b_ai_tone, lambda: (shot(m, "dark"), dt.b_ai_tone.click()))]},
+            {"title": "Cân bằng trắng", "target": lambda: dt.c_wb, "also": pv, "prepare": on("Basic", "warm"),
+             "text": "Ảnh này chụp dưới đèn vàng nên áo trắng bị ám.", "items": [
+                 ("Ống hút (W)", "Nhấp vào chỗ đáng lẽ trắng hoặc xám (quần trắng, vạch sân), màu cả ảnh tự cân lại.", lambda: dt.b_pick),
+                 ("WB", "Chọn sẵn theo loại ánh sáng, hoặc Auto.", lambda: dt.c_wb)] + sliders(tab, [
+                     ("Temp", "Trái là lạnh (xanh), phải là ấm (vàng). Ảnh đèn vàng thì kéo sang trái.", "temp", -45, 30),
+                     ("Tint", "Trái là xanh lá, phải là hồng. Đèn nhà thi đấu hay bị ám xanh lá, kéo nhẹ sang phải.", "tint", 40, -40)])},
+            {"title": "Sáng tối", "target": lambda: dt.rows["exposure"], "also": pv, "prepare": on("Basic"),
+             "text": "Sáu thanh cho độ sáng, mỗi thanh lo một vùng.", "items": sliders(tab, [
+                 ("Exposure", "Độ sáng chung của ảnh. +1 là sáng gấp đôi.", "exposure", 1.2, -1.2),
+                 ("Contrast", "Khoảng cách sáng tối. Cao thì gắt, thấp thì dịu.", "contrast", 70, -70),
+                 ("Highlights", "Vùng sáng: áo trắng, trời, đèn. Kéo xuống để lấy lại chi tiết sắp cháy.", "highlights", -100, 60),
+                 ("Shadows", "Vùng tối: mặt trong bóng, tóc, quần sẫm. Kéo lên để thấy rõ hơn.", "shadows", 90, -70),
+                 ("Whites", "Điểm sáng nhất. Kéo lên cho ảnh trong, dừng trước khi cháy (phím J để kiểm tra).", "whites", 70, -60),
+                 ("Blacks", "Điểm tối nhất. Kéo xuống một chút cho ảnh có chiều sâu.", "blacks", -70, 60)])},
+            {"title": "Presence: chi tiết và độ đậm màu", "target": lambda: dt.rows["texture"], "also": pv, "prepare": on("Basic"),
+             "text": "Năm thanh cho độ nổi và độ rực màu.", "items": sliders(tab, [
+                 ("Texture", "Vân nhỏ: vải, tóc, cỏ. Âm thì mịn da.", "texture", 90, -90),
+                 ("Clarity", "Độ nổi khối ở vùng trung bình. Ảnh thể thao hợp +10 đến +25, chân dung nên để thấp.", "clarity", 80, -80),
+                 ("Dehaze", "Bớt mờ do sương, khói, ngược sáng.", "dehaze", 60, -50),
+                 ("Vibrance", "Tăng màu nhạt trước, giữ da khỏi bị cháy màu. Dùng thanh này trước Saturation.", "vibrance", 90, -90),
+                 ("Saturation", "Tăng đều mọi màu. Kéo mạnh thì da dễ bị cam.", "saturation", 70, -100)])},
+        ]},
+        {"title": "Tone Curve", "steps": [
+            {"title": "Tone Curve", "target": lambda: panel(dt.panels, "Tone Curve"), "also": pv, "learn": detail,
+             "prepare": on("Tone Curve", "ok", lambda: seg(dt.seg_curve, "param")),
+             "text": "Đường cong sáng tối: trục ngang là độ sáng gốc, trục dọc là độ sáng mới. Kéo lên là sáng hơn.", "items": sliders(tab, [
+                 ("Highlights", "Phần sáng nhất của đường cong.", "pc_highlights", 80, -80), ("Lights", "Phần sáng vừa.", "pc_lights", 70, -70),
+                 ("Darks", "Phần tối vừa.", "pc_darks", 70, -70), ("Shadows", "Phần tối nhất.", "pc_shadows", 80, -80)]) + [
+                 ("Chia vùng", "Ba con trượt dưới biểu đồ dời ranh giới giữa các vùng trên.", lambda: dt.pcurve),
+                 ("Kéo trên ảnh", "Bật nút tròn rồi kéo lên xuống ngay trên ảnh, app tự chỉnh đúng vùng sáng đó.", lambda: dt.b_tat_curve)]},
+            {"title": "Point và từng kênh màu", "target": lambda: dt.curve, "also": pv,
+             "prepare": on("Tone Curve", "ok", lambda: seg(dt.seg_curve, "curve_rgb")),
+             "text": "Chế độ <b>Point</b>: nhấp lên đường để thêm điểm, kéo để uốn, nhấp đúp để xoá điểm. Dáng chữ S nhẹ làm ảnh trong hơn. "
+                     "Các nút Đỏ, Lục, Lam uốn riêng từng màu, dùng để tạo tông phim."},
+        ]},
+        {"title": "Color Mixer: từng màu", "steps": [
+            {"title": "Color Mixer", "target": lambda: panel(dt.panels, "Color Mixer"), "also": pv, "learn": "Khớp màu theo ảnh mẫu (Color Mixer)",
+             "prepare": on("Color Mixer", "ok", lambda: seg(dt.seg_mixmode, "hsl"), lambda: seg(dt.seg_hsl, "hue")),
+             "text": "Chỉnh riêng từng màu. <b>Hue</b> đổi sắc, <b>Saturation</b> đậm nhạt, <b>Luminance</b> sáng tối.", "items": [
+                 ("Auto", "Tự cân bằng trắng và kéo da, cỏ, trời về màu tự nhiên cho ảnh này.",
+                  lambda: by_text(panel(dt.panels, "Color Mixer"), "Auto"), lambda: (shot(m, "warm"), dt.auto_mixer())),
+                 ("Kéo trên ảnh", "Bật nút tròn rồi kéo lên xuống trên một màu trong ảnh, không cần nhớ tên màu.", lambda: dt.b_tat_mix),
+                 ("Color", "Cách xem gom ba thanh của một màu vào một chỗ.", lambda: by_text(dt.seg_mixmode, "Color")),
+                 ("B&W", "Khi ảnh ở chế độ đen trắng: mỗi thanh quyết định màu đó thành xám sáng hay xám tối.", lambda: by_text(dt.seg_mixmode, "B&W"))]},
+            {"title": "Hue: đổi sắc", "target": lambda: dt.rows["hue_red"], "also": pv,
+             "prepare": on("Color Mixer", "ok", lambda: seg(dt.seg_mixmode, "hsl"), lambda: seg(dt.seg_hsl, "hue")),
+             "text": "Dời một màu sang màu cạnh nó.", "items": sliders(tab, [(n, t, f"hue_{k}", 70, -70) for k, n, t in MIX])},
+            {"title": "Saturation: đậm nhạt", "target": lambda: dt.rows["sat_red"], "also": pv,
+             "prepare": on("Color Mixer", "ok", lambda: seg(dt.seg_mixmode, "hsl"), lambda: seg(dt.seg_hsl, "sat")),
+             "text": "Làm một màu rực lên hoặc nhạt đi.", "items": sliders(tab, [(n, t, f"sat_{k}", 80, -90) for k, n, t in MIX])},
+            {"title": "Luminance: sáng tối", "target": lambda: dt.rows["lum_red"], "also": pv,
+             "prepare": on("Color Mixer", "ok", lambda: seg(dt.seg_mixmode, "hsl"), lambda: seg(dt.seg_hsl, "lum")),
+             "text": "Làm một màu sáng hoặc tối đi. Tăng Cam để sáng da, giảm Xanh dương để trời đậm.",
+             "items": sliders(tab, [(n, t, f"lum_{k}", 70, -70) for k, n, t in MIX])},
+        ]},
+        {"title": "Color Grading: phủ màu", "steps": [
+            {"title": "Color Grading", "target": lambda: panel(dt.panels, "Color Grading"), "also": pv, "learn": detail,
+             "prepare": on("Color Grading", "ok", lambda: seg(dt.seg_cg, "3way")),
+             "text": "Phủ màu riêng cho vùng tối, vùng giữa, vùng sáng. Kéo chấm trong vòng: hướng là màu, càng xa tâm càng đậm.", "items": [
+                 ("Shadows", "Phủ màu vùng tối. Xanh ngọc rất nhẹ cho cảm giác điện ảnh.", lambda: dt.wheels["shadow"][0],
+                  lambda: (shot(m, "ok"), dt.set_value("cg_shadow_h", 200.), dt.set_value("cg_shadow_s", 45.))),
+                 ("Midtones", "Phủ màu vùng giữa, ảnh hưởng nhiều tới da. Dùng ít.", lambda: dt.wheels["mid"][0]),
+                 ("Highlights", "Phủ màu vùng sáng. Vàng nhẹ cho cảm giác nắng.", lambda: dt.wheels["high"][0],
+                  lambda: (shot(m, "ok"), dt.set_value("cg_high_h", 45.), dt.set_value("cg_high_s", 40.)))] + sliders(tab, [
+                      ("Blending", "Các vùng hoà vào nhau nhiều hay ít.", "cg_blend", 100, 0),
+                      ("Balance", "Nghiêng tác dụng về vùng sáng (phải) hoặc vùng tối (trái).", "cg_balance", 80, -80)])},
+        ]},
+        {"title": "Detail: làm nét, khử nhiễu, khử nháy đèn", "steps": [
+            {"title": "Sharpening: làm nét", "target": lambda: dt.rows["sharp_amount"], "also": pv, "learn": detail,
+             "prepare": on("Detail", "ok", lambda: dt.set_zoom(1.0)),
+             "text": "Xem ở 100 % mới thấy đúng. App vừa phóng to ảnh cho bạn.", "items": sliders(tab, [
+                 ("Amount", "Độ nét. 40 đến 60 là vừa cho JPG.", "sharp_amount", 130, 0),
+                 ("Radius", "Bề dày nét. Khoảng 1.0 cho ảnh thường.", "sharp_radius", 3.0, .5),
+                 ("Detail", "Nét cả vân nhỏ. Cao thì dễ lộ hạt.", "sharp_detail", 100, 0),
+                 ("Masking", "Chỉ làm nét ở cạnh, chừa da và nền phẳng. Chân dung nên để 50 trở lên.", "sharp_masking", 100, 0)])},
+            {"title": "Smart Denoise: khử nhiễu và phục hồi nét", "target": lambda: dt.b_smart, "also": pv, "learn": "Smart Denoise",
+             "prepare": on("Detail", "noise", lambda: dt.set_zoom(1.0)),
+             "text": "Ảnh này chụp ISO 12800 nên nhiều hạt. Smart Denoise giống Denoise của Lightroom nhưng dùng được cho JPG.", "items": [
+                 ("Smart Denoise", "Một nút làm hai việc: AI khử nhiễu rồi bù nét lại. Mỗi ảnh được đo và chạy riêng ở nền, bạn cứ chỉnh tiếp. "
+                                   "Bấm lần nữa để tắt.", lambda: dt.b_smart, lambda: dt.b_smart.click()),
+                 ("Mức khử", "Hoà ảnh gốc với bản đã khử: 100 là khử hết, 30 là giữ lại nhiều hạt cho tự nhiên. Kéo là thấy ngay, không chạy lại AI.",
+                  lambda: dt.rows["sd_amt"], slide(tab, "sd_amt", 100, 20)),
+                 ("Phục hồi nét", "50 là đúng như AI dựng lại. Thấp hơn thì mềm như ảnh gốc, cao hơn thì cạnh sắc hơn.",
+                  lambda: dt.rows["sd_sharp"], slide(tab, "sd_sharp", 100, 0)),
+                 ("Áp cho cả loạt", "Chọn nhiều ảnh rồi bấm hoặc kéo: mọi ảnh nhận cùng con số, còn việc khử thì chạy riêng cho từng ảnh. "
+                                    "Copy, Paste, Sync và preset cũng mang theo thiết lập này.", lambda: [dt.b_smart, dt.b_sync])]},
+            {"title": "Smart Deflicker: khử nháy đèn", "target": lambda: [dt.k_flick, dt.l_flick, dt.rows["flicker_amt"]], "also": pv,
+             "learn": "Smart Deflicker", "prepare": on("Detail", "flick1", lambda: dt.set_zoom("fit")),
+             "text": "Đèn LED, đèn cao áp nháy theo điện lưới làm ảnh có sọc tối, hoặc các tấm trong một loạt lệch sáng, lệch màu.", "items": [
+                 ("Tự phát hiện", "App dò ngay khi mở ảnh và so với các tấm chụp cùng loạt. Kết quả hiện ở dòng này.", lambda: dt.l_flick),
+                 ("Smart Deflicker", "Tích để khử, áp cho mọi ảnh đang chọn. Ảnh nào không nháy thì app bỏ qua. Khử nháy luôn làm trước khử nhiễu.",
+                  lambda: dt.k_flick, lambda: dt.k_flick.click()),
+                 ("Khử nháy", "Tự kéo để bù mạnh hoặc nhẹ. 100 là đúng mức đo được, thấp hơn thì giữ lại một phần.", lambda: dt.rows["flicker_amt"]),
+                 ("Nút ▾", "Khử cả loạt chụp, dò cả thư mục, hoặc bật tắt việc tự dò.", lambda: dt.b_flick_more)]},
+            {"title": "Noise Reduction: khử nhiễu bằng tay", "target": lambda: dt.rows["nr_lum"], "also": pv,
+             "prepare": on("Detail", "noise", lambda: dt.set_zoom(1.0)),
+             "text": "Dùng khi muốn tự quyết, hoặc khử thêm một chút sau Smart Denoise.", "items": [
+                 ("Auto", "Đo nhiễu rồi tự đặt Nhiễu hạt và Nhiễu màu, không đổi độ nét.",
+                  lambda: by_text(panel(dt.panels, "Detail"), "Auto"))] + sliders(tab, [
+                      ("Nhiễu hạt", "Hạt lấm tấm sáng tối. Cao quá thì da bị bệt.", "nr_lum", 90, 0),
+                      ("Nhiễu màu", "Đốm xanh đỏ lốm đốm, nhất là ở vùng tối.", "nr_color", 90, 0)]) + [
+                 ("Detail, Contrast, Smoothness", "Cao thì giữ thêm chi tiết nhỏ, thấp thì mịn hơn. Thường để nguyên là được.",
+                  lambda: [dt.rows["nr_lum_detail"], dt.rows["nr_lum_contrast"], dt.rows["nr_color_detail"], dt.rows["nr_color_smooth"]])]},
+        ]},
+        {"title": "Lens và Transform", "steps": [
+            {"title": "Lens Corrections", "target": lambda: panel(dt.panels, "Lens"), "also": pv, "learn": detail,
+             "prepare": on("Lens Corrections", "ok", lambda: seg(dt.seg_lens, "manual"), lambda: dt.set_zoom("fit")),
+             "text": "Sửa méo, viền màu và tối góc do ống kính.", "items": sliders(tab, [
+                 ("Distortion", "Méo phồng (góc rộng) hoặc méo lõm (tele).", "lens_distort", 60, -60),
+                 ("Purple", "Khử viền tím quanh cạnh tương phản mạnh.", "defringe_purple", 15, 0),
+                 ("Green", "Khử viền xanh lá.", "defringe_green", 15, 0),
+                 ("Vignetting", "Làm sáng (hoặc tối) bốn góc.", "lens_vig", 80, -80),
+                 ("Midpoint", "Phần sửa góc lan vào giữa ảnh tới đâu.", "lens_vig_mid", 100, 0)]) + [
+                 ("Khử sắc sai", "Tab Profile: tự khử viền xanh đỏ do ống kính.", lambda: dt.seg_lens)]},
+            {"title": "Transform", "target": lambda: panel(dt.panels, "Transform"), "also": pv,
+             "prepare": on("Transform", "tilt"), "text": "Nắn phối cảnh: cột nghiêng, sân bị chúi.", "items": [
+                 ("Upright", "<b>Auto</b> tự nắn. <b>Level</b> chỉ xoay ngang. <b>Vertical</b> dựng thẳng cột. <b>Full</b> nắn cả hai chiều. "
+                             "<b>Guided</b>: bạn tự vẽ 2 đến 4 đường phải thẳng.", lambda: dt.seg_upright, upright("auto"))] + sliders(tab, [
+                      ("Vertical", "Ngả ảnh theo chiều dọc.", "tr_vertical", 50, -50), ("Horizontal", "Xoay ảnh theo chiều ngang.", "tr_horizontal", 50, -50),
+                      ("Rotate", "Xoay tự do.", "rotate", 6, -6), ("Aspect", "Kéo bẹt hoặc kéo cao.", "tr_aspect", 50, -50),
+                      ("Scale", "Phóng to để che góc trống.", "tr_scale", 130, 80), ("X Offset", "Dời ngang.", "tr_x", 25, -25),
+                      ("Y Offset", "Dời dọc.", "tr_y", 25, -25)]) + [
+                 ("Constrain Crop", "Tự cắt phần góc trống sau khi nắn.", lambda: dt.k_constrain)]},
+        ]},
+        {"title": "Effects và Calibration", "steps": [
+            {"title": "Effects", "target": lambda: panel(dt.panels, "Effects"), "also": pv, "prepare": on("Effects"), "learn": detail,
+             "text": "Tối góc và hạt phim, áp sau khi crop.", "items": sliders(tab, [
+                 ("Vignette Amount", "Tối góc (trái) kéo mắt vào giữa ảnh, sáng góc (phải).", "vig_amount", -70, 50)]) + [
+                 ("Midpoint, Roundness, Feather", "Vùng tối lan vào tới đâu, tròn hay theo khung, mép mềm hay gắt. Có tác dụng khi Amount khác 0.",
+                  lambda: [dt.rows["vig_mid"], dt.rows["vig_round"], dt.rows["vig_feather"]]),
+                 ("Highlights", "Giữ các chỗ sáng ở góc khỏi bị xám.", lambda: dt.rows["vig_highlights"])] + sliders(tab, [
+                     ("Grain Amount", "Hạt phim. Ít hạt giúp che nhiễu còn sót.", "grain_amount", 80, 0)]) + [
+                 ("Size, Roughness", "Cỡ hạt và độ đều của hạt.", lambda: [dt.rows["grain_size"], dt.rows["grain_rough"]])]},
+            {"title": "Calibration", "target": lambda: panel(dt.panels, "Calibration"), "also": pv, "prepare": on("Calibration"),
+             "text": "Đổi ba màu gốc nên ảnh hưởng mọi màu trong ảnh. Hay dùng để tạo tông riêng.", "items": sliders(tab, [
+                 ("Shadows Tint", "Bù ám xanh lá hoặc hồng ở vùng tối.", "cal_shadow_tint", 60, -60),
+                 ("Red Hue", "Sắc của màu đỏ gốc, đổi da và áo đỏ.", "cal_red_h", 60, -60), ("Red Saturation", "Độ đậm đỏ gốc.", "cal_red_s", 70, -70),
+                 ("Green Hue", "Sắc của xanh lá gốc, đổi cỏ và áo vàng.", "cal_green_h", 60, -60), ("Green Saturation", "Độ đậm xanh lá gốc.", "cal_green_s", 70, -70),
+                 ("Blue Hue", "Sắc của xanh dương gốc. Kéo trái cho trời ngả ngọc.", "cal_blue_h", 60, -60),
+                 ("Blue Saturation", "Tăng nhẹ làm cả ảnh trong và đậm màu.", "cal_blue_s", 70, -70)])},
+        ]},
+        {"title": "Trợ lý AI và đồng bộ nhiều ảnh", "steps": [
+            {"title": "Trợ lý AI (Claude)", "target": lambda: panel(dt.panels, "Trợ lý AI"), "prepare": on("Trợ lý AI"), "hands": False,
+             "text": "Gõ yêu cầu bằng lời, ví dụ “sáng mặt cầu thủ, nền tối hơn một chút”. Trợ lý đề xuất các thanh cần chỉnh, bạn xem rồi bấm Áp dụng. "
+                     "Cần đăng nhập và có phí theo lượt dùng."},
+            {"title": "Áp cho nhiều ảnh", "target": lambda: dt.b_sync.parentWidget(), "hands": False, "learn": "Copy / Paste / Sync (giống LrC)",
+             "prepare": lambda: (loupe(), dt.set_tool(None)),
+             "text": "Chỉnh một ảnh chuẩn rồi đem sang cả loạt.", "items": [
+                 ("Sync", "Chọn một ảnh: lấy thiết lập của ảnh vừa chỉnh gần nhất. Chọn từ hai ảnh: nút thành <b>Quick Sync</b>, đồng bộ ngay từ ảnh đang xem.",
+                  lambda: [dt.b_sync, dt.b_sync_more]),
+                 ("Auto Sync", "Bật lên thì mỗi lần kéo thanh, mọi ảnh đang chọn cùng đổi. Nhớ tắt khi xong.", lambda: dt.k_autosync),
+                 ("Reset", "Xoá hết chỉnh sửa của các ảnh đang chọn (<b>Ctrl+Shift+R</b>).", lambda: dt.b_reset)]},
+        ]},
+    ]

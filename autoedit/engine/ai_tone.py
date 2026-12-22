@@ -1,0 +1,322 @@
+"""AI Auto Tone: mô hình mở "Image-Adaptive 3D LUT" (Zeng, Cai, Li, Cao, Zhang — IEEE TPAMI 2020,
+https://github.com/HuiZeng/Image-Adaptive-3DLUT, giấy phép Apache-2.0), bản sRGB huấn luyện trên bộ ảnh
+MIT-Adobe FiveK (ảnh chỉnh tay của chuyên gia C).
+
+Cách chạy: một mạng CNN nhỏ (5 lớp tích chập, xem ảnh thu về 256×256) cho ra 3 trọng số trộn 3 bảng màu 3D
+(33×33×33) thành một bảng riêng cho ảnh này -> áp bảng lên ảnh = ảnh "chuyên gia chỉnh". Chạy bằng numpy /
+OpenCV, không cần PyTorch. Trọng số đã đổi sang `models/lut3d_fivek.npz` (2 MB).
+
+App KHÔNG dán thẳng ảnh của mô hình: lấy độ sáng của ảnh đó làm ĐÍCH rồi dò các thanh Exposure / Contrast /
+Highlights / Shadows / Whites / Blacks (develop.auto_tone với targets=...) -> kết quả vẫn là thanh kéo sửa được.
+
+Đích dùng (phương án "mid2", chọn sau khi so trên 2 bộ thử, xem HUONG_DAN.md): trung độ = trung bình của mô hình
+và quy tắc cũ (auto_targets); điểm đen / trắng, tương phản, độ đậm màu giữ theo quy tắc cũ. Mô hình thuần học
+phong cách FiveK (đen sâu, màu rất đậm) nên một mình nó lệch xa Auto của LrC.
+"""
+from __future__ import annotations
+
+import os
+
+import cv2
+import numpy as np
+
+from autoedit import paths
+
+MODEL_FILE = "lut3d_fivek.npz"
+_W = None
+
+
+def available() -> bool:
+    return os.path.isfile(paths.model(MODEL_FILE))
+
+
+def _weights():
+    global _W
+    if _W is None:
+        with np.load(paths.model(MODEL_FILE)) as z:
+            _W = {k: z[k] for k in z.files}
+    return _W
+
+
+def _conv(x, w, b, stride=2, pad=1):
+    """Tích chập 2D: x (C, H, W), w (O, C, k, k) -> (O, H', W')."""
+    o, c, k, _ = w.shape
+    if pad:
+        x = np.pad(x, ((0, 0), (pad, pad), (pad, pad)))
+    win = np.lib.stride_tricks.sliding_window_view(x, (k, k), axis=(1, 2))[:, ::stride, ::stride]   # C,H',W',k,k
+    hh, ww = win.shape[1:3]
+    cols = win.transpose(1, 2, 0, 3, 4).reshape(hh * ww, c * k * k)
+    return (cols @ w.reshape(o, -1).T + b).T.reshape(o, hh, ww)
+
+
+def _lrelu(x):
+    return np.where(x > 0, x, 0.2 * x)
+
+
+def _inorm(x, g, b, eps=1e-5):
+    m = x.mean(axis=(1, 2), keepdims=True)
+    v = x.var(axis=(1, 2), keepdims=True)
+    return (x - m) / np.sqrt(v + eps) * g[:, None, None] + b[:, None, None]
+
+
+def lut_weights(rgb) -> np.ndarray:
+    """CNN của mô hình: ảnh RGB 0..1 -> 3 trọng số trộn bảng màu."""
+    W = _weights()
+    p = lambda i, n: W[f"cls.model.{i}.{n}"]
+    x = cv2.resize(np.clip(rgb, 0, 1).astype(np.float32), (256, 256), interpolation=cv2.INTER_LINEAR)
+    x = x.transpose(2, 0, 1)
+    x = _inorm(_lrelu(_conv(x, p(1, "weight"), p(1, "bias"))), p(3, "weight"), p(3, "bias"))
+    for c, n in ((4, 6), (7, 9), (10, 12)):
+        x = _inorm(_lrelu(_conv(x, p(c, "weight"), p(c, "bias"))), p(n, "weight"), p(n, "bias"))
+    x = _lrelu(_conv(x, p(13, "weight"), p(13, "bias")))
+    x = _conv(x, p(16, "weight"), p(16, "bias"), stride=1, pad=0)
+    return x.reshape(3)
+
+
+def build_lut(rgb) -> np.ndarray:
+    W = _weights()
+    w = lut_weights(rgb)
+    return (w[0] * W["lut0"] + w[1] * W["lut1"] + w[2] * W["lut2"]).astype(np.float32)   # (3, b, g, r)
+
+
+def apply_lut(rgb, lut) -> np.ndarray:
+    """Nội suy tam tuyến bảng (3, D, D, D) đánh số [kênh, b, g, r] (như trilinear.c của tác giả)."""
+    d = lut.shape[1]
+    x = np.clip(rgb, 0, 1).astype(np.float32) * (d - 1) / 1.000001
+    i0 = np.floor(x).astype(np.int32)
+    f = x - i0
+    i0 = np.clip(i0, 0, d - 2)
+    r0, g0, b0 = i0[..., 0], i0[..., 1], i0[..., 2]
+    fr, fg, fb = f[..., 0:1], f[..., 1:2], f[..., 2:3]
+    L = lut.transpose(1, 2, 3, 0)                            # b, g, r, kênh
+    out = 0
+    for db, wb in ((0, 1 - fb), (1, fb)):
+        for dg, wg in ((0, 1 - fg), (1, fg)):
+            for dr, wr in ((0, 1 - fr), (1, fr)):
+                out = out + wb * wg * wr * L[b0 + db, g0 + dg, r0 + dr]
+    return np.clip(out, 0, 1)
+
+
+def enhance(rgb, side=512) -> np.ndarray:
+    """Ảnh "chuyên gia chỉnh" do mô hình dựng (ở cạnh dài `side`, dùng làm đích / xem trước)."""
+    small = rgb
+    if max(rgb.shape[:2]) > side:
+        f = side / max(rgb.shape[:2])
+        small = cv2.resize(np.clip(rgb, 0, 1).astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    return apply_lut(small, build_lut(small))
+
+
+def targets(cur):
+    """Đích độ sáng cho ảnh `cur` (đã áp các chỉnh khác, cỡ nhỏ): trung độ = trung bình mô hình + quy tắc cũ."""
+    from autoedit.engine import develop as dv
+    t = dv.auto_targets(dv._tone_stats(cur))
+    med = (dv._tone_stats(enhance(cur, 320))["med"] + t["med"]) / 2
+    return {**t, "med": float(med), "p25": float(t["p25"] + (med - t["med"]) * 0.8)}
+
+
+# ------------------------------------------------------------------ đặc trưng (dùng chung cho huấn luyện + app)
+FEAT_TONE = ("p01", "p05", "p10", "p25", "p50", "p75", "p90", "p95", "p99", "mean", "std", "clip_hi", "clip_lo",
+             "c_mean", "c_p90", "center", "face", "face_on", "face_area")
+
+
+def face_lum(L, boxes):
+    """Độ sáng trung vị vùng mặt (lõi 60 % mỗi khung), có trọng số theo diện tích -> (L, tổng diện tích)."""
+    h, w = L.shape
+    vals, ws = [], []
+    for (x, y, bw, bh) in boxes or ():
+        x0, y0 = int((x + bw * 0.2) * w), int((y + bh * 0.2) * h)
+        x1, y1 = int((x + bw * 0.8) * w), int((y + bh * 0.8) * h)
+        if x1 - x0 < 2 or y1 - y0 < 2:
+            continue
+        vals.append(float(np.median(L[y0:y1, x0:x1])))
+        ws.append(bw * bh)
+    if not vals:
+        return None, 0.0
+    return float(np.average(vals, weights=ws)), float(sum(ws))
+
+
+def tone_vec(rgb, boxes=()):
+    """Véc-tơ đặc trưng độ sáng / màu của ảnh nhỏ (FEAT_TONE)."""
+    lab = cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
+    L = lab[..., 0] / 100.0
+    C = np.hypot(lab[..., 1], lab[..., 2]) / 100.0
+    h, w = L.shape
+    p = np.percentile(L, (1, 5, 10, 25, 50, 75, 90, 95, 99))
+    center = float(np.median(L[h // 4:h * 3 // 4, w // 4:w * 3 // 4]))
+    f, area = face_lum(L, boxes)
+    return np.array(list(p) + [float(L.mean()), float(L.std()), float(np.mean(L > 0.985)), float(np.mean(L < 0.02)),
+                               float(C.mean()), float(np.percentile(C, 90)), center,
+                               f if f is not None else center, 1.0 if f is not None else 0.0, min(area, 1.0)],
+                    np.float32)
+
+
+# ------------------------------------------------------------------ bộ dự đoán phong cách CES (v2)
+CES_FILE = "ai_tone_ces.npz"
+_CES = None
+NOVEL_START, NOVEL_END = 1.3, 2.2       # khoảng cách loại cảnh: dưới 1,3 tin hẳn mô hình CES, trên 2,2 tin ít nhất
+
+
+class CESModel:
+    """Dự đoán đích độ sáng (trung độ, vùng tối, vùng sáng, điểm trắng / đen, độ đậm màu, độ sáng mặt) mà ban
+    CES sẽ chỉnh cho ảnh này. Học từ 300 ảnh CES đã chỉnh (tools: build_dataset / export_v2). Gộp Ridge (30 %)
+    + Gradient Boosting (70 %, 500 cây / đích) trên đặc trưng độ sáng + ý kiến mô hình 3D-LUT + loại cảnh."""
+
+    def __init__(self, d):
+        self.d = d
+        self.keys = [str(k) for k in d["ykeys"]]
+
+    def novelty(self, emb):
+        """Cảnh này lạ cỡ nào so với ảnh đã học: ~0,9 = điển hình (đá bóng), > 1,5 = cảnh hiếm gặp trong dữ liệu."""
+        d = self.d
+        if "scene_mu" not in d:
+            return 1.0
+        z = (np.asarray(emb, np.float32) - d["pca_mean"]) @ d["pca_comp"].T
+        return float(np.sqrt((((z - d["scene_mu"]) / d["scene_sd"]) ** 2).mean()))
+
+    def confidence(self, emb):
+        """1 = tin hoàn toàn bộ dự đoán CES; giảm dần với cảnh lạ (thấp nhất 0,25)."""
+        return float(np.clip((NOVEL_END - self.novelty(emb)) / (NOVEL_END - NOVEL_START), 0.25, 1.0))
+
+    def predict(self, tone, lut, emb):
+        d = self.d
+        e = (np.asarray(emb, np.float32) - d["pca_mean"]) @ d["pca_comp"].T
+        x = np.concatenate([tone, lut, e]).astype(np.float64)
+        r = ((x - d["sc_mean"]) / d["sc_scale"]) @ d["ridge_coef"].T + d["ridge_int"]
+        node = d["g_roots"].copy()                       # (số đích, số cây): duyệt mọi cây cùng lúc
+        leaf, feat, thr = d["g_leaf"], d["g_feat"], d["g_thr"]
+        for _ in range(64):
+            done = leaf[node]
+            if done.all():
+                break
+            go_left = x[feat[node]] <= thr[node]
+            node = np.where(done, node, np.where(go_left, d["g_left"][node], d["g_right"][node]))
+        g = d["g_base"] + d["g_val"][node].sum(axis=1)
+        w = float(d["w_ridge"])
+        return w * r + (1 - w) * g
+
+
+def ces_model():
+    global _CES
+    if _CES is None and os.path.isfile(paths.model(CES_FILE)):
+        with np.load(paths.model(CES_FILE)) as z:
+            _CES = CESModel({k: z[k] for k in z.files})
+    return _CES
+
+
+TONE_SET = ("exposure", "contrast", "highlights", "shadows", "whites", "blacks", "vibrance")
+
+
+def style_stats(img, faces=None):
+    """Thống kê độ sáng dùng để học / áp phong cách (cùng thang với ai_style.KEYS)."""
+    from autoedit.engine import develop as dv
+    st = dv._tone_stats(img, faces)
+    out = {k: float(st[k]) for k in ("med", "p25", "p75", "p995", "p005")}
+    out["C"] = float(st["C"]) / 100.0
+    if "face" in st:
+        out["face"] = float(st["face"])
+    return out
+
+
+def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
+    """Nhận diện ảnh + dự đoán đích độ sáng (phong cách CES + phong cách đã học của người dùng).
+    -> info: faces, emb, labels, pred (đích), delta (phần cá nhân hoá), targets (cho develop.auto_tone)..."""
+    from autoedit.engine import ai_scene, develop as dv
+    base = {k: v for k, v in (base_edit or {}).items() if k not in TONE_SET}
+    raw = _small(rgb)
+    cur = dv.apply_global(raw, {**base, "auto": False})
+    if faces is None:
+        faces = ai_scene.faces(rgb)
+    if ai_scene.available():
+        emb, labels = ai_scene.recognize(cur)
+    else:
+        emb, labels = None, []
+    model = model or ces_model()
+    info = {"raw": raw, "base": base, "faces": list(faces or []), "emb": emb, "labels": labels, "delta": {},
+            "style_n": len(style) if style is not None else 0}
+    t0 = dv.auto_targets(dv._tone_stats(cur))
+    if model is None or not available():          # thiếu mô hình v2: đích kiểu v1 (3D-LUT + quy tắc)
+        info["targets"] = targets(cur) if available() else t0
+        return info
+    if emb is None:
+        emb = model.d["pca_mean"]
+    tv = tone_vec(cur, faces)
+    lut = tone_vec(enhance(cur, 320), faces)
+    pred = dict(zip(model.keys, (float(v) for v in model.predict(tv, lut, emb))))
+    if style is not None and len(style):
+        delta, sinfo = style.predict(emb)
+        info["delta"], info["style_info"] = delta, sinfo
+        for k, v in delta.items():
+            if k in pred:
+                pred[k] += v
+    info["pred"] = pred
+    t = {"med": pred["med"], "p25": pred["p25"], "p75": pred["p75"], "p995": min(pred["p995"], 0.99),
+         "p005": max(pred["p005"], 0.0), "spread": pred["p75"] - pred["p25"], "clip": t0["clip"],
+         "C": pred["C"] * 100.0}
+    conf = model.confidence(emb) if info["labels"] else 1.0
+    info["confidence"] = conf
+    if conf < 0.999:                        # cảnh lạ với dữ liệu CES: nghiêng về đích an toàn kiểu v1
+        safe = targets(cur)
+        delta = info["delta"]
+        for k in ("med", "p25", "p995", "p005", "spread", "C"):
+            sk = safe[k] + (delta.get(k, 0.0) * (100.0 if k == "C" else 1.0) if k != "spread" else 0.0)
+            t[k] = conf * t[k] + (1 - conf) * sk
+        t["p75"] = t["p25"] + t["spread"]
+    if info["faces"] and tv[FEAT_TONE.index("face_on")] > 0:
+        t["face"] = pred["face"]
+    info["targets"] = t
+    return info
+
+
+def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_info=False, model=None):
+    """AI Auto Tone: nhận diện ảnh -> đích độ sáng (CES + phong cách người dùng) -> dò các thanh Basic.
+    with_info=True -> (thông số, info) để app hiện AI nhận ra gì và học khi người dùng chỉnh lại."""
+    from autoedit.engine import develop as dv
+    info = analyze(rgb, base_edit, faces, model, style)
+    res = dv.auto_tone(rgb, base_edit, vibrance=vibrance, targets=info["targets"], faces=info["faces"] or None)
+    if not with_info:
+        return res
+    info["ai_edit"] = {k: res.get(k, 0.0) for k in TONE_SET}
+    info["ai_stats"] = style_stats(dv.apply_global(info["raw"], {**info["base"], **res, "auto": False}),
+                                   info["faces"] or None)
+    return res, info
+
+
+def learn(info, user_edit, style, name=""):
+    """Người dùng đã chỉnh lại (hoặc giữ nguyên) kết quả AI: ghi một mẫu vào bộ nhớ phong cách.
+    So ảnh theo thông số người dùng với ảnh theo thông số AI (giữ nguyên mọi chỉnh KHÁC của người dùng)."""
+    from autoedit.engine import develop as dv
+    if style is None or info.get("emb") is None or "ai_edit" not in info:
+        return None
+    ue = dict(user_edit or {})
+    other = {k: v for k, v in ue.items() if k not in TONE_SET}
+    faces = info["faces"] or None
+    ai_img = dv.apply_global(info["raw"], {**other, **info["ai_edit"], "auto": False})
+    us_img = dv.apply_global(info["raw"], {**ue, "auto": False})
+    return style.add(info["emb"], style_stats(ai_img, faces), style_stats(us_img, faces), info["ai_edit"],
+                     {k: float(ue.get(k, 0.0)) for k in TONE_SET}, [lab for lab, _p in info.get("labels", [])], name)
+
+
+def describe(info):
+    """Một dòng cho người dùng: AI nhận ra gì, bao nhiêu khuôn mặt, có áp phong cách riêng không."""
+    from autoedit.engine import ai_scene
+    parts = []
+    labs = [ai_scene.label_vi(n) for n, p in info.get("labels", []) if p >= 0.08][:2]
+    if labs:
+        parts.append("nhận ra: " + ", ".join(labs))
+    if info.get("confidence", 1.0) < 0.75:
+        parts.append("cảnh ít gặp: chỉnh thận trọng")
+    nf = len(info.get("faces") or [])
+    if nf:
+        parts.append(f"{nf} khuôn mặt (đo sáng theo mặt)")
+    if info.get("delta"):
+        si = info.get("style_info", {})
+        parts.append(f"áp phong cách của bạn (học từ {si.get('n', 0)} ảnh" +
+                     (f", {si['similar']} ảnh giống" if si.get("similar") else "") + ")")
+    return "AI " + " · ".join(parts) if parts else "AI Auto Tone"
+
+
+def _small(rgb, side=320):
+    if max(rgb.shape[:2]) <= side:
+        return np.clip(rgb, 0, 1).astype(np.float32)
+    f = side / max(rgb.shape[:2])
+    return cv2.resize(np.clip(rgb, 0, 1).astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)

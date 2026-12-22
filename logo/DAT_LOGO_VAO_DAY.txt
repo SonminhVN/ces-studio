@@ -1,0 +1,3 @@
+Đặt logo vào thư mục này với tên logo.png (PNG nền trong suốt).
+Có thể ghép sẵn nhiều logo thành 1 file PNG (như 3 logo trên ảnh mẫu).
+Nếu muốn có bản logo tối dùng cho nền sáng: lưu thêm logo_dark.png và điền "logo/logo_dark.png" vào "path_dark" trong config.json.
