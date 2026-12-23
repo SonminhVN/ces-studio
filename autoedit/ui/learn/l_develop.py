@@ -198,6 +198,7 @@ def chapters(m):
             {"title": "Basic", "target": lambda: panel(dt.panels, "Basic"), "also": pv, "prepare": on("Basic"), "learn": detail,
              "text": "Panel dùng nhiều nhất. Làm từ trên xuống: cân bằng trắng, độ sáng, rồi độ đậm màu. Nhấp đúp vào tên thanh để về 0, giữ <b>Shift</b> khi kéo để chỉnh thật nhẹ. "
                      "Bấm <b>Xem lại</b> để xem thanh tự chạy, hoặc tự kéo.", "items": [
+                 ("FULL AUTO", "Nằm trên cùng cột: khử nháy đèn, AI Auto Tone, màu da, khử nhiễu trong một lần bấm. Bước nào ảnh không cần thì app bỏ qua.", lambda: dt.b_full),
                  ("Treatment", "Ảnh màu hoặc đen trắng (phím <b>V</b>).", lambda: dt.seg_treat),
                  ("Profile", "Kiểu màu nền trước khi chỉnh. <b>Amount</b> tăng giảm độ mạnh của profile.", lambda: dt.c_profile),
                  ("AI Auto Tone", "AI đo sáng toàn khung, rồi tới khuôn mặt, và tự đặt các thanh sáng tối. Ảnh trong nhà được chừa vùng sáng (áp preset <b>Nhà thi đấu</b> là nhận ngay). Bấm trước để có điểm khởi đầu, sau đó sửa theo ý bạn. App ghi nhớ cách bạn sửa cho lần sau.",
@@ -247,6 +248,13 @@ def chapters(m):
                   "app tự tìm đúng thanh màu.", lambda: dt.b_hsl_tat["hue", "hue"]),
                  ("Color", "Cách xem gom ba thanh của một màu vào một chỗ.", lambda: by_text(dt.seg_mixmode, "Color")),
                  ("B&W", "Khi ảnh ở chế độ đen trắng: mỗi thanh quyết định màu đó thành xám sáng hay xám tối.", lambda: by_text(dt.seg_mixmode, "B&W"))]},
+            {"title": "Auto trắng da", "target": lambda: dt.b_skin, "also": pv, "learn": "Auto trắng da",
+             "prepare": on("Color Mixer", "face", lambda: dt.b_skin.isChecked() or dt.b_skin.click()),
+             "text": "AI tìm da của từng người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng. "
+                     "Quần áo, sân cỏ, nền và ánh sáng giữ nguyên.", "items": [
+                 ("Tự nhiên, Beauty", "<b>Tự nhiên</b> giữ độ đậm của da thật. <b>Beauty</b> sáng hơn và nhạt hơn, hợp ảnh cưới, chân dung.", lambda: dt.seg_skin),
+                 *sliders(tab, [("Mức", "Mạnh nhẹ của cả hiệu ứng. 0 là tắt.", "skin_amt", 100, 30), ("Sáng", "Da sáng lên hoặc trầm xuống.", "skin_light", 60, -60),
+                                ("Hồng", "Kéo phải thì hồng hơn, kéo trái thì vàng hơn.", "skin_pink", 60, -60), ("Đậm", "Màu da đậm hay nhạt.", "skin_sat", 60, -60)])]},
             {"title": "Hue: đổi sắc", "target": lambda: dt.rows["hue_red"], "also": pv,
              "prepare": on("Color Mixer", "ok", lambda: seg(dt.seg_mixmode, "hsl"), lambda: seg(dt.seg_hsl, "hue")),
              "text": "Dời một màu sang màu cạnh nó.", "items": sliders(tab, [(n, t, f"hue_{k}", 70, -70) for k, n, t in MIX])},
@@ -287,6 +295,8 @@ def chapters(m):
                   lambda: dt.rows["sd_amt"], slide(tab, "sd_amt", 100, 20)),
                  ("Phục hồi nét", "50 là đúng như AI dựng lại. Thấp hơn thì mềm như ảnh gốc, cao hơn thì cạnh sắc hơn.",
                   lambda: dt.rows["sd_sharp"], slide(tab, "sd_sharp", 100, 0)),
+                 ("Vân mịn", "Trả lại hạt mịn của ảnh gốc để da và vải khỏi bệt như sáp. 0 là nhẵn hết, 35 là tự nhiên.",
+                  lambda: dt.rows["sd_tex"], slide(tab, "sd_tex", 100, 0)),
                  ("Áp cho cả loạt", "Chọn nhiều ảnh rồi bấm hoặc kéo: mọi ảnh nhận cùng con số, còn việc khử thì chạy riêng cho từng ảnh. "
                                     "Copy, Paste, Sync và preset cũng mang theo thiết lập này.", lambda: [dt.b_smart, dt.b_sync])]},
             {"title": "Smart Deflicker: khử nháy đèn", "target": lambda: [dt.k_flick, dt.l_flick, dt.rows["flicker_amt"]], "also": pv,
@@ -366,6 +376,6 @@ def chapters(m):
                      "<b>Ctrl+Alt+B</b> lưu lại thành bộ sưu tập có tên."},
             {"title": "Chụp nối máy (Tethered Capture)", "target": lambda: m.menuBar(), "hands": False, "learn": "Chụp nối máy (Tethered Capture)",
              "text": "<b>Ctrl+T</b> bắt đầu một buổi chụp: ảnh từ máy ảnh về tới đâu hiện ngay trong Develop tới đó, tự áp preset hoặc giống ảnh chụp trước. "
-                     "Cần phần mềm của hãng máy ảnh, hoặc máy ảnh gửi qua FTP. App không bấm máy thay bạn."},
+                     "Cần phần mềm của hãng máy ảnh, hoặc máy ảnh có Wi-Fi gửi thẳng vào app. App không bấm máy thay bạn."},
         ]},
     ]

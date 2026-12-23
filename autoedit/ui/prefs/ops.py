@@ -19,7 +19,7 @@ from autoedit.ui import prefs, splash
 from autoedit.ui.develop.widgets import SliderRow
 
 SOUNDS = [("none", "Không"), ("beep", "Tiếng bíp"), ("windows", "Âm báo của Windows")]
-SOUND_OF = {"ing": "import", "fin": "import", "cp": "import", "ex": "export", "tone": "ai", "mix": "ai", "sdn": "ai", "flk": "ai"}   # loại việc -> âm báo
+SOUND_OF = {"ing": "import", "fin": "import", "cp": "import", "ex": "export", "tone": "ai", "mix": "ai", "full": "ai", "sdn": "ai", "flk": "ai"}   # loại việc -> âm báo
 
 
 # ------------------------------------------------------------------ âm báo

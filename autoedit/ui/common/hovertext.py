@@ -23,7 +23,6 @@ MORE = {
     "Màu": "Nhãn màu gắn cho từng nhóm ảnh sau khi lọc. Bấm để mở hoặc thu gọn.",
     "Nhập ảnh": "Mở thư mục, chép từ thẻ nhớ, nhận ảnh trực tiếp khi đang chụp. Bấm để mở hoặc thu gọn.",
     "Xuất & gửi": "Xuất ảnh, chép ảnh gốc sang thư mục khác, gửi FTP. Bấm để mở hoặc thu gọn.",
-    "Chế độ xử lý": "Chọn việc nào app tự làm: chỉ hỗ trợ, một phần, hoặc Full Auto. Bấm để mở hoặc thu gọn.",
     "Cài đặt": "Logo, FTP, preset màu và cài đặt chung. Bấm để mở hoặc thu gọn.",
     # Develop
     "Bật / tắt tác dụng của panel này": "Tạm tắt mọi chỉnh sửa trong panel để so sánh trước và sau. Các con số vẫn còn, bật lại là như cũ.",
@@ -44,6 +43,11 @@ MORE = {
     "Highlights": "Nhuộm màu cho vùng sáng.",
     "Global": "Nhuộm một màu cho cả ảnh.",
     "Remove Chromatic Aberration": "Khử viền xanh đỏ quanh cạnh tương phản do ống kính.",
+    "FULL AUTO": "Khử nháy đèn, AI Auto Tone, màu da và khử nhiễu trong một lần bấm, cho mọi ảnh đang chọn. Ảnh không nháy, không nhiễu thì "
+                 "bước đó tự bỏ qua. Chỉ đặt thông số, không xuất. Không ưng thì Ctrl+Z.",
+    "Auto trắng da": "Chỉ chỉnh da người: đưa về đường skin tone rồi làm sáng, hồng nhẹ. Quần áo, nền và ánh sáng chung không đổi. Bấm lần nữa để tắt.",
+    "Tự nhiên": "Da đúng tông, độ đậm như da thật. Hợp ảnh sự kiện, thể thao.",
+    "Beauty": "Da sáng hơn và nhạt hơn kiểu ảnh làm đẹp. Hợp chân dung, ảnh cưới.",
     # Develop: Nắn dáng
     "Mask": "Chọn một vùng của ảnh (chủ thể, nền, trời, tự tô...) rồi chỉnh màu và ánh sáng riêng cho vùng đó.",
     "Nắn dáng": "AI nhận dáng từng người, bạn kéo thanh để bóp mặt, thon eo, dài chân. Còn có cọ để tự nắn chỗ nhỏ. File gốc không đổi.",

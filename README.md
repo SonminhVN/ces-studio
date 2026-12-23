@@ -23,11 +23,12 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 
 - **Mở thư mục** hàng nghìn ảnh: thông tin ảnh đọc bằng Rust, hình nhỏ và xem trước lấy từ JPG máy ảnh nhúng sẵn trong file, nên lật ảnh không phải chờ giải mã.
 - **Ingest**: cắm thẻ nhớ là cửa sổ tự mở. Lấy ảnh từ thẻ, từ thư mục bất kỳ hoặc từ máy chủ FTP. Chia thư mục theo ngày, đổi tên và điền caption theo mẫu, ghi bản sao sang ổ khác, chỉ lấy ảnh đã khoá trong máy hoặc ảnh chưa nhập.
+- **Máy ảnh gửi ảnh thẳng vào app** qua Wi-Fi: app tự làm máy chủ FTP, hiện địa chỉ, cổng, tên đăng nhập, mật khẩu để nhập vào máy ảnh. Cùng mạng là ảnh chụp xong hiện trong lưới.
 - **Nhận ảnh từ máy chủ FTP** lúc đang chụp: chọn thư mục trên máy chủ, ảnh mới tự tải về và hiện trong lưới. Không cần phần mềm FTP riêng.
 - **Live Ingest** theo dõi thư mục nhận ảnh lúc đang chụp. Nhiều máy ảnh thì gộp theo giờ chụp hoặc mỗi máy một tab. Ảnh mới tự nhận preset hoặc AI Auto Tone, ảnh đang xem không bị nhảy.
 - **Đánh dấu** bằng phím: Tag, Loại, 0–5 sao, nhãn màu, tự sang ảnh kế. Lọc lưới theo mọi dấu đó.
 - **AI lọc ảnh**, chạy khi bạn cần nên mở thư mục không phải chờ: đo nét của chủ thể và khuôn mặt, nhận mắt nhắm, cháy sáng, ảnh trùng trong một loạt bấm máy, rồi xếp ảnh trùng thành stack với tấm tốt nhất nằm trên. Chỉ lọc theo tiêu chí bạn tích.
-- **Ba chế độ**: Thủ công, Auto 1 phần, Full Auto.
+- **FULL AUTO**: một nút cho các ảnh đang chọn. AI đo từng ảnh rồi tự khử nháy đèn, đặt tone, làm màu da, khử nhiễu; bước nào ảnh không cần thì bỏ qua. Không tự xuất.
 - **Quick Develop**: preset, AI Auto Tone, Auto của Color Mixer, Smart Denoise, Smart Deflicker cho cả loạt đang chọn.
 - **Caption** chuẩn IPTC / XMP ghi vào file JPG hoặc ra `.xmp` cạnh ảnh RAW.
 - **Quản lý file**: đổi tên hàng loạt có hoàn tác, chép hoặc chuyển thư mục, in, trình chiếu toàn màn hình, mở bằng app khác.
@@ -37,6 +38,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 
 - Đủ các panel quen thuộc: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration. Histogram và vectorscope xem song song.
 - **AI Auto Tone** nhận ra loại cảnh, đo sáng toàn khung rồi khuôn mặt, và học dần theo cách bạn chỉnh.
+- **Auto trắng da**: AI chỉ tìm da người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng (kiểu Tự nhiên hoặc Beauty). Quần áo, nền, ánh sáng giữ nguyên.
 - **Smart Denoise**: một nút khử nhiễu ảnh ISO cao rồi phục hồi nét, có hai thanh để chỉnh mạnh nhẹ.
 - **Smart Deflicker**: dò và khử sọc, lệch màu do đèn LED nháy, rồi cân sáng đều trong từng ảnh (sân một góc sáng, một góc tối).
 - **Đồng bộ màu**: đưa màu và độ sáng của cả loạt về giống ảnh đang xem, kể cả ảnh chụp ở góc khác.

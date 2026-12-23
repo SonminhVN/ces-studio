@@ -44,7 +44,7 @@ def culling(m):
          "learn": "Giao diện Culling (tối"},
         {"target": lambda: _qbox(m, "import"), "prepare": lambda: _qsec(m, "import"), "title": "Nhập ảnh",
          "text": "<b>Mở thư mục</b> ảnh có sẵn trên máy. <b>Ingest</b> chép từ thẻ nhớ hoặc máy chủ FTP, cắm thẻ là cửa sổ tự mở. Đang chụp thì bật <b>Live Ingest</b> "
-                 "hoặc <b>Nhận ảnh từ máy chủ FTP</b> để ảnh mới tự hiện vào lưới.",
+                 "hoặc <b>Máy ảnh gửi ảnh vào app</b> để ảnh mới tự hiện vào lưới.",
          "learn": "Ingest (chép ảnh từ thẻ nhớ)"},
         {"target": lambda: m.view, "title": "Lưới ảnh",
          "text": "Chọn ảnh rồi bấm <b>T</b> để Tag (giữ), <b>X</b> để loại, <b>1–5</b> chấm sao. "
@@ -64,6 +64,10 @@ def culling(m):
          "text": "Chỉnh nhanh nhiều ảnh mà không vào Develop: <b>AI Auto</b> tự cân bằng sáng, <b>Color Mixer Auto</b> tự cân màu, preset, cân bằng "
                  "trắng. Tích <b>Tự áp preset</b> hoặc <b>Tự AI Auto Tone</b> để ảnh Live Ingest được chỉnh ngay khi vào.",
          "learn": "AI Auto Tone (Develop → Basic, Ctrl+U)"},
+        {"target": lambda: m.quick_dev.b_full, "prepare": lambda: _expand(m.lp_qd), "title": "FULL AUTO",
+         "text": "Chọn ảnh rồi bấm một lần: app khử nháy đèn nếu có, AI Auto Tone, làm màu da trắng hồng, và khử nhiễu nếu ảnh có nhiễu. "
+                 "Thông số AI đo riêng từng ảnh. App <b>không tự xuất</b>, bạn xem lại rồi mới xuất.",
+         "learn": "FULL AUTO"},
         {"target": lambda: m.quick_dev.smart, "prepare": lambda: _expand(m.lp_qd), "title": "Khử nhiễu cả loạt",
          "text": "Chọn các ảnh ISO cao rồi bấm <b>Smart Denoise</b>: AI khử nhiễu và bù nét lại cho từng ảnh, ánh sáng giữ nguyên. "
                  "Kéo thanh ở tấm đầu, cả loạt nhận theo. Tích <b>Smart Deflicker</b> nếu ảnh bị nháy đèn LED.",
@@ -106,6 +110,10 @@ def develop(m):
          "text": "<b>Crop</b> (R) cắt & xoay thẳng · <b>Spot</b> (Q) xoá đốm · mắt đỏ · <b>Masking</b> (Shift+W) "
                  "AI chọn sẵn chủ thể hoặc nền để chỉnh màu, ánh sáng riêng từng phần, kèm trang <b>Nắn dáng</b> để bóp mặt, chỉnh form người.",
          "learn": "Công cụ (dải ngay dưới histogram)"},
+        {"target": lambda: dt.b_full, "title": "FULL AUTO",
+         "text": "Khử nháy, AI Auto Tone, màu da, khử nhiễu trong một lần bấm, cho ảnh đang mở hoặc các ảnh đang chọn ở Filmstrip. "
+                 "Sau đó các thanh bên dưới vẫn chỉnh tay được.",
+         "learn": "FULL AUTO"},
         {"target": basic, "prepare": lambda: _expand(basic()), "title": "Panel Basic",
          "text": "Cân bằng trắng (Temp, Tint) và 6 thanh sáng tối: Exposure, Contrast, Highlights, Shadows, "
                  "Whites, Blacks. Nhấp đúp tên thanh để về 0, giữ Shift khi kéo để chỉnh nhẹ.",
@@ -118,7 +126,8 @@ def develop(m):
          "learn": "AI Auto Tone (Develop → Basic, Ctrl+U)"},
         {"target": lambda: _panel(dt.panels, "Color Mixer"), "prepare": lambda: _expand(_panel(dt.panels, "Color Mixer")),
          "title": "Color Mixer",
-         "text": "Chỉnh từng dải màu (cỏ, da, trời…). Nút <b>Auto</b> tự cân màu tự nhiên; có khớp màu theo ảnh mẫu.",
+         "text": "Chỉnh từng dải màu (cỏ, da, trời…). Nút <b>Auto</b> tự cân màu tự nhiên. <b>Auto trắng da</b> chỉ chỉnh da người, "
+                 "màu xung quanh giữ nguyên. Có khớp màu theo ảnh mẫu.",
          "learn": "Khớp màu theo ảnh mẫu (Color Mixer)"},
         {"target": lambda: _panel(dt.panels, "Detail"), "prepare": lambda: _expand(_panel(dt.panels, "Detail")),
          "title": "Detail: nét, nhiễu, nháy đèn",

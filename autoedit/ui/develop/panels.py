@@ -281,6 +281,7 @@ class PanelsMixin:
         self.b_tat_mix.hide()                      # tab HSL: mỗi mục có nút riêng
         top.addWidget(self.b_tat_mix)
         p.add_layout(top)
+        self._build_skin_box(p)
         self._build_match_box(p)
         p.caption("Chỉnh tay")
         self.mix_stack = PageStack()

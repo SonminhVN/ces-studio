@@ -252,9 +252,9 @@ def _version():
 
 @step("Mô hình AI (people / segment / faceai)")
 def _models():
-    from autoedit.ai import faceai, people, pose, segment
+    from autoedit.ai import faceai, people, pose, segment, skin
     st = {"people": people.available(), "segment": segment.available(), "face": faceai.available(),
-          "eyes": faceai.eyes_available(), "pose": os.path.isfile(pose.MODEL)}
+          "eyes": faceai.eyes_available(), "pose": os.path.isfile(pose.MODEL), "skin": os.path.isfile(skin.MODEL)}
     missing = [k for k, v in st.items() if not v]
     if missing:
         raise RuntimeError("thiếu mô hình: " + ", ".join(missing) + " (xem autoedit/models/README.txt)")
@@ -283,6 +283,50 @@ def _shape():
     out = bodyshape.warp(rgb, D)
     assert out.shape == rgb.shape and np.abs(out - rgb).max() > .01 and np.array_equal(out[:40], rgb[:40]), "cọ đẩy phải đổi ảnh, và chỉ đổi quanh nét"
     return f"{len(pts)} điểm khớp, cọ đẩy dời {np.abs(D).max() * 640:.0f} px"
+
+
+@step("Auto trắng da (MediaPipe Selfie Multiclass + đường skin tone)")
+def _skin():
+    from autoedit.ai import skin
+    from autoedit.engine import skintone
+    import numpy as np
+    rgb = sample_image(640, 480)
+    rgb[:] = (.62, .47, .30)                                       # da ngả vàng, có chút chênh sáng
+    rgb *= np.linspace(.9, 1.1, 640, dtype=np.float32)[None, :, None]
+    out = skin._net()(np.zeros((1, skin.SIZE, skin.SIZE, 3), np.float32))      # ảnh tổng hợp không có người: chỉ kiểm mô hình chạy được
+    assert out.shape[-1] == 6 and np.isfinite(out).all(), out.shape
+    m = np.zeros((480, 640), np.float32)
+    m[100:380, 150:490] = 1
+    edit = {"skin_amt": 100}
+    new = skintone.apply(rgb, edit, m, skintone.measure(rgb, m, edit))
+
+    def angle(a):
+        _y, cb, cr = (float(v.mean()) for v in skintone.split(a[150:330, 200:440]))
+        return np.degrees(np.arctan2(cr, cb))
+    want = np.degrees(skintone.target(edit)[0])
+    assert abs(angle(new) - want) < abs(angle(rgb) - want) and np.array_equal(new[:90], rgb[:90]), "chỉ da được đổi, và đổi về đúng hướng"
+    return f"góc màu da {angle(rgb):.0f}° -> {angle(new):.0f}° (đích {want:.0f}°)"
+
+
+@step("Máy chủ FTP cho máy ảnh")
+def _cam_ftp():
+    import ftplib
+    import io
+    from autoedit.library import ftp_server
+    d, data = tempfile.mkdtemp(), b"\xff\xd8" + bytes(5000) + b"\xff\xd9"
+    box = ftp_server.Box({"dest": d, "port": 0, "user": "ces", "password": "thu"})
+    box.start()
+    try:
+        f = ftplib.FTP()
+        f.connect("127.0.0.1", box.port, timeout=10)
+        f.login("ces", "thu")
+        f.storbinary("STOR A.JPG", io.BytesIO(data))
+        f.quit()
+    finally:
+        box.stop(5)
+    with open(os.path.join(d, "A.JPG"), "rb") as got:
+        assert got.read() == data, "ảnh nhận được khác ảnh gửi"
+    return f"gửi, nhận {len(data)} byte"
 
 
 @step("Dựng ảnh qua pipeline (Develop + auto màu)")

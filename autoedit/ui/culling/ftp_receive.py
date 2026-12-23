@@ -195,19 +195,26 @@ class FtpInMixin:
             self.act_ftp_in.setChecked(False)
             self.receive_ftp()
 
-    def start_ftp_in(self, c):
-        self.stop_ftp_in()
-        dst = os.path.normpath(c["dest"])
+    def watch_into(self, folder, who):
+        """Chuẩn bị thư mục sắp có ảnh đổ vào: tạo nếu chưa có, mở trong app, bật Live Ingest. -> đường dẫn, None nếu không tạo được."""
+        dst = os.path.normpath(folder)
         try:
             os.makedirs(dst, exist_ok=True)
         except OSError as e:
-            self.log(f"Nhận ảnh FTP: không tạo được thư mục {dst} ({e})")
-            self._ftp_in_mark(False)
-            return
+            self.log(f"{who}: không tạo được thư mục {dst} ({e})")
+            return None
         if self.catalog and copier.inside(dst, self.catalog.folder):
             self.act_live.setChecked(True)
         else:
             self.open_folder(dst)
+        return dst
+
+    def start_ftp_in(self, c):
+        self.stop_ftp_in()
+        dst = self.watch_into(c["dest"], "Nhận ảnh FTP")
+        if dst is None:
+            self._ftp_in_mark(False)
+            return
         self._act("fin").update(total=0, done=0, err=0, cancel=0)
         p = ftp_in.Puller({**c, "dest": dst}, None, ftp_in.load_seen(self._ftp_book()))
         p.on_event = lambda kind, data: self._ftp_in_emit(p, kind, data)
@@ -265,12 +272,16 @@ class FtpInMixin:
             c.update(done=data[0] - base, total=data[1] - base)
             self._act_kick()
         elif kind == "file":
-            self.ftp_ready.add(data)
-            if not self.fin_timer.isActive():
-                self.fin_timer.start()
+            self.show_received(data)
         elif kind == "error":
             self._act("fin")["err"] += 1
             self.log("Nhận ảnh FTP LỖI " + data)
+
+    def show_received(self, path):
+        """Một ảnh đã nằm đủ trên đĩa: đưa vào lưới ở lượt gần nhất."""
+        self.ftp_ready.add(path)
+        if not self.fin_timer.isActive():
+            self.fin_timer.start()
 
     def _ftp_in_show(self):
         """Đưa ảnh vừa về vào lưới ngay, không đợi Live Ingest xem cỡ file hai lần."""

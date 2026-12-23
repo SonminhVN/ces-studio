@@ -21,7 +21,9 @@ from autoedit.ui.prefs.ops import play
 PREV = "@prev"
 SOFT = ("Cắm máy vào máy tính, mở phần mềm chụp của hãng (EOS Utility, NX Tether, Imaging Edge, X Acquire, LUMIX Tether...) rồi đặt nơi "
         "lưu ảnh đúng vào thư mục này. Bấm máy trên thân máy hoặc trong phần mềm của hãng.")
-FTP = "Máy ảnh có Wi-Fi hoặc mạng dây gửi ảnh lên máy chủ FTP, app tải về ngay. Máy chủ và thư mục chọn ở cửa sổ kế tiếp."
+CAM = ("App tự làm máy chủ FTP, máy ảnh cùng mạng Wi-Fi hoặc mạng dây gửi ảnh thẳng vào. Cửa sổ kế tiếp hiện địa chỉ, tên đăng nhập và mật khẩu "
+       "để nhập vào máy ảnh.")
+FTP = "Máy ảnh gửi ảnh lên một máy chủ FTP khác, app tải về ngay. Máy chủ và thư mục chọn ở cửa sổ kế tiếp."
 
 
 def fill_look(c, main, now):
@@ -48,29 +50,31 @@ class TetherDialog(QDialog):
         g.addWidget(QLabel("Tên buổi chụp"), 0, 0)
         g.addWidget(self.e_name, 0, 1, 1, 2)
         self.r_dir = QRadioButton("Dây USB, qua phần mềm của hãng")
-        self.r_ftp = QRadioButton("Máy ảnh gửi qua FTP")
-        (self.r_ftp if c.get("source") == "ftp" else self.r_dir).setChecked(True)
+        self.r_cam = QRadioButton("Máy ảnh gửi thẳng vào app qua Wi-Fi")
+        self.r_ftp = QRadioButton("Máy chủ FTP có sẵn")
+        {"ftp": self.r_ftp, "cam": self.r_cam}.get(c.get("source"), self.r_dir).setChecked(True)
         g.addWidget(QLabel("Nhận ảnh từ"), 1, 0)
         g.addWidget(self.r_dir, 1, 1, 1, 2)
-        g.addWidget(self.r_ftp, 2, 1, 1, 2)
+        g.addWidget(self.r_cam, 2, 1, 1, 2)
+        g.addWidget(self.r_ftp, 3, 1, 1, 2)
         self.e_dir = QLineEdit(c.get("dir") or (main.catalog.folder if main.catalog else ""))
         self.b_dir = QPushButton("Chọn...")
         self.b_dir.clicked.connect(self._pick)
         self.l_dir = QLabel("Thư mục")
-        g.addWidget(self.l_dir, 3, 0)
-        g.addWidget(self.e_dir, 3, 1)
-        g.addWidget(self.b_dir, 3, 2)
+        g.addWidget(self.l_dir, 4, 0)
+        g.addWidget(self.e_dir, 4, 1)
+        g.addWidget(self.b_dir, 4, 2)
         self.l_note = QLabel()
         self.l_note.setWordWrap(True)
         self.l_note.setStyleSheet("color:#9a9a9a")
-        g.addWidget(self.l_note, 4, 1, 1, 2)
+        g.addWidget(self.l_note, 5, 1, 1, 2)
         self.c_look = QComboBox()
         fill_look(self.c_look, main, c.get("look", ""))
-        g.addWidget(QLabel("Chỉnh màu ảnh mới"), 5, 0)
-        g.addWidget(self.c_look, 5, 1, 1, 2)
+        g.addWidget(QLabel("Chỉnh màu ảnh mới"), 6, 0)
+        g.addWidget(self.c_look, 6, 1, 1, 2)
         self.k_follow = QCheckBox("Tự chuyển sang ảnh vừa chụp")
         self.k_follow.setChecked(c.get("follow", True))
-        g.addWidget(self.k_follow, 6, 1, 1, 2)
+        g.addWidget(self.k_follow, 7, 1, 1, 2)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(18, 16, 18, 14)
         lay.setSpacing(12)
@@ -86,6 +90,7 @@ class TetherDialog(QDialog):
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
         self.r_ftp.toggled.connect(self._sync)
+        self.r_cam.toggled.connect(self._sync)
         self.e_dir.textChanged.connect(self._sync)
         self._sync()
 
@@ -95,14 +100,17 @@ class TetherDialog(QDialog):
             self.e_dir.setText(os.path.normpath(d))
 
     def _sync(self, *_):
-        ftp = self.r_ftp.isChecked()
+        src = self.source()
         for w in (self.l_dir, self.e_dir, self.b_dir):
-            w.setVisible(not ftp)
-        self.l_note.setText(FTP if ftp else SOFT)
-        self.b_ok.setEnabled(ftp or os.path.isdir(self.e_dir.text().strip()))
+            w.setVisible(src == "dir")
+        self.l_note.setText({"ftp": FTP, "cam": CAM, "dir": SOFT}[src])
+        self.b_ok.setEnabled(src != "dir" or os.path.isdir(self.e_dir.text().strip()))
+
+    def source(self):
+        return "ftp" if self.r_ftp.isChecked() else "cam" if self.r_cam.isChecked() else "dir"
 
     def values(self):
-        return {"name": self.e_name.text().strip() or time.strftime("Buổi chụp %d-%m-%Y"), "source": "ftp" if self.r_ftp.isChecked() else "dir",
+        return {"name": self.e_name.text().strip() or time.strftime("Buổi chụp %d-%m-%Y"), "source": self.source(),
                 "dir": os.path.normpath(self.e_dir.text().strip() or "."), "look": self.c_look.currentData() or "", "follow": self.k_follow.isChecked()}
 
 
@@ -182,7 +190,7 @@ class Tether(QObject):
     def _labels(self):
         self.bar.l_name.setText(f"{self.o['name']} · {self.n} ảnh")
         it = self.last if self.n else None
-        self.bar.l_last.setText(it.name if it else "Máy ảnh gửi qua FTP" if self.o["source"] == "ftp" else self.o["dir"])
+        self.bar.l_last.setText(it.name if it else {"ftp": "Nhận từ máy chủ FTP", "cam": "Máy ảnh gửi qua Wi-Fi"}.get(self.o["source"], self.o["dir"]))
         if it:
             ex = exif_details(it.path)
             shot = [ex.get("shutter"), ex.get("aperture"), f"ISO {ex['iso']}" if ex.get("iso") else ""]
@@ -239,12 +247,17 @@ class TetherMixin:
 
     def run_tether(self, o):
         self.stop_tether()
-        was = (self.act_live.isChecked(), self.ftp_in is not None)
+        was = (self.act_live.isChecked(), self.ftp_in is not None, self.cam_ftp is not None)
         if o["source"] == "ftp":
             if self.ftp_in is None:
                 self.receive_ftp()
             if self.ftp_in is None:                 # bấm Huỷ ở cửa sổ máy chủ
                 return
+        elif o["source"] == "cam":
+            if self.cam_ftp is None and not self.start_cam_ftp():
+                self.open_cam_ftp()                 # cổng bận, chưa có thư mục: sửa ở cửa sổ này
+                return
+            self.open_cam_ftp()
         elif self.catalog and os.path.normcase(os.path.abspath(o["dir"])) == os.path.normcase(os.path.abspath(self.catalog.folder)):
             self.act_live.setChecked(True)
         else:
@@ -259,9 +272,11 @@ class TetherMixin:
         t, self.tether = self.tether, None
         if t is None:
             return
-        live, ftp = t.was
+        live, ftp, cam = t.was
         if t.o["source"] == "ftp" and not ftp:
             self.stop_ftp_in()
+        if t.o["source"] == "cam" and not cam:
+            self.stop_cam_ftp()
         if not live and self.act_live.isChecked():
             self.act_live.setChecked(False)
         self.log(f"Tethered Capture: đã dừng “{t.o['name']}”, nhận {t.n} ảnh")

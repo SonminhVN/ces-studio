@@ -10,9 +10,10 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QToolButton, QVBoxLayout, QWidget
 
+from autoedit.engine.skintone import SKIN_DEG
+
 BINS = 128
 FULL = 0.56                 # bán kính vòng ngoài (đơn vị Cb / Cr), vừa bao các màu đậm 100 %
-SKIN_DEG = 123.0            # trục màu da (trục I) tính từ trục Cb
 HEIGHT = {False: 168, True: 300}
 TARGETS = (("R", (.75, 0, 0)), ("M", (.75, 0, .75)), ("B", (0, 0, .75)), ("C", (0, .75, .75)), ("G", (0, .75, 0)), ("Y", (.75, .75, 0)))
 

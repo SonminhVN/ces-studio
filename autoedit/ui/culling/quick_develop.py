@@ -10,8 +10,8 @@ from PySide6.QtCore import Qt, QThreadPool, Slot
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout,
                                QWidget)
 
-from autoedit.engine import colormatch, develop as dv
-from autoedit.library import pipeline
+from autoedit.engine import colormatch, develop as dv, flicker, raw, skintone
+from autoedit.library import jobpool, pipeline
 from autoedit.engine.develop import TONE_KEYS
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.jobs import FnJob, FnSignal
@@ -58,10 +58,30 @@ TONE_FULL = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"
 
 
 FEW = 2                 # từng này ảnh trở xuống thì tính ngay trong app, khỏi chờ mở tiến trình
+FULL = "FULL AUTO"
 
-
+JOBS = {"tone": pipeline.tone_job, "mix": pipeline.mix_job, "full": pipeline.full_job}
 # các thanh bị thay khi chạy Auto (thanh khác giữ nguyên)
-DROP = {"tone": set(TONE_KEYS) | {"vibrance"}, "mix": set(colormatch.HSL_KEYS)}
+TONE = {*TONE_KEYS, "vibrance"}
+DROP = {"tone": TONE, "mix": set(colormatch.HSL_KEYS), "full": {*TONE, *skintone.KEYS, "sd_amt", "sd_sharp", "sd_tex"}}
+
+
+FULL_CSS = ("QPushButton#fullAuto{background:#2f6fd6;color:#ffffff;border:1px solid #4d8af0;border-radius:7px;padding:8px 10px;"
+            "min-height:18px;font-size:13px;font-weight:700} QPushButton#fullAuto:hover{background:#3d7ee6}"
+            "QPushButton#fullAuto:pressed{background:#2760bd} QPushButton#fullAuto:disabled{background:#32455f;color:#9fb2cc;border-color:#3d526f}")
+
+
+def full_button(run):
+    """Nút FULL AUTO, dùng chung cho Quick Develop và cột phải tab Develop."""
+    b = QPushButton(icon("bolt", 18, "#ffffff"), FULL)
+    b.setObjectName("fullAuto")
+    b.setStyleSheet(FULL_CSS)
+    b.setCursor(Qt.PointingHandCursor)
+    b.setToolTip("Một nút cho các ảnh đang chọn, AI tự đo và tự đặt thông số cho từng ảnh:\n"
+                 "1. Khử nháy đèn, nếu ảnh bị nháy   2. AI Auto Tone   3. Auto trắng da   4. Smart Denoise, nếu ảnh có nhiễu\n"
+                 "Các thanh khác bạn đã chỉnh giữ nguyên. Không tự xuất: bạn xem lại rồi mới xuất.")
+    b.clicked.connect(lambda: run())
+    return b
 
 
 class QuickDevelop(QWidget):
@@ -84,6 +104,10 @@ class QuickDevelop(QWidget):
         lay.setContentsMargins(10, 8, 8, 8)
         lay.setSpacing(4)
 
+        self.b_full = full_button(self.full_auto)
+        self.full_since = None                 # đang chờ dò nháy đèn cho lượt FULL AUTO: số lượt của flicker lúc bấm
+        lay.addWidget(self.b_full)
+        lay.addSpacing(4)
         self._ui_presets(scope_combo, main, lay)
         self.rows = {}
         self.gap_rows = []
@@ -336,14 +360,16 @@ class QuickDevelop(QWidget):
         del self.undo_stack[:-20]
         self.b_undo.setEnabled(True)
 
-    def _commit(self, items, msg):
+    def _commit(self, items, msg, export=True):
+        """export: ảnh nào đã xuất thì xuất lại với thiết lập mới."""
         if not items:
             return
         m = self.main
         m.develop_tab.editChanged.emit(items)
         m.develop_tab.refresh()
-        cur = m.current_item()
-        m.reexport_stale([i for i in items if i is not cur])
+        if export:
+            cur = m.current_item()
+            m.reexport_stale([i for i in items if i is not cur])
         self.l_status.setText(msg)
         m.log("Quick Develop: " + msg)
         if getattr(m, "big", None) is not None and m.big_open():
@@ -406,13 +432,40 @@ class QuickDevelop(QWidget):
         """AI Auto Tone (nút AI Auto, hoặc ảnh mới của Live Ingest)."""
         self._run("tone", items, label, manual)
 
+    def full_auto(self, items=None):
+        """Nút FULL AUTO: khử nháy trước (độ sáng đổi thì mới đo tone được), rồi tone, màu da và khử nhiễu cho từng ảnh.
+        Dừng ở thiết lập, không xuất."""
+        m = self.main
+        items = self.items() if items is None else items
+        if not items or self.busy("full") or self.full_since == m.flicker.gen:
+            self.l_status.setText(f"{FULL} đang chạy, xem tiến độ ở góc trái thanh trên." if items else "Chưa chọn ảnh nào.")
+            return
+        self._snapshot(items, FULL)
+        for it in items:
+            m.develop_tab._ensure_history(it)
+        self.full_since = m.flicker.gen
+        self.l_status.setText(f"{FULL}: đang dò nháy đèn {len(items)} ảnh...")
+
+        def rest():
+            self.full_since = None
+            self._run("full", items, FULL, manual=True)
+        m.flicker.remove(items, then=rest)
+
+    def _full_done(self, items, note):
+        """Mọi ảnh đã có thông số: ghi History, báo kết quả. Smart Denoise và tìm da chạy tiếp ở nền."""
+        n = {"khử nháy": sum(flicker.active(i.edit) for i in items), "khử nhiễu": sum(dv.get(i.edit, "sd_amt") > 0 for i in items)}
+        found = ", ".join(f"{k} {v}" for k, v in n.items() if v)
+        self.main.develop_tab._push_history(items, FULL)
+        self._commit(items, f"{note}: " + (found + " ảnh" if found else "không ảnh nào bị nhiễu hay nháy đèn"), export=False)
+
     def _run(self, kind, items, label, manual):
-        """Tính riêng từng ảnh ở nền rồi ghi vào thiết lập. kind: "tone" / "mix" (= tên trên thanh tiến trình)."""
+        """Tính riêng từng ảnh ở nền rồi ghi vào thiết lập. kind: khoá của JOBS (= tên trên thanh tiến trình)."""
         if not items:
             return
-        m, btn = self.main, self.b_auto if kind == "tone" else self.b_mix
+        m, btn = self.main, {"tone": self.b_auto, "mix": self.b_mix, "full": self.b_full}[kind]
         if manual:
-            self._snapshot(items, label)
+            if kind != "full":                 # FULL AUTO đã ghi trước khi khử nháy
+                self._snapshot(items, label)
             btn.setEnabled(False)
             self.l_status.setText(f"{label}: đang tính {len(items)} ảnh...")
         self.batch_id += 1
@@ -421,9 +474,9 @@ class QuickDevelop(QWidget):
                                "btn": btn if manual else None, "futs": []}
         m._act(kind)["total"] += len(items)
         m._act_kick()
-        job, last = pipeline.mix_job, ()
-        if kind == "tone":
-            job, style = pipeline.tone_job, m.ai_style()
+        job, last = JOBS[kind], ()
+        if kind != "mix":
+            style = m.ai_style()
             last = (pickle.dumps(style) if len(style) else None,)
         for it in items:
             auto = m.item_auto(it)
@@ -431,7 +484,8 @@ class QuickDevelop(QWidget):
             if len(items) <= FEW:
                 self.pool.start(FnJob(0, partial(job, *args), self.sig, (b, it)))
                 continue
-            f = m.pool.submit(job, *args, first=True)
+            mb = jobpool.LIGHT if kind != "full" else 700 if raw.is_raw(it.path) else 350       # FULL AUTO đo nhiễu trên ảnh cỡ gốc
+            f = m.pool.submit(job, *args, first=True, mb=mb)
             w["futs"].append(f)
             f.add_done_callback(partial(self._from_pool, (b, it)))
 
@@ -463,6 +517,8 @@ class QuickDevelop(QWidget):
             drop = DROP[w["kind"]]
             e = {k: v for k, v in (it.edit or {}).items() if k not in drop}
             e.update(res)
+            if w["kind"] == "full" and e.get("off"):            # panel đang tắt: bật lại để thấy kết quả
+                e["off"] = [g for g in e["off"] if g not in ("mixer", "detail")]
             it.edit = dv.clean(e)
         elif res is None and b in self.stopped:
             c["cancel"] += 1
@@ -477,8 +533,8 @@ class QuickDevelop(QWidget):
             self.stopped.discard(b)
             if w["btn"] is not None:
                 w["btn"].setEnabled(True)
-            self._commit(w["items"], f"{w['label']} cho {len(w['items']) - w.get('cancel', 0)} ảnh" +
-                         (f" ({w['err']} lỗi)" if w["err"] else ""))
+            note = f"{w['label']} cho {len(w['items']) - w.get('cancel', 0)} ảnh" + (f" ({w['err']} lỗi)" if w["err"] else "")
+            self._full_done(w["items"], note) if w["kind"] == "full" else self._commit(w["items"], note)
 
     def reset_all(self):
         items = self.items()

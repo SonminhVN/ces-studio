@@ -68,8 +68,7 @@ class EditedThumbs(QObject):
         if look is None:
             return None
         edit, auto, cam, crop = look
-        regions = [p["type"] for m in edit.get("masks") or [] for p in m.get("parts", [])
-                   if p.get("type") in automask.KINDS and automask.find(it.path, p["type"]) is not None]
+        regions = sorted(k for k in automask.needed(edit) if automask.find(it.path, k) is not None)
         if bodyshape.needs_ai(edit) and bodyshape.find(it.path) is not None:
             regions.append("shape")
         text = json.dumps([it.mtime, edit, auto and self.main.target_key_for(it), cam, crop, regions], sort_keys=True, default=str)

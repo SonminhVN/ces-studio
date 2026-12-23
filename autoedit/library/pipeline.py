@@ -14,7 +14,7 @@ from PIL import Image
 
 from autoedit import sysmem
 from autoedit.engine import (accel, ai_tone, automask, bodyshape, colormatch, colorprofile, colorsync, core, cropping, develop, devlocal, flicker, masking,
-                             photocache, retouch, smartdn, subject, watermark)
+                             photocache, retouch, skintone, smartdn, subject, watermark)
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
 from autoedit.library import cull, exporter, iptc
@@ -144,8 +144,14 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
     rgb = once(memo, ("colour", seen and seen[1]), lambda: develop.apply_global(rgb, edit, nr_scale, own=own, memo=memo))
     if stop():
         return None
+    toned = [skintone.MASK] if skintone.active(edit) else []
+    if toned:
+        rgb = once(memo, ("skin", seen and seen[3], seen and regions and regions.stamp(toned)),
+                   lambda: skintone.run(rgb, edit, regions, own))
+        if stop():
+            return None
     if masks:
-        rgb = once(memo, ("masks", seen and seen[2], seen and regions and regions.stamp(masks)),
+        rgb = once(memo, ("masks", seen and seen[2], seen and regions and regions.stamp(toned + masks)),
                    lambda: masking.apply(rgb, masks, nr_scale, own=own, regions=regions))
     graded = None if own else rgb
     rgb = cropping.apply_crop(rgb, crop)
@@ -159,11 +165,12 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
 
 
 def _steps(edit):
-    """Dấu nhận biết thiết lập của từng bước -> (trước chỉnh màu, tới hết chỉnh màu, tới hết Masking)."""
-    late = {*develop.OUTPUT_KEYS, "masks"}
+    """Dấu nhận biết thiết lập của từng bước -> (trước chỉnh màu, tới hết chỉnh màu, tới hết Masking, tới hết Auto trắng da)."""
+    late = {*develop.OUTPUT_KEYS, *skintone.KEYS, "masks"}
     colour = {k: v for k, v in edit.items() if k not in late}
     geometry = {k: v for k, v in colour.items() if k not in develop.COLOUR_KEYS}
-    return tuple(json.dumps(x, sort_keys=True, default=str) for x in (geometry, colour, [colour, edit.get("masks")]))
+    toned = [colour, [edit.get(k) for k in skintone.KEYS]]
+    return tuple(json.dumps(x, sort_keys=True, default=str) for x in (geometry, colour, [toned, edit.get("masks")], toned))
 
 
 def before_color(rgb, edit, regions=None):
@@ -204,6 +211,12 @@ def tone_job(path, edit, auto, target, cfg, cam, style=None):
         _style = style, style and pickle.loads(style)
     rgb = base_auto(core.load_rgb(path, 512), auto, target, cfg, cam, edit)
     return ai_tone.auto_tone(rgb, edit, style=_style[1])
+
+
+def full_job(path, edit, auto, target, cfg, cam, style=None):
+    """FULL AUTO cho một ảnh (đã khử nháy, nếu có): AI Auto Tone, Auto trắng da, và Smart Denoise nếu ảnh có nhiễu."""
+    tone = tone_job(path, edit, auto, target, cfg, cam, style)
+    return {**tone, "skin_amt": skintone.LEVEL, **smartdn.advise(path)}
 
 
 def color_sample(path, edit, auto, target, cfg, cam):
@@ -312,7 +325,7 @@ def export_cost(job, w=6000, h=4000):
         per, k = max(per, 32), 1.0
     if job.get("auto") and job.get("target") is not None:
         per = max(per, 60)
-    if develop.get(e, "masks") or job.get("compose") or retouch.active(e) or bodyshape.part(e):
+    if develop.get(e, "masks") or job.get("compose") or retouch.active(e) or bodyshape.part(e) or skintone.active(e):
         per = max(per, 40)
     if rawlib.is_raw(job["src"]):
         per, k = max(per, 30), max(k, .8)

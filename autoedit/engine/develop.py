@@ -39,6 +39,8 @@ DEFAULTS: dict = {
     "pc_highlights": 0.0, "pc_lights": 0.0, "pc_darks": 0.0, "pc_shadows": 0.0,
     "pc_split1": 25.0, "pc_split2": 50.0, "pc_split3": 75.0,
     "curve_rgb": None, "curve_r": None, "curve_g": None, "curve_b": None,
+    # Auto trắng da (engine/skintone.py): mức 0 = tắt; kiểu; sáng, hồng, đậm hơn hay kém màu đích
+    "skin_amt": 0.0, "skin_look": "natural", "skin_light": 0.0, "skin_pink": 0.0, "skin_sat": 0.0,
     "cg_shadow_h": 0.0, "cg_shadow_s": 0.0, "cg_shadow_l": 0.0,
     "cg_mid_h": 0.0, "cg_mid_s": 0.0, "cg_mid_l": 0.0,
     "cg_high_h": 0.0, "cg_high_s": 0.0, "cg_high_l": 0.0,
@@ -47,7 +49,7 @@ DEFAULTS: dict = {
     "sharp_amount": 0.0, "sharp_radius": 1.0, "sharp_detail": 25.0, "sharp_masking": 0.0,
     "nr_lum": 0.0, "nr_lum_detail": 50.0, "nr_lum_contrast": 0.0,
     "nr_color": 0.0, "nr_color_detail": 50.0, "nr_color_smooth": 50.0,
-    "sd_amt": 0.0, "sd_sharp": 50.0,     # Smart Denoise: mức khử, phục hồi nét (engine/smartdn.py)
+    "sd_amt": 0.0, "sd_sharp": 50.0, "sd_tex": 35.0,     # Smart Denoise: mức khử, phục hồi nét, vân mịn (engine/smartdn.py)
     "flicker_amt": 0.0,      # khử nháy đèn, % (100 = đúng mức đo được, xem engine/flicker.py)
     "flicker_even": 0.0,     # cân sáng đều trong từng ảnh, % (engine/evenlight.py)
     "flicker": None,         # số đo nháy đèn của riêng ảnh này: không copy / sync, tự đo lại khi thiếu
@@ -93,11 +95,12 @@ GROUPS = {
     "presence": ("Presence", ["texture", "clarity", "dehaze", "vibrance", "saturation"]),
     "curve": ("Tone Curve", ["pc_highlights", "pc_lights", "pc_darks", "pc_shadows", "pc_split1", "pc_split2",
                              "pc_split3", "curve_rgb", "curve_r", "curve_g", "curve_b"]),
-    "mixer": ("Color Mixer (HSL / B&W)", [f"{p}_{c}" for p in ("hue", "sat", "lum", "bw") for c in COLORS8]),
+    "mixer": ("Color Mixer (HSL / B&W, Auto trắng da)", [*(f"{p}_{c}" for p in ("hue", "sat", "lum", "bw") for c in COLORS8),
+                                                         *(k for k in DEFAULTS if k.startswith("skin_"))]),
     "grading": ("Color Grading", [k for k in DEFAULTS if k.startswith("cg_")]),
     "detail": ("Detail (nét, khử nhiễu, khử nháy đèn)", ["sharp_amount", "sharp_radius", "sharp_detail", "sharp_masking", "nr_lum",
                                             "nr_lum_detail", "nr_lum_contrast", "nr_color", "nr_color_detail",
-                                            "nr_color_smooth", "sd_amt", "sd_sharp", "flicker_amt", "flicker_even"]),
+                                            "nr_color_smooth", "sd_amt", "sd_sharp", "sd_tex", "flicker_amt", "flicker_even"]),
     "lens": ("Lens Corrections", ["lens_ca", "lens_distort", "lens_vig", "lens_vig_mid", "defringe_purple",
                                   "defringe_green"]),
     "transform": ("Transform (Upright, phối cảnh, xoay)", ["upright", "up_rot", "up_v", "up_h", "tr_vertical",
@@ -127,10 +130,11 @@ COPY_ITEMS = {
     "pointcurve": [k for k in GROUPS["curve"][1] if k.startswith("curve_")],
     "hsl": [f"{p}_{c}" for p in ("hue", "sat", "lum") for c in COLORS8],
     "bwmix": [f"bw_{c}" for c in COLORS8],
+    "skin_tone": [k for k in DEFAULTS if k.startswith("skin_")],
     "sharpen": [k for k in GROUPS["detail"][1] if k.startswith("sharp_")],
     "nr_lum": [k for k in GROUPS["detail"][1] if k.startswith("nr_lum")],
     "nr_color": [k for k in GROUPS["detail"][1] if k.startswith("nr_color")],
-    "smart_dn": ["sd_amt", "sd_sharp"],
+    "smart_dn": ["sd_amt", "sd_sharp", "sd_tex"],
     "flicker_rm": ["flicker_amt", "flicker_even"],
     "lens_ca": ["lens_ca", "defringe_purple", "defringe_green"],
     "lens_distort": ["lens_distort"],
@@ -149,7 +153,7 @@ COPY_LAYOUT = [
                          ("blacks", "Blacks"), ("texture", "Texture"), ("clarity", "Clarity"), ("dehaze", "Dehaze"),
                          ("vibrance", "Vibrance"), ("saturation", "Saturation")]),
      ("curve", "Curve", [("pcurve", "Parametric Curve"), ("pointcurve", "Point Curve")])],
-    [("mixer", "Color Mixer", [("hsl", "Mixer (HSL)"), ("bwmix", "B&W Mix")]),
+    [("mixer", "Color Mixer", [("hsl", "Mixer (HSL)"), ("bwmix", "B&W Mix"), ("skin_tone", "Auto trắng da")]),
      ("grading", "Color Grading", []),
      ("detail", "Detail", [("sharpen", "Sharpening"), ("smart_dn", "Smart Denoise"), ("nr_lum", "Luminance Noise Reduction"),
                            ("nr_color", "Color Noise Reduction"), ("flicker_rm", "Smart Deflicker (khử nháy, đều sáng)")]),
@@ -232,9 +236,14 @@ def clean(s):
         out.pop("flicker", None)
     if "sd_amt" not in out:
         out.pop("sd_sharp", None)
+        out.pop("sd_tex", None)
+    if "skin_amt" not in out:
+        for k in GROUP_SKIN:
+            out.pop(k, None)
     return out
 
 
+GROUP_SKIN = COPY_ITEMS["skin_tone"]
 OVERRIDES = ("auto", "logo", "preset")
 INDOOR_WORDS = ("nhà thi đấu", "trong nhà", "futsal", "indoor", "gym", "hội trường")
 

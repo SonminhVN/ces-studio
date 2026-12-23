@@ -7,8 +7,8 @@
     read_photo(p)  -> Found | None : thiết lập Lightroom kèm một ảnh (trong file hoặc .xmp cạnh ảnh)
 
 App tự viết các thanh kéo nên cùng con số cho kết quả gần giống Lightroom, không giống từng điểm ảnh. Bảng màu RGB của
-profile đọc được (colorlut.py); phần không có tương đương (profile của máy ảnh, mask, nhiệt độ Kelvin tuyệt đối...) được bỏ
-qua và ghi vào `notes`.
+profile đọc được (colorlut.py); mask gradient thẳng, gradient tròn, chủ thể, nền, trời thành mask của app; phần không có
+tương đương (profile của máy ảnh, mask vẽ tay, nhiệt độ Kelvin tuyệt đối...) được bỏ qua và ghi vào `notes`.
 """
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ EXTS = TEXT_EXT + (".zip",) + PHOTO_EXT
 MAX_TEXT = 8 << 20             # một file preset
 MAX_PHOTO = 400 << 20          # một ảnh .dng trong .zip
 MAX_FILES = 5000
+MAX_MASKS = 32
 
 
 @dataclass
@@ -65,6 +66,25 @@ def _alt(el):
         if li.get("{http://www.w3.org/XML/1998/namespace}lang") == "x-default" and li.text:
             return li.text.strip()
     return (lis[0].text or "").strip() if lis else (el.text or "").strip()
+
+
+def _crs(el):
+    """Thuộc tính và thẻ con đơn giản của một phần tử, kể cả rdf:Description bọc bên trong."""
+    out = {}
+    for n in [el, *el.findall(RDF + "Description")]:
+        out.update({k[len(CRS):]: v for k, v in n.attrib.items() if k.startswith(CRS)})
+        out.update({c.tag[len(CRS):]: (c.text or "").strip() for c in n if c.tag.startswith(CRS) and len(c) == 0})
+    return out
+
+
+def _corrections(el):
+    """Khối mask -> [{thanh chỉnh..., "CorrectionMasks": [{hình dạng...}]}], cùng dạng với bảng trong .lrtemplate."""
+    out = []
+    for li in el.findall(f"{RDF}Seq/{RDF}li"):
+        c = _crs(li)
+        c["CorrectionMasks"] = [_crs(m) for box in li.iter(CRS + "CorrectionMasks") for m in box.iter(RDF + "li")]
+        out.append(c)
+    return out
 
 
 def _parse_xmp(raw):
@@ -102,8 +122,10 @@ def _parse_xmp(raw):
                 out[k] = _alt(el) or out.get(k, "")
             elif len(el) == 0:
                 out[k] = (el.text or "").strip()
+            elif k in MASKS:
+                out[k] = _corrections(el)
             else:
-                out[k] = True                    # khối phức tạp (mask, retouch...): chỉ cần biết là có
+                out[k] = True                    # khối phức tạp khác (retouch...): chỉ cần biết là có
     return out or None
 
 
@@ -212,6 +234,10 @@ CURVES = (("ToneCurvePV2012", "curve_rgb"), ("ToneCurvePV2012Red", "curve_r"), (
 LOOKS = {"vivid": "vivid", "landscape": "landscape", "portrait": "portrait", "neutral": "neutral", "flat": "flat"}
 PLAIN_LOOKS = ("color", "standard", "embedded", "default color", "adobe color", "adobe standard")
 MASKS = ("MaskGroupBasedCorrections", "GradientBasedCorrections", "CircularGradientBasedCorrections", "PaintBasedCorrections")
+LOCAL = {"Exposure2012": "exposure", "Contrast2012": "contrast", "Highlights2012": "highlights", "Shadows2012": "shadows",
+         "Whites2012": "whites", "Blacks2012": "blacks", "Temperature": "temp", "Tint": "tint", "Saturation": "saturation",
+         "Texture": "texture", "Clarity2012": "clarity", "Dehaze": "dehaze", "Sharpness": "sharpness", "LuminanceNoise": "noise"}
+AI_MASKS = {("0", "22"): "background", ("1", ""): "subject", ("2", ""): "sky"}      # (MaskSubType, MaskSubCategoryID)
 
 
 def _num(v):
@@ -241,6 +267,61 @@ def _curve(v):
     if len(n) < 4 or len(n) % 2 or None in n:
         return None
     return [[min(255., max(0., n[i])), min(255., max(0., n[i + 1]))] for i in range(0, min(len(n), 64), 2)]
+
+
+def _shape(m):
+    """Một hình của mask Lightroom -> thành phần mask của app, None nếu không có loại tương đương."""
+    kind = str(m.get("What", ""))
+    n = {k: _num(m.get(k)) for k in ("ZeroX", "ZeroY", "FullX", "FullY", "Top", "Left", "Bottom", "Right", "Angle", "Feather")}
+    if kind == "Mask/Gradient":
+        if None in (n["ZeroX"], n["ZeroY"], n["FullX"], n["FullY"]):
+            return None
+        return {"type": "linear", "x0": round(n["FullX"], 4), "y0": round(n["FullY"], 4), "x1": round(n["ZeroX"], 4), "y1": round(n["ZeroY"], 4)}
+    if kind == "Mask/CircularGradient":
+        t, l, b, r = n["Top"], n["Left"], n["Bottom"], n["Right"]
+        if None in (t, l, b, r) or b <= t or r <= l:
+            return None
+        out = {"type": "radial", "cx": round((l + r) / 2, 4), "cy": round((t + b) / 2, 4), "rx": round((r - l) / 2, 4), "ry": round((b - t) / 2, 4),
+               "angle": round(n["Angle"] or 0, 1), "feather": 50.0 if n["Feather"] is None else min(100., max(0., n["Feather"]))}
+        return out if _yes(m.get("Flipped")) else {**out, "invert": True}       # Flipped: tác dụng bên trong hình
+    if kind == "Mask/Image":
+        sub, cat = str(m.get("MaskSubType", "")), str(m.get("MaskSubCategoryID", ""))
+        ai = AI_MASKS.get((sub, cat if sub == "0" else ""))
+        return {"type": ai} if ai else None
+    return None
+
+
+def _masks(c):
+    """Các mask trong khối thiết lập -> (danh sách mask của app, số mask không đổi được)."""
+    out, lost = [], 0
+    for block in (c.get(k) for k in MASKS):
+        for g in block if isinstance(block, list) else ():
+            if not isinstance(g, dict) or str(g.get("CorrectionActive", "true")).lower() == "false":
+                continue                                            # mask đang tắt trong Lightroom: không có tác dụng
+            adj = {}
+            for k, key in LOCAL.items():
+                v = _num(g.get("Local" + k))
+                if v:
+                    top = 4 if key == "exposure" else 100           # file ghi -1..1
+                    adj[key] = round(min(top, max(0 if key == "noise" else -top, v * top)), 2)
+            if not any(adj.values()):
+                continue
+            parts, shapes = [], g.get("CorrectionMasks")
+            for m in shapes if isinstance(shapes, list) else ():
+                p = _shape(m) if isinstance(m, dict) else None
+                if p is None:
+                    continue
+                if _yes(m.get("MaskInverted")):
+                    p["invert"] = not p.get("invert", False)
+                p["mode"] = "intersect" if _num(m.get("MaskBlendMode")) == 1 and parts else "add"
+                parts.append({k: v for k, v in p.items() if v is not False})
+            if not parts or len(parts) < len(shapes):               # thiếu một hình là vùng chọn sai hẳn: bỏ cả mask
+                lost += 1
+                continue
+            amt = _num(g.get("CorrectionAmount"))
+            out.append({"name": str(g.get("CorrectionName") or f"Mask {len(out) + 1}")[:40], "on": True, "invert": False,
+                        "amount": 100.0 if amt is None else round(min(1., max(0., amt)) * 100, 1), "parts": parts, "adj": adj})
+    return out[:MAX_MASKS], lost
 
 
 def _items_of(keys):
@@ -328,8 +409,11 @@ def convert(c):
 
     if _num(c.get("Temperature")) is not None and "temp" not in vals:
         notes.append("nhiệt độ màu Kelvin (chỉ dùng cho RAW)")
-    if any(c.get(k) for k in MASKS):
-        notes.append("mask / chỉnh cục bộ")
+    masks, lost = _masks(c)
+    if masks:
+        vals["masks"] = masks
+    if lost or any(c.get(k) is True for k in MASKS):
+        notes.append("mask vẽ tay / mask AI không có loại tương đương")
     if c.get("PointColors") is True:
         notes.append("Point Color")
     if _yes(c.get("AutoTone")) or _yes(c.get("AutoExposure")):

@@ -489,7 +489,7 @@ class PrefsDialog(QDialog):
         s.row("Chờ máy chủ tối đa", self.spin(5, 300, "prefs.ftp_timeout", step=5, suffix=" giây"))
         s.row("Lỗi thì thử lại", self.spin(0, 10, "prefs.ftp_retries", suffix=" lần"))
         s.row("Gửi ảnh đi", self.button("Máy chủ và tài khoản...", self._ftp))
-        s.row("Nhận ảnh về", self.button("Nhận ảnh từ máy chủ FTP...", self._ftp_in))
+        s.row("Nhận ảnh về", self.button("Máy ảnh gửi ảnh vào app...", self._cam_ftp), self.button("Nhận ảnh từ máy chủ FTP...", self._ftp_in))
 
     def _ftp(self):
         d = FtpDialog(self.cfg["ftp"], self)
@@ -500,6 +500,10 @@ class PrefsDialog(QDialog):
     def _ftp_in(self):
         self.reject()
         self.main.receive_ftp()
+
+    def _cam_ftp(self):
+        self.reject()
+        self.main.open_cam_ftp()
 
 
 __all__ = ["PrefsDialog"]

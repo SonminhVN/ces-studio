@@ -1,6 +1,6 @@
-"""Kết quả AI của Masking: vùng chủ thể (người), nền, bầu trời, và chỗ nối với Nắn dáng (bodyshape.py).
+"""Kết quả AI của Masking: vùng chủ thể (người), da, nền, bầu trời, và chỗ nối với Nắn dáng (bodyshape.py).
 
-Mỗi ảnh chỉ nhận diện một lần (make) trên ảnh gốc chưa chỉnh gì; vùng chủ thể được cất trên đĩa (photocache.py). Preview, ảnh
+Mỗi ảnh chỉ nhận diện một lần (make) trên ảnh gốc chưa chỉnh gì; vùng chủ thể và da được cất trên đĩa (photocache.py). Preview, ảnh
 phóng to và file xuất đều lấy đúng bản đó rồi nắn theo Lens / Transform đang đặt (Regions), nên kéo thanh không phải chạy lại AI
 và vùng chọn lúc xem với lúc xuất là một."""
 from __future__ import annotations
@@ -12,10 +12,11 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from autoedit.ai import people, segment
-from autoedit.engine import bodyshape, core, develop, devlocal, photocache
+from autoedit.ai import people, segment, skin
+from autoedit.engine import bodyshape, core, develop, devlocal, photocache, skintone
 
-KINDS = ("subject", "background", "sky")
+KINDS = ("subject", "skin", "background", "sky")
+SAVED = {"subject": ".png", "skin": ".da.png"}    # loại chạy lâu: cất trên đĩa, đuôi file
 SIDE = 1600                    # cạnh dài của vùng cất trên đĩa
 VERSION = 1                    # đổi cách nhận diện thì tăng: các vùng đã cất được tính lại
 _GEOMETRY = ("lens_distort", "rotate")
@@ -23,6 +24,13 @@ _GEOMETRY = ("lens_distort", "rotate")
 _lock, _running = threading.Lock(), threading.Lock()
 _known: OrderedDict = OrderedDict()        # (đường dẫn, mã nội dung, loại) -> vùng uint8 trên ảnh gốc
 _fitted: OrderedDict = OrderedDict()       # vùng float đã nắn, đã đổi cỡ (kéo thanh dùng lại liên tục)
+
+
+def needed(edit):
+    """Các vùng AI mà thiết lập này cần: thành phần của Masking, và vùng da của Auto trắng da."""
+    e = develop.effective(edit)
+    out = {p["type"] for m in develop.get(e, "masks") or [] if m.get("on", True) for p in m.get("parts", []) if p.get("type") in KINDS}
+    return out | {"skin"} if skintone.active(e) else out
 
 
 # ------------------------------------------------------------------ nhận diện
@@ -48,8 +56,8 @@ def find(path, kind):
     except OSError:
         return None
     got = _known.get(key)
-    if got is None and kind == "subject":
-        file = photocache.find(path, VERSION, ".png")
+    if got is None and kind in SAVED:
+        file = photocache.find(path, VERSION, SAVED[kind])
         if file:
             try:
                 with Image.open(file) as im:
@@ -67,10 +75,10 @@ def make(path, kind):
         if got is not None:
             return got
         rgb = core.load_rgb(path, SIDE, develop=True)
-        m = _subject(rgb) if kind == "subject" else _sky(rgb)
+        m = {"subject": _subject, "skin": _skin, "sky": _sky}[kind](rgb)
         m = (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)
-        if kind == "subject":
-            photocache.save(path, VERSION, ".png", lambda tmp: Image.fromarray(m).save(tmp, format="PNG", compress_level=3))
+        if kind in SAVED:
+            photocache.save(path, VERSION, SAVED[kind], lambda tmp: Image.fromarray(m).save(tmp, format="PNG", compress_level=3))
         return _remember(_known, (path, photocache.tag(path, VERSION), kind), m, 12)
 
 
@@ -84,6 +92,14 @@ def _subject(rgb):
         if m is not None:
             return m.astype(np.float32) / 255
     return _center_object(rgb)
+
+
+def _skin(rgb):
+    """Da của mọi người. Mô hình chỉ nhìn 256 điểm mỗi người nên mép được kéo về đúng mép da trong ảnh."""
+    m = skin.find(rgb)
+    r = max(2, round(max(rgb.shape[:2]) / 400))
+    grey = cv2.cvtColor(rgb.astype(np.float32), cv2.COLOR_RGB2YCrCb)[..., 1]            # Cr: da tách khỏi vải và cỏ rõ nhất
+    return np.clip(segment.guided(grey, m, r, 2e-5) * 1.25 - .12, 0, 1)
 
 
 def _shrink(rgb, side=640):

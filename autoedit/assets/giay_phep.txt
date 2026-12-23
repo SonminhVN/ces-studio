@@ -10,6 +10,8 @@ LibRaw (đọc ảnh RAW), LibRaw LLC: LGPL 2.1 hoặc CDDL 1.0. https://www.lib
   Thư viện nằm thành file riêng trong thư mục cài đặt, bạn có quyền thay bằng bản khác.
 rawpy (cầu nối LibRaw với Python), Maik Riechert: MIT. https://github.com/letmaik/rawpy
 Rayon, Crossbeam, Either (phần ghép lớp viết bằng Rust): MIT hoặc Apache 2.0. https://github.com/rayon-rs/rayon
+pyftpdlib (máy chủ FTP nhận ảnh từ máy ảnh), Giampaolo Rodola': MIT. https://github.com/giampaolo/pyftpdlib
+pyasyncore, pyasynchat: PSF License. https://github.com/simonrob/pyasyncore
 Pillow: MIT-CMU. https://github.com/python-pillow/Pillow/blob/main/LICENSE
 Python: PSF License. https://docs.python.org/3/license.html
 
@@ -17,7 +19,7 @@ MÔ HÌNH AI (chi tiết và nguồn từng file: autoedit/models/README.txt)
 YOLOX-Nano, Megvii: Apache License 2.0
 U²-Net human segmentation, Xuebin Qin và cộng sự: Apache License 2.0
 YuNet, Shiqi Yu: BSD 3-Clause
-MediaPipe Face Landmarker, MediaPipe Pose Landmarker (bản ONNX của OpenCV Zoo), EfficientNet-Lite0, Google: Apache License 2.0
+MediaPipe Face Landmarker, MediaPipe Pose Landmarker (bản ONNX của OpenCV Zoo), MediaPipe Selfie Multiclass, EfficientNet-Lite0, Google: Apache License 2.0
 Image-Adaptive 3D LUT, Hui Zeng và cộng sự: Apache License 2.0
 Real-ESRGAN (realesr-general-x4v3), Copyright (c) 2021, Xintao Wang: BSD 3-Clause, toàn văn ở cuối trang
 

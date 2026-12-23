@@ -314,7 +314,7 @@ class PreviewMixin:
         if not edited:
             return lambda: pil_to_qimage(core.fast_load(path, side))
         opts = self.effective()
-        auto = self.item_auto(it, opts)
+        auto = self.item_auto(it)
         target = self.target_for(it) if auto else None
         cfg = json.loads(json.dumps(self.cfg))
         cfg["output"]["max_long_edge"] = 0

@@ -13,19 +13,13 @@ class ColorMixin:
     """Trộn vào MainWindow."""
 
     def effective(self):
-        """Tuỳ chọn xử lý đang áp dụng theo chế độ."""
-        m = self.mode()
-        if m == "full":
-            return dict(color=self.k_color.isChecked(), logo=True)     # Auto màu: tắt sẵn, tích mới bật
-        if m == "manual":
-            return dict(color=False, logo=self.k_logo.isChecked())
-        return dict(color=self.k_color.isChecked(), logo=self.k_logo.isChecked())
+        """Tuỳ chọn xử lý chung, dùng cho ảnh không có thiết lập riêng."""
+        return {"logo": self.k_logo.isChecked()}
 
-    def item_auto(self, it, opts=None):
-        """Ảnh này có dùng auto màu theo mẫu không (nút Auto ở tab Develop ghi đè theo từng ảnh)."""
-        opts = opts or self.effective()
-        a = (it.edit or {}).get("auto")
-        return bool(opts["color"]) if a is None else bool(a)
+    @staticmethod
+    def item_auto(it):
+        """Ảnh này có bật Auto màu theo mẫu không (nút Auto màu ở tab Develop)."""
+        return bool((it.edit or {}).get("auto"))
 
     def _ov(self, it, key, default):
         v = (it.edit or {}).get(key)

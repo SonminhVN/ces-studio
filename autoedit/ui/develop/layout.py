@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QLabel, QPu
 
 from autoedit.ui.common import theme
 from autoedit.ui.common.widgets import film_strip
+from autoedit.ui.culling.quick_develop import full_button
 from autoedit.ui.develop.library import _HoverList, _PresetTree
 from autoedit.ui.develop.navigator import Navigator
 from autoedit.ui.develop.preview import DevPreview
@@ -308,6 +309,7 @@ class LayoutMixin:
         pl.setContentsMargins(0, 0, 0, 0)
         pl.setSpacing(0)
         pl.addWidget(self.drawer)
+        pl.addWidget(self._full_auto_box())
         self.panels = PanelGroup()
         for fn in (self._basic, self._tone_curve, self._mixer, self._grading, self._detail, self._lens,
                    self._transform, self._effects, self._calibration):
@@ -319,6 +321,16 @@ class LayoutMixin:
 
         self._sync_bar(rl)
         return right
+
+    def _full_auto_box(self):
+        """Nút FULL AUTO trên cùng, trước panel Basic. Áp cho mọi ảnh đang chọn, chạy ở Quick Develop của cửa sổ chính."""
+        box = QWidget()
+        box.setObjectName("fullAutoBox")
+        h = QHBoxLayout(box)
+        h.setContentsMargins(12, 9, 12, 9)
+        self.b_full = full_button(lambda: self.main.quick_dev.full_auto(self.smart_targets()))
+        h.addWidget(self.b_full)
+        return box
 
     def _ui_scopes(self, rl):
         """Histogram và vectorscope trên cùng cột phải."""

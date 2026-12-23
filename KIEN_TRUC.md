@@ -28,7 +28,7 @@ Mới vào dự án thì đọc theo thứ tự này:
         ▼
   Item trong Catalog  ──────────────►  lưới Culling     ảnh nhỏ lấy từ JPG nhúng (engine/fastjpeg, raw)
         │                                    │
-        │  chỉ khi bấm Chạy lọc / Full Auto  │ sao, cờ, nhãn màu, crop
+        │  chỉ khi bấm Chạy lọc              │ sao, cờ, nhãn màu, crop
         ▼                                    ▼
   library/pipeline.analyze_job         Item.edit  ◄──── thanh kéo ở Develop, Quick Develop, Retouch, preset, Sync
   (tiến trình phụ: nét, mặt, mắt)            │           (dict: tên thanh -> giá trị; chỉ ghi giá trị khác mặc định)
@@ -66,6 +66,7 @@ autoedit/
     devlocal.py       ống kính, Transform / Upright, Spot, mắt đỏ
     masking.py        Masking: ghép các thành phần của mask, chỉnh màu và ánh sáng riêng trong vùng đó
     automask.py       vùng AI của Masking: chủ thể, nền, bầu trời; nhận diện một lần rồi nắn theo Lens / Transform
+    skintone.py       Auto trắng da: đo màu da của ảnh, đưa về đường skin tone, chỉ trong vùng da
     bodyshape.py      Nắn dáng: nhận dáng một lần, mỗi thanh một trường dịch chuyển, giữ nền thẳng, cọ nắn tay
     photocache.py     kết quả AI của từng ảnh cất trên đĩa (bản đã khử nhiễu, vùng chủ thể, số đo dáng người)
     subject.py        tìm vùng chủ thể để chấm nét khi lọc ảnh
@@ -106,6 +107,7 @@ autoedit/
     cards.py          nhận ra thẻ nhớ đang cắm (thư mục DCIM, ổ tháo được)
     ingest.py         đọc thẻ, gộp RAW + JPG + XMP thành một tấm, lập kế hoạch chép, sổ ảnh đã nhập (presets/da_nhap.txt)
     ftp_in.py         nhận ảnh từ máy chủ FTP: Remote (kết nối, liệt kê), Puller (luồng nền, tải tiếp, chờ file ghi xong)
+    ftp_server.py     máy chủ FTP nhỏ cho máy ảnh gửi ảnh thẳng vào app
     rename.py         đổi tên / chuyển ảnh hàng loạt kèm mọi file đi theo, hoàn tác
     naming.py         quy tắc tên file chung: legal() theo Windows, tidy() theo cài đặt của người dùng (bỏ dấu, khoảng trắng)
     exporter.py       thiết lập xuất ảnh: tên file, thư mục, định dạng, cỡ, làm nét, metadata
@@ -119,7 +121,7 @@ autoedit/
   ui/               giao diện PySide6
     splash.py         màn hình khởi động + run() (điểm vào của run_gui.py): nạp sẵn mô hình AI ở luồng nền, dựng sẵn tab, giữ ít nhất READ_SECONDS
     tabs.py           bản này có những tab nào, tên và phím tắt của chúng (một chỗ duy nhất)
-    mainwindow.py     MainWindow: trạng thái chung, đổi tab, chế độ xử lý, lưu cài đặt, mở / đóng cửa sổ
+    mainwindow.py     MainWindow: trạng thái chung, đổi tab, lưu cài đặt, mở / đóng cửa sổ
     main_*.py         các mixin của MainWindow, mỗi file một việc (bảng ở mục 5)
     folder_io.py      mixin của MainWindow: mở thư mục, thêm ảnh, quét Live Ingest ở luồng nền
     edited_thumbs.py  ảnh nhỏ theo thiết lập đã chỉnh cho dải phim và lưới: chỉ dựng ô đang nhìn thấy, ở luồng nền
@@ -128,7 +130,7 @@ autoedit/
     prefs/            cửa sổ Cài đặt: __init__ (DEFAULTS, get), window (PrefsDialog), ops (PrefsMixin của MainWindow: áp dụng, âm báo, mở app ngoài, khởi động lại)
     culling/          tab Culling: cull_panel, quick_develop, big_preview, color_dialogs, merge_dialog, copy_dialog, caption,
                       ingest_dialog, rename_dialog, print_dialog, slideshow, ftp_browser (cây thư mục FTP);
-                      mixin của MainWindow: photo_ops, file_ops (menu File), ingest_ops, ftp_receive, collect (Quick Collection, bộ sưu tập, bộ lọc)
+                      mixin của MainWindow: photo_ops, file_ops (menu File), ingest_ops, ftp_receive, cam_ftp (máy ảnh gửi thẳng vào app), collect (Quick Collection, bộ sưu tập, bộ lọc)
     develop/          tab Develop: develop_tab (DevelopTab) và các mixin (bảng ở mục 5); preview (vùng xem ảnh), navigator, scope (vectorscope),
                       widgets (thanh kéo, panel, histogram), glide (chuyển động khi chỉnh thanh bằng phím / con lăn), copy_dialog, get_more
     retouch/          tab Retouch: retouch_tab (kế thừa DevelopTab)
@@ -166,7 +168,7 @@ ai       ──>  paths
    - `catalog.json`: mọi Item.
    - `edit/<tên ảnh>.apd`: thiết kế của tab Edit.
    - Cache thumbnail.
-2. Mở thư mục **không** chạy phân tích. Ảnh chỉ được đưa vào `JobPool` (`MainWindow.pool`) khi có việc cần tới kết quả: Chạy lọc, Full Auto, sắp theo điểm nét, hoặc người dùng bật "Phân tích ngay khi mở" (`cfg["app"]["analyze_open"]`).
+2. Mở thư mục **không** chạy phân tích. Ảnh chỉ được đưa vào `JobPool` (`MainWindow.pool`) khi có việc cần tới kết quả: Chạy lọc, sắp theo điểm nét, hoặc người dùng bật "Phân tích ngay khi mở" (`cfg["app"]["analyze_open"]`).
    `pipeline.analyze_job(path, cfg)` tìm người, dò mặt và chấm mắt (`faceai`), chấm nét và lý do loại (`cull.analyze` / `cull.verdict`).
 3. Kết quả ghi vào `Item.analysis`, `score`, `cull_ok`. `faceai.AI_VERSION` thay đổi thì ảnh cũ được phân tích lại.
 
@@ -212,7 +214,7 @@ ai       ──>  paths
 Preset Lightroom: `engine/lrpreset.py` (`scan`, `read_photo`, `convert`; thêm khoá mới ở `PAIRS`) đổi khoá Camera Raw sang khoá Develop; giao diện ở `ui/develop/lr_import.py`. Hue của Color Grading phải qua `lab_hue` vì engine dùng góc Lab. Bảng RGB trong profile: `engine/colorlut.py` đổi thành `Lut` (luôn về sRGB); `Found.keep()` lưu ra `presets/profiles/<mã>.npz` và `edit["profile"] = "lut:<mã>"`, nên sync, snapshot, xuất ảnh chạy như profile có sẵn. `scan()` ghép preset với profile ở file khác theo UUID (`_link`) và bỏ bản trùng. Gói có sẵn: `assets/packs/the_thao.json`. Get more: danh mục `assets/packs/get_more.json`, giao diện `ui/develop/get_more.py`; `url` trống thì mở trang tác giả để người dùng tự tải. Preset cài từ đây mang khoá `pack` để gỡ được.
 Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từng ảnh lúc tạo job (không ghi vào ảnh). Nút Cài đặt của tab Export gọi `RetouchPage.start_session(...)`; xong thì quay lại tab Export (`open_at("retouch")`). Trong phiên này `RetouchTab.draft` khác None và `self.item` là **bản sao** của ảnh (`_stand_in`), nên mọi thao tác không đụng ảnh thật.
 
-**Masking**: `edit["masks"]` là danh sách mask, mỗi mask gồm nhiều thành phần cộng / trừ / giao (mô tả đủ các khoá ở đầu `engine/masking.py`). Thành phần do AI chọn (`subject`, `background`, `sky`) **chỉ lưu tên loại, không lưu hình**: chép sang ảnh khác thì ảnh đó tự được nhận diện lại. `engine/automask.py`: `make(path, kind)` nhận diện một lần và cất vùng trên đĩa, `Regions(path, edit)` lấy vùng đó ra và nắn theo Lens / Transform đang đặt. `ui/develop/mask_ui.py`: `MaskService` (`main.masks`) xếp hàng nhận diện ở luồng nền, xuất ảnh chờ hàng này xong; `MaskMixin` là ngăn công cụ. Đổi cách nhận diện thì tăng `automask.VERSION`.
+**Masking**: `edit["masks"]` là danh sách mask, mỗi mask gồm nhiều thành phần cộng / trừ / giao (mô tả đủ các khoá ở đầu `engine/masking.py`). Thành phần do AI chọn (`subject`, `background`, `skin`, `sky`) **chỉ lưu tên loại, không lưu hình**: chép sang ảnh khác thì ảnh đó tự được nhận diện lại. `engine/automask.py`: `make(path, kind)` nhận diện một lần và cất vùng trên đĩa, `Regions(path, edit)` lấy vùng đó ra và nắn theo Lens / Transform đang đặt. `ui/develop/mask_ui.py`: `MaskService` (`main.masks`) xếp hàng nhận diện ở luồng nền, xuất ảnh chờ hàng này xong; `MaskMixin` là ngăn công cụ. Đổi cách nhận diện thì tăng `automask.VERSION`.
 
 **Nắn dáng**: `engine/bodyshape.py`, đầu file ghi cách làm và đơn vị toạ độ. `make(path)` nhận dáng một lần và cất số đo trên đĩa; `field_of(path, edit, size, compute)` ra trường dịch chuyển; `warp(ảnh, trường)` nắn ảnh hoặc vùng mask. Thêm một thanh: thêm dòng vào `SLIDERS`, khoá `sh_*` vào `develop.DEFAULTS`, và cách dịch vào `_basis`. Mỗi thanh chỉ giải phần giữ nền (`_settle`) một lần, lúc kéo chỉ nhân với mức; mặt nhỏ giải trên ô lưới riêng (`_small_face`). Nắn xảy ra trước Lens / Transform, nên vùng mask AI phải nắn theo cùng trường đó (`automask.Regions`). Giao diện: `ui/develop/shape_ui.py` (`ShapeMixin`), vẽ cọ và số trên đầu ở `preview.py`; nhận dáng đi chung hàng đợi `MaskService`. Đổi cách đo thì tăng `bodyshape.VERSION`.
 
@@ -220,7 +222,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 **Smart Deflicker**: `engine/flicker.py` đo (`analyse`) và khử (`apply`, chạy đầu `base_auto`, trước auto màu). `ui/develop/flicker_ui.py`: `FlickerService` (main.flicker) gom loạt chụp, dò ở luồng nền, ghi vào `it.extra["flicker"]`; `FlickerMixin` gắn khối Smart Denoise + Smart Deflicker vào panel Detail. Khoá trong `edit`: `flicker_amt` (mức khử), `flicker_even` (cân sáng đều trong từng ảnh, `engine/evenlight.py`, không cần loạt chụp) và `flicker` (số đo riêng của ảnh, không copy sang ảnh khác mà đo lại). `analyse` thử mô hình theo hàng trước; phần còn sót trên 20% thì `_by_area` thay bằng bản đồ `fix["map"]` (JPEG base64, 6–10 KB). History / Snapshot không chép số đo (`LibraryMixin._state`), lúc quay lại thì lấy từ `it.extra`.
 
-**Smart Denoise**: thiết lập chỉ có `sd_amt` (mức khử) và `sd_sharp` (phục hồi nét), nên copy / sync / preset được. `engine/smartdn.py`: `make(path)` đo rồi khử một ảnh, lưu JPG ở `.autoedit/denoise/<tên>.<crc>.jpg` (ảnh sạch: file `.clean` rỗng), hoặc ở thư mục cache người dùng chọn (`roots()`, tiến trình phụ gọi `use(cfg)` trước); `find()` tra bản đã khử; `apply()` hoà ảnh gốc với bản đó theo hai thanh, chạy đầu dây chuyền trước khử nháy và chỉnh màu. Đổi cách xử lý thì tăng `VERSION`. `engine(gpu)` chọn bộ chạy theo thứ tự GPU, Rust, onnxruntime, OpenCV; `run()` cắt ảnh thành ô có lề, mỗi luồng lo trọn một ô (mô hình, giữ chi tiết, rắc hạt mịn). Biến `ctl` dùng chung với giao diện: `STOP` bỏ giữa chừng, `PAUSE` đứng chờ khi người dùng đang thao tác (`DenoiseService._give`, theo `quiet.wanted()`), trừ lúc có lượt xuất đang chờ. `ui/develop/smartdn_ui.py`: `DenoiseService` (`main.sdn`) xếp hàng, chạy ở **một tiến trình riêng kiểu spawn** (driver card đồ hoạ sập thì app vẫn sống, chạy lại bằng CPU); `SmartBox` là khối nút + thanh dùng chung cho Develop và Quick Develop. Ảnh nào có `sd_amt` mà chưa có bản đã khử thì `on_edit_changed` tự xếp hàng; `export_items` chờ dò nháy và khử xong mới xuất, trừ khi thiết lập xuất có `use_sdn = False` (`make_job` bỏ `sd_amt` khỏi bản thiết lập gửi đi, ảnh không đổi). `run_gui.py` phải gọi `freeze_support()` trước khi nạp gì khác.
+**Smart Denoise**: thiết lập chỉ có `sd_amt` (mức khử), `sd_sharp` (phục hồi nét) và `sd_tex` (vân mịn: trả lại hạt sáng rất nhỏ), nên copy / sync / preset được. `engine/smartdn.py`: `make(path)` đo rồi khử một ảnh, lưu JPG ở `.autoedit/denoise/<tên>.<crc>.jpg` (ảnh sạch: file `.clean` rỗng), hoặc ở thư mục cache người dùng chọn (`roots()`, tiến trình phụ gọi `use(cfg)` trước); `find()` tra bản đã khử; `apply()` hoà ảnh gốc với bản đó theo hai thanh, chạy đầu dây chuyền trước khử nháy và chỉnh màu. Đổi cách xử lý thì tăng `VERSION`. `engine(gpu)` chọn bộ chạy theo thứ tự GPU, Rust, onnxruntime, OpenCV; `run()` cắt ảnh thành ô có lề, mỗi luồng lo trọn một ô (mô hình, giữ chi tiết, rắc hạt mịn). Biến `ctl` dùng chung với giao diện: `STOP` bỏ giữa chừng, `PAUSE` đứng chờ khi người dùng đang thao tác (`DenoiseService._give`, theo `quiet.wanted()`), trừ lúc có lượt xuất đang chờ. `ui/develop/smartdn_ui.py`: `DenoiseService` (`main.sdn`) xếp hàng, chạy ở **một tiến trình riêng kiểu spawn** (driver card đồ hoạ sập thì app vẫn sống, chạy lại bằng CPU); `SmartBox` là khối nút + thanh dùng chung cho Develop và Quick Develop. Ảnh nào có `sd_amt` mà chưa có bản đã khử thì `on_edit_changed` tự xếp hàng; `export_items` chờ dò nháy và khử xong mới xuất, trừ khi thiết lập xuất có `use_sdn = False` (`make_job` bỏ `sd_amt` khỏi bản thiết lập gửi đi, ảnh không đổi). `run_gui.py` phải gọi `freeze_support()` trước khi nạp gì khác.
 
 **Vectorscope**: `ui/develop/scope.py`. `scope_data()` chạy ở luồng dựng ảnh cùng `histogram()` (chỉ khi khối đang mở), `VectorScope` vẽ bảng 128 × 128. Trạng thái nằm ở `cfg["app"]["scope"]` (Retouch: `scope_retouch`).
 
@@ -347,6 +349,8 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 - Nguồn FTP: `ingest.scan_ftp` liệt kê bằng `ftp_in.Remote`, trả về `Shot` có đường dẫn trên máy chủ. `Job(server=...)` tải từng tấm về `TMP` trong nơi lưu qua `ftp_in.Pool` (vài kết nối dùng chung, tự nối lại, tự bớt khi máy chủ giới hạn), đọc ngày chụp rồi mới đặt tên và chuyển vào chỗ. Vì chưa biết ngày chụp, số thứ tự theo tên file và `begin` chỉ gọi sau khi tải xong hai tấm. Máy chủ lưu ở `cfg["ingest"]["ftp"]`, tách khỏi bộ thiết lập để mật khẩu không bị chép theo.
 - Máy chủ không dùng UTF-8: `Remote` đọc tên theo `latin-1` (giữ nguyên từng byte, ghi vào `encoding` của dict kết nối dùng chung); chỗ hiện tên hoặc đặt tên ở máy đi qua `readable` / `local_name`.
 - `ftp_in.Puller`: một kết nối liệt kê, `conns` kết nối tải. File chỉ được tải khi dung lượng đứng yên giữa hai lần liệt kê; tải dở thì tiếp bằng `REST`. Danh sách đã tải nằm trong thư mục ảnh (`load_seen` / `save_seen`). Không có lệnh ghi hay xoá nào gửi lên máy chủ.
+- Máy ảnh gửi thẳng vào app: `ftp_server.Box` là máy chủ FTP (pyftpdlib) chạy ở một luồng nền, `ui/culling/cam_ftp.py` là cửa sổ và `CamFtpMixin`. Ảnh ghi vào `.autoedit/nhan_ftp/*.part`, đủ byte mới đổi tên vào thư mục đích, rồi Live Ingest nhặt lên như mọi ảnh khác. Tài khoản chỉ có quyền gửi vào và tạo thư mục (`CMDS`); `nearby()` chỉ cho mạng nội bộ.
+- Ba chỗ `ftp_server` phải bọc lại pyftpdlib 2.x: (1) mất kết nối giữa chừng bị báo là "đã nhận xong", nên `_Transfer` tự phân biệt và trả lỗi 426; (2) ở chế độ Active, đối tượng cũ đóng nhầm socket của máy ảnh vừa nối sau, nên `_Active` nhớ là đã giao socket đi; (3) thư viện trả lời 226 rồi mới giao file, nên `_Transfer.handle_close` cất ảnh vào chỗ thật trước, không cất được thì trả lỗi 451. Nâng cấp thư viện thì chạy lại các ca này trước khi bỏ phần bọc.
 - `FtpBrowser(server, remote)` là widget độc lập (đăng nhập + cây thư mục nạp dần), dùng lại được ở cửa sổ khác.
 
 ### Cài đặt (`ui/prefs/`)
@@ -380,14 +384,14 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 | Lớp | File | Lo việc gì |
 |---|---|---|
-| `MainWindow` | `ui/mainwindow.py` | trạng thái chung, khởi tạo, đổi tab, chế độ xử lý, lưu cài đặt, mở và đóng cửa sổ |
+| `MainWindow` | `ui/mainwindow.py` | trạng thái chung, khởi tạo, đổi tab, lưu cài đặt, mở và đóng cửa sổ |
 | | `ui/main_layout.py` | dựng giao diện: thanh tab, cột trái, thanh lọc, lưới, ô preview |
 | | `ui/main_menus.py` | thanh menu, phím tắt |
 | | `ui/main_select.py` | chọn ảnh, Tag, Loại, sao, nhãn màu, chuyển ảnh |
 | | `ui/main_preview.py` | ô preview của Culling: nạp ảnh, zoom, crop, tách cửa sổ, xem lớn |
 | | `ui/main_color.py` | auto màu theo preset đã đo, bù màu theo máy, ảnh nào được gắn logo |
 | | `ui/main_live.py` | Live Ingest: bật tắt, cài đặt, tab phiên |
-| | `ui/main_jobs.py` | việc nền: phân tích, lọc, Full Auto, xuất, FTP, thanh tiến trình |
+| | `ui/main_jobs.py` | việc nền: phân tích, lọc, xuất, FTP, thanh tiến trình |
 | | `ui/main_gpu.py`, `ui/main_help.py` | đo và chọn GPU; sách hướng dẫn, phím tắt, Learn |
 | | `ui/folder_io.py`, `ui/culling/*_ops.py`, `ftp_receive.py`, `collect.py` | mở thư mục; chép, đổi tên, Ingest, nhận FTP, bộ sưu tập |
 | | `ui/develop/tether.py`, `ui/prefs/ops.py` | chụp nối máy; áp Cài đặt vào app đang chạy |
@@ -397,7 +401,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 | | `ui/develop/tools.py`, `mask_ui.py`, `shape_ui.py` | Crop, Upright, Spot, Red Eye, kéo trên ảnh; Masking; Nắn dáng |
 | | `ui/develop/library.py`, `lr_import.py` | History, Snapshots, Presets, Copy / Paste / Sync; nhập preset Lightroom |
 | | `ui/develop/keys.py`, `menus.py` | phím tắt, Lights Out, toàn màn hình; menu |
-| | `colormatch_ui.py`, `colorsync_ui.py`, `flicker_ui.py`, `smartdn_ui.py` | khớp màu theo ảnh mẫu, đồng bộ màu, khử nháy, khử nhiễu |
+| | `colormatch_ui.py`, `colorsync_ui.py`, `flicker_ui.py`, `smartdn_ui.py`, `skin_ui.py` | khớp màu theo ảnh mẫu, đồng bộ màu, khử nháy, khử nhiễu, Auto trắng da |
 
 - Mixin dùng thuộc tính của lớp chính (`self.item`, `self.rows`, `self.cfg`...). Chức năng mới cần thuộc tính mới thì khởi tạo nó trong `__init__` của lớp chính.
 - Method dựng giao diện tên là `_ui_<phần>` hoặc tên của panel; `__init__` chỉ gọi chúng theo thứ tự trên màn hình.

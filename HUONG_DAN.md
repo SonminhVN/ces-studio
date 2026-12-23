@@ -1,4 +1,4 @@
-# CES Studio 1.5.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.6.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -10,11 +10,19 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 
 ## Có gì mới trong bản này
 
+**1.6.0**
+- **FULL AUTO**: một nút ở trên cùng Quick Develop (Culling) và trên cùng cột phải Develop, thay cho mục *Chế độ xử lý* cũ (xem mục *FULL AUTO*).
+- **Auto trắng da** trong Color Mixer: chỉ chỉnh da người, kéo về đường skin tone rồi làm trắng hồng (xem mục *Auto trắng da*).
+- **Máy ảnh gửi ảnh thẳng vào app** qua Wi-Fi: app hiện địa chỉ, cổng, tên đăng nhập, mật khẩu để nhập vào máy ảnh, không cần phần mềm FTP riêng (xem mục *Máy ảnh gửi ảnh thẳng vào app*).
+- **Smart Denoise đỡ bệt màu** ở ảnh ISO cao, thêm thanh **Vân mịn** (xem mục *Smart Denoise*).
+- **Nhập preset Lightroom kèm mask**: gradient thẳng, gradient tròn và mask nền trong file `.xmp` giờ vào thẳng Masking của app.
+- **Gắn logo, Xuất ngay khi Tag, Tự upload FTP** chuyển sang mục **Xuất & gửi** của bảng Thao tác nhanh.
+
 **1.5.0**
 - **Nắn dáng** trong Masking: bóp mặt, thon eo, dài chân... bằng thanh kéo, chỉnh riêng từng người, kèm cọ nắn tay (xem mục *Nắn dáng (bóp mặt, chỉnh form người)*).
 
 **1.4.0**
-- **Nhẹ hơn khi mở thư mục**: AI chỉ phân tích ảnh khi cần, lúc bạn bấm **Chạy lọc**, bật Full Auto hoặc xếp ảnh theo điểm. Mở thư mục rồi xem, chấm sao, chỉnh màu thì không phải chờ việc đó nữa. Muốn phân tích sẵn như trước: ⚙ Cài đặt → *Chung* → **Phân tích AI mọi ảnh ngay khi mở thư mục**.
+- **Nhẹ hơn khi mở thư mục**: AI chỉ phân tích ảnh khi cần, lúc bạn bấm **Chạy lọc** hoặc xếp ảnh theo điểm. Mở thư mục rồi xem, chấm sao, chỉnh màu thì không phải chờ việc đó nữa. Muốn phân tích sẵn như trước: ⚙ Cài đặt → *Chung* → **Phân tích AI mọi ảnh ngay khi mở thư mục**.
 - **Cột chỉnh của Develop rộng hơn**: thanh dài hơn, vùng bấm cao hơn, cột cao hết cửa sổ và kéo mép để đổi bề rộng. Giữ **Shift** khi kéo để chỉnh thật nhẹ, hoặc kéo ngang ngay trên tên thanh.
 - **Masking**: AI tự chọn **Chủ thể** hoặc **Nền**, rồi chỉnh màu và ánh sáng riêng từng phần. Chép sang ảnh khác thì AI tìm lại chủ thể của ảnh đó (xem mục *Công cụ (dải ngay dưới histogram)*).
 - **Đều sáng** trong Smart Deflicker: cân ánh sáng trong từng ảnh, chỗ xa đèn sáng lên, chỗ gần đèn dịu xuống (xem mục *Smart Deflicker*).
@@ -105,11 +113,11 @@ Tab Culling dùng giao diện tối giống Library của LrC (cùng tông với
 - **Cột trái gồm các panel thu gọn được như Library của Lightroom**: nhấp thanh tiêu đề (▾ / ▸) để mở hoặc thu gọn; panel thu gọn chỉ còn thanh tiêu đề. Panel đang mở luôn hiện đủ các dòng; cột dài hơn màn hình thì lăn chuột để cuộn cả cột. App nhớ panel nào đang mở. Thứ tự: Thao tác nhanh · **Lọc hỗ trợ (Assisted Culling)** · Quick Develop · Tác vụ.
 - **Panel "Thao tác nhanh"** (cột trái) gồm các mục thu gọn được (nhấp ▾ / ▸ ở tên mục, app nhớ trạng thái):
   - **NHẬP ẢNH**: Mở thư mục, **Ingest**, **Live Ingest** (nút sáng lên khi đang chạy), **Nhận ảnh từ máy chủ FTP**.
-  - **XUẤT & GỬI**: tab Export, Xuất ảnh Tag, Chép / chuyển ảnh, **FTP Upload**, Cài đặt FTP.
-  - **CHẾ ĐỘ XỬ LÝ**: Thủ công / Auto 1 phần / Full Auto và các tuỳ chọn auto.
+  - **XUẤT & GỬI**: tab Export, Xuất ảnh Tag, Chép / chuyển ảnh, **FTP Upload**, Cài đặt FTP, và ba ô **Gắn logo**, **Xuất ngay khi Tag**, **Tự upload FTP sau khi xuất**.
   - **CÀI ĐẶT**.
 - Mục **LỌC & MÀU** cũ đã gộp vào panel **Lọc hỗ trợ** (mục con **▸ Màu**: đích Auto màu, Bù màu theo máy, Preset màu..., Hiệu chỉnh màu theo máy...).
 - **Quick Develop** (giữa cột trái, cũng có trong cửa sổ xem lớn), giống Quick Develop của Lightroom: chỉnh nhanh cho nhiều ảnh mà không cần vào tab Develop.
+  - **FULL AUTO**: nháy đèn, tone, màu da, nhiễu trong một lần bấm (xem mục *FULL AUTO*).
   - **Áp cho**: *Ảnh đang chọn* hoặc *Tất cả ảnh đang hiện* (theo bộ lọc hiện tại, ví dụ chỉ ảnh đã Tag).
   - **Saved Preset**: áp một preset chỉnh tay đã lưu ở tab Develop.
   - **White Balance**: Như lúc chụp / Auto (theo ảnh mẫu) / Trời mây / Bóng râm / Đèn sợi đốt / Đèn huỳnh quang / Flash. Bấm ◀ để mở thêm Temp, Tint.
@@ -137,9 +145,9 @@ Bấm **Space** ở lưới (hoặc nhấp đúp vào ảnh) để mở; **Space
   - **Auto màu / sáng**, **Gắn logo**: Theo chế độ / Bật / Tắt.
   - **Đích màu**: theo đích chung, màu mặc định, hoặc một preset màu bất kỳ. Ví dụ ảnh chụp trong nhà dùng preset "Futsal", ảnh ngoài trời dùng preset khác.
   - **Preset chỉnh tay**: các preset đã lưu ở tab Develop, nhấp đúp để áp.
-  - **Về theo chế độ**: bỏ hết tuỳ chọn riêng.
+  - **Về theo cài đặt chung**: bỏ hết tuỳ chọn riêng.
 
-  Các tuỳ chọn này được dùng cả khi xem bản chỉnh (E) lẫn khi xuất / Full Auto.
+  Các tuỳ chọn này được dùng cả khi xem bản chỉnh (E) lẫn khi xuất.
 - **Crop**: Crop (C), tỉ lệ, Copy / Paste crop sang các ảnh đang chọn, Xoá.
 - **Zoom**: Vừa khung / 25% / 50% / 100% / 200%. Phím **Z**, hoặc nhấp đúp vào ảnh để zoom 100% đúng chỗ nhấp (kiểm tra nét). Kéo chuột hoặc lăn chuột để di chuyển. Khi zoom, phần mềm giải mã ảnh gốc đầy đủ; ảnh kế tiếp vẫn giữ mức zoom và vị trí.
 - **Histogram** của ảnh đang xem (gốc hoặc bản chỉnh).
@@ -179,6 +187,24 @@ Phần **Sẽ chép** đếm số ảnh, dung lượng và kiểm tra ổ đích
 - Muốn ảnh **tự về liên tục** trong lúc đang chụp thì dùng mục *Nhận ảnh từ máy chủ FTP* bên dưới. Ingest là tải một lượt.
 
 Không muốn cửa sổ tự mở: **Cài đặt → Chung**, bỏ tích **Tự mở cửa sổ Ingest khi cắm thẻ nhớ**.
+
+### Máy ảnh gửi ảnh thẳng vào app
+
+**File → Máy ảnh gửi ảnh vào app...** (cũng ở cột trái, mục Nhập ảnh). App tự làm một máy chủ FTP nhỏ, máy ảnh có Wi-Fi hoặc cổng mạng gửi ảnh thẳng vào máy tính. Không cần phần mềm nào khác, không cần Internet.
+
+1. Cho máy ảnh và máy tính vào **cùng một mạng**: cùng Wi-Fi, cùng bộ phát, hoặc máy tính nối vào điểm phát của điện thoại.
+2. Chọn thư mục **Lưu vào**, bấm **Bật**. Windows hỏi về tường lửa thì bấm **Cho phép (Allow access)**.
+3. Trong menu FTP của máy ảnh, tạo một máy chủ mới kiểu **FTP** (không phải FTPS hay SFTP), nhập đúng bốn dòng app đang hiện: **địa chỉ IP, cổng, tên đăng nhập, mật khẩu**. Thư mục đích để trống hoặc "/".
+4. Bật gửi ảnh tự động trên máy ảnh. Chụp xong, ảnh hiện trong lưới.
+
+- Đóng cửa sổ này thì app vẫn nhận. Thanh trạng thái dưới cùng ghi số máy đang nối và số ảnh đã nhận. Bấm **Tắt** hoặc thoát app để dừng.
+- **Nhiều máy ảnh**: dùng chung bốn dòng đó. Đặt thư mục đích khác nhau trên từng máy (ví dụ `/MAY1`, `/MAY2`) để ảnh chia theo máy; Live Ingest có thể mở mỗi máy một tab.
+- App chỉ nhận ảnh JPG, HEIF và RAW. Video bị từ chối, có ghi trong nhật ký.
+- Ảnh gửi dở vì rớt mạng không lọt vào lưới; máy ảnh gửi lại là được. Ảnh trùng tên nhưng khác nội dung được thêm `-2`, không đè.
+- Máy ảnh chỉ gửi vào được, không xem, không tải và không xoá được gì trong máy tính. App chỉ nhận kết nối từ mạng nội bộ.
+- Mật khẩu giữ nguyên giữa các lần mở app để khỏi nhập lại vào máy ảnh; muốn đổi thì bấm **Đổi mật khẩu khác** lúc đang tắt. FTP không mã hoá, nên dùng mạng của riêng bạn, tránh Wi-Fi công cộng.
+
+**Máy ảnh báo không nối được?** Xem theo thứ tự: hai máy có cùng một mạng không; địa chỉ trong app có đổi không (bộ phát có thể cấp địa chỉ mới mỗi lần nối); tường lửa Windows đã cho CES Studio qua chưa; Wi-Fi khách sạn, trường học thường chặn các máy thấy nhau, khi đó dùng điểm phát của điện thoại.
 
 ### Nhận ảnh từ máy chủ FTP
 
@@ -302,16 +328,29 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 
 1. **Mở thư mục** (Ctrl+O) hoặc **Ingest** từ thẻ nhớ: chọn thư mục mà ảnh từ các máy đổ về (thẻ nhớ, máy chụp tethering, ổ mạng, thư mục đồng bộ...). Phần mềm nạp ảnh có sẵn và tự bật **Live Ingest**.
 2. **Live Ingest**: phần mềm theo dõi thư mục, kể cả thư mục con. Ảnh mới chép xong (kích thước file đã ổn định) được tự thêm vào hàng chờ. **Ô preview không tự nhảy sang ảnh mới**: bạn đang xem ảnh nào thì vẫn ở ảnh đó.
-3. Bấm **Chạy lọc** (hoặc bật Full Auto) thì AI phân tích từng ảnh ở nền: độ nét, độ sáng, mặt người, mắt. Mở ảnh ra xem hay chỉnh thì không cần bước này. Độ nét (0–100) hiện ở góc dưới mỗi ô: `nét 92/75` = chủ thể 92, mặt 75 (chỉ một số khi không thấy mặt).
-4. Lọc ảnh, crop, rồi xuất theo một trong 3 chế độ dưới đây.
+3. Bấm **Chạy lọc** thì AI phân tích từng ảnh ở nền: độ nét, độ sáng, mặt người, mắt. Mở ảnh ra xem hay chỉnh thì không cần bước này. Độ nét (0–100) hiện ở góc dưới mỗi ô: `nét 92/75` = chủ thể 92, mặt 75 (chỉ một số khi không thấy mặt).
+4. Lọc ảnh, crop, chọn các ảnh giữ lại rồi bấm **FULL AUTO** hoặc chỉnh tay.
+5. Xem lại, rồi xuất (**Ctrl+Shift+E** hoặc tab Export). App không tự xuất, trừ khi bạn bật **Xuất ngay khi Tag**.
 
-## Ba chế độ (chọn ở mục "Chế độ xử lý" trong bảng Thao tác nhanh)
+## FULL AUTO
 
-| Chế độ | Phần mềm làm gì |
-|---|---|
-| **Thủ công** | Bạn tự lọc (tag, sao, loại) và tự crop. Khi xuất chỉ áp crop tay, gắn logo nếu tích "Gắn logo". Không chỉnh màu. Các ô của hai chế độ kia xám đi, không tích được. |
-| **Auto 1 phần** (mặc định) | Bạn tự lọc và chọn ảnh. Khi xuất, phần mềm tự làm những phần bạn tích: **Auto màu/sáng**, **Gắn logo**. **Auto màu/sáng mặc định tắt**: màu giữ đúng như máy chụp + những gì bạn chỉnh ở Develop (hoặc dùng Khớp màu theo ảnh mẫu). Tích lại nếu muốn tự chỉnh màu như trước. Tích thêm **"Xuất ngay khi Tag"** thì ảnh được xuất ngay khi bấm T. |
-| **Full Auto** | Ảnh mới đến được tự lọc: đánh dấu loại theo các ô đã tích ở panel Lọc hỗ trợ. **Không tự xuất**: bạn xem lại rồi bấm Xuất (Ctrl+Shift+E), lúc đó ảnh được gắn logo, và chỉnh màu nếu bạn tích **Auto màu / sáng** (mặc định tắt). Khi bật chế độ này, phần mềm hỏi có lọc luôn các ảnh đã có hay không. |
+Chọn ảnh rồi bấm **⚡ FULL AUTO**: ở trên cùng **Quick Develop** (tab Culling), hoặc trên cùng cột phải của tab **Develop**, trên panel Basic. Ở Develop, nút áp cho ảnh đang mở, hoặc các ảnh đang chọn trên filmstrip. Nút cũng có trong menu Settings của Develop.
+
+AI đo **riêng từng ảnh** rồi tự đặt thông số, theo thứ tự:
+
+| Bước | Khi nào chạy | Sau đó chỉnh lại ở đâu |
+|---|---|---|
+| **Smart Deflicker** (khử nháy đèn) | chỉ ảnh dò thấy bị nháy | Detail → Smart Deflicker |
+| **AI Auto Tone** | mọi ảnh | Basic |
+| **Auto trắng da** | mọi ảnh; ảnh không có người thì không đổi gì | Color Mixer → Da người |
+| **Smart Denoise** | chỉ ảnh đo thấy có nhiễu; nhiễu càng nhiều mức khử càng cao | Detail → Smart Denoise |
+
+- **Không tự xuất.** Nút chỉ đặt thông số. Ảnh đã xuất trước đó cũng không bị xuất lại.
+- Những thanh khác bạn đã chỉnh (Color Grading, Texture, crop, mask...) giữ nguyên. Các thanh sáng tối của Basic được đặt lại.
+- Thông số có sau vài giây; khử nhiễu chạy tiếp ở nền, xem tiến độ ở góc trên trái.
+- Không ưng thì **↶ Hoàn tác** (Culling) hoặc **Ctrl+Z** (Develop). Một lần hoàn tác trả lại cả bốn bước.
+
+Mục *Chế độ xử lý* (Thủ công / Auto 1 phần / Full Auto) của các bản trước đã bỏ. App không còn tự lọc ảnh mới đến: bấm **Chạy lọc** khi cần. Ô *Auto màu / sáng* chung cũng bỏ; **Auto màu** cho từng ảnh vẫn có ở Basic. Người dùng cũ của chế độ Full Auto vẫn được bật sẵn Gắn logo.
 
 Sửa crop một ảnh đã xuất thì ảnh đó **tự được xuất lại** (và upload lại nếu đang bật tự upload). 
 
@@ -410,7 +449,8 @@ Gom tạm vài ảnh mà không đụng tới cờ và sao.
 **Ctrl+T** hoặc **File → Tethered Capture**: ảnh vừa chụp hiện ngay trong Develop.
 
 - **Dây USB**: mở phần mềm của hãng (Canon EOS Utility, Nikon NX Tether, Sony Imaging Edge...), cho nó lưu ảnh vào một thư mục, rồi chọn đúng thư mục đó trong app.
-- **Máy ảnh gửi qua FTP**: app nhận theo thiết lập ở *Nhận ảnh từ máy chủ FTP*.
+- **Máy ảnh gửi thẳng vào app qua Wi-Fi**: app hiện địa chỉ, cổng, tên, mật khẩu để nhập vào máy ảnh, xem *Máy ảnh gửi ảnh thẳng vào app*.
+- **Máy chủ FTP có sẵn**: app nhận theo thiết lập ở *Nhận ảnh từ máy chủ FTP*.
 - **Chỉnh màu ảnh mới**: không áp gì, một preset, hoặc **Giống ảnh chụp trước** (chép mọi chỉnh sửa của tấm chụp ngay trước, không chép crop). Chỉnh một tấm cho đẹp, các tấm sau tự giống.
 - **Tự xem**: chuyển sang ảnh vừa chụp. Đang kéo thanh hoặc crop dở thì app chờ bạn xong.
 - Ảnh của buổi chụp được gom vào một bộ sưu tập mang tên buổi đó. Thanh dưới ảnh ghi tốc độ, khẩu độ, ISO của tấm vừa về. Ctrl+T ẩn / hiện thanh, **Dừng** để kết thúc.
@@ -487,7 +527,7 @@ Mở **Masking** (Shift+W) rồi bấm **Nắn dáng** ở đầu ngăn, hoặc 
 |---|---|
 | **Basic** | Xử lý Màu / Đen trắng (V), **Profile** (Màu, Sống động, Phong cảnh, Chân dung, Trung tính, Phẳng, Đơn sắc) + Amount. **Auto màu** bật/tắt và chọn đích (ảnh mẫu / preset màu đã đo). Cân bằng trắng gồm ống hút (W), danh sách As Shot / Auto / Trời mây / Bóng râm / Đèn sợi đốt / Huỳnh quang / Flash, và Temp, Tint. Tone có nút **Auto** (Ctrl+U) và Exposure, Contrast, Highlights, Shadows, Whites, Blacks. Presence gồm Texture, Clarity, Dehaze, Vibrance, Saturation |
 | **Tone Curve** | **Parametric**: đường cong theo 4 vùng, kéo trong ô để chỉnh vùng dưới con trỏ, 3 tay nắm chia vùng. **Point**: kênh RGB / Đỏ / Lục / Lam. Nút tròn có hai mũi tên lên xuống là **Target Adjustment**: kéo lên/xuống ngay trên ảnh để chỉnh vùng tông ở đó |
-| **Color Mixer** | **Khớp màu theo ảnh mẫu** (xem mục riêng bên dưới). **HSL**: Hue / Saturation / Luminance / Tất cả cho 8 màu. **Color**: chọn một màu rồi chỉnh H/S/L của màu đó. **B&W**: mix 8 màu, có nút Auto. Cạnh tên mỗi mục Hue / Saturation / Luminance có nút tròn **kéo trên ảnh**: bấm nút, đặt chuột lên một màu trong ảnh rồi kéo lên hoặc xuống, app tự chỉnh đúng các thanh của màu đó |
+| **Color Mixer** | **Auto trắng da** và **Khớp màu theo ảnh mẫu** (xem mục riêng bên dưới). **HSL**: Hue / Saturation / Luminance / Tất cả cho 8 màu. **Color**: chọn một màu rồi chỉnh H/S/L của màu đó. **B&W**: mix 8 màu, có nút Auto. Cạnh tên mỗi mục Hue / Saturation / Luminance có nút tròn **kéo trên ảnh**: bấm nút, đặt chuột lên một màu trong ảnh rồi kéo lên hoặc xuống, app tự chỉnh đúng các thanh của màu đó |
 | **Color Grading** | **3 vùng** (3 vòng màu Shadows / Midtones / Highlights + độ sáng), hoặc từng vùng riêng và Global với vòng màu lớn + Hue / Saturation / Luminance. Thêm Blending, Balance |
 | **Detail** | Sharpening: Amount, Radius, Detail, Masking. **Smart Denoise** và **Smart Deflicker** (xem hai mục riêng bên dưới). Noise Reduction (thủ công): **Nhiễu hạt** (Detail, Contrast) · **Nhiễu màu** (Detail, Smoothness) · nút **Auto** |
 | **Lens Corrections** | **Profile**: Remove Chromatic Aberration. **Manual**: Distortion, Defringe (Tím / Xanh lá), Vignetting (Amount, Midpoint), Constrain Crop |
@@ -511,6 +551,17 @@ Mở **Masking** (Shift+W) rồi bấm **Nắn dáng** ở đầu ngăn, hoặc 
 - Khi đang kéo, preview dựng ở độ phân giải thấp cho mượt rồi tự nét lại khi thả chuột (độ phân giải lúc kéo tự hạ nếu máy chậm, để giữ khoảng 20 hình/giây). Ở zoom 1:1 trở lên, ảnh được dựng ở độ phân giải gốc. Ảnh xuất dùng **cùng một bộ xử lý** với preview.
 - **Mở ảnh nhanh:** vừa chọn ảnh là hiện ngay ảnh xem trước nhúng trong file JPG, rồi mới thay bằng bản đã chỉnh. Ảnh kế tiếp / trước đó được nạp sẵn ở nền, nên bấm → sang ảnh sau gần như tức thì (thử với ảnh 24MP: nạp ảnh đầu 0,7 s thay vì 1,6 s; kéo thanh khoảng 24 hình/giây thay vì 9; sang ảnh kế tiếp khoảng 0,05 s).
 
+### Auto trắng da
+
+Nút trong **Color Mixer → Da người**. Chỉ da người thay đổi; quần áo, sân cỏ, nền và ánh sáng chung giữ nguyên.
+
+- **Cách làm:** AI tìm vùng da (mặt, tay, chân) của mọi người trong ảnh. App đo màu da của chính ảnh đó, quay về **đường skin tone** trên vectorscope, rồi đưa độ đậm và độ sáng về mức da trắng hồng. Ảnh ám vàng, ám xanh hay ám hồng đều về cùng một tông, không phụ thuộc máy ảnh.
+- **Tự nhiên / Beauty:** Tự nhiên giữ độ đậm của da thật; Beauty sáng hơn và nhạt màu hơn. App nhớ kiểu bạn dùng lần trước.
+- **Mức** chỉnh mạnh nhẹ cả hiệu ứng. **Sáng**, **Hồng**, **Đậm** chỉnh thêm theo ý bạn. Nhấp đúp tên thanh để về 0. Bấm nút lần nữa để tắt.
+- **Cả loạt:** chọn nhiều ảnh trên filmstrip rồi bấm, mỗi ảnh được đo riêng. Copy / Sync có mục **Auto trắng da**.
+- **Mask "Da":** Masking có thêm nút **Da** để tự chỉnh sáng, màu, độ mịn riêng cho vùng da.
+- Lần đầu mỗi ảnh mất khoảng một giây để tìm da, sau đó kéo thanh là thấy ngay. Người quá nhỏ hoặc quay lưng xa có thể không nhận ra. Da vốn tối được nâng nhẹ, không ép thành trắng. Ảnh đen trắng thì nút không có tác dụng.
+
 ### Smart Denoise
 
 Khử nhiễu ảnh ISO cao như Denoise của Lightroom, nhưng dùng được cho **JPG**. Một nút làm hai việc: AI khử nhiễu rồi bù nét lại.
@@ -519,6 +570,7 @@ Khử nhiễu ảnh ISO cao như Denoise của Lightroom, nhưng dùng được 
 - **Mỗi ảnh chạy một lần, ở nền.** App đo nhiễu từng ảnh: ảnh sạch thì để nguyên, nhiễu nhẹ thì khử nhẹ, ISO cao bị bết thì dùng mô hình AI. Trong lúc đó bạn cứ chỉnh tiếp. Tiến độ và nút ✕ để huỷ nằm ở góc trên trái.
 - **Mức khử** (0–100): hoà ảnh gốc với bản đã khử. 100 là khử hết, 30 là giữ lại nhiều hạt cho tự nhiên.
 - **Phục hồi nét** (0–100): 50 là đúng như AI dựng lại, thấp hơn thì mềm như ảnh gốc, cao hơn thì cạnh sắc hơn.
+- **Vân mịn** (0–100, mặc định 35): trả lại hạt mịn của ảnh gốc để da và vải khỏi bệt như sáp. Chỉ thêm độ sáng nên không kéo đốm màu về. 0 là nhẵn hết.
 - Kéo hai thanh là thấy ngay, không phải chạy lại AI. Bấm nút lần nữa để tắt.
 
 **Làm cho cả loạt, có ba cách:**
@@ -709,8 +761,6 @@ Mọi lựa chọn lọc đều nằm trong panel **Lọc hỗ trợ** ở cột
 - Ảnh của thư mục cũ thiếu dữ liệu sẽ được phân tích lại tự động trước khi lọc.
 - **Bỏ toàn bộ đánh dấu loại tự động** để làm lại từ đầu.
 
-Chế độ **Full Auto** luôn dùng các lựa chọn này cho ảnh mới vào. Khi bật ảnh lặp, nhóm được chốt sau khi không có ảnh mới cùng nhóm trong khoảng "cách nhau tối đa" + 1 giây.
-
 Ảnh bị loại vẫn nằm trong lưới, có nhãn **LOẠI** và lý do (rê chuột vào ô ảnh để xem). Muốn dùng lại thì bấm X để bỏ loại, rồi Ctrl+Shift+E để xuất. Dọn hẳn ảnh loại: Ctrl+Backspace.
 
 ## Preset màu và Bù màu theo máy (đồng nhất màu nhiều máy)
@@ -839,6 +889,14 @@ Mở bằng tên **Export** ở thanh trên, **Ctrl+Alt+5**, hoặc **Ctrl+Alt+S
 - **Dựng thử** dựng đúng file sẽ xuất (không ghi ra ổ) để xem ở 100 % và biết dung lượng chính xác. Nhấp vào ảnh để đổi giữa vừa khung và 100 %.
 - Dung lượng có dấu **≈** là ước tính từ ảnh nhỏ. Với TIFF 16 bit, số ước tính thường cao hơn thực tế; bấm **Dựng thử** để có số đúng.
 - **Xuất** để bắt đầu, **Dừng** để bỏ các ảnh chưa xử lý.
+
+**Chạy action Photoshop của bạn sau khi xuất**
+
+Action và panel Photoshop chỉ chạy bên trong Photoshop, nên app giao ảnh cho Photoshop làm bước đó:
+
+1. Trong Photoshop: **File → Automate → Create Droplet...**, chọn action, mục **Destination** chọn **Save and Close** (hoặc một thư mục khác), rồi lưu ra một file `.exe`.
+2. Trong CES Studio, tab **Export → Post-Processing**: **After Export** chọn **Mở bằng ứng dụng khác**, dòng **Application** chọn file droplet vừa tạo.
+3. Bấm **Xuất**. Xuất xong cả loạt, app đưa hết ảnh cho droplet, Photoshop tự mở từng tấm, chạy action và lưu lại.
 
 **Nên biết**
 - Thiết lập tự lưu, không cần bấm lưu.

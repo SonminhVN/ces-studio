@@ -15,6 +15,12 @@ Nguồn: OpenCV Zoo, https://github.com/opencv/opencv_zoo (models/pose_estimatio
 Dùng để: Nắn dáng (Develop → Masking → Nắn dáng), tìm 33 điểm khớp và vùng cơ thể của từng người (ai/pose.py). Chạy bằng onnxruntime,
 không có thì OpenCV DNN. Thiếu file -> trang Nắn dáng chỉ còn các cọ nắn tay.
 
+skin_multiclass.onnx — MediaPipe Selfie Multiclass 256×256 (Google), giấy phép Apache-2.0
+Nguồn: https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+Đã chuyển từ TFLite sang ONNX, trọng số float16; giá trị giữ nguyên.
+Dùng để: Auto trắng da và mask "Da" (ai/skin.py), tìm da mặt và da người. Chạy bằng onnxruntime, không có thì OpenCV DNN.
+Thiếu file -> Auto trắng da không có tác dụng.
+
 face_detection_yunet.onnx — mô hình dò mặt YuNet (libfacedetection, Shiqi Yu), giấy phép BSD-3-Clause
 Nguồn: https://github.com/ShiqiYu/libfacedetection.train (onnx/yunet_n_320_320.onnx)
 Dùng để: dò mặt (lọc ảnh, auto crop). Chạy bằng onnxruntime (Windows: GPU qua DirectML khi máy đo thấy có lợi), không có thì cv2.FaceDetectorYN. Thiếu file -> dùng Haar cũ.

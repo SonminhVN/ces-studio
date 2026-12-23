@@ -1,4 +1,4 @@
-"""Cửa sổ chính: trạng thái chung của app, đổi tab, chế độ xử lý, lưu cài đặt, thanh trạng thái, mở và đóng cửa sổ.
+"""Cửa sổ chính: trạng thái chung của app, đổi tab, lưu cài đặt, thanh trạng thái, mở và đóng cửa sổ.
 
 Phần còn lại là các mixin:
     main_layout, main_menus            dựng giao diện, menu, phím tắt
@@ -29,6 +29,7 @@ from autoedit.ui.common import smooth
 from autoedit.ui.common.widgets import _Sig, FilterProxy, PhotoModel, ThumbCache
 from autoedit.ui.culling.collect import CollectMixin
 from autoedit.ui.culling.file_ops import FileOpsMixin
+from autoedit.ui.culling.cam_ftp import CamFtpMixin
 from autoedit.ui.culling.ftp_receive import FtpInMixin
 from autoedit.ui.culling.ingest_ops import IngestMixin
 from autoedit.ui.culling.photo_ops import PhotoOpsMixin
@@ -70,7 +71,7 @@ def save_config(cfg):
 # ================================================================== cửa sổ chính
 
 class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, LiveMixin, GpuMixin, HelpMixin, JobsMixin, PhotoOpsMixin,
-                 FolderMixin, IngestMixin, FtpInMixin, FileOpsMixin, CollectMixin, TetherMixin, PrefsMixin, QMainWindow):
+                 FolderMixin, IngestMixin, FtpInMixin, CamFtpMixin, FileOpsMixin, CollectMixin, TetherMixin, PrefsMixin, QMainWindow):
     APP_TITLE = APP_NAME
 
     def __init__(self):
@@ -94,7 +95,6 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self._init_preview()
         self._build_ui()
         self._shortcuts()
-        self.apply_mode_ui()
         self._fill_ingest_preset()
         accel.configure(self.cfg["app"].get("gpu", False))
         self.apply_prefs()
@@ -104,6 +104,7 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
 
         self.setup_ingest()
         self.setup_ftp_in()
+        self.setup_cam_ftp()
         self._start_timers()
         inc = self.cfg["app"].get("incoming")
         if inc and self.pref("start") == "last" and os.path.isdir(inc):
@@ -119,9 +120,13 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
             # Chạy lọc chỉ xét các ô đã tích: ảnh trùng tắt sẵn (bản cũ tự loại bớt mỗi loạt chụp). Tắt 1 lần cho config cũ
             self.cfg["cull"].update(group_off=True, dup_enabled=True, dup_opt_in=True)
             save_config(self.cfg)
-        if not self.cfg["app"].get("auto_color_off_v2"):
-            # từ bản 2.x: chế độ mặc định không tự chỉnh màu nữa (tắt 1 lần cho config cũ; bật lại vẫn được)
-            self.cfg["app"].update(auto_color=False, auto_color_off_v2=True)
+        old = self.cfg["app"]
+        if "mode" in old:
+            # bản 1.6 bỏ Chế độ xử lý: giữ đúng những gì chế độ cũ đang làm lúc xuất, trừ Auto màu chung (nay là nút FULL AUTO)
+            mode = old.pop("mode")
+            old.update({"full": {"auto_logo": True, "export_on_tag": False}, "manual": {"export_on_tag": False}}.get(mode, {}))
+            for k in ("auto_color", "auto_color_off_v2"):
+                old.pop(k, None)
             save_config(self.cfg)
 
     def _init_workers(self):
@@ -137,7 +142,6 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.bridge.face_gpu.connect(self.on_face_gpu)
         self.n_analyzing = 0
         self.n_exporting = 0
-        self.bursts: dict[str, list] = {}
         self.uploader = ftpup.Uploader(lambda: self.cfg["ftp"], lambda k, s, m: self.bridge.ftp.emit(k, s, m))
         self.uploader.start()
         self.n_ftp = 0
@@ -186,9 +190,6 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.save_timer.timeout.connect(self.autosave)
         self.save_timer.start(2000)
         threading.Thread(target=disk.tidy, daemon=True, name="don-file-tam").start()
-        self.burst_timer = QTimer(self)
-        self.burst_timer.timeout.connect(self.check_bursts)
-        self.burst_timer.start(1000)
         self.status_timer = QTimer(self)
         self.status_timer.timeout.connect(self.update_status)
         self.status_timer.start(700)
@@ -212,57 +213,10 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
     def log(self, msg):
         self.log_box.appendPlainText(time.strftime("%H:%M:%S  ") + msg)
 
-    # ------------------------------------------------------------ chế độ / tuỳ chọn
-    def mode(self):
-        return self.c_mode.currentData()
-
-    def apply_mode_ui(self):
-        """Ô mà chế độ đang chọn không cho đổi: làm mờ và hiện đúng điều đang áp dụng. Lựa chọn của bạn vẫn nằm trong
-        cfg, về lại chế độ cũ là có lại."""
-        m = self.mode()
-        full = m == "full"
-        manual = m == "manual"
-        lock = {"manual": {"auto_color": False, "export_on_tag": False},
-                "full": {"auto_logo": True, "export_on_tag": False}}.get(m, {})
-        for k, key in self.mode_boxes:
-            k.blockSignals(True)
-            k.setEnabled(key not in lock)
-            k.setChecked(bool(lock.get(key, self.cfg["app"].get(key))))
-            k.blockSignals(False)
-        if not self.isVisible():
-            return                      # lúc khởi động: chưa cần báo, và chữ báo sẽ đè lên dòng trạng thái
-        if full:
-            self.statusBar().showMessage("Full Auto: ảnh mới tự lọc. Logo, màu (nếu tích) áp khi bạn bấm Xuất", 5000)
-        elif manual:
-            self.statusBar().showMessage("Thủ công: các ô tự động bị khoá. Khi xuất chỉ áp crop tay, và logo nếu bật", 5000)
-
+    # ------------------------------------------------------------ tuỳ chọn
     def _sort_picked(self):
         self.proxy.set_filter(sort_key=self.c_sort.currentData())
         self.analyze_new(self.model.items)              # xếp theo điểm thì phải chấm điểm trước
-
-    def on_mode_changed(self):
-        self.cfg["app"]["mode"] = self.mode()
-        self.save_cfg()
-        self.apply_mode_ui()
-        self.log("Chế độ: " + self.c_mode.currentText())
-        if self.mode() == "full" and self.catalog:
-            todo = [it for it in self.model.items if it.status in ("new", "ready") and not it.export_path
-                    and not it.extra.get("fa_done") and not it.rejected]
-            if todo:
-                r = QMessageBox.question(self, "Full Auto",
-                                         f"Có {len(todo)} ảnh đã có nhưng chưa qua Full Auto.\n"
-                                         "Lọc luôn các ảnh này không? (chỉ đánh dấu loại, không xuất)\n"
-                                         "(Chọn No: chỉ xử lý ảnh mới đến từ giờ)")
-                if r == QMessageBox.Yes:
-                    for it in sorted(todo, key=lambda i: i.capture):
-                        if it.analysis:
-                            self.fa_feed(it)
-                        else:
-                            self.submit_analysis(it)            # xong thì tự vào hàng lọc (on_analyzed)
-                else:
-                    for it in todo:
-                        it.extra["fa_done"] = True
-        self.refresh_preview()
 
     def on_edit_changed(self, items):
         for it in items:
@@ -360,7 +314,7 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         return self.tabs.currentWidget() is self.culling_page
 
     def on_options_changed(self):
-        self.cfg["app"].update({key: k.isChecked() for k, key in self.mode_boxes if k.isEnabled()})
+        self.cfg["app"].update({key: k.isChecked() for k, key in self.export_boxes})
         self.save_cfg()
         self.refresh_preview()
 
@@ -383,18 +337,9 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.edit_module.flush_save()
         self.autosave(final=True)
         self.catalog = None
-        self.current_path = None
-        self.model.set_items([])
-        self.preview_cache.clear()
-        self.thumbs.cache.clear()
-        self.develop_tab.load_item(None)
-        self.retouch_tab.drop_session()
-        if self.retouch_tab.tab:
-            self.retouch_tab.tab.load_item(None)
+        self.leave_photos()
         if self.in_export():
             self.export_tab.ensure().activate()
-        self.edit_module.load_item(None)
-        self.refresh_preview()
         self.setWindowTitle(APP_NAME)
         self.log("Đã đóng thư mục")
 
@@ -456,7 +401,8 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         live = "BẬT" if timer is not None and timer.isActive() else "tắt"
         folder = self.catalog.folder if self.catalog else "(chưa mở thư mục)"
         self.l_status.setText(f"Chọn {len(sel)} / {n}  ({mb:.1f} MB)   |   Tag {tags} · Loại {rej} · Đã xuất {exp}   |   "
-                              f"Live Ingest: {live}   |   {folder}" + (f"   |   FTP: {self.ftp_state}" if self.ftp_state else ""))
+                              f"Live Ingest: {live}   |   {folder}" + (f"   |   FTP: {self.ftp_state}" if self.ftp_state else "")
+                              + (f"   |   Máy ảnh: {self.cam_state()}" if self.cam_ftp is not None else ""))
         self.cull_panel.set_rejected(rej)
         self._task("an", done, n, f"{done}/{n}" + (f"  (đang {self.n_analyzing})" if self.n_analyzing else ""))
         self._task("ex", self.n_exporting, 0, f"đang xuất {self.n_exporting} · đã xuất {exp}")
@@ -522,6 +468,7 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.stop_tether()
         self.card_watch.stop()
         self.stop_ftp_in(wait=True)
+        self.stop_cam_ftp()
         self.stop_ingest(wait=True)
         if "file_pool" in self.__dict__:
             self.file_pool.waitForDone(60000)           # ghi nốt caption và ảnh đang chép dở

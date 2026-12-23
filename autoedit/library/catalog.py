@@ -52,7 +52,7 @@ class Item:
     score: float | None = None
     cull_ok: bool | None = None
     cull_reason: str = ""
-    auto_reject: bool = False     # Full Auto loại (mờ, trùng loạt...)
+    auto_reject: bool = False     # Chạy lọc loại (mờ, trùng loạt...)
     status: str = "new"           # new / analyzing / ready / exporting / exported / error
     export_path: str = ""
     ftp: str = ""                 # "" / queued / uploading / done / error

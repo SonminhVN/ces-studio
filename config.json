@@ -57,8 +57,6 @@
     "incoming": "",
     "output": "",
     "ref": "",
-    "mode": "partial",
-    "auto_color": false,
     "auto_logo": true,
     "export_on_tag": false,
     "auto_ftp": false,

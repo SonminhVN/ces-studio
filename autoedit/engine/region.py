@@ -12,7 +12,7 @@ from collections import OrderedDict
 import cv2
 import numpy as np
 
-from autoedit.engine import automask, bodyshape, colorprofile, core, cropping, develop, devlocal, flicker, masking, retouch, smartdn
+from autoedit.engine import automask, bodyshape, colorprofile, core, cropping, develop, devlocal, flicker, masking, retouch, skintone, smartdn
 from autoedit.engine import raw as rawlib
 
 LOW = 900              # cạnh dài ảnh nhỏ dùng để tính thống kê và mask
@@ -61,17 +61,54 @@ def _pre_edit(edit):
             or k in ("rotate", "spots", "redeye", "flicker", "flicker_amt", "flicker_even")}
 
 
+class _Memo:
+    """Vài mảnh ảnh vừa hoà với bản Smart Denoise. Kéo các thanh khác (Exposure, Contrast...) thì vùng đang xem không đổi, khỏi hoà lại."""
+    def __init__(self, room=32 << 20):
+        self.got, self.room, self.lock = OrderedDict(), room, threading.Lock()
+
+    def get(self, raw, clean, look, make):
+        """look: những gì làm nên mảnh này ngoài hai ảnh nguồn (mức khử, nét, vân, vị trí cắt)."""
+        k = id(raw), id(clean), look
+        with self.lock:
+            hit = self.got.get(k)
+            if hit is not None and hit[0] is raw and hit[1] is clean:
+                self.got.move_to_end(k)
+                return hit[2]
+        a = make()
+        with self.lock:
+            self.got[k] = raw, clean, a
+            while len(self.got) > 1 and sum(g[2].nbytes for g in self.got.values()) > self.room:
+                self.got.popitem(last=False)
+        return a
+
+    def clear(self):
+        with self.lock:
+            self.got.clear()
+
+
 class _Mix:
     """Ảnh cỡ gốc hoà với bản Smart Denoise, chỉ tính ở vùng được cắt ra: kéo thanh khử nhiễu ở 100% vẫn tức thì."""
-    def __init__(self, raw, clean, dn):
-        self.raw, self.clean, self.dn, self.shape = raw, clean, dn, raw.shape
+    def __init__(self, raw, clean, dn, memo=None):
+        self.raw, self.clean, self.dn, self.shape, self.memo = raw, clean, dn, raw.shape, memo
 
     def __getitem__(self, at):
         ys, xs = at
-        y, x = max(0, ys.start - 5), max(0, xs.start - 5)
-        cut = slice(y, ys.stop + 5), slice(x, xs.stop + 5)
-        out = smartdn.mix(self.raw[cut], self.clean[cut], *self.dn[:2])
-        return out[ys.start - y:ys.stop - y, xs.start - x:xs.stop - x]
+        if self.memo is None:
+            return self._cut(ys, xs)
+        look = *self.dn[:-1], ys.start, ys.stop, xs.start, xs.stop
+        return self.memo.get(self.raw, self.clean, look, lambda: self._cut(ys, xs))
+
+    def _cut(self, ys, xs):
+        m, x = smartdn.MARGIN, max(0, xs.start - smartdn.MARGIN)
+        out = np.empty((ys.stop - ys.start, xs.stop - xs.start, 3), self.raw.dtype)
+
+        def part(y0, y1):
+            y = max(0, ys.start + y0 - m)
+            cut = slice(y, ys.start + y1 + m), slice(x, xs.stop + m)
+            a = smartdn.mix(self.raw[cut], self.clean[cut], *self.dn[:-1])
+            out[y0:y1] = a[ys.start + y0 - y:ys.start + y1 - y, xs.start - x:xs.stop - x]
+        develop.each(develop.bands(*out.shape[:2]), part)
+        return out
 
 
 class Source:
@@ -79,7 +116,7 @@ class Source:
     (uint16). Dùng được từ nhiều luồng."""
     def __init__(self):
         self._raw = self._clean = None
-        self._pre, self._keep = OrderedDict(), 2
+        self._pre, self._keep, self._memo = OrderedDict(), 2, _Memo()
         self._lock = threading.Lock()
 
     def raw(self, key):
@@ -87,6 +124,7 @@ class Source:
             if self._raw is None or self._raw[0] != key:
                 self._raw = self._clean = None
                 self._pre.clear()
+                self._memo.clear()
                 p = key[0]
                 self._raw = (key, _u16(rawlib.develop(p)) if rawlib.is_raw(p) else core.load_u8(p))
             return self._raw[1]
@@ -119,9 +157,9 @@ class Source:
         if raw is None or raw[0] != key:
             return False
         k, dn = self._key(key, edit, auto, tkey, cam), smartdn.key(edit, key[0])
-        if dn and (self._clean is None or self._clean[0] != dn[2]):
+        if dn and (self._clean is None or self._clean[0] != dn[-1]):
             return False
-        return k is None or all(t in self._pre for t in ([(k, None), (k, dn[2])] if dn else [(k, None)]))
+        return k is None or all(t in self._pre for t in ([(k, None), (k, dn[-1])] if dn else [(k, None)]))
 
     def geom(self, key, edit, auto, target, tkey, cfg, cam):
         """-> (ảnh cỡ gốc trước chỉnh màu, bản nhỏ float của nó, ma trận máy còn phải áp hoặc None)."""
@@ -129,13 +167,14 @@ class Source:
         edit = develop.effective(edit)
         k = self._key(key, edit, auto, tkey, cam)
         dn = smartdn.key(edit, key[0])
-        clean = self.clean(dn[2], raw.shape) if dn else None
+        clean = self.clean(dn[-1], raw.shape) if dn else None
         self._keep = 2 if clean is None else 4
         img, low = self._stage(raw, None, key, k, edit, auto, target, cfg, cam)
         if clean is not None:       # bước trước chỉnh màu làm riêng cho hai bản rồi mới hoà: đổi mức khử khỏi tính lại
-            img2, low2 = self._stage(clean, dn[2], key, k, edit, auto, target, cfg, cam)
-            low = smartdn.mix(low, low2, *dn[:2], f=max(low.shape[:2]) / max(raw.shape[:2]))
-            img = _Mix(img, img2, dn)
+            img2, low2 = self._stage(clean, dn[-1], key, k, edit, auto, target, cfg, cam)
+            f = max(low.shape[:2]) / max(raw.shape[:2])
+            low = self._memo.get(low, low2, (*dn[:-1], f), lambda: smartdn.mix(low, low2, *dn[:-1], f=f))
+            img = _Mix(img, img2, dn, self._memo)
         return img, low, cam if k is None else None
 
     def _stage(self, raw, name, key, k, edit, auto, target, cfg, cam):
@@ -162,6 +201,7 @@ class Source:
         with self._lock:
             self._raw = self._clean = None
             self._pre.clear()
+            self._memo.clear()
 
 
 def _pad(edit, long):
@@ -221,12 +261,19 @@ def render(geom, edit, crop, rect, f=1.0, px_scale=1.0, seed=0, regions=None):
     if develop.get(edit, "sharp_amount") and develop.get(edit, "sharp_masking"):
         thr = _threshold(img, cam, edit, f, view)
     rgb = develop.apply_global(rgb, edit, f, view)
-    masks = masking.active(develop.get(edit, "masks"))
-    if masks:
+    masks, skin = masking.active(develop.get(edit, "masks")), skintone.active(edit) and regions and regions.ready("skin")
+    if masks or skin:
         s = View(max(low.shape[:2]), low)
         view.graded = develop.apply_global(low, edit, max(low.shape[:2]) / max(H, W), s)
         view.to_low = (low.shape[1] / W / fx, low.shape[0] / H / fy, px0 * fx, py0 * fy)
         view.regions = regions
+    if skin:
+        seen = regions.map(skintone.PART, low.shape[:2])
+        fix = skintone.measure(view.graded, seen, edit)
+        place = 1 / W / fx, 1 / H / fy, px0 / W, py0 / H
+        rgb = skintone.apply(rgb, edit, view.mask(skintone.MASK, rgb.shape), fix, place)
+        view.graded = skintone.apply(view.graded, edit, seen, fix)
+    if masks:
         rgb = masking.apply(rgb, masks, f, view)
     # bỏ lề, chừa vài điểm cho Sharpening
     k = 8

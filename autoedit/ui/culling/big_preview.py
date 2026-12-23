@@ -106,17 +106,17 @@ def pixmap_hist(pm, side=320):
 
 
 class _Tri(QComboBox):
-    """Combo 3 trạng thái: theo chế độ (None) / Bật (True) / Tắt (False)."""
+    """Combo 3 trạng thái: theo cài đặt chung (None) / Bật (True) / Tắt (False)."""
 
     def __init__(self):
         super().__init__()
-        self.addItem("Theo chế độ", None)
+        self.addItem("Theo cài đặt chung", None)
         self.addItem("Bật", True)
         self.addItem("Tắt", False)
 
     def set_value(self, v, default_on):
         self.blockSignals(True)
-        self.setItemText(0, f"Theo chế độ ({'bật' if default_on else 'tắt'})")
+        self.setItemText(0, f"Theo cài đặt chung ({'bật' if default_on else 'tắt'})")
         self.setCurrentIndex({None: 0, True: 1, False: 2}[v if v in (True, False) else None])
         self.blockSignals(False)
 
@@ -314,7 +314,7 @@ class BigPreview(QWidget):
         f.addRow("Đích màu", self.c_target)
         f.addRow("Gắn logo", self.c_logo)
         v.addLayout(f)
-        note = QLabel("Áp cho mọi ảnh đang chọn. Ưu tiên hơn chế độ chung, dùng cả khi xuất.")
+        note = QLabel("Áp cho mọi ảnh đang chọn. Ưu tiên hơn cài đặt chung, dùng cả khi xuất.")
         note.setWordWrap(True)
         note.setStyleSheet("color:#8a8a8a;font-size:10px")
         v.addWidget(note)
@@ -327,7 +327,7 @@ class BigPreview(QWidget):
         b = QPushButton("Áp preset")
         b.clicked.connect(lambda: self.l_dev.currentItem() and self.apply_dev(self.l_dev.currentItem().text()))
         h.addWidget(b)
-        b = QPushButton("Về theo chế độ")
+        b = QPushButton("Về theo cài đặt chung")
         b.setToolTip("Bỏ mọi tuỳ chọn auto riêng của các ảnh đang chọn")
         b.clicked.connect(self.clear_overrides)
         h.addWidget(b)
@@ -500,7 +500,7 @@ class BigPreview(QWidget):
             b.setChecked(True)
         opts = m.effective()
         e = it.edit or {}
-        self.c_auto.set_value(e.get("auto"), opts["color"])
+        self.c_auto.set_value(e.get("auto"), False)
         self.c_logo.set_value(e.get("logo"), opts["logo"])
         self.c_target.blockSignals(True)
         self.c_target.clear()

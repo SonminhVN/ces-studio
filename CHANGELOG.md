@@ -2,6 +2,32 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.6.0 (23/12/2026)
+
+### Mới
+
+- **FULL AUTO.** Một nút ở trên cùng Quick Develop và trên cùng cột phải tab Develop. AI đo riêng từng ảnh đang chọn rồi tự khử nháy đèn (nếu ảnh bị nháy), đặt tone, làm màu da và khử nhiễu (nếu ảnh có nhiễu). Chỉ đặt thông số, không tự xuất. Một lần hoàn tác trả lại tất cả.
+- **Auto trắng da** trong Color Mixer. AI chỉ tìm da người, kéo về đường skin tone trên vectorscope, rồi chỉnh độ đậm và độ sáng thành da trắng hồng. Hai kiểu **Tự nhiên** và **Beauty**, bốn thanh Mức, Sáng, Hồng, Đậm. Quần áo, nền và ánh sáng chung giữ nguyên. Copy / Sync được sang cả loạt, mỗi ảnh đo riêng.
+- **Máy ảnh gửi ảnh thẳng vào app qua Wi-Fi.** App tự làm máy chủ FTP: **File → Máy ảnh gửi ảnh vào app...** hiện địa chỉ, cổng, tên đăng nhập, mật khẩu để nhập vào máy ảnh. Cùng mạng là ảnh chụp xong hiện ngay trong lưới, không cần phần mềm FTP riêng. Nhiều máy ảnh gửi cùng lúc được. Tethered Capture cũng dùng được kiểu này.
+- **Mask "Da"** trong Masking, để tự chỉnh riêng vùng da.
+- **Nhập preset Lightroom kèm mask**: gradient thẳng, gradient tròn, mask nền.
+
+### Đẹp hơn
+
+- **Smart Denoise đỡ bệt màu** ở ảnh ISO cao: giữ lại độ đậm và chuyển màu mà bản cũ làm phẳng, bỏ các đốm nhỏ AI tự vẽ ra ở nền tối. Thêm thanh **Vân mịn** trả lại một lớp hạt sáng rất nhỏ cho da và vải có chất, không mang hạt màu trở lại. Ảnh đã khử bằng bản cũ sẽ được khử lại khi bạn mở.
+
+### Thay đổi
+
+- Bỏ mục **Chế độ xử lý** (Thủ công / Auto 1 phần / Full Auto) ở tab Culling. **Gắn logo**, **Xuất ngay khi Tag**, **Tự upload FTP sau khi xuất** chuyển sang mục **Xuất & gửi**. Cài đặt cũ được giữ.
+- App không còn tự lọc ảnh mới đến như chế độ Full Auto cũ. Bấm **Chạy lọc** khi cần.
+- Bỏ ô **Auto màu / sáng** chung. **Auto màu** cho từng ảnh vẫn có ở panel Basic.
+
+### Sửa lỗi
+
+- Ingest từ máy chủ FTP: bấm **Dừng**, hoặc mất máy chủ, đúng lúc app đang mở kết nối thì việc chép có thể treo.
+- Xuất vài trăm ảnh rồi mở bằng ứng dụng khác: app chia thành từng nhóm, Windows không còn từ chối vì dòng lệnh quá dài.
+- Đổi sang thư mục khác thì khung xem và tab Develop vẫn giữ ảnh của thư mục trước. Giờ app rời ảnh cũ và chọn sẵn ảnh đầu của thư mục mới.
+
 ## 1.5.1 (23/12/2026)
 
 ### Mượt hơn

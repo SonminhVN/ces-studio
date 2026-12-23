@@ -48,10 +48,12 @@ class Session(QObject):
         m.stop_tether()
         m.act_live.setChecked(False)
         m.stop_ftp_in()
+        m.stop_cam_ftp()
         m.cfg = copy.deepcopy(m.cfg)
         m.cfg.pop("ftp_in", None)
+        m.cfg.pop("cam_ftp", None)
         (m.cfg.get("ingest") or {}).pop("ftp", None)
-        m.cfg["app"].update(auto_advance=False, mode="partial", auto_color=False, auto_logo=False, auto_ftp=False,
+        m.cfg["app"].update(auto_advance=False, auto_logo=False, auto_ftp=False,
                             export_on_tag=False, output=os.path.join(folder(), "_XUAT"), ingest_preset="")
         m.cfg["ftp"] = {**m.cfg.get("ftp", {}), "host": "", "user": "", "password": ""}      # bài học không gửi gì ra ngoài
         m.__dict__.update(save_cfg=lambda: None)             # thiết lập thử trong bài học không ghi xuống đĩa
@@ -140,10 +142,10 @@ class Session(QObject):
         """Đưa các ô ở cột trái, tab Export về đúng thiết lập đang dùng (thật hoặc nháp)."""
         m = self.m
         a = m.cfg["app"]
-        m.c_mode.blockSignals(True)
-        m.c_mode.setCurrentIndex(max(0, m.c_mode.findData(a.get("mode", "partial"))))
-        m.c_mode.blockSignals(False)
-        m.apply_mode_ui()
+        for box, key in m.export_boxes:
+            box.blockSignals(True)
+            box.setChecked(bool(a.get(key)))
+            box.blockSignals(False)
         m.act_adv.setChecked(bool(a.get("auto_advance")))
         m.reload_preset_combo()
         m._fill_ingest_preset()

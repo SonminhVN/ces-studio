@@ -56,7 +56,7 @@ class MenusMixin:
             sm = m.addMenu(text)
             sm.setToolTipsVisible(True)
             sm.aboutToShow.connect(lambda sm=sm, key=key: self.fill_folders(sm, key))
-        for k in ("close", None, "ingest", "ingest_sel", "live", "ftp_get", "ftp_live", "slides", None, "rename", "copyto", "rename_undo",
+        for k in ("close", None, "ingest", "ingest_sel", "live", "cam_ftp", "ftp_get", "ftp_live", "slides", None, "rename", "copyto", "rename_undo",
                   "del_sel", "del_rej", "save_as", "edit_ext", None, "ftp_up", "export", "export_prev", "export_tag", None, "lr_import", "lr_read", None,
                   "page_setup", "print", None, "quit"):
             m.addAction(A[k]) if k else m.addSeparator()

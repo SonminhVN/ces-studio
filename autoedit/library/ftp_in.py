@@ -212,9 +212,11 @@ class Pool:
     def _take(self):
         while True:
             r = self.free.get()
+            if self.quit.is_set():                             # đang dừng: kết nối này có thể chưa mở bao giờ
+                self.free.put(r)
+                raise Stopped
             try:
-                if not self.quit.is_set():
-                    r.alive()
+                r.alive()
                 return r
             except (OSError, EOFError, ftplib.Error):
                 r.close()

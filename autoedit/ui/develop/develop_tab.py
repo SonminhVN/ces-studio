@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt, QThread, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QWidget
 
-from autoedit.engine import ai_tone, denoise, develop as dv, region
+from autoedit.engine import ai_tone, denoise, develop as dv, region, skintone
 from autoedit.ui.common.jobs import FnSignal
 from autoedit.ui.develop.colormatch_ui import ColorMatchMixin
 from autoedit.ui.develop.colorsync_ui import ColorSyncMixin
@@ -28,6 +28,7 @@ from autoedit.ui.develop.panels import PanelsMixin
 from autoedit.ui.develop.render import DRAG_SIDE, RenderMixin, ROI_SIDES
 from autoedit.ui.develop.scope import scope_data
 from autoedit.ui.develop.shape_ui import ShapeMixin
+from autoedit.ui.develop.skin_ui import SkinMixin
 from autoedit.ui.develop.tools import ToolsMixin
 from autoedit.ui.develop.widgets import DEV_CSS, SliderRow
 
@@ -39,7 +40,7 @@ WB_VALUES = {"asshot": (0, 0), "cloudy": (10, 2), "shade": (18, 4), "tungsten": 
 
 
 class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, ShapeMixin, LibraryMixin, LrImportMixin, KeysMixin,
-                 ColorMatchMixin, ColorSyncMixin, FlickerMixin, QWidget):
+                 ColorMatchMixin, ColorSyncMixin, FlickerMixin, SkinMixin, QWidget):
     editChanged = Signal(object)      # list[Item]
     scope_key, scope_show = "scope", True      # vectorscope: khoá lưu trạng thái trong config, mặc định hiện
 
@@ -125,8 +126,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
         self.reload_color_list()
 
     def auto_of(self, it):
-        a = (it.edit or {}).get("auto")
-        return self.main.effective()["color"] if a is None else bool(a)
+        return self.main.item_auto(it)
 
     def load_item(self, it):
         """Đổi sang ảnh khác: lưu ảnh cũ, nạp thiết lập lên thanh kéo, hiện ngay bản có sẵn rồi dựng bản đúng."""
@@ -215,6 +215,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
                 self._quiet(pnl.switch, lambda pnl=pnl: pnl.switch.setChecked(pnl.key not in off))
                 pnl.switch.update()
         self._load_color_rows()
+        self._skin_ui()
 
     def _load_tool_data(self):
         e = self.item.edit or {}
@@ -292,7 +293,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
 
     PREFIX = {"hue_": "HSL Hue", "sat_": "HSL Sat", "lum_": "HSL Lum", "bw_": "B&W Mix", "cg_": "Color Grading",
               "sharp_": "Sharpen", "nr_": "Noise", "vig_": "Vignette", "grain_": "Grain", "cal_": "Calibration",
-              "lens_": "Lens", "defringe_": "Defringe", "sh_": "Nắn dáng", "profile_": "Profile", "pc_": "Curve"}
+              "lens_": "Lens", "defringe_": "Defringe", "sh_": "Nắn dáng", "skin_": "Da", "profile_": "Profile", "pc_": "Curve"}
 
     def _label(self, key, value):
         r = self.rows.get(key)
@@ -327,7 +328,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
             self._show_value(key, value)
             self.smart.set(key, value, dragging)
             return
-        items = self.targets()
+        items = self.smart_targets() if key in skintone.KEYS else self.targets()
         for it in items:
             e = dict(it.edit or {})
             e[key] = value
@@ -345,6 +346,10 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
             self.pcurve.set_edit(e)
         elif key.startswith(("hue_", "sat_", "lum_")):
             self._load_color_rows()
+        elif key in skintone.KEYS:
+            if key == "skin_look":                              # lần sau bấm nút là dùng kiểu này
+                self.main.cfg.setdefault("develop_ui", {})[key] = value
+            self._skin_ui()
         elif key.startswith("cg_") and key.endswith(("_h", "_s")):
             k = key[3:-2]
             for wh in self.wheels.get(k, []):

@@ -24,7 +24,7 @@ from autoedit.ui.common.jobs import FnSignal
 from autoedit.ui.develop.widgets import SliderRow
 from autoedit.ui.prefs import ops
 
-KEYS = ("sd_amt", "sd_sharp", "flicker_amt", "flicker_even")
+KEYS = ("sd_amt", "sd_sharp", "sd_tex", "flicker_amt", "flicker_even")
 EVEN = 60.0                     # mức "Đều sáng" khi tích Smart Deflicker
 IDLE = 60_000                   # hết việc bấy lâu thì đóng tiến trình, trả lại RAM và bộ nhớ card đồ hoạ
 NEED = 600                      # MB: RAM cần cho một ảnh 24 MP lúc cao nhất
@@ -318,6 +318,8 @@ class SmartBox(QWidget):
                   "Kéo tới đâu thấy tới đó, không phải chạy lại.")
         self._row(lay, "sd_sharp", "Phục hồi nét", 100, label_w, "Độ gọn của cạnh sau khi khử nhiễu.\n50 = đúng như AI dựng lại, "
                   "thấp = mềm như ảnh gốc, cao = sắc hơn.")
+        self._row(lay, "sd_tex", "Vân mịn", 100, label_w, "Trả lại hạt mịn của ảnh gốc cho da, vải khỏi bệt như sáp. Chỉ độ sáng, không có đốm màu.\n"
+                  "0 = nhẵn hết, 35 = tự nhiên, cao = có chất phim.")
         h = QHBoxLayout()
         h.setContentsMargins(6, 4, 6, 0)
         self.k_fl = QCheckBox(fl.NAME)
@@ -366,16 +368,16 @@ class SmartBox(QWidget):
         if ref is None:
             self.refresh()
             return
-        a, s = (dv.get(ref.edit, k) for k in KEYS[:2])
-        same = a > 0 and all(dv.get(i.edit, "sd_amt") == a and dv.get(i.edit, "sd_sharp") == s for i in items)
+        want = {k: dv.get(ref.edit, k) for k in KEYS[:3]}
+        same = want["sd_amt"] > 0 and all(dv.get(i.edit, k) == v for i in items for k, v in want.items())
         if same and self.main.sdn.skip.get(ref.path):       # đã huỷ / lỗi: bấm là chạy lại
             self.main.sdn.fill(items, again=True)
         elif same:
             self.write(items, {"sd_amt": 0.0}, "Tắt Smart Denoise", False)
         else:
-            if not a:
-                a, s = float(self._ui().get("sd_amt", LEVEL)), float(self._ui().get("sd_sharp", 50.0))
-            self.write(items, {"sd_amt": a, "sd_sharp": s}, "Smart Denoise", False)
+            if not want["sd_amt"]:
+                want = {k: float(self._ui().get(k, LEVEL if k == "sd_amt" else dv.DEFAULTS[k])) for k in want}
+            self.write(items, want, "Smart Denoise", False)
             self.main.sdn.fill(items, again=True)
         self.refresh()
 
@@ -419,6 +421,7 @@ class SmartBox(QWidget):
         self.b_dn.setText("Smart Denoise" + n)
         self.b_dn.setChecked(on)
         self.rows["sd_sharp"].setEnabled(on)
+        self.rows["sd_tex"].setEnabled(on)
         self.k_fl.setChecked(dv.get(e, "flicker_amt") > 0 or dv.get(e, "flicker_even") > 0)
         for w in (self.b_dn, self.k_fl, self.rows["sd_amt"], self.rows["flicker_amt"], self.rows["flicker_even"]):
             w.setEnabled(ref is not None)

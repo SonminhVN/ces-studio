@@ -14,7 +14,7 @@ from PySide6.QtCore import QObject, QSize, Qt, QThread, QThreadPool, QTimer
 from PySide6.QtWidgets import (QCheckBox, QGridLayout, QHBoxLayout, QListWidget, QListWidgetItem, QMenu, QVBoxLayout, QWidget)
 
 from autoedit import quiet, sysmem
-from autoedit.ai import pose, segment
+from autoedit.ai import pose, segment, skin
 from autoedit.engine import automask, bodyshape, develop as dv
 from autoedit.ui.common import theme
 from autoedit.ui.common.jobs import FnJob, FnSignal
@@ -23,7 +23,7 @@ from autoedit.ui.develop.widgets import ColorWheel, GRADIENTS, SliderRow, cap_la
 NEED = 800                      # MB: RAM cần khi nhận diện một ảnh (máy ít RAM nạp mô hình kiểu gọn hơn: 600)
 IDLE = 60_000                   # hết việc bấy lâu thì trả lại bộ nhớ của mô hình
 
-PART_NAMES = {"subject": "Chủ thể", "background": "Nền", "sky": "Bầu trời", "linear": "Linear Gradient", "radial": "Radial Gradient",
+PART_NAMES = {"subject": "Chủ thể", "background": "Nền", "skin": "Da", "sky": "Bầu trời", "linear": "Linear Gradient", "radial": "Radial Gradient",
               "brush": "Brush", "color_range": "Dải màu", "lum_range": "Dải sáng"}
 # (khoá, tên, nhỏ nhất, lớn nhất, bước, số lẻ, màu rãnh), theo nhóm như Lightroom
 LOCAL_ROWS = {
@@ -43,15 +43,9 @@ PART_ROWS = (("shift", "Nở / co mép", -100, 100, 0, automask.KINDS), ("feathe
              ("smooth", "Smoothness", 0, 100, 50, ("lum_range",)), ("tol", "Độ rộng màu", 0, 100, 50, ("color_range",)))
 
 
-def ai_kinds(edit):
-    """Các vùng AI mà thiết lập này cần."""
-    return {p["type"] for m in dv.get(dv.effective(edit), "masks") or [] if m.get("on", True)
-            for p in m.get("parts", []) if p.get("type") in automask.KINDS}
-
-
 def ai_missing(it, shape=False):
     """Những gì ảnh này cần AI làm mà chưa có: các vùng của Masking, "shape" = đo dáng người (shape=True: đo dù chưa kéo thanh nào)."""
-    out = [k for k in ai_kinds(it.edit) if automask.find(it.path, k) is None]
+    out = [k for k in automask.needed(it.edit) if automask.find(it.path, k) is None]
     if (shape or bodyshape.needs_ai(it.edit)) and bodyshape.find(it.path) is None:
         out.append("shape")
     return out
@@ -60,6 +54,7 @@ def ai_missing(it, shape=False):
 def _release():
     segment.release()
     pose.release()
+    skin.release()
 
 
 class MaskService(QObject):
@@ -184,6 +179,7 @@ class MaskService(QObject):
                 dt.request(False)
                 dt.mask_note()
                 dt._shape_ui()
+                dt._skin_ui()
         self._next()
         if self.now is None:
             self.idle.start(0 if sysmem.small() else IDLE)
@@ -253,19 +249,20 @@ class MaskMixin:
         return w
 
     def _mask_new_buttons(self):
-        """Hai nút lớn Chủ thể / Nền ở trên (dùng nhiều nhất), các cách chọn vùng khác ở dưới."""
+        """Ba nút lớn Chủ thể / Nền / Da ở trên (dùng nhiều nhất), các cách chọn vùng khác ở dưới."""
         g = QGridLayout()
         g.setContentsMargins(6, 2, 6, 0)
         g.setSpacing(4)
         self.mask_btns = {}
         for i, (k, ico, tip) in enumerate((("subject", "person", "AI tìm người trong ảnh, rồi chỉnh màu và ánh sáng riêng cho họ"),
-                                           ("background", "background", "Mọi thứ phía sau chủ thể: làm tối nền, bớt màu nền..."))):
+                                           ("background", "background", "Mọi thứ phía sau chủ thể: làm tối nền, bớt màu nền..."),
+                                           ("skin", "face", "AI tìm da mặt, tay, chân của mọi người trong ảnh"))):
             b = self._btn(PART_NAMES[k], lambda _=False, k=k: self.pick_region(k), tip)
             b.setIcon(theme.icon(ico, 18))
             b.setIconSize(QSize(18, 18))
             b.setMinimumHeight(34)
             b.setCheckable(True)
-            g.addWidget(b, 0, i * 3, 1, 3)
+            g.addWidget(b, 0, i * 2, 1, 2)
             self.mask_btns[k] = b
         for i, (k, t, tip) in enumerate((("sky", "Bầu trời", "AI tìm bầu trời"), ("brush", "Brush (K)", "Tô vùng bằng cọ"),
                                          ("linear", "Linear (M)", "Linear Gradient: kéo trên ảnh"),
@@ -347,7 +344,7 @@ class MaskMixin:
     def mask_note(self):
         """Dòng chữ dưới các nút: AI đang làm gì."""
         it, svc = self.item, self.main.masks
-        kinds = ai_kinds(it.edit) if it else ()
+        kinds = automask.needed(it.edit) if it and self._masks() else ()
         if kinds and svc.busy(it.path):
             text = "AI đang tìm chủ thể…"
         elif it and it.path in svc.failed:

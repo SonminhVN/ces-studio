@@ -87,6 +87,8 @@ def chapters(m):
                  ("Chọn thư mục Live", "Chọn thư mục mà máy ảnh hoặc máy chủ FTP đang đổ ảnh vào.", lambda: btn("live_dir")),
                  ("Cài đặt Live Ingest", "Nhiều máy ảnh, mỗi máy một thư mục con: gộp chung theo giờ chụp, hoặc mỗi máy một tab riêng. "
                                          "Chọn cách xử lý khi ảnh trùng tên.", lambda: btn("live_set")),
+                 ("Máy ảnh gửi ảnh vào app", "Máy ảnh có Wi-Fi gửi thẳng vào máy tính, không cần phần mềm khác. App hiện địa chỉ, cổng, tên đăng nhập, mật khẩu; "
+                                             "nhập vào mục FTP của máy ảnh, hai máy cùng một mạng là chụp xong ảnh hiện trong lưới.", lambda: btn("cam_ftp")),
                  ("Nhận ảnh từ máy chủ FTP", "Nối thẳng tới máy chủ FTP, chọn thư mục trên đó. Ảnh mới tự tải về và hiện trong lưới suốt buổi chụp. Chỉ cần tải một lượt thì dùng Ingest. "
                                              "App chỉ đọc, không xoá gì trên máy chủ.", lambda: btn("ftp_get")),
                  ("Preset khi nhập", "Chọn một preset màu ở đây, mọi ảnh mới vào được áp ngay. Hợp khi cả buổi chụp cùng một điều kiện ánh sáng.",
@@ -158,6 +160,8 @@ def chapters(m):
             {"title": "Quick Develop", "target": lambda: m.lp_qd, "prepare": qd, "also": pv,
              "text": "Chỉnh nhiều ảnh cùng lúc mà không phải rời Culling. Các nút cộng trừ thêm vào mức đang có của từng ảnh.",
              "learn": "Panel trái", "items": [
+                 ("FULL AUTO", "Một nút làm hết: khử nháy đèn nếu có, AI Auto Tone, màu da trắng hồng, khử nhiễu nếu ảnh có nhiễu. AI đo riêng từng ảnh. "
+                               "Không tự xuất: bạn xem lại rồi mới xuất.", lambda: m.quick_dev.b_full),
                  ("Áp cho", "Ảnh đang chọn, hoặc tất cả ảnh đang hiện trên lưới (theo bộ lọc).", lambda: m.quick_dev.c_scope),
                  ("Saved Preset", "Chọn một preset màu, áp ngay cho các ảnh.", lambda: m.quick_dev.c_preset),
                  ("White Balance", "Như lúc chụp, tự động, hoặc theo loại đèn. Mở rộng để có thêm Temp (ấm, lạnh) và Tint (xanh, hồng).",
@@ -169,9 +173,9 @@ def chapters(m):
                  ("Smart Denoise", "Khử nhiễu cả loạt ngay ở Culling: chọn ảnh, bấm một lần. AI khử nhiễu rồi bù nét lại cho từng ảnh ở nền, "
                                    "ánh sáng và màu của từng ảnh giữ nguyên. Ảnh sạch thì app tự bỏ qua.",
                   lambda: m.quick_dev.smart.b_dn, lambda: (shot(m, "noise"), m.b_edit.setChecked(True), m.quick_dev.smart.b_dn.click())),
-                 ("Mức khử, Phục hồi nét", "Hai thanh lấy tấm đầu trong nhóm làm mẫu: kéo cho tấm đó, các tấm còn lại nhận đúng con số ấy. "
+                 ("Mức khử, Phục hồi nét, Vân mịn", "Ba thanh lấy tấm đầu trong nhóm làm mẫu: kéo cho tấm đó, các tấm còn lại nhận đúng con số ấy. "
                                            "Kéo lại lúc nào cũng được, không phải chạy lại AI.",
-                  lambda: [m.quick_dev.smart.rows["sd_amt"], m.quick_dev.smart.rows["sd_sharp"]]),
+                  lambda: [m.quick_dev.smart.rows[k] for k in ("sd_amt", "sd_sharp", "sd_tex")]),
                  ("Smart Deflicker", "Tích ô này để khử nháy đèn LED trước khi khử nhiễu. App tự dò: ảnh nào không nháy thì bỏ qua. "
                                      "Thanh <b>Khử nháy</b> chỉnh mạnh nhẹ, 100 là đúng mức đo được.",
                   lambda: [m.quick_dev.smart.k_fl, m.quick_dev.smart.rows["flicker_amt"]]),
@@ -181,19 +185,14 @@ def chapters(m):
                   lambda: [m.quick_dev.k_live_preset, m.quick_dev.c_live_preset, m.quick_dev.k_live_tone]),
                  ("Hoàn tác", "Lùi lại lần áp gần nhất, tối đa 20 lần.", lambda: m.quick_dev.b_undo)]},
         ]},
-        {"title": "Chế độ xử lý và Tác vụ", "steps": [
-            {"title": "Chế độ xử lý", "target": lambda: quick_box(m, "mode"), "hands": False,
-             "prepare": lambda: (m.b_edit.setChecked(False), shot(m, "ok"), quick(m, "mode")),
-             "text": "App tự làm bao nhiêu phần cho mỗi ảnh.", "learn": "Ba chế độ", "items": [
-                 ("Ba chế độ", "<b>Thủ công</b>: bạn quyết hết. <b>Auto 1 phần</b>: chỉ những ô bạn bật bên dưới. "
-                               "<b>Full Auto</b>: tự lọc ảnh mới và gắn logo khi xuất, rồi chờ bạn duyệt và xuất. Ô nào không dùng ở chế độ đang chọn thì xám đi.", lambda: m.c_mode),
-                 ("Auto màu", "Kéo màu, sáng về màu mặc định của app hoặc preset màu bạn chọn. Mặc định tắt.", lambda: m.k_color),
+        {"title": "Xuất & gửi, Tác vụ", "steps": [
+            {"title": "Xuất & gửi", "target": lambda: quick_box(m, "export"), "hands": False,
+             "prepare": lambda: (m.b_edit.setChecked(False), shot(m, "ok"), quick(m, "export")),
+             "text": "Mở tab Export, xuất các ảnh đã Tag, chép file gốc sang thư mục khác (<b>Ctrl+Y</b>), gửi FTP. "
+                     "<b>Ctrl+Shift+E</b> xuất ngay theo thiết lập lần trước.", "learn": "Chép ảnh sang thư mục khác", "items": [
                  ("Gắn logo", "Tự gắn logo CES khi xuất. Chỉnh vị trí, cỡ logo trong Cài đặt.", lambda: m.k_logo),
                  ("Xuất ngay khi Tag", "Bấm T là ảnh được xuất luôn. Hợp khi cần đăng ngay trong trận.", lambda: m.k_ontag),
-                 ("Tự gửi FTP", "Xuất xong là gửi lên máy chủ đã khai báo.", lambda: m.k_ftp)]},
-            {"title": "Xuất & gửi", "target": lambda: quick_box(m, "export"), "prepare": lambda: quick(m, "export"), "hands": False,
-             "text": "Mở tab Export, xuất các ảnh đã Tag, chép file gốc sang thư mục khác (<b>Ctrl+Y</b>), gửi FTP. "
-                     "<b>Ctrl+Shift+E</b> xuất ngay theo thiết lập lần trước.", "learn": "Chép ảnh sang thư mục khác"},
+                 ("Tự upload FTP sau khi xuất", "Xuất xong là gửi lên máy chủ đã khai báo.", lambda: m.k_ftp)]},
             {"title": "Tác vụ", "target": lambda: m.lp_tasks, "prepare": lambda: expand(m.lp_tasks), "hands": False,
              "text": "Tiến độ phân tích, xuất, FTP và nhật ký. Có gì trục trặc thì xem dòng cuối ở đây trước."},
             {"title": "Cài đặt", "target": lambda: quick_box(m, "settings"), "prepare": lambda: quick(m, "settings"), "hands": False,

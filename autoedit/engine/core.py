@@ -60,8 +60,8 @@ DEFAULT_CONFIG = {
              # + nội dung, False = loạt chụp chỉ theo giờ; giữ dup_keep / keep_per_burst ảnh tốt nhất mỗi nhóm
              "dup_enabled": True, "dup_sensitivity": "medium", "dup_window": 0.7, "dup_keep": 1,
              "group_off": True, "stack": True},
-    "app": {"incoming": "", "output": "", "ref": "", "preset": "", "mode": "partial",
-            "auto_color": False, "auto_logo": True, "export_on_tag": False,
+    "app": {"incoming": "", "output": "", "ref": "", "preset": "",
+            "auto_logo": True, "export_on_tag": False,
             "auto_ftp": False, "analyze_open": False, "workers": 0, "ram_limit": 0, "cache_dir": "", "cache_gb": 10, "thumb_size": 180,
             "tours_on": True, "tours_seen": []},          # hướng dẫn trực quan cho người mới (đã xem module nào)
     "ftp": {"host": "", "port": 21, "user": "", "password": "", "remote_dir": "/", "tls": False,

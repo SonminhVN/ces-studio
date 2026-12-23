@@ -1,11 +1,10 @@
-"""Cửa sổ chính, phần công việc nền: phân tích ảnh, Full Auto (lọc + loạt chụp), Lọc ảnh, xuất file, upload FTP.
+"""Cửa sổ chính, phần công việc nền: phân tích ảnh, Lọc ảnh (gồm loạt chụp), xuất file, upload FTP.
 
 JobsMixin được MainWindow kế thừa."""
 from __future__ import annotations
 
 import os
 import shutil
-import time
 
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QProcess, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -30,6 +29,7 @@ def _file_sig(path):
         return None
 
 
+AUTO_NAMES = {"tone": "AI Auto Tone", "mix": "Color Mixer Auto", "full": "FULL AUTO"}       # các nút Auto của Quick Develop
 GROUP_KEYS = ("group", "group_n", "group_best", "stack_top", "stack_t", "stack_i", "stack_man")
 CANCELLED = "__cancelled__"      # mã lỗi riêng: người dùng huỷ xuất (không phải lỗi)
 
@@ -68,6 +68,7 @@ class JobsMixin:
                 ("cp", self.n_files("cp"), "Đang chép ảnh", "Đã chép", True),
                 ("tone", self._quick_busy("tone"), "AI Auto Tone đang chạy", "AI Auto Tone xong", True),
                 ("mix", self._quick_busy("mix"), "Color Mixer Auto đang chạy", "Color Mixer Auto xong", True),
+                ("full", self._quick_busy("full"), "FULL AUTO đang đo từng ảnh", "FULL AUTO xong", True),
                 ("flk", self.flicker.busy(), "Đang dò nháy đèn", "Đã dò nháy đèn", True),
                 ("csync", self.develop_tab.csync_busy(), "Đang so màu giữa các ảnh", "Đã đồng bộ màu", True),
                 ("sdn", self.sdn.busy(), self.sdn.verb(), "Smart Denoise xong", True),
@@ -105,9 +106,9 @@ class JobsMixin:
                     svc.waiters = []
             n = sum(1 for f in list(self.__dict__.get("_ex_futs", {}).values()) if f.cancel())
             self.log(f"Huỷ xuất: bỏ {n} ảnh chưa xử lý" + (" (ảnh đang xử lý dở sẽ xuất nốt)" if self.n_exporting > n else ""))
-        elif key in ("tone", "mix"):
+        elif key in AUTO_NAMES:
             n = sum(q.stop(key) for q in self._quick_devs)
-            self.log(f"Huỷ {'AI Auto Tone' if key == 'tone' else 'Color Mixer Auto'}: bỏ {n} ảnh chưa tính (ảnh đã tính xong vẫn được áp)")
+            self.log(f"Huỷ {AUTO_NAMES[key]}: bỏ {n} ảnh chưa tính (ảnh đã tính xong vẫn được áp)")
         elif key == "flk":
             self.log(f"Huỷ dò nháy đèn: bỏ {self.flicker.cancel()} ảnh chưa dò")
         elif key == "csync":
@@ -142,8 +143,8 @@ class JobsMixin:
 
     def analyze_now(self):
         """Có phân tích AI (nét, mặt, mắt, bố cục) ngay khi ảnh vào app không. Việc này nặng, nên chỉ làm khi có chỗ dùng ngay:
-        Full Auto đang lọc ảnh mới, lưới đang xếp theo điểm, hoặc người dùng bật trong Cài đặt. Còn lại chờ tới lúc bấm Chạy lọc."""
-        return self.mode() == "full" or self.proxy.sort_key == "score" or self.cfg["app"].get("analyze_open", False)
+        lưới đang xếp theo điểm, hoặc người dùng bật trong Cài đặt. Còn lại chờ tới lúc bấm Chạy lọc."""
+        return self.proxy.sort_key == "score" or self.cfg["app"].get("analyze_open", False)
 
     def analyze_new(self, items, force=False):
         """Phân tích các ảnh chưa có kết quả. force: người dùng yêu cầu. -> số ảnh đưa vào hàng chờ."""
@@ -242,38 +243,8 @@ class JobsMixin:
         it.extra["faces"] = res["faces"]
         if it.status == "analyzing":
             it.status = "exported" if it.export_path else "ready"
-        if self.mode() == "full" and not it.export_path and not it.extra.get("fa_done"):
-            self.fa_feed(it)
 
-    # ------------------------------------------------------------ Full Auto: lọc + loạt chụp
-    def fa_feed(self, it):
-        """Gom ảnh vào nhóm (loạt chụp / ảnh lặp). Ảnh phân tích xong không theo thứ tự chụp, nên giữ
-        nhiều nhóm mở cho mỗi máy; nhóm chốt khi không có ảnh mới nhập vào một lúc."""
-        c = self.cfg["cull"]
-        if cull.group_mode(c) == "off":
-            self.fa_decide([it])
-            return
-        groups = self.bursts.setdefault(it.camera or "?", [])
-        for g in groups:
-            if any(cull.same_group(p, it, c) for p in g["items"]):
-                g["items"].append(it)
-                g["t"] = time.time()
-                return
-        groups.append({"items": [it], "t": time.time()})
-
-    def check_bursts(self):
-        now = time.time()
-        c = self.cfg["cull"]
-        wait = max(2.5, c.get("dup_window", 1.0) + 1.5) if c.get("dup_enabled") else 2.5
-        for cam in list(self.bursts):
-            groups = self.bursts[cam]
-            for g in list(groups):
-                if now - g["t"] > wait:
-                    groups.remove(g)
-                    self.fa_decide(g["items"])
-            if not groups:
-                del self.bursts[cam]
-
+    # ------------------------------------------------------------ nhóm ảnh lặp, loạt chụp
     def _group_reason(self, n, keep):
         if self.cfg["cull"].get("dup_enabled"):
             return f"ảnh lặp (nhóm {n} ảnh, giữ {keep} tấm tốt nhất)"
@@ -313,27 +284,6 @@ class JobsMixin:
             for it in ok:
                 it.extra["group_best"] = True
         return ok
-
-    @steady
-    def fa_decide(self, items):
-        """Chốt giữ / loại cho ảnh mới. Không tự xuất: người dùng xem lại rồi tự bấm Xuất."""
-        keep = cull.keep_count(self.cfg["cull"])
-        ok = []
-        for it in items:
-            it.extra["fa_done"] = True
-            if it.reject:
-                continue
-            if not it.cull_ok:
-                it.auto_reject = True
-            else:
-                ok.append(it)
-        ok = self._mark_group(items, ok, keep)
-        for it in items:
-            self.model.changed(it.path)
-        n_rej = len(items) - len(ok)
-        if len(items) > 1 or n_rej:
-            kind = "nhóm ảnh lặp" if self.cfg["cull"].get("dup_enabled") else "loạt"
-            self.log(f"Full Auto: {kind} {len(items)} ảnh → giữ {len(ok)}, loại {n_rej}")
 
     # ------------------------------------------------------------ lọc ảnh theo yêu cầu (hộp thoại Lọc ảnh)
     def on_sig(self, path, sig):
@@ -794,7 +744,7 @@ class JobsMixin:
         edit = it.edit if es["use_edit"] else {}
         if not es["use_sdn"]:
             edit = {k: v for k, v in (edit or {}).items() if k != "sd_amt"}
-        auto = es["use_edit"] and self.item_auto(it, opts)
+        auto = es["use_edit"] and self.item_auto(it)
         mark, logo = None, False
         if es["watermark_on"]:
             if es["watermark"] == "auto":
@@ -935,7 +885,7 @@ class JobsMixin:
         if batch.get("after") == "explorer" and batch["dirs"]:
             QDesktopServices.openUrl(QUrl.fromLocalFile(batch["dirs"][-1]))
         elif batch.get("after") == "app" and batch.get("app") and batch["files"]:
-            if not QProcess.startDetached(batch["app"], batch["files"]):
+            if not all([QProcess.startDetached(batch["app"], some) for some in exporter.handfuls(batch["files"])]):
                 self.log(f"Không mở được ứng dụng {batch['app']}")
 
     # ------------------------------------------------------------ FTP

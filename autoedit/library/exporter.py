@@ -504,3 +504,16 @@ def summary(es):
 
 __all__ = ["EXPORT_DEFAULTS", "BUILTIN_PRESETS", "RENAME_TEMPLATES", "NAME_VARS", "FORMATS", "LOSSY", "settings", "export_dir",
            "file_name", "unique_path", "output_scale", "output_sharpen", "filter_exif", "encode", "write", "summary"]
+
+
+def handfuls(files, room=30000):
+    """Chia danh sách file để đưa cho ứng dụng khác: Windows chỉ nhận dòng lệnh dài 32767 ký tự, vài trăm ảnh là quá."""
+    some, n = [], 0
+    for f in files:
+        if some and n + len(f) + 3 > room:
+            yield some
+            some, n = [], 0
+        some.append(f)
+        n += len(f) + 3                                # hai dấu nháy và một khoảng trắng
+    if some:
+        yield some

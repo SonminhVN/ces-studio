@@ -46,11 +46,28 @@ class FolderMixin:
             pass
 
     # ------------------------------------------------------------ mở thư mục
+    def leave_photos(self):
+        """Rời thư mục đang mở: không tab nào còn giữ ảnh của nó (chỉnh tiếp vào ảnh đó là chỉnh vào chỗ không ai lưu)."""
+        self.current_path = None
+        self.model.set_items([])
+        self.preview_cache.clear()
+        self.thumbs.cache.clear()
+        self.develop_tab.load_item(None)
+        self.retouch_tab.drop_session()
+        if self.retouch_tab.tab:
+            self.retouch_tab.tab.load_item(None)
+        self.edit_module.load_item(None)
+        self.refresh_preview()
+
+    def pick_first(self):
+        """Chưa chọn ảnh nào mà lưới đã có ảnh: chọn ảnh đầu, để khung xem và Develop không trống."""
+        if self.current_item() is None and self.proxy.rowCount():
+            self.view.setCurrentIndex(self.proxy.index(0, 0))
+
     def open_folder(self, folder):
         """Mở thư mục làm việc. Đọc catalog và quét file chạy ở luồng nền, kết quả về dần qua _handle()."""
         self.stop_tether()
         self.caption_bar.save()
-        self.retouch_tab.drop_session()
         old, self.catalog = self.catalog, None
         self._fgen += 1
         gen, prev = self._fgen, self._fthread
@@ -60,10 +77,7 @@ class FolderMixin:
         if not self.cfg["app"].get("output"):
             self.cfg["app"]["output"] = os.path.join(folder, "_XUAT")
         self.save_cfg()
-        self.model.set_items([])
-        self.thumbs.cache.clear()
-        self.preview_cache.clear()
-        self.bursts.clear()
+        self.leave_photos()
         self.setWindowTitle(f"{self.APP_TITLE} — {folder}")
         self._opening = {"total": 0, "done": 0, "items": [], "wait": [], "folder": folder}
         out, recursive = self.cfg["app"].get("output"), self.live_cfg().get("subdirs") != "top"
@@ -190,6 +204,7 @@ class FolderMixin:
         if self.catalog:
             self.apply_live_mode()
             self.act_live.setChecked(True)
+            self.pick_first()
 
     def stop_folder_io(self, wait=False):
         """Bỏ việc đọc đang dở (đóng thư mục / thoát app). wait: chờ ghi xong catalog cũ."""
@@ -284,6 +299,7 @@ class FolderMixin:
             self.log(f"Live Ingest: {it.name} vừa được chép đè (ảnh mới cùng tên) — đã đọc lại")
         if ready:
             items = self.ingest([], ready)
+            self.pick_first()                          # ảnh đầu tiên của buổi chụp
             if self.tether is not None:
                 self.tether.arrived(items)
             if items:

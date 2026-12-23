@@ -77,7 +77,7 @@ class SelectMixin:
         for it in items:
             it.tag = val
         self._touch(items)
-        if val and self.mode() == "partial" and self.k_ontag.isChecked():
+        if val and self.k_ontag.isChecked():
             self.export_items([i for i in items if not i.rejected])
 
     def toggle_reject_selected(self):

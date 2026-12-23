@@ -25,7 +25,6 @@ from autoedit.ui.develop.mask_ui import MaskService
 from autoedit.ui.develop.smartdn_ui import DenoiseService
 from autoedit.ui.export.export_tab import ExportPage
 
-MODES = [("manual", "Thủ công"), ("partial", "Auto 1 phần"), ("full", "Full Auto")]
 SHOW = [("all", "Tất cả"), ("tagged", "Đã Tag"), ("untagged", "Chưa Tag"), ("good", "Ảnh đạt (không bị loại)"),
         ("rejected", "Bị loại"), ("groups", "Nhóm ảnh lặp / loạt chụp"),
         ("flicker", "Bị nháy đèn (flicker), chưa khử"), ("exported", "Đã xuất"), ("notexported", "Chưa xuất"), ("error", "Lỗi"),
@@ -35,7 +34,7 @@ SORTS = [("capture", "Giờ chụp"), ("name", "Tên file"), ("ingest", "Thứ t
 
 # lệnh -> biểu tượng trên nút ở cột trái
 ACT_ICONS = {
-    "open": "folder", "ingest": "ingest", "live": "live", "live_dir": "folder", "live_set": "tune", "ftp_get": "ftp_in",
+    "open": "folder", "ingest": "ingest", "live": "live", "live_dir": "folder", "live_set": "tune", "ftp_get": "ftp_in", "cam_ftp": "camera",
     "copyto": "copy_to", "caption": "pencil", "export": "export", "export_prev": "export", "del_rej": "trash",
     "export_tag": "flag_on", "ftp_up": "cloud_up", "ftp_set": "tune", "cull": "filter", "eyes": "eye",
     "preset": "palette", "camcal": "camera", "settings": "gear"}
@@ -92,6 +91,8 @@ class MainLayout:
             tip="Chọn thư mục để theo dõi ảnh mới (vd thư mục máy chủ FTP nhận ảnh từ máy ảnh)")
         act("live_set", "Cài đặt Live Ingest...", self.live_settings,
             tip="Thư mục con (nhiều máy ảnh), ảnh trùng tên, preset áp khi nhập")
+        act("cam_ftp", "Máy ảnh gửi ảnh vào app...", self.open_cam_ftp,
+            tip="App tự làm máy chủ FTP: hiện địa chỉ, cổng, tên đăng nhập, mật khẩu để nhập vào máy ảnh. Cùng mạng là ảnh về thẳng app")
         act("ftp_get", "Nhận ảnh từ máy chủ FTP...", self.receive_ftp,
             tip="Kết nối máy chủ FTP, chọn thư mục, ảnh mới trên đó tự tải về và hiện ngay trong lưới")
         self.act_ftp_in = act("ftp_live", "Đang nhận ảnh từ FTP", self.toggle_ftp_in, checkable=True,
@@ -251,7 +252,7 @@ class MainLayout:
         cbl.addWidget(self.cull_panel.runbar)
         self.lp_cull = lpanel("cull", "Lọc hỗ trợ (Assisted Culling)", cp_box)
         self.quick_dev = QuickDevelop(self)
-        self.lp_qd = lpanel("qd", "Quick Develop", self.quick_dev, False)
+        self.lp_qd = lpanel("qd", "Quick Develop", self.quick_dev)
         self.lp_tasks = lpanel("tasks", "Tác vụ", tasks)
         left.setMinimumWidth(298)
 
@@ -279,9 +280,8 @@ class MainLayout:
         ql.setContentsMargins(2, 2, 2, 6)
         ql.setSpacing(0)
         self.quick_secs = {}
-        self._quick_section(ql, "import", "Nhập ảnh", ("open", "ingest", "live", "live_dir", "live_set", "ftp_get")).addWidget(self._ui_ingest_preset())
-        self._quick_section(ql, "export", "Xuất & gửi", ("export", "export_tag", "copyto", "ftp_up", "ftp_set"))
-        self._quick_section(ql, "mode", "Chế độ xử lý").addWidget(self._ui_mode())
+        self._quick_section(ql, "import", "Nhập ảnh", ("open", "ingest", "live", "live_dir", "live_set", "cam_ftp", "ftp_get")).addWidget(self._ui_ingest_preset())
+        self._quick_section(ql, "export", "Xuất & gửi", ("export", "export_tag", "copyto", "ftp_up", "ftp_set")).addWidget(self._ui_export_auto())
         colors = self._ui_auto_color()
         self._quick_section(ql, "settings", "Cài đặt", ("settings",))
         ql.addStretch(1)
@@ -328,28 +328,19 @@ class MainLayout:
         h.addWidget(c, 1)
         return w
 
-    def _ui_mode(self):
-        """Chế độ xử lý và các việc tự động đi kèm."""
+    def _ui_export_auto(self):
+        """Những việc app tự làm quanh lúc xuất ảnh."""
         w = QWidget()
         v = QVBoxLayout(w)
         v.setContentsMargins(14, 2, 10, 4)
         v.setSpacing(5)
-        app = self.cfg["app"]
-        self.c_mode = QComboBox()
-        for k, text in MODES:
-            self.c_mode.addItem(text, k)
-        self.c_mode.setCurrentIndex(max(0, self.c_mode.findData(app.get("mode", "partial"))))
-        self.c_mode.currentIndexChanged.connect(self.on_mode_changed)
-        v.addWidget(self.c_mode)
-        self.k_color = QCheckBox("Auto màu / sáng")
         self.k_logo = QCheckBox("Gắn logo")
         self.k_ontag = QCheckBox("Xuất ngay khi Tag")
         self.k_ftp = QCheckBox("Tự upload FTP sau khi xuất")
-        self.mode_boxes = ((self.k_color, "auto_color"), (self.k_logo, "auto_logo"),
-                           (self.k_ontag, "export_on_tag"), (self.k_ftp, "auto_ftp"))
-        for box, key in self.mode_boxes:
+        self.export_boxes = (self.k_logo, "auto_logo"), (self.k_ontag, "export_on_tag"), (self.k_ftp, "auto_ftp")
+        for box, key in self.export_boxes:
             box.setObjectName("switch")
-            box.setChecked(bool(app.get(key)))
+            box.setChecked(bool(self.cfg["app"].get(key)))
             box.toggled.connect(self.on_options_changed)
             v.addWidget(box)
         return w
