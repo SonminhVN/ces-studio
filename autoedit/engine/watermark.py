@@ -143,6 +143,7 @@ def _hex(c):
 
 
 def _text_mark(s):
+    """Vẽ watermark chữ thành ảnh trong suốt."""
     text = (s.get("text") or "").rstrip()
     if not text:
         return None

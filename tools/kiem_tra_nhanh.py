@@ -78,6 +78,27 @@ def _native():
     return f"{len(native.BLEND_IDS)} kiểu hoà trộn khớp bản numpy"
 
 
+@step("Phần Rust: chỉnh màu Develop")
+def _native_develop():
+    import numpy as np
+    from autoedit.engine import develop as dv, native
+    if native.LIB is None:
+        return "chưa biên dịch"
+    rgb, lib, worst = sample_image(600, 400), native.LIB, 0.0
+    for edit in ({"exposure": .4, "temp": 20, "contrast": 25, "highlights": -40, "shadows": 40, "dehaze": 15},
+                 {"vibrance": 30, "saturation": -10, "hue_orange": 20, "sat_blue": 40, "lum_green": -30, "cg_shadow_h": 220, "cg_shadow_s": 30},
+                 {"texture": 40, "clarity": 30, "bw": True, "profile": "vivid", "pc_lights": 20}):
+        fast = dv.apply_global(rgb.copy(), edit)
+        native.LIB = None
+        try:
+            slow = dv.apply_global(rgb.copy(), edit)
+        finally:
+            native.LIB = lib
+        worst = max(worst, float(np.abs(fast - slow).mean()) * 255)
+    assert worst < 1, worst                       # hai bản đổi màu Lab theo cách khác nhau nên không trùng tuyệt đối
+    return f"lệch bản numpy trung bình {worst:.2f} / 255"
+
+
 def tiny_dng(path, w=600, h=400):
     """File DNG nhỏ nhất đọc được: mẫu Bayer 16 bit của một ảnh chuyển sáng dần, không có JPG nhúng."""
     import struct
@@ -228,7 +249,7 @@ def _models():
 def _segment():
     from autoedit.ai import segment
     import numpy as np
-    a = segment._run([sample_image(640, 480)])[0]        # ảnh tổng hợp không có người: chỉ kiểm mô hình chạy được
+    a = segment._run(sample_image(640, 480))        # ảnh tổng hợp không có người: chỉ kiểm mô hình chạy được
     assert a.shape == (480, 640) and np.isfinite(a).all(), a.shape
     return f"bản đồ {a.shape[1]}x{a.shape[0]}"
 

@@ -144,7 +144,44 @@ class ExportTab(QWidget):
         body = QSplitter(Qt.Horizontal)
         body.setChildrenCollapsible(False)
 
-        # ---------------------------------------------------- trái
+        self._ui_left(ui, body)
+        self._ui_form(main, ui, body)
+        self._ui_right(main, ui, body)
+        body.setStretchFactor(0, 0)
+        body.setStretchFactor(1, 2)
+        body.setStretchFactor(2, 3)
+        body.setSizes([250, 560, 760])
+        for x, m in ((body.widget(0), 220), (self.sc, max(x.body.minimumSizeHint().width() for x in self.form.sec.values()) + 24), (body.widget(2), 340)):
+            x.setMinimumWidth(m)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addWidget(body, 1)
+        self.film, self.film_delegate = film_strip(main)
+        self.film.setFixedHeight(140)
+        lay.addWidget(self.film)
+
+        self.t_render, self.t_save = QTimer(self), QTimer(self)
+        for t, ms, fn in ((self.t_render, 220, self.render), (self.t_save, 500, self._save)):
+            t.setSingleShot(True)
+            t.setInterval(ms)
+            t.timeout.connect(fn)
+        self.t_run = QTimer(self)
+        self.t_run.setInterval(200)
+        self.t_run.timeout.connect(self._progress)
+        self.form.changed.connect(self._changed)
+        self.form.retouch_setup.connect(self._retouch_setup)
+        self.form.ftp_setup.connect(main.ftp_settings)
+        for sig in (self.c_scope.currentIndexChanged, self.k_skip.toggled, self.k_multi.toggled, self.k_ask.toggled):
+            sig.connect(lambda *_: (self._refresh_items(), self.t_save.start()))
+        for s in self.form.sec.values():
+            s.head.clicked.connect(self.t_save.start)
+        self._reload_presets()
+        smooth.apply_all(self)
+
+    def _ui_left(self, ui, body):
+        """Cột trái: nhóm ảnh sẽ xuất và danh sách preset xuất."""
         left = QFrame()
         left.setObjectName("exportSide")
         lv = QVBoxLayout(left)
@@ -188,7 +225,8 @@ class ExportTab(QWidget):
         lv.addLayout(h)
         body.addWidget(left)
 
-        # ---------------------------------------------------- giữa
+    def _ui_form(self, main, ui, body):
+        """Cột giữa: bảng thiết lập (form.py)."""
         self.form = ExportForm(main)
         for k in ui.get("closed", ["sharpen", "content", "post"]):
             if k in self.form.sec:
@@ -199,7 +237,8 @@ class ExportTab(QWidget):
         self.sc.setWidget(self.form)
         body.addWidget(self.sc)
 
-        # ---------------------------------------------------- phải
+    def _ui_right(self, main, ui, body):
+        """Cột phải: ảnh xem trước, thông tin file ra, tiến độ, nút Xuất."""
         right = QFrame()
         right.setObjectName("exportSide")
         rv = QVBoxLayout(right)
@@ -255,38 +294,6 @@ class ExportTab(QWidget):
         v.addWidget(self.k_ask)
         rv.addWidget(w)
         body.addWidget(right)
-        body.setStretchFactor(0, 0)
-        body.setStretchFactor(1, 2)
-        body.setStretchFactor(2, 3)
-        body.setSizes([250, 560, 760])
-        for x, m in ((left, 220), (self.sc, max(x.body.minimumSizeHint().width() for x in self.form.sec.values()) + 24), (right, 340)):
-            x.setMinimumWidth(m)
-
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
-        lay.addWidget(body, 1)
-        self.film, self.film_delegate = film_strip(main)
-        self.film.setFixedHeight(140)
-        lay.addWidget(self.film)
-
-        self.t_render, self.t_save = QTimer(self), QTimer(self)
-        for t, ms, fn in ((self.t_render, 220, self.render), (self.t_save, 500, self._save)):
-            t.setSingleShot(True)
-            t.setInterval(ms)
-            t.timeout.connect(fn)
-        self.t_run = QTimer(self)
-        self.t_run.setInterval(200)
-        self.t_run.timeout.connect(self._progress)
-        self.form.changed.connect(self._changed)
-        self.form.retouch_setup.connect(self._retouch_setup)
-        self.form.ftp_setup.connect(main.ftp_settings)
-        for sig in (self.c_scope.currentIndexChanged, self.k_skip.toggled, self.k_multi.toggled, self.k_ask.toggled):
-            sig.connect(lambda *_: (self._refresh_items(), self.t_save.start()))
-        for s in self.form.sec.values():
-            s.head.clicked.connect(self.t_save.start)
-        self._reload_presets()
-        smooth.apply_all(self)
 
     @staticmethod
     def _h(text):

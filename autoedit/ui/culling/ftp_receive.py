@@ -38,6 +38,23 @@ class FtpReceiveDialog(QDialog):
         self.br.changed.connect(self._sync)
         gl.addWidget(self.br, 1)
         lay.addWidget(g, 1)
+        self._ui_options(c, main, lay)
+        note = QLabel("Ảnh về tới đâu hiện trong lưới tới đó. Chỉ đọc máy chủ, không xoá hay sửa gì trên đó. "
+                      "Mật khẩu lưu dạng chữ thường trong config.json trên máy này.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#8a8a8a")
+        lay.addWidget(note)
+        self.warn = QLabel("")
+        self.warn.setWordWrap(True)
+        self.warn.setStyleSheet("color:#f0a09c")
+        lay.addWidget(self.warn)
+        self._ui_buttons(main, lay)
+        self._sync()
+        if self.br.server()["host"]:
+            QTimer.singleShot(0, self.br.connect_now)
+
+    def _ui_options(self, c, main, lay):
+        """Nơi lưu, tải ảnh nào, nhịp xem ảnh mới, preset khi nhập."""
         f = QFormLayout()
         self.l_remote = QLabel()
         f.addRow("Lấy ảnh từ:", self.l_remote)
@@ -79,15 +96,9 @@ class FtpReceiveDialog(QDialog):
         self.c_preset.activated.connect(lambda _i: main.set_ingest_preset(self.c_preset.currentData()))
         f.addRow("Áp preset Develop:", self.c_preset)
         lay.addLayout(f)
-        note = QLabel("Ảnh về tới đâu hiện trong lưới tới đó. Chỉ đọc máy chủ, không xoá hay sửa gì trên đó. "
-                      "Mật khẩu lưu dạng chữ thường trong config.json trên máy này.")
-        note.setWordWrap(True)
-        note.setStyleSheet("color:#8a8a8a")
-        lay.addWidget(note)
-        self.warn = QLabel("")
-        self.warn.setWordWrap(True)
-        self.warn.setStyleSheet("color:#f0a09c")
-        lay.addWidget(self.warn)
+
+    def _ui_buttons(self, main, lay):
+        """Dừng nhận, Đóng, Bắt đầu nhận."""
         h = QHBoxLayout()
         self.b_stop = QPushButton("Dừng nhận")
         self.b_stop.setAutoDefault(False)
@@ -105,9 +116,6 @@ class FtpReceiveDialog(QDialog):
         self.b_go.clicked.connect(self.accept)
         h.addWidget(self.b_go)
         lay.addLayout(h)
-        self._sync()
-        if self.br.server()["host"]:
-            QTimer.singleShot(0, self.br.connect_now)
 
     def _pick(self):
         d = QFileDialog.getExistingDirectory(self, "Chọn thư mục lưu ảnh", self.e_dst.text())

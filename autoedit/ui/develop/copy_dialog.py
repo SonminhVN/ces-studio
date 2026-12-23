@@ -70,6 +70,18 @@ class GroupDialog(QDialog):
             f.addRow("Preset Name:", self.e_name)
             f.addRow("Folder:", self.e_folder)
             lay.addLayout(f)
+        self._ui_groups(preset, lay)
+        self.k_balance = QCheckBox("Bù màu và độ sáng theo từng góc máy")
+        self.k_balance.setToolTip("Sau khi chép, app so áo, da, cỏ, tường giữa các ảnh rồi chỉnh thêm Temp, Tint, Exposure của từng ảnh\n"
+                                  "để cùng một chiếc áo ra cùng một màu, dù chụp từ góc khác.")
+        self.k_balance.setVisible(balance is not None)
+        self.k_balance.setChecked(bool(balance))
+        lay.addWidget(self.k_balance)
+        self._ui_bottom(ok_text, lay)
+        self._mark_subset()
+
+    def _ui_groups(self, preset, lay):
+        """Các cột ô tích theo dv.COPY_LAYOUT: mục cha gồm nhiều mục con."""
         box = QFrame()
         box.setObjectName("copyBox")
         cols = QHBoxLayout(box)
@@ -112,12 +124,9 @@ class GroupDialog(QDialog):
             cols.addWidget(w, 0, Qt.AlignTop)
         cols.addStretch(1)
         lay.addWidget(box)
-        self.k_balance = QCheckBox("Bù màu và độ sáng theo từng góc máy")
-        self.k_balance.setToolTip("Sau khi chép, app so áo, da, cỏ, tường giữa các ảnh rồi chỉnh thêm Temp, Tint, Exposure của từng ảnh\n"
-                                  "để cùng một chiếc áo ra cùng một màu, dù chụp từ góc khác.")
-        self.k_balance.setVisible(balance is not None)
-        self.k_balance.setChecked(bool(balance))
-        lay.addWidget(self.k_balance)
+
+    def _ui_bottom(self, ok_text, lay):
+        """Check All / None, Subset, OK, Cancel."""
         bottom = QHBoxLayout()
         b_all = QPushButton("Check All")
         b_all.clicked.connect(lambda: self.set_items(None))
@@ -144,7 +153,6 @@ class GroupDialog(QDialog):
         bottom.addWidget(self.b_ok)
         bottom.addWidget(b_cancel)
         lay.addLayout(bottom)
-        self._mark_subset()
 
     # ------------------------------------------------------------ trạng thái ô cha / con
     def _sync_parent(self, pid):

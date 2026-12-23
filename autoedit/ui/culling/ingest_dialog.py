@@ -347,6 +347,7 @@ class IngestDialog(QDialog):
         return next(k for k, r in self.r_from.items() if r.isChecked())
 
     def _fill_sources(self):
+        """Điền danh sách nguồn theo loại đang chọn: thẻ nhớ đang cắm, thư mục đã thêm, hoặc ảnh đang chọn trong lưới."""
         kind = self._from()
         self.list.blockSignals(True)
         self.list.clear()
@@ -427,6 +428,7 @@ class IngestDialog(QDialog):
         self._sync()
 
     def _count(self):
+        """Quét nguồn ở luồng nền: ảnh nào sẽ chép, ảnh nào đã chép lần trước."""
         self.gen += 1
         gen, src, kind, lock, new = self.gen, self.sources(), self.c_kind.currentData(), self.c_lock.currentData(), self.k_new.isChecked()
         ledger, main, at, deep = self.main.ingest_ledger(), self.main, self.at, self.k_deep.isChecked()
@@ -467,6 +469,7 @@ class IngestDialog(QDialog):
 
     # ------------------------------------------------------------ đồng bộ giao diện
     def _sync(self, *_a):
+        """Bật tắt các ô theo lựa chọn và viết lại dòng xem trước đường dẫn."""
         if not hasattr(self, "b_go"):                    # đang dựng cửa sổ
             return
         into, ftp = self.c_into.currentData(), self._from() == "ftp"

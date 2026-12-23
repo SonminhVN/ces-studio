@@ -194,6 +194,7 @@ class PreviewMixin:
         return pil_to_qimage(im), "embedded"
 
     def on_preview_loaded(self, key, qimg, extra):
+        """Luồng nền nạp xong một ảnh. Khoá cho biết loại: fast (JPG nhúng), orig, full (100 %), edit (bản đã chỉnh)."""
         k = tuple(json.loads(key))
         getattr(self, "_ploading", set()).discard(k)
         if k[0] == "full":
@@ -225,6 +226,7 @@ class PreviewMixin:
             self.show_preview()
 
     def show_preview(self):
+        """Hiện ảnh hiện tại từ cache: bản đã chỉnh, bản gốc, hoặc bản nhanh trong lúc chờ."""
         it = self.current_item()
         if not it:
             self.preview.set_message("Chọn một ảnh để xem")
@@ -313,6 +315,7 @@ class PreviewMixin:
         self.refresh_preview()
 
     def update_info(self):
+        """Dòng thông tin dưới ô preview: thông số chụp, điểm lọc, trạng thái."""
         it = self.current_item()
         if not it:
             self.info.setText("")

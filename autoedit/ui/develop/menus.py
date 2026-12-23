@@ -72,6 +72,7 @@ class DevMenus:
 
     # ------------------------------------------------------------ bảng
     def table(self):
+        """Nội dung các menu: danh sách (tên, việc làm, phím, điều kiện). Thêm mục mới thì thêm một dòng ở đây."""
         m, t = self.m, self.t
         has = {"on": lambda: t.item is not None}
         many = {"on": lambda: len(m.selected_items()) > 1}

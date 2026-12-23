@@ -154,6 +154,19 @@ class BigPreview(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
+        self._ui_tools(m, lay)
+        split = QSplitter(Qt.Horizontal)
+        self._ui_centre(m, split)
+        self._ui_side(m, split)
+        split.setStretchFactor(0, 1)
+        split.setStretchFactor(1, 0)
+        split.setSizes([1150, 340])
+        lay.addWidget(split, 1)
+        self.t_film.setChecked(True)
+        self.t_panel.setChecked(True)
+
+    def _ui_tools(self, m, lay):
+        """Thanh công cụ trên cùng."""
         bar = QWidget()
         bar.setObjectName("bigTools")
         bar.setAttribute(Qt.WA_StyledBackground, True)
@@ -181,7 +194,8 @@ class BigPreview(QWidget):
         self._tool("close", "Đóng (Space)", "Đóng cửa sổ xem lớn (Space / Esc)", self.close)
         lay.addWidget(bar)
 
-        split = QSplitter(Qt.Horizontal)
+    def _ui_centre(self, m, split):
+        """Chỗ đặt ô preview và filmstrip bên dưới."""
         centre = QWidget()
         cl = QVBoxLayout(centre)
         cl.setContentsMargins(0, 0, 0, 0)
@@ -204,6 +218,8 @@ class BigPreview(QWidget):
         cl.addWidget(self.film_wrap)
         split.addWidget(centre)
 
+    def _ui_side(self, m, split):
+        """Cột panel bên phải."""
         # cột panel phải
         col = QWidget()
         col.setObjectName("pmChrome")
@@ -234,12 +250,6 @@ class BigPreview(QWidget):
         self.side.setMinimumWidth(300)
         self.side.setMaximumWidth(420)
         split.addWidget(self.side)
-        split.setStretchFactor(0, 1)
-        split.setStretchFactor(1, 0)
-        split.setSizes([1150, 340])
-        lay.addWidget(split, 1)
-        self.t_film.setChecked(True)
-        self.t_panel.setChecked(True)
 
     def _cull_panel(self):
         m = self.main
@@ -422,6 +432,7 @@ class BigPreview(QWidget):
         self.refresh_state()
 
     def refresh_info(self):
+        """Dòng thông tin và histogram của ảnh đang xem."""
         m = self.main
         it = m.current_item()
         if not it:
@@ -467,6 +478,7 @@ class BigPreview(QWidget):
         self.info.setText(txt)
 
     def refresh_state(self):
+        """Đưa trạng thái của ảnh đang xem lên các nút."""
         m = self.main
         it = m.current_item()
         on = it is not None

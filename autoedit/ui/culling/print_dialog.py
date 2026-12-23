@@ -124,6 +124,38 @@ class PrintDialog(QDialog):
         theme.style_dialog(self)
         self.resize(900, 640)
         lay = QHBoxLayout(self)
+        self._ui_page(lay)
+        side = QWidget()
+        side.setFixedWidth(330)
+        right = QVBoxLayout(side)
+        right.setContentsMargins(6, 0, 0, 0)
+        self._ui_paper(right)
+        self.k_fill = QCheckBox("Phủ kín ô, cắt phần thừa của ảnh")
+        self.k_rot = QCheckBox("Xoay ảnh cho hợp chiều của ô")
+        self.k_edit = QCheckBox("In bản đã chỉnh (màu, crop, logo)")
+        for k in (self.k_fill, self.k_rot, self.k_edit):
+            right.addWidget(k)
+        right.addStretch(1)
+        self._ui_buttons(right)
+        lay.addWidget(side)
+        if not QPrinterInfo.availablePrinterNames():
+            self.b_ok.setEnabled(False)
+            self.b_setup.setEnabled(False)
+            self.b_ok.setToolTip("Máy này chưa cài máy in. Vẫn lưu thành PDF được.")
+        self._fill()
+        for w in (self.c_paper, self.c_dir, self.c_grid, self.c_text):
+            w.currentIndexChanged.connect(self.changed)
+        for w in (self.s_copy, self.s_margin, self.s_gap):
+            w.valueChanged.connect(self.changed)
+        for w in (self.k_fill, self.k_rot, self.k_edit):
+            w.toggled.connect(self.changed)
+        self.poll = QTimer(self)                   # nhận ảnh xem trước từ luồng nền
+        self.poll.setInterval(60)
+        self.poll.timeout.connect(self._poll)
+        self.changed()
+
+    def _ui_page(self, lay):
+        """Trang giấy xem trước và nút lật trang."""
         left = QVBoxLayout()
         self.view = _Page(self)
         left.addWidget(self.view, 1)
@@ -141,10 +173,9 @@ class PrintDialog(QDialog):
         h.addStretch(1)
         left.addLayout(h)
         lay.addLayout(left, 1)
-        side = QWidget()
-        side.setFixedWidth(330)
-        right = QVBoxLayout(side)
-        right.setContentsMargins(6, 0, 0, 0)
+
+    def _ui_paper(self, right):
+        """Khổ giấy, hướng, bố cục, số bản, lề, chữ dưới ảnh."""
         f = QFormLayout()
         self.c_paper = QComboBox()
         for pid in (QPageSize.A4, QPageSize.A3, QPageSize.A5, QPageSize.Letter, QPageSize.Postcard, QPageSize.A6):
@@ -173,12 +204,9 @@ class PrintDialog(QDialog):
             self.c_text.addItem(t, k)
         f.addRow("Chữ dưới ảnh:", self.c_text)
         right.addLayout(f)
-        self.k_fill = QCheckBox("Phủ kín ô, cắt phần thừa của ảnh")
-        self.k_rot = QCheckBox("Xoay ảnh cho hợp chiều của ô")
-        self.k_edit = QCheckBox("In bản đã chỉnh (màu, crop, logo)")
-        for k in (self.k_fill, self.k_rot, self.k_edit):
-            right.addWidget(k)
-        right.addStretch(1)
+
+    def _ui_buttons(self, right):
+        """Dòng thông tin, thiết lập máy in, lưu PDF, in."""
         self.l_info = QLabel("")
         self.l_info.setWordWrap(True)
         self.l_info.setStyleSheet("color:#8a8a8a")
@@ -203,22 +231,6 @@ class PrintDialog(QDialog):
         self.b_ok.clicked.connect(self.print_now)
         h.addWidget(self.b_ok)
         right.addLayout(h)
-        lay.addWidget(side)
-        if not QPrinterInfo.availablePrinterNames():
-            self.b_ok.setEnabled(False)
-            self.b_setup.setEnabled(False)
-            self.b_ok.setToolTip("Máy này chưa cài máy in. Vẫn lưu thành PDF được.")
-        self._fill()
-        for w in (self.c_paper, self.c_dir, self.c_grid, self.c_text):
-            w.currentIndexChanged.connect(self.changed)
-        for w in (self.s_copy, self.s_margin, self.s_gap):
-            w.valueChanged.connect(self.changed)
-        for w in (self.k_fill, self.k_rot, self.k_edit):
-            w.toggled.connect(self.changed)
-        self.poll = QTimer(self)                   # nhận ảnh xem trước từ luồng nền
-        self.poll.setInterval(60)
-        self.poll.timeout.connect(self._poll)
-        self.changed()
 
     def _fill(self):
         c = self.c

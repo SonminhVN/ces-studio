@@ -1,4 +1,4 @@
-"""Tab Edit, phần thư viện: History, Snapshots, Presets (xem trước ở Navigator), Copy / Paste / Sync.
+"""Tab Develop, phần thư viện: History, Snapshots, Presets (xem trước ở Navigator), Copy / Paste / Sync.
 
 LibraryMixin được DevelopTab kế thừa."""
 from __future__ import annotations
@@ -309,6 +309,7 @@ class LibraryMixin:
         return out
 
     def reload_dev_presets(self):
+        """Dựng lại cây preset: của app, bộ cài thêm, của người dùng."""
         t = self.preset_tree
         opened = {t.topLevelItem(i).text(0): t.topLevelItem(i).isExpanded() for i in range(t.topLevelItemCount())}
         t.clear()

@@ -133,6 +133,7 @@ class KeysMixin:
 
     # ------------------------------------------------------------ bảng phím (cửa sổ chính đăng ký)
     def shortcut_map(self):
+        """Phím -> việc làm của tab Develop. Bảng phím tắt trong app cũng lấy từ đây."""
         m = [
             ("R", lambda: self.toggle_tool("crop")),
             ("Q", lambda: self.toggle_tool("spot")),

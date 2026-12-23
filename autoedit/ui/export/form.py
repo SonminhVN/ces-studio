@@ -391,6 +391,7 @@ class ExportForm(QWidget):
 
     # ======================================================== cập nhật theo lựa chọn
     def _update(self, *_a):
+        """Bật tắt các ô theo lựa chọn đang có và viết lại dòng tóm tắt của từng mục."""
         if self._loading:
             return
         es = self.value()

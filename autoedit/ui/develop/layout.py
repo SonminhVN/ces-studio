@@ -63,6 +63,22 @@ class LayoutMixin:
         il.setSpacing(0)
         self.left_panels = PanelGroup()
 
+        self._navigator_panel(il)
+        self._presets_panel(il)
+        self._snapshots_panel(il)
+        self._history_panel(il)
+        il.addStretch(1)
+        sc = QScrollArea()
+        sc.setWidgetResizable(True)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sc.setWidget(inner)
+        ll.addWidget(sc, 1)
+        self._copy_bar(ll)
+        self.reload_dev_presets()
+        return left
+
+    def _navigator_panel(self, il):
+        """Navigator: ảnh nhỏ kèm khung vùng đang xem và các mức zoom."""
         nav = Panel("Navigator", manager=self.left_panels)
         self.nav_zoom = QButtonGroup(self)
         self.nav_zoom.setExclusive(False)
@@ -77,6 +93,8 @@ class LayoutMixin:
         nav.add(self.navigator)
         il.addWidget(nav)
 
+    def _presets_panel(self, il):
+        """Cây preset: của app, của người dùng, nhập từ Lightroom."""
         pre = Panel("Presets", manager=self.left_panels)
         b = QToolButton()
         b.setText("+")
@@ -101,6 +119,8 @@ class LayoutMixin:
         pre.add(self.preset_tree)
         il.addWidget(pre)
 
+    def _snapshots_panel(self, il):
+        """Snapshots: các bản chỉnh đã đặt tên."""
         snap = Panel("Snapshots", manager=self.left_panels)
         b = QToolButton()
         b.setText("+")
@@ -118,6 +138,8 @@ class LayoutMixin:
         snap.add(self.snap_list)
         il.addWidget(snap)
 
+    def _history_panel(self, il):
+        """History: từng bước chỉnh của ảnh."""
         hist = Panel("History", manager=self.left_panels)
         b = QToolButton()
         b.setText("✕")
@@ -133,12 +155,9 @@ class LayoutMixin:
         self.hist_list.hovered.connect(self._hist_hover)
         hist.add(self.hist_list)
         il.addWidget(hist)
-        il.addStretch(1)
-        sc = QScrollArea()
-        sc.setWidgetResizable(True)
-        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        sc.setWidget(inner)
-        ll.addWidget(sc, 1)
+
+    def _copy_bar(self, ll):
+        """Thanh đáy cột trái: Copy, Paste."""
         botw = QWidget()
         botw.setObjectName("devBottom")
         botw.setAttribute(Qt.WA_StyledBackground, True)
@@ -154,8 +173,6 @@ class LayoutMixin:
         bot.addWidget(self.b_copy)
         bot.addWidget(self.b_paste)
         ll.addWidget(botw)
-        self.reload_dev_presets()
-        return left
 
     # ------------------------------------------------------------ giữa
     def _build_center(self):
@@ -163,6 +180,13 @@ class LayoutMixin:
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
+        self._ui_preview(lay)
+        self._toolbar(lay)
+        self.center = w                    # thanh Tethered Capture nằm dưới cùng cột này
+        return w
+
+    def _ui_preview(self, lay):
+        """Vùng ảnh, và nơi mỗi thao tác trên ảnh được xử lý."""
         self.preview = p = DevPreview()
         p.navigate.connect(self.main.move_current)
         p.picked.connect(self._on_pick)
@@ -184,6 +208,8 @@ class LayoutMixin:
         p.zoomRequest.connect(self._zoom_request)
         lay.addWidget(p, 1)
 
+    def _toolbar(self, lay):
+        """Thanh dưới ảnh: Loupe, Trước / Sau, cờ, sao, zoom."""
         tb = QWidget()
         tb.setObjectName("devToolbar")
         tb.setAttribute(Qt.WA_StyledBackground, True)
@@ -251,8 +277,6 @@ class LayoutMixin:
         for wdg in (self.l_overlay, self.c_overlay, self.b_done):
             wdg.setVisible(False)
         lay.addWidget(tb)
-        self.center = w                    # thanh Tethered Capture nằm dưới cùng cột này
-        return w
 
     # ------------------------------------------------------------ phải
     def _build_right(self):
@@ -264,48 +288,8 @@ class LayoutMixin:
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(0)
-        self.hist = HistogramWidget()
-        self.hist.setToolTip("Kéo ngang trên histogram để chỉnh Blacks / Shadows / Exposure / Highlights / Whites.\n"
-                             "Nhấp tam giác ở góc (hoặc J) để hiện vùng cháy / bệt đen.")
-        self.hist.dragged.connect(self._hist_drag)
-        self.hist.clipToggled.connect(self._clip_toggled)
-        self.preview.probed.connect(self.hist.set_probe)
-        rl.addWidget(self.hist)
-        self.scope = VectorScope(self.main.cfg["app"].setdefault(self.scope_key, {"show": self.scope_show}))
-        self.scope.changed.connect(self._scope_changed)
-        self.hist.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.hist.customContextMenuRequested.connect(self._hist_menu)
-        rl.addWidget(self.scope)
-
-        strip = QWidget()
-        strip.setObjectName("devToolStrip")
-        strip.setAttribute(Qt.WA_StyledBackground, True)
-        sl = QHBoxLayout(strip)
-        sl.setContentsMargins(10, 3, 10, 3)
-        sl.setSpacing(14)
-        sl.addStretch(1)
-        self.tool_btns = {}
-        # dãy biểu tượng công cụ như LrC (chỉ hình, tên ở tooltip)
-        for key, ico, txt, tip in (("crop", "crop", "Crop", "Crop Overlay — cắt & xoay thẳng (R)"),
-                                   ("spot", "heal", "Spot", "Spot Removal — xoá đốm (Q)"),
-                                   ("redeye", "redeye", "Mắt đỏ", "Red Eye Correction — sửa mắt đỏ"),
-                                   ("mask", "mask", "Masking",
-                                    "Masking — chỉnh cục bộ (Shift+W · M / Shift+M / K)")):
-            b = QToolButton()
-            b.setText(txt)
-            b.setIcon(theme.icon(ico, 18))
-            b.setIconSize(QSize(18, 18))
-            b.setToolButtonStyle(Qt.ToolButtonIconOnly)
-            b.setToolTip(tip)
-            b.setCheckable(True)
-            b.setFixedSize(34, 26)
-            b.setCursor(Qt.PointingHandCursor)
-            b.clicked.connect(lambda on, k=key: self.set_tool(k if on else None))
-            sl.addWidget(b)
-            self.tool_btns[key] = b
-        sl.addStretch(1)
-        rl.addWidget(strip)
-
+        self._ui_scopes(rl)
+        self._tool_strip(rl)
         self.drawer = QStackedWidget()
         self.drawer_pages = {"crop": self._crop_page(), "spot": self._spot_page(), "redeye": self._eye_page(),
                              "mask": self._mask_page()}
@@ -330,6 +314,57 @@ class LayoutMixin:
         self.right_scroll = scroll
         rl.addWidget(scroll, 1)
 
+        self._sync_bar(rl)
+        return right
+
+    def _ui_scopes(self, rl):
+        """Histogram và vectorscope trên cùng cột phải."""
+        self.hist = HistogramWidget()
+        self.hist.setToolTip("Kéo ngang trên histogram để chỉnh Blacks / Shadows / Exposure / Highlights / Whites.\n"
+                             "Nhấp tam giác ở góc (hoặc J) để hiện vùng cháy / bệt đen.")
+        self.hist.dragged.connect(self._hist_drag)
+        self.hist.clipToggled.connect(self._clip_toggled)
+        self.preview.probed.connect(self.hist.set_probe)
+        rl.addWidget(self.hist)
+        self.scope = VectorScope(self.main.cfg["app"].setdefault(self.scope_key, {"show": self.scope_show}))
+        self.scope.changed.connect(self._scope_changed)
+        self.hist.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.hist.customContextMenuRequested.connect(self._hist_menu)
+        rl.addWidget(self.scope)
+
+    def _tool_strip(self, rl):
+        """Dãy công cụ: Crop, Spot, Mắt đỏ, Masking."""
+        strip = QWidget()
+        strip.setObjectName("devToolStrip")
+        strip.setAttribute(Qt.WA_StyledBackground, True)
+        sl = QHBoxLayout(strip)
+        sl.setContentsMargins(10, 3, 10, 3)
+        sl.setSpacing(14)
+        sl.addStretch(1)
+        self.tool_btns = {}
+        # chỉ hình như LrC, tên ở tooltip
+        for key, ico, txt, tip in (("crop", "crop", "Crop", "Crop Overlay — cắt & xoay thẳng (R)"),
+                                   ("spot", "heal", "Spot", "Spot Removal — xoá đốm (Q)"),
+                                   ("redeye", "redeye", "Mắt đỏ", "Red Eye Correction — sửa mắt đỏ"),
+                                   ("mask", "mask", "Masking",
+                                    "Masking — chỉnh cục bộ (Shift+W · M / Shift+M / K)")):
+            b = QToolButton()
+            b.setText(txt)
+            b.setIcon(theme.icon(ico, 18))
+            b.setIconSize(QSize(18, 18))
+            b.setToolButtonStyle(Qt.ToolButtonIconOnly)
+            b.setToolTip(tip)
+            b.setCheckable(True)
+            b.setFixedSize(34, 26)
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda on, k=key: self.set_tool(k if on else None))
+            sl.addWidget(b)
+            self.tool_btns[key] = b
+        sl.addStretch(1)
+        rl.addWidget(strip)
+
+    def _sync_bar(self, rl):
+        """Thanh đáy cột phải: Auto Sync, Sync, Reset."""
         botw = QWidget()
         botw.setObjectName("devBottom")
         botw.setAttribute(Qt.WA_StyledBackground, True)
@@ -363,7 +398,6 @@ class LayoutMixin:
         bot.addLayout(sync_box, 1)
         bot.addWidget(self.b_reset, 1)
         rl.addWidget(botw)
-        return right
 
     # ------------------------------------------------------------ filmstrip
     def _build_film(self):

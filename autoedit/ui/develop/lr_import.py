@@ -119,6 +119,7 @@ class LrImportMixin:
 
     # ------------------------------------------------------------ thiết lập Lightroom kèm ảnh
     def read_lr_settings(self):
+        """Đọc thiết lập Lightroom có trong ảnh hoặc file .xmp cạnh ảnh, rồi áp cho các ảnh đang chọn."""
         items = self.main.selected_items() or ([self.item] if self.item else [])
         done, baked, none, notes = [], [], 0, Counter()
         for it in items:

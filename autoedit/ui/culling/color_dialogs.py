@@ -220,6 +220,16 @@ class PresetEditor(QDialog):
         lay = QHBoxLayout(self)
         sp = QSplitter()
         lay.addWidget(sp)
+        self._ui_canvas(sp)
+        self._ui_right(path, preset, sp)
+        sp.setSizes([950, 350])
+        if preset:
+            self.canvas.regions = [dict(r) for r in preset.get("regions") or []]
+        self.refresh_list()
+        self.result_name = None
+
+    def _ui_canvas(self, sp):
+        """Bên trái: ảnh để khoanh vùng và loại vùng."""
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
@@ -241,6 +251,8 @@ class PresetEditor(QDialog):
         ll.addWidget(self.canvas, 1)
         sp.addWidget(left)
 
+    def _ui_right(self, path, preset, sp):
+        """Bên phải: tên preset, danh sách vùng, hướng dẫn, nút lưu."""
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.addWidget(QLabel("<b>Tên preset</b>"))
@@ -283,11 +295,6 @@ class PresetEditor(QDialog):
         bb.addWidget(b_cancel)
         rl.addLayout(bb)
         sp.addWidget(right)
-        sp.setSizes([950, 350])
-        if preset:
-            self.canvas.regions = [dict(r) for r in preset.get("regions") or []]
-        self.refresh_list()
-        self.result_name = None
 
     def refresh_list(self):
         self.lst.blockSignals(True)
@@ -581,6 +588,7 @@ class CameraDialog(QDialog):
         return cnt
 
     def populate(self):
+        """Điền bảng máy ảnh: máy có trong thư mục và máy đã hiệu chỉnh trước đây."""
         cnt = self.cameras_in_folder()
         names = sorted(set(cnt) | set(self.data["cameras"]) | ({self.data["reference"]} - {""}))
         self.c_ref.blockSignals(True)

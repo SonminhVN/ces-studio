@@ -58,6 +58,7 @@ class SmoothScroller(QObject):
         self.bar().setValue(int(round(v)))
 
     def eventFilter(self, obj, e):
+        """Biến mỗi nấc lăn thành một đoạn cuộn mượt."""
         if e.type() != QEvent.Wheel or (e.modifiers() & (Qt.ControlModifier | Qt.AltModifier)):
             return False
         sb = self.bar()

@@ -350,6 +350,7 @@ class Puller(threading.Thread):
 
     # ------------------------------------------------------------ các luồng tải
     def _work(self):
+        """Một luồng tải: lấy ảnh từ hàng đợi, lỗi mạng thì thử lại vài lần."""
         r = Remote(self.cfg["server"])
         while True:
             job = self.q.get()
@@ -391,6 +392,7 @@ class Puller(threading.Thread):
         r.close()
 
     def _get(self, r, path, sub, e):
+        """Tải một file vào tên tạm .part rồi mới đổi tên, để lưới không thấy ảnh dở. Dừng khi ổ sắp đầy."""
         folder = os.path.join(self.cfg["dest"], *[local_name(p) for p in sub.split("/") if p])
         os.makedirs(folder, exist_ok=True)
         free = cards.free_space(folder)

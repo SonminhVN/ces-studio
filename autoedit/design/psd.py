@@ -206,6 +206,7 @@ def _desc_body(r):
 
 
 def _desc_item(r, t):
+    """Đọc một giá trị trong Descriptor của Photoshop theo mã kiểu 4 ký tự."""
     if t in (b"Objc", b"GlbO"):
         return _desc_body(r)
     if t == b"VlLs":
@@ -633,6 +634,7 @@ def read(path_or_bytes, load_pixels=True):
 
 
 def _read_layer_info(r, big, depth, W, H, load_pixels, mode, has_len=True):
+    """Đọc danh sách lớp: vị trí, chế độ hoà trộn, kênh, các khối dữ liệu phụ."""
     if has_len:
         ln = r.u64() if big else r.u32()
         end = r.p + ln

@@ -278,103 +278,103 @@ class MainLayout:
         ql = QVBoxLayout(quick)
         ql.setContentsMargins(2, 2, 2, 6)
         ql.setSpacing(0)
-
-        a = self.cfg["app"]
-        qs_state = a.get("quick_sections", {})
         self.quick_secs = {}
+        self._quick_section(ql, "import", "Nhập ảnh", ("open", "ingest", "live", "live_dir", "live_set", "ftp_get")).addWidget(self._ui_ingest_preset())
+        self._quick_section(ql, "export", "Xuất & gửi", ("export", "export_tag", "copyto", "ftp_up", "ftp_set"))
+        self._quick_section(ql, "mode", "Chế độ xử lý").addWidget(self._ui_mode())
+        colors = self._ui_auto_color()
+        self._quick_section(ql, "settings", "Cài đặt", ("settings",))
+        ql.addStretch(1)
+        self.reload_preset_combo()
+        return quick, colors
 
-        def qsection(key, title, dflt=True):
-            """Mục con thu gọn được trong Thao tác nhanh, như các mục của panel LrC."""
-            head = QPushButton(title.replace("&", "&&"))
-            head.setObjectName("pmSecHead")
-            head.setCursor(Qt.PointingHandCursor)
-            head.setFlat(True)
-            box = QWidget()
-            bl = QVBoxLayout(box)
-            bl.setContentsMargins(0, 0, 0, 4)
-            bl.setSpacing(0)
-            ql.addWidget(head)
-            ql.addWidget(box)
+    def _quick_section(self, lay, key, title, acts=()):
+        """Một mục thu gọn được, như các mục của panel LrC. Mỗi lệnh trong `acts` thành một nút. Trả về layout bên trong."""
+        head = QPushButton(title.replace("&", "&&"))
+        head.setObjectName("pmSecHead")
+        head.setCursor(Qt.PointingHandCursor)
+        head.setFlat(True)
+        box = QWidget()
+        inner = QVBoxLayout(box)
+        inner.setContentsMargins(0, 0, 0, 4)
+        inner.setSpacing(0)
+        lay.addWidget(head)
+        lay.addWidget(box)
 
-            def setx(on, save=True):
-                box.setVisible(on)
-                head.setIcon(icon("chev_d" if on else "chev_r", 14, "#8a8a8a"))
-                head.setProperty("open", on)
-                if save:
-                    self.cfg["app"].setdefault("quick_sections", {})[key] = bool(on)
-                    self.save_cfg()
-            head.clicked.connect(lambda: setx(not box.isVisible()))
-            setx(bool(qs_state.get(key, dflt)), save=False)
-            self.quick_secs[key] = (head, box, setx)
-            return bl
+        def show(on, save=True):
+            box.setVisible(on)
+            head.setIcon(icon("chev_d" if on else "chev_r", 14, "#8a8a8a"))
+            head.setProperty("open", on)
+            if save:
+                self.cfg["app"].setdefault("quick_sections", {})[key] = bool(on)
+                self.save_cfg()
+        head.clicked.connect(lambda: show(not box.isVisible()))
+        show(bool(self.cfg["app"].get("quick_sections", {}).get(key, True)), save=False)
+        self.quick_secs[key] = (head, box, show)
+        for k in acts:
+            inner.addWidget(ActionButton(self.acts[k]))
+        return inner
 
-        def qbtn(key, lay):
-            b = ActionButton(self.acts[key])
-            lay.addWidget(b)
-            return b
-        sl_in = qsection("import", "Nhập ảnh")
-        for k in ("open", "ingest", "live", "live_dir", "live_set", "ftp_get"):
-            qbtn(k, sl_in)
-        pw = QWidget()
-        ph = QHBoxLayout(pw)
-        ph.setContentsMargins(14, 3, 10, 3)
-        ph.addWidget(QLabel("Preset khi nhập:"))
-        self.c_ingest_preset = QComboBox()
-        self.c_ingest_preset.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)   # tên dài không nới rộng cột
-        self.c_ingest_preset.setMinimumContentsLength(8)
-        self.c_ingest_preset.setToolTip("Preset Develop tự áp cho mọi ảnh mới ngay khi nhập (Ingest / Live Ingest)")
-        self.c_ingest_preset.activated.connect(lambda _i: self.set_ingest_preset(self.c_ingest_preset.currentData()))
-        ph.addWidget(self.c_ingest_preset, 1)
-        sl_in.addWidget(pw)
-        sl_out = qsection("export", "Xuất & gửi")
-        for k in ("export", "export_tag", "copyto", "ftp_up", "ftp_set"):
-            qbtn(k, sl_out)
-        sl_mode = qsection("mode", "Chế độ xử lý")
-        mode_w = QWidget()
-        mf = QVBoxLayout(mode_w)
-        mf.setContentsMargins(14, 2, 10, 4)
-        mf.setSpacing(5)
+    def _ui_ingest_preset(self):
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(14, 3, 10, 3)
+        h.addWidget(QLabel("Preset khi nhập:"))
+        c = self.c_ingest_preset = QComboBox()
+        c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)   # tên dài không nới rộng cột
+        c.setMinimumContentsLength(8)
+        c.setToolTip("Preset Develop tự áp cho mọi ảnh mới ngay khi nhập (Ingest / Live Ingest)")
+        c.activated.connect(lambda _i: self.set_ingest_preset(c.currentData()))
+        h.addWidget(c, 1)
+        return w
+
+    def _ui_mode(self):
+        """Chế độ xử lý và các việc tự động đi kèm."""
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(14, 2, 10, 4)
+        v.setSpacing(5)
+        app = self.cfg["app"]
         self.c_mode = QComboBox()
-        for k, v in MODES:
-            self.c_mode.addItem(v, k)
-        self.c_mode.setCurrentIndex(max(0, self.c_mode.findData(a.get("mode", "partial"))))
+        for k, text in MODES:
+            self.c_mode.addItem(text, k)
+        self.c_mode.setCurrentIndex(max(0, self.c_mode.findData(app.get("mode", "partial"))))
         self.c_mode.currentIndexChanged.connect(self.on_mode_changed)
-        mf.addWidget(self.c_mode)
+        v.addWidget(self.c_mode)
         self.k_color = QCheckBox("Auto màu / sáng")
         self.k_logo = QCheckBox("Gắn logo")
         self.k_ontag = QCheckBox("Xuất ngay khi Tag")
         self.k_ftp = QCheckBox("Tự upload FTP sau khi xuất")
         self.mode_boxes = ((self.k_color, "auto_color"), (self.k_logo, "auto_logo"),
                            (self.k_ontag, "export_on_tag"), (self.k_ftp, "auto_ftp"))
-        for k, key in self.mode_boxes:
-            k.setObjectName("switch")
-            k.setChecked(bool(a.get(key)))
-            k.toggled.connect(self.on_options_changed)
-            mf.addWidget(k)
-        sl_mode.addWidget(mode_w)
-        col_w = QWidget()          # khối màu: gắn vào mục Màu của panel Lọc hỗ trợ (bên dưới)
-        cf = QVBoxLayout(col_w)
-        cf.setContentsMargins(2, 2, 2, 4)
-        cf.setSpacing(2)
-        cf.addWidget(QLabel("Auto màu theo:"))
+        for box, key in self.mode_boxes:
+            box.setObjectName("switch")
+            box.setChecked(bool(app.get(key)))
+            box.toggled.connect(self.on_options_changed)
+            v.addWidget(box)
+        return w
+
+    def _ui_auto_color(self):
+        """Khối chọn đích của Auto màu và bù màu theo máy. Nằm ở mục Màu của panel Lọc hỗ trợ."""
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(2, 2, 2, 4)
+        v.setSpacing(2)
+        v.addWidget(QLabel("Auto màu theo:"))
         self.c_preset = QComboBox()
         self.c_preset.setToolTip("Đích màu cho Auto màu: màu mặc định của app, hoặc một preset màu bạn đã đo")
         self.c_preset.currentIndexChanged.connect(self.on_preset_combo)
-        cf.addWidget(self.c_preset)
+        v.addWidget(self.c_preset)
         self.k_cam = QCheckBox("Bù màu theo máy")
         self.k_cam.setToolTip("Áp ma trận màu riêng cho từng đời máy (đưa về máy chuẩn) trước khi Auto màu")
         self.k_cam.setChecked(bool(self.cfg.get("camera_calib", {}).get("enabled", True)))
         self.k_cam.toggled.connect(self.on_cam_toggle)
-        cf.addWidget(self.k_cam)
+        v.addWidget(self.k_cam)
         self.l_color = QLabel()
         self.l_color.setWordWrap(True)
         self.l_color.setObjectName("pmMuted")
-        cf.addWidget(self.l_color)
-        sl_set = qsection("settings", "Cài đặt")
-        qbtn("settings", sl_set)
-        ql.addStretch(1)
-        self.reload_preset_combo()
-        return quick, col_w
+        v.addWidget(self.l_color)
+        return w
 
     def _ui_tasks(self):
         """Bảng Tác vụ (như Tasks của Photo Mechanic): tiến độ + nhật ký."""

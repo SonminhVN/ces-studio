@@ -8,6 +8,7 @@ TITLE, SUB, ICON, TAB = "Edit ảnh", "Tab Edit: lớp, vùng chọn, xoá vật
 
 
 def chapters(m):
+    """Các bài của mô-đun này. Mỗi bước: tiêu đề, giải thích, công cụ được làm sáng, phần app tự diễn."""
     em = m.edit_module
     cv = lambda: em.canvas                                  # noqa: E731
 

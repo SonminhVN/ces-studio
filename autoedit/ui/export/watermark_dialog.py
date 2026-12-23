@@ -69,7 +69,25 @@ class WatermarkEditor(QDialog):
         self.timer.timeout.connect(self._render)
 
         outer = QVBoxLayout(self)
-        # -------------------------------------------------- hàng trên
+        self._ui_top(outer)
+        body = QHBoxLayout()
+        self._ui_preview(body)
+        self._ui_options(body)
+        outer.addLayout(body, 1)
+
+        self._ui_bottom(outer)
+        self._reload_presets(name)
+        start = wm.spec_of(spec)
+        if name and name in self.user_wms:
+            start = wm.spec_of(self.user_wms[name])
+        elif name and name in wm.BUILTIN:
+            start = wm.spec_of(wm.BUILTIN[name])
+        self.load(start)
+        from autoedit.ui.common import smooth
+        smooth.apply_all(self)
+
+    def _ui_top(self, outer):
+        """Hàng trên: preset, đổi ảnh xem thử, kiểu chữ / logo."""
         top = QHBoxLayout()
         self.c_preset = QComboBox()
         self.c_preset.setMinimumWidth(260)
@@ -100,8 +118,8 @@ class WatermarkEditor(QDialog):
             top.addWidget(r)
         outer.addLayout(top)
 
-        body = QHBoxLayout()
-        # -------------------------------------------------- giữa: xem trước + ô chữ
+    def _ui_preview(self, body):
+        """Ảnh xem thử và ô gõ chữ."""
         mid = QVBoxLayout()
         self.preview = QLabel()
         self.preview.setObjectName("preview")
@@ -116,7 +134,8 @@ class WatermarkEditor(QDialog):
         mid.addWidget(self.e_text)
         body.addLayout(mid, 1)
 
-        # -------------------------------------------------- phải: tuỳ chọn
+    def _ui_options(self, body):
+        """Cột tuỳ chọn: ảnh logo, chữ, hiệu ứng."""
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 4, 0)
@@ -130,8 +149,9 @@ class WatermarkEditor(QDialog):
         sc.setWidget(right)
         sc.setFixedWidth(380)
         body.addWidget(sc)
-        outer.addLayout(body, 1)
 
+    def _ui_bottom(self, outer):
+        """Dòng thông tin, Save, Cancel."""
         bottom = QHBoxLayout()
         self.l_info = QLabel("")
         self.l_info.setObjectName("muted")
@@ -145,16 +165,6 @@ class WatermarkEditor(QDialog):
             b.setMinimumWidth(90)
             bottom.addWidget(b)
         outer.addLayout(bottom)
-
-        self._reload_presets(name)
-        start = wm.spec_of(spec)
-        if name and name in self.user_wms:
-            start = wm.spec_of(self.user_wms[name])
-        elif name and name in wm.BUILTIN:
-            start = wm.spec_of(wm.BUILTIN[name])
-        self.load(start)
-        from autoedit.ui.common import smooth
-        smooth.apply_all(self)
 
     # ================================================== các mục bên phải
     def _build_image(self, rv):

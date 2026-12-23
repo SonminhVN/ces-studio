@@ -330,6 +330,7 @@ class DevPreview(QWidget):
             self.mousePressEvent(e)       # nhấp nhanh 2 lần = 2 lần nhấp (vào rồi ra), như LrC
 
     def mousePressEvent(self, e):
+        """Bấm chuột: tuỳ công cụ đang mở (crop, spot, mask...), không thì là kéo ảnh hoặc nhấp để zoom."""
         self.setFocus()
         pos = e.position()
         if self.after is None or e.button() != Qt.LeftButton:
@@ -368,6 +369,7 @@ class DevPreview(QWidget):
             self.setCursor(Qt.ClosedHandCursor)
 
     def mouseMoveEvent(self, e):
+        """Rê: báo màu dưới con trỏ và đổi hình con trỏ. Kéo: chuyển cho thao tác đang giữ trong self._drag."""
         pos = e.position()
         self._mouse = pos
         d = self._drag
@@ -408,6 +410,7 @@ class DevPreview(QWidget):
         self.update()
 
     def mouseReleaseEvent(self, e):
+        """Thả chuột: kết thúc thao tác đang giữ trong self._drag (phần tử đầu là loại thao tác) và báo bản cuối."""
         d = self._drag
         self._drag = None
         if d is None:
@@ -537,6 +540,7 @@ class DevPreview(QWidget):
             self._drag = ("crop_" + h, self.v2g(pos), c)
 
     def _crop_move(self, pos):
+        """Đang kéo khung crop: xoay, dời, hoặc kéo một cạnh / góc (giữ tỉ lệ nếu có chọn)."""
         d = self._drag
         if d[0] == "crop_rot":
             r = self._crop_rect_v()
@@ -689,8 +693,6 @@ class DevPreview(QWidget):
                     return i, "rx"
                 if (hy - pos).manhattanLength() < 10:
                     return i, "ry"
-            elif p.get("type") in ("brush", "subject", "sky", "color_range", "lum_range"):
-                pass
         return None, None
 
     def _mask_press(self, pos, mods):
@@ -723,6 +725,7 @@ class DevPreview(QWidget):
             return
 
     def _mask_move(self, pos):
+        """Đang kéo một phần của mask: nét cọ, gradient, hoặc điểm điều khiển."""
         g = self.v2g(pos)
         d = self._drag
         if d[0] == "brush":
@@ -950,6 +953,7 @@ class DevPreview(QWidget):
             p.drawEllipse(pt, 2.2, 2.2)
 
     def _paint_mask(self, p):
+        """Vẽ ghim của các mask và đường điều khiển của phần đang chọn."""
         parts = list(self.parts)
         np_ = getattr(self, "_newpart", None)
         if self._drag and self._drag[0] == "mask_new":

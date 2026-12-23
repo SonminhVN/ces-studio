@@ -117,6 +117,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
         return self.main.effective()["color"] if a is None else bool(a)
 
     def load_item(self, it):
+        """Đổi sang ảnh khác: lưu ảnh cũ, nạp thiết lập lên thanh kéo, hiện ngay bản có sẵn rồi dựng bản đúng."""
         if it is not self.item:
             self.ai_learn_flush()                # vừa chạy AI Auto Tone trên ảnh cũ: ghi nhớ cách người dùng chỉnh
             if self.l_ai.isVisible():
@@ -168,6 +169,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
         return "    ".join(x for x in parts if x)
 
     def _load_controls(self):
+        """Đưa thiết lập của ảnh đang xem lên mọi thanh kéo, không phát tín hiệu thay đổi."""
         e = self.item.edit or {}
         for k in set(self.rows) | set(self.mirrors):
             self._show_value(k, dv.get(e, k))
@@ -306,6 +308,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
             it.edit = dv.clean(e)
 
     def set_value(self, key, value, dragging=False):
+        """Mọi thanh kéo và ô chọn đều đi qua đây: ghi giá trị, dựng lại ảnh, và ghi History khi thả tay."""
         if key in self.smart.rows:
             self._show_value(key, value)
             self.smart.set(key, value, dragging)

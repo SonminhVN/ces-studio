@@ -679,6 +679,7 @@ def apply_logo(rgb, cfg, own=False):
 # ---------------------------------------------------------------- pipeline
 
 def process_array(rgb: np.ndarray, target: dict, config: dict, color=True, logo=True):
+    """Auto màu: cân bằng trắng, khớp độ sáng, căn sáng mặt, bão hoà theo `target`, rồi gắn logo. Trả về (ảnh, thông tin)."""
     info = {}
     if config["output"].get("max_long_edge"):
         rgb = resize_long(rgb, int(config["output"]["max_long_edge"]))

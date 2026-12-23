@@ -80,6 +80,36 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.cfg = core.load_config(CONFIG_PATH)
         if LITE:
             portable.follow(self.cfg)
+        self._upgrade_config()
+        self.catalog: Catalog | None = None
+        self._init_folder_io()
+        self.target = None
+        self.target_key = None
+        self.preset_dir = os.path.join(ROOT, "presets")
+        self.editing_preset = None
+        self.cams = cp.load_cameras(self.preset_dir)
+        self._init_workers()
+        self._init_model()
+        self._init_preview()
+        self._build_ui()
+        self._shortcuts()
+        self.apply_mode_ui()
+        self._fill_ingest_preset()
+        accel.configure(self.cfg["app"].get("gpu", False))
+        self.apply_prefs()
+        QTimer.singleShot(2500, self.auto_gpu)
+        smooth.install(QApplication.instance())     # ô chọn / ô số / thanh trượt không "nuốt" nấc lăn
+        smooth.apply_all(self)                       # cuộn mượt cho lưới, filmstrip, mọi panel
+
+        self.setup_ingest()
+        self.setup_ftp_in()
+        self._start_timers()
+        inc = self.cfg["app"].get("incoming")
+        if inc and self.pref("start") == "last" and os.path.isdir(inc):
+            QTimer.singleShot(100, lambda: self.open_folder(inc))
+
+    def _upgrade_config(self):
+        """Config của bản cũ: đổi các mặc định đã đổi ở bản mới, mỗi thứ đúng một lần."""
         if not self.cfg["cull"].get("dup_v2"):
             # ảnh trùng bản 2: chỉ gom ảnh chụp liên tiếp cách nhau <= 0,7 s (bản cũ 5 s gom nhầm khác pha bóng)
             self.cfg["cull"].update(dup_window=min(float(self.cfg["cull"].get("dup_window", 0.7)), 0.7), dup_v2=True)
@@ -92,13 +122,9 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
             # từ bản 2.x: chế độ mặc định không tự chỉnh màu nữa (tắt 1 lần cho config cũ; bật lại vẫn được)
             self.cfg["app"].update(auto_color=False, auto_color_off_v2=True)
             save_config(self.cfg)
-        self.catalog: Catalog | None = None
-        self._init_folder_io()
-        self.target = None
-        self.target_key = None
-        self.preset_dir = os.path.join(ROOT, "presets")
-        self.editing_preset = None
-        self.cams = cp.load_cameras(self.preset_dir)
+
+    def _init_workers(self):
+        """Tiến trình phân tích / xuất, hàng gửi FTP, và tín hiệu báo kết quả về luồng giao diện."""
         self.bridge = Bridge()
         self.bridge.analyzed.connect(self.on_analyzed)
         self.bridge.exported.connect(self.on_exported)
@@ -117,6 +143,8 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.cull_wait: set = set()
         self.cull_after = None
 
+    def _init_model(self):
+        """Danh sách ảnh, bộ lọc và kho ảnh nhỏ của lưới."""
         self.thumbs = ThumbCache()
         self.model = PhotoModel()
         self.proxy = FilterProxy()
@@ -124,6 +152,8 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.proxy.sort(0)
         self.thumbs.ready.connect(self.model.changed)
 
+    def _init_preview(self):
+        """Trạng thái của ô preview: ảnh đã nạp, luồng nạp, cửa sổ tách ra."""
         self.preview_cache: OrderedDict = OrderedDict()
         self.preview_pool = QThreadPool()
         self.preview_pool.setMaxThreadCount(2)
@@ -138,18 +168,8 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self._restarting = False
         self._ploading: set = set()
 
-        self._build_ui()
-        self._shortcuts()
-        self.apply_mode_ui()
-        self._fill_ingest_preset()
-        accel.configure(self.cfg["app"].get("gpu", False))
-        self.apply_prefs()
-        QTimer.singleShot(2500, self.auto_gpu)
-        smooth.install(QApplication.instance())     # ô chọn / ô số / thanh trượt không "nuốt" nấc lăn
-        smooth.apply_all(self)                       # cuộn mượt cho lưới, filmstrip, mọi panel
-
-        self.setup_ingest()
-        self.setup_ftp_in()
+    def _start_timers(self):
+        """Việc định kỳ: quét thư mục Live Ingest, tự lưu, gom loạt chụp, thanh trạng thái, dọn file tạm."""
         self.ingest_timer = QTimer(self)
         self.ingest_timer.timeout.connect(self.poll_ingest)
         self.save_timer = QTimer(self)
@@ -162,11 +182,6 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.status_timer = QTimer(self)
         self.status_timer.timeout.connect(self.update_status)
         self.status_timer.start(700)
-
-        inc = self.cfg["app"].get("incoming")
-        if inc and self.pref("start") == "last" and os.path.isdir(inc):
-            QTimer.singleShot(100, lambda: self.open_folder(inc))
-
 
     def save_cfg(self):
         try:
@@ -211,7 +226,6 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         elif manual:
             self.statusBar().showMessage("Thủ công: các ô tự động bị khoá. Khi xuất chỉ áp crop tay, và logo nếu bật", 5000)
 
-
     def _sort_picked(self):
         self.proxy.set_filter(sort_key=self.c_sort.currentData())
         self.analyze_new(self.model.items)              # xếp theo điểm thì phải chấm điểm trước
@@ -239,7 +253,6 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
                     for it in todo:
                         it.extra["fa_done"] = True
         self.refresh_preview()
-
 
     def on_edit_changed(self, items):
         for it in items:
@@ -272,7 +285,6 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
             for it in todo:
                 self.export_items([it], opts=it.extra.get("last_opts") or self.effective())
 
-
     def open_in_edit(self):
         """Mở ảnh đang chọn ở tab Edit; bản không có tab Edit thì mở bằng app ngoài đã chọn trong Cài đặt."""
         if not tabs.has("edit"):
@@ -280,12 +292,12 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         elif self.current_item() is not None:
             self.go("edit")
 
-
     def go(self, key):
         """Chuyển sang một tab theo tên ("culling", "develop"...)."""
         self.tabs.setCurrentIndex(tabs.index(key))
 
     def on_tab_changed(self, idx):
+        """Đổi tab: áp crop đang kéo dở ở tab cũ, đổi menu và phím tắt, đưa ảnh đang chọn sang tab mới."""
         QTimer.singleShot(600, lambda: self.maybe_tour(tabs.ALL[idx]))
         dev = self.tabs.widget(idx) is self.develop_tab
         self._cull_del.setEnabled(self.in_culling())
@@ -348,7 +360,6 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.cfg["app"]["thumb_size"] = v
         self.view.doItemsLayout()
 
-
     # ------------------------------------------------------------ thư mục / ingest
     def close_folder(self):
         opening = self._opening is not None
@@ -377,10 +388,8 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.setWindowTitle(APP_NAME)
         self.log("Đã đóng thư mục")
 
-
     # ------------------------------------------------------------ hướng dẫn trực quan cho người mới
     learn = None                               # buổi học đang mở (ui/learn/session.Session)
-
 
     def on_pool_crash(self):
         t = self.cfg["app"].get("face_gpu_test") or {}
@@ -389,7 +398,6 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
             t["use"] = False
             self.save_cfg()
         self.log("Một tiến trình phân tích / xuất bị sập, app đã mở lại và làm tiếp" + (" (dò mặt chuyển về CPU)" if off else ""))
-
 
     def _left_panel_saved(self, key, on):
         self.cfg["app"].setdefault("left_panels", {})[key] = bool(on)

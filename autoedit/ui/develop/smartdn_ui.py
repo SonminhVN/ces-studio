@@ -191,6 +191,7 @@ class DenoiseService(QObject):
             pass
 
     def _done(self, gen, res, path):
+        """Khử nhiễu xong một ảnh: lưu trạng thái, chạy ảnh kế, và dựng lại preview nếu đang xem ảnh đó."""
         if gen != self.gen or path != self.now:
             return
         m, self.now = self.main, None

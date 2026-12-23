@@ -7,6 +7,7 @@ TITLE, SUB, ICON, TAB = "Xuất ảnh", "Tab Export: nơi lưu, đặt tên, đ�
 
 
 def chapters(m):
+    """Các bài của mô-đun này. Mỗi bước: tiêu đề, giải thích, công cụ được làm sáng, phần app tự diễn."""
     tab = lambda: m.export_tab.ensure()                     # noqa: E731
     f = lambda: tab().form                                  # noqa: E731
 

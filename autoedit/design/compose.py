@@ -1144,6 +1144,7 @@ def _clip_group(img, clipped, doc, ctx, x0, y0, W, H, mask=None):
 
 
 def draw_layer(canvas, L, doc, ctx, clipped=()):
+    """Vẽ một lớp lên nền: mask, clipping, Blend If, hiệu ứng, chế độ hoà trộn."""
     H, W = canvas.shape[:2]
     s = ctx.scale
     if L.kind == "adjust":

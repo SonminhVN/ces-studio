@@ -213,6 +213,7 @@ class FlickerService(QObject):
 
     # ------------------------------------------------------------ kết quả
     def _done(self, gen, res, n):
+        """Dò nháy đèn xong một nhóm ảnh: ghi mức nháy vào từng ảnh."""
         if gen != self.gen or n not in self.jobs:
             return
         paths, sens, progress = self.jobs.pop(n)

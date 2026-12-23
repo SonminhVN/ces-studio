@@ -7,7 +7,8 @@ import os
 import shutil
 import time
 
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QProcess, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
 from autoedit.design import compose
@@ -55,6 +56,7 @@ class JobsMixin:
         return any(q.busy(kind) for q in self.__dict__.get("_quick_devs", []))
 
     def refresh_activity(self):
+        """Vẽ lại các dòng tiến độ ở góc trái thanh trên."""
         av = self.header.activity
         for key, running, verb, done_verb, can in (
                 ("ing", len(self.ing_jobs), "Ingest: đang chép", "Ingest: đã xong", True),
@@ -89,6 +91,7 @@ class JobsMixin:
                 c.update(total=0, done=0, err=0, cancel=0)
 
     def cancel_task(self, key):
+        """Nút ✕ ở dòng tiến độ: huỷ phân tích, xuất, FTP... Việc đang chạy dở thì chạy nốt."""
         if key == "an":
             n = sum(1 for f in list(self.__dict__.get("_an_futs", {}).values()) if f.cancel())
             self.cull_after = None                     # huỷ luôn lượt "Lọc ảnh" đang chờ phân tích
@@ -189,21 +192,17 @@ class JobsMixin:
 
     @steady
     def on_analyzed(self, path, res, err):
+        """Một ảnh phân tích xong (hoặc lỗi, hoặc bị huỷ)."""
         self.n_analyzing = max(0, self.n_analyzing - 1)
         self.__dict__.get("_an_futs", {}).pop(path, None)
-        c = self._act("an")
-        c["done"] += 1
-        c["cancel"] += err == CANCELLED
-        c["err"] += bool(err) and err != CANCELLED
-        self._act_kick()
+        self._count_done("an", err)
+        it = self.catalog.by_path.get(path) if self.catalog else None
         if err == CANCELLED:
-            it = self.catalog.by_path.get(path) if self.catalog else None
             if it:
                 it.status = "new" if not it.analysis else ("exported" if it.export_path else "ready")
                 self.model.changed(path)
             self.cull_wait.discard(path)
             return
-        it = self.catalog.by_path.get(path) if self.catalog else None
         if not it:
             return
         if err:
@@ -212,33 +211,34 @@ class JobsMixin:
             it.extra["err_sig"] = _file_sig(path)     # file không đổi thì không phân tích lại nữa (tránh lặp)
             self.log(f"LỖI phân tích {it.name}: {err}")
         else:
-            it.extra.pop("err_sig", None)
-            if res.get("truncated"):
-                if not it.extra.get("truncated"):
-                    self.log(f"Cảnh báo: {it.name} bị thiếu dữ liệu cuối file (thẻ nhớ lỗi / chép dở). "
-                             "Vẫn mở được, phần cuối ảnh có thể bị xám — nên chép lại từ thẻ nếu còn.")
-                it.extra["truncated"] = True
-                it.message = "File ảnh bị cắt dở (thiếu dữ liệu cuối)"
-            else:
-                it.extra.pop("truncated", None)
-            it.analysis = res["analysis"]
-            it.score = res["score"]
-            it.cull_ok = res["cull_ok"]
-            it.cull_reason = res["cull_reason"]
-            it.extra["faces"] = res["faces"]
-            if it.status == "analyzing":
-                it.status = "exported" if it.export_path else "ready"
-            if self.mode() == "full" and not it.export_path and not it.extra.get("fa_done"):
-                self.fa_feed(it)
+            self._store_analysis(it, res)
         self.catalog.dirty = True
         self.model.changed(path)
-        if path in self.cull_wait:
+        if path in self.cull_wait:                    # Chạy lọc đang chờ nốt các ảnh này
             self.cull_wait.discard(path)
             if not self.cull_wait and self.cull_after:
                 fn, self.cull_after = self.cull_after, None
                 fn()
         if path == self.current_path:
             self.update_info()
+
+    def _store_analysis(self, it, res):
+        it.extra.pop("err_sig", None)
+        if res.get("truncated"):
+            if not it.extra.get("truncated"):
+                self.log(f"Cảnh báo: {it.name} bị thiếu dữ liệu cuối file (thẻ nhớ lỗi / chép dở). "
+                         "Vẫn mở được, phần cuối ảnh có thể bị xám — nên chép lại từ thẻ nếu còn.")
+            it.extra["truncated"] = True
+            it.message = "File ảnh bị cắt dở (thiếu dữ liệu cuối)"
+        else:
+            it.extra.pop("truncated", None)
+        it.analysis, it.score = res["analysis"], res["score"]
+        it.cull_ok, it.cull_reason = res["cull_ok"], res["cull_reason"]
+        it.extra["faces"] = res["faces"]
+        if it.status == "analyzing":
+            it.status = "exported" if it.export_path else "ready"
+        if self.mode() == "full" and not it.export_path and not it.extra.get("fa_done"):
+            self.fa_feed(it)
 
     # ------------------------------------------------------------ Full Auto: lọc + loạt chụp
     def fa_feed(self, it):
@@ -870,24 +870,22 @@ class JobsMixin:
 
     @steady
     def on_exported(self, path, info, err):
+        """Một ảnh xuất xong (hoặc lỗi, hoặc bị huỷ): cập nhật tiến độ, trạng thái ảnh, và cả loạt nếu đây là ảnh cuối."""
         self.n_exporting = max(0, self.n_exporting - 1)
         self.__dict__.get("_ex_futs", {}).pop(path, None)
-        c = self._act("ex")
-        c["done"] += 1
-        c["cancel"] += err == CANCELLED
-        c["err"] += bool(err) and err != CANCELLED
-        self._act_kick()
+        self._count_done("ex", err)
         if not self.n_exporting and self.__dict__.get("_ex_queue"):
             QTimer.singleShot(0, self._ex_next)
         it = self.catalog.by_path.get(path) if self.catalog else None
         if not it:
             return
+        batch = self.__dict__.get("_export_batch")
+        mine = bool(batch) and path in batch["left"]
+        if mine:
+            batch["left"].discard(path)
         if err == CANCELLED:
             it.status = "exported" if it.export_path else "ready"
             it.message = "Đã huỷ xuất"
-            b = getattr(self, "_export_batch", None)
-            if b:
-                b["left"].discard(path)
             self.model.changed(path)
             return
         if err:
@@ -899,32 +897,37 @@ class JobsMixin:
             it.export_path = info["dst"]
             it.message = ""
             self.log(f"Đã xuất {it.name} → {os.path.basename(info['dst'])} ({info.get('t')}s)")
-            b = getattr(self, "_export_batch", None)
-            if self.k_ftp.isChecked() or (b and b.get("ftp") and path in b["left"]):
+            if self.k_ftp.isChecked() or (mine and batch.get("ftp")):
                 self.upload_items([it])
-        b = getattr(self, "_export_batch", None)
-        if b and path in b["left"]:
-            b["left"].discard(path)
-            if not err:
-                b["dirs"].append(os.path.dirname(info["dst"]))
-                b["files"].append(info["dst"])
-            if not b["left"]:
-                self._export_batch = None
-                if b["beep"]:
-                    QApplication.beep()
-                    QApplication.alert(self)
-                if b.get("after") == "explorer" and b["dirs"]:
-                    from PySide6.QtCore import QUrl
-                    from PySide6.QtGui import QDesktopServices
-                    QDesktopServices.openUrl(QUrl.fromLocalFile(b["dirs"][-1]))
-                elif b.get("after") == "app" and b.get("app") and b["files"]:
-                    from PySide6.QtCore import QProcess
-                    if not QProcess.startDetached(b["app"], b["files"]):
-                        self.log(f"Không mở được ứng dụng {b['app']}")
+            if mine:
+                batch["dirs"].append(os.path.dirname(info["dst"]))
+                batch["files"].append(info["dst"])
+        if mine and not batch["left"]:
+            self._export_batch = None
+            self._after_export(batch)
         self.catalog.dirty = True
         self.model.changed(path)
         if path == self.current_path:
             self.update_info()
+
+    def _count_done(self, key, err):
+        """Thêm một việc đã xong vào dòng tiến độ `key` ở góc trái thanh trên."""
+        c = self._act(key)
+        c["done"] += 1
+        c["cancel"] += err == CANCELLED
+        c["err"] += bool(err) and err != CANCELLED
+        self._act_kick()
+
+    def _after_export(self, batch):
+        """Cả loạt xuất xong: kêu bíp, mở thư mục hoặc mở bằng app khác, theo lựa chọn ở tab Export."""
+        if batch["beep"]:
+            QApplication.beep()
+            QApplication.alert(self)
+        if batch.get("after") == "explorer" and batch["dirs"]:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(batch["dirs"][-1]))
+        elif batch.get("after") == "app" and batch.get("app") and batch["files"]:
+            if not QProcess.startDetached(batch["app"], batch["files"]):
+                self.log(f"Không mở được ứng dụng {batch['app']}")
 
     # ------------------------------------------------------------ FTP
     def ftp_settings(self):

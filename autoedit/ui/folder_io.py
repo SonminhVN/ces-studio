@@ -47,6 +47,7 @@ class FolderMixin:
 
     # ------------------------------------------------------------ mở thư mục
     def open_folder(self, folder):
+        """Mở thư mục làm việc. Đọc catalog và quét file chạy ở luồng nền, kết quả về dần qua _handle()."""
         self.stop_tether()
         self.caption_bar.save()
         self.retouch_tab.drop_session()
@@ -126,6 +127,7 @@ class FolderMixin:
         QTimer.singleShot(8, self._drain)          # nhường một nhịp cho chuột / vẽ lại
 
     def _handle(self, gen, kind, data):
+        """Nhận từng phần kết quả của luồng mở thư mục. gen cũ = người dùng đã mở thư mục khác, bỏ qua."""
         if kind == "log":
             self.log(data[0])
             return

@@ -181,6 +181,7 @@ class FtpBrowser(QWidget):
         return None
 
     def _got(self, gen, path, res):
+        """Nhận danh sách một thư mục từ luồng FTP và điền vào cây."""
         if gen != self.gen:
             return
         if not path:                                     # kết quả đăng nhập

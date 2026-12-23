@@ -248,6 +248,7 @@ class FilterProxy(QSortFilterProxyModel):
         return it is self.pinned or self.accepts(it)
 
     def accepts(self, it):
+        """Ảnh có qua bộ lọc của lưới không: chữ trong tên và caption, cờ, sao, màu, stack đang gộp."""
         if self.subfolder is not None and (it.name.split(os.sep)[0] if os.sep in it.name else "") != self.subfolder:
             return False
         s = "all" if self.off else self.show
@@ -456,6 +457,7 @@ class ThumbDelegate(QStyledItemDelegate):
     G_BOT = 22      # dải cờ / sao / nhãn màu dưới
 
     def _status_badges(self, it):
+        """Các nhãn nhỏ trên ô ảnh: đã chỉnh, đã xuất, FTP, nháy đèn..."""
         b = []
         if it.rejected:
             b.append(("LOẠI", "#9e2f2f"))

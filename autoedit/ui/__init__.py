@@ -1,11 +1,16 @@
 """Giao diện PySide6.
 
-    mainwindow   cửa sổ chính: thanh module, tab Culling (lưới ảnh, panel trái, preview), menu, phím tắt
-    main_jobs    phần việc nền của cửa sổ chính: phân tích, lọc ảnh, xuất, FTP (mixin)
-    splash       màn hình khởi động logo CES + hàm run() khởi chạy app
-    common/      dùng chung: theme (stylesheet + biểu tượng vẽ tay), widgets (lưới / ô ảnh / preview),
-                 shell (thanh module, panel, Ingest), dialogs (Cài đặt), jobs (chạy hàm ở luồng nền)
-    culling/     tab Culling: panel Lọc hỗ trợ, Quick Develop, cửa sổ xem lớn, hộp thoại màu
-    develop/     tab Develop (kiểu Lightroom): develop_tab + tools / library (mixin), preview, widgets
-    edit/        tab Edit (kiểu Photoshop): edit_module + các mixin, canvas, panels, taskbar, Tách người
-"""
+    splash       màn hình khởi động + hàm run() khởi chạy app
+    tabs         bản này có những tab nào
+    mainwindow   cửa sổ chính; các phần của nó chia ra main_*.py (mixin, mỗi file một việc) và folder_io
+    memory       canh RAM, tự thu gọn bộ nhớ đệm
+    common/      dùng chung: theme, widgets (lưới, ô ảnh, preview), shell (thanh tab, panel), jobs (chạy hàm ở luồng nền), hướng dẫn
+    prefs/       cửa sổ Cài đặt
+    culling/     tab Culling: lọc hỗ trợ, Quick Develop, Ingest, FTP, caption, in, trình chiếu
+    develop/     tab Develop
+    retouch/     tab Retouch (kế thừa Develop)
+    export/      tab Export, Watermark Editor
+    learn/       chế độ Learn
+    edit/        tab Edit, đang tạm gỡ (xem edit/README.md)
+
+Bảng "lệnh nào nằm ở file nào": KIEN_TRUC.md, mục 5."""

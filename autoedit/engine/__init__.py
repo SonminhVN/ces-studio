@@ -3,7 +3,8 @@
     core          đọc / ghi ảnh, cấu hình mặc định, auto màu theo ảnh mẫu, logo, dò mặt
     fastjpeg      đọc nhanh ảnh nhúng trong JPG (thumbnail / preview) cho lưới ảnh
     develop       thiết lập Develop kiểu Lightroom (Basic, Tone Curve, HSL, Detail...) + áp lên ảnh
-    devlocal      chỉnh cục bộ: mask (brush / gradient / chủ thể / bầu trời), spot, mắt đỏ
+    devlocal      ống kính, Transform / Upright, spot, mắt đỏ
+    masking       Masking: ghép vùng, chỉnh màu và ánh sáng riêng trong vùng (automask: vùng do AI chọn)
     denoise       đo nhiễu, khử nhiễu thường (+ smart_params cho Smart Denoise khi nhiễu nhẹ)
     smartdn       Smart Denoise: AI khử nhiễu + phục hồi nét, lưu bản đã khử cạnh ảnh
     flicker       Smart Deflicker: dò và khử nháy đèn (flickermap: phần lệch theo vùng; evenlight: cân sáng đều trong từng ảnh)
@@ -15,6 +16,11 @@
     ai_tone       AI Auto Tone: mô hình mở Image-Adaptive 3D LUT chạy bằng numpy
     colorprofile  preset màu đo từ ảnh mẫu + hiệu chỉnh màu theo đời máy
     cropping      khung crop: tỉ lệ có sẵn, cắt ảnh theo khung
+    photocache    kết quả AI của từng ảnh cất trên đĩa
+    region        dựng riêng vùng đang nhìn ở độ nét gốc khi phóng to
+    retouch       Heal, Dodge & Burn, Portrait Volumes
+    raw           ảnh RAW: đọc JPG nhúng để xem, giải mã 16 bit để chỉnh
+    lrpreset      đọc preset Lightroom (colorlut: bảng màu 3D của Profile)
     subject       tìm vùng chủ thể (mặt, người, vùng nổi bật) để chấm nét khi lọc
-    grade         cầu nối tới phần chỉnh màu Develop viết bằng Rust (native/src/dev.rs)
+    native        nạp thư viện Rust; grade: phần chỉnh màu Develop viết bằng Rust (native/src/dev.rs)
 """

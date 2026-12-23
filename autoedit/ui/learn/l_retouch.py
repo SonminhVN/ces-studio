@@ -7,6 +7,7 @@ TITLE, SUB, ICON, TAB = "Retouch ảnh", "Tab Retouch: xoá mụn, làm đều d
 
 
 def chapters(m):
+    """Các bài của mô-đun này. Mỗi bước: tiêu đề, giải thích, công cụ được làm sáng, phần app tự diễn."""
     page = m.retouch_tab
     tab = lambda: page.ensure()                             # noqa: E731
     pv = lambda: tab().preview                              # noqa: E731

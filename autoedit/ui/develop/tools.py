@@ -142,6 +142,7 @@ class ToolsMixin:
         self.preview.update()
 
     def _tat_drag(self, u, v, delta, dragging):
+        """Kéo trên ảnh (Target Adjustment): đổi thanh của màu / vùng tông dưới con trỏ."""
         out = self.last.get("out")
         if out is None or not self.item:
             return
@@ -175,6 +176,7 @@ class ToolsMixin:
 
     # ============================================================ công cụ
     def set_tool(self, tool):
+        """Mở / đóng một công cụ (crop, spot, redeye, mask; None = đóng)."""
         prev = self.tool
         if prev == tool:
             return
@@ -221,6 +223,7 @@ class ToolsMixin:
         self.set_tool(None if self.tool == tool else tool)
 
     def _key_action(self, act):
+        """Phím bấm khi con trỏ ở trên ảnh, tuỳ công cụ đang mở."""
         t = self.tool
         if act in ("enter", "crop_done"):
             if t == "mask":

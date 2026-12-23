@@ -10,6 +10,7 @@ MIX = (("red", "Đỏ", "Áo đỏ, cờ, môi."), ("orange", "Cam", "Gần như
 
 
 def chapters(m):
+    """Các bài của mô-đun này. Mỗi bước: tiêu đề, giải thích, công cụ được làm sáng, phần app tự diễn."""
     dt = m.develop_tab
     tab = lambda: dt                                        # noqa: E731
     pv = lambda: dt.preview                                 # noqa: E731
@@ -330,6 +331,8 @@ def chapters(m):
              "text": "Chỉnh một ảnh chuẩn rồi đem sang cả loạt.", "items": [
                  ("Sync", "Chọn một ảnh: lấy thiết lập của ảnh vừa chỉnh gần nhất. Chọn từ hai ảnh: nút thành <b>Quick Sync</b>: tích mục cần chép, app chép từ ảnh bạn chọn trước sang các ảnh chọn sau.",
                   lambda: [dt.b_sync, dt.b_sync_more]),
+                 ("Đồng bộ màu", "Trong menu <b>▾</b>, hoặc <b>Ctrl+Alt+M</b>. Chọn cả loạt, mở tấm đã chỉnh ưng ý rồi bấm: app so màu áo, da, cỏ và bù riêng cho từng góc máy. "
+                                 "Chọn từ khoảng mười ảnh trở lên thì chính xác nhất.", lambda: dt.b_sync_more),
                  ("Auto Sync", "Bật lên thì mỗi lần kéo thanh, mọi ảnh đang chọn cùng đổi. Nhớ tắt khi xong.", lambda: dt.k_autosync),
                  ("Reset", "Xoá hết chỉnh sửa của các ảnh đang chọn (<b>Ctrl+Shift+R</b>).", lambda: dt.b_reset)]},
         ]},

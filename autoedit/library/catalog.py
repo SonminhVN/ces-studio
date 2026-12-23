@@ -180,6 +180,7 @@ class Catalog:
         self.load()
 
     def load(self):
+        """Đọc catalog và file phân tích. File hỏng thì bỏ qua, app coi như thư mục mới."""
         if not self.file or not os.path.exists(self.file):
             return
         try:

@@ -53,6 +53,7 @@ class ColorMatchMixin:
 
     # ------------------------------------------------------------ giao diện
     def _build_match_box(self, p):
+        """Khối Auto màu theo ảnh mẫu trong panel Color Mixer."""
         self._match_init()
         mc = self._match_cfg()
         p.caption("Khớp màu theo ảnh mẫu")
@@ -245,6 +246,7 @@ class ColorMatchMixin:
                                    match_photo(p, e, c, prof, cfg, cm, opts), self.msig, it.path))
 
     def _match_done(self, gen, res, tag):
+        """Đo xong một ảnh theo ảnh mẫu (gen > 0), hoặc tạo xong hồ sơ màu (gen = -1)."""
         if gen == -1:                                    # xong tạo hồ sơ
             self.b_match_add.setEnabled(True)
             if isinstance(res, str):

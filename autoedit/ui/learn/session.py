@@ -89,6 +89,7 @@ class Session(QObject):
         m.sl_size.setValue(v["big"])
 
     def end(self, restore_folder=True):
+        """Kết thúc buổi học: trả lại thư mục, thiết lập và tab như trước khi vào Learn."""
         m, k = self.m, self.keep
         if self.tour is not None:
             t, self.tour = self.tour, None

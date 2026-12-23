@@ -1,12 +1,19 @@
 """Tab Develop (chỉnh màu kiểu Develop của Lightroom Classic).
 
-    develop_tab  lớp DevelopTab: bố cục, các panel chỉnh (Basic, Tone Curve, HSL, Detail...), Before/After
-    tools        mixin: công cụ trên ảnh (Crop, Spot, Red Eye, Mask brush / gradient)
-    library      mixin: History, Snapshots, Presets, Copy / Paste / Sync
-    preview      khung ảnh xem trước (render nền, zoom, overlay công cụ)
-    colorsync_ui mixin: Đồng bộ màu giữa các ảnh khác góc máy
-    colormatch_ui mixin: khối Khớp màu + nút AUTO ở Color Mixer
-    copy_dialog  hộp Copy / Sync Settings
-    keys         phím tắt kiểu LrC
-    widgets      widget vẽ tay kiểu LrC: thanh kéo, panel thu gọn, công tắc, histogram
+    develop_tab   lớp DevelopTab: ảnh đang mở, đổi giá trị thanh, Auto Tone, zoom, Before / After
+    layout        mixin: khung của tab (cột trái, vùng ảnh, cột phải, dải phim)
+    panels        mixin: các panel chỉnh (Basic, Tone Curve, Color Mixer, Detail...)
+    render        mixin: dựng ảnh xem trước ở luồng nền
+    tools         mixin: công cụ trên ảnh (Crop, Upright, Spot, Red Eye, kéo trên ảnh)
+    mask_ui       mixin: Masking, và hàng đợi AI nhận diện chủ thể
+    library       mixin: History, Snapshots, Presets, Copy / Paste / Sync
+    lr_import     mixin: nhập preset Lightroom
+    keys, menus   phím tắt kiểu LrC; menu riêng của tab
+    colormatch_ui, colorsync_ui, flicker_ui, smartdn_ui
+                  khớp màu theo ảnh mẫu, đồng bộ màu giữa các góc máy, khử nháy đèn, khử nhiễu
+    preview       vùng xem ảnh: zoom, crop, ghim mask, đốm
+    navigator, scope, widgets
+                  ô ảnh nhỏ, vectorscope, thanh kéo / panel / histogram
+    copy_dialog, get_more, tether
+                  hộp Copy / Sync Settings, tải thêm preset, chụp nối máy
 """

@@ -102,6 +102,28 @@ class PanelsMixin:
     # ------------------------------------------------------------ Basic
     def _basic(self):
         p = self._panel("Basic", expanded=True)
+        self._basic_profile(p)
+        self._basic_wb(p)
+        p.caption("Tone")
+        self._basic_ai_tone(p)
+        self._row(p, "exposure", "Exposure", -5, 5, 0.01, 2, grad("#111", "#eee"))
+        self._row(p, "contrast", "Contrast", -100, 100)
+        p.gap(4)
+        self._row(p, "highlights", "Highlights", -100, 100)
+        self._row(p, "shadows", "Shadows", -100, 100)
+        self._row(p, "whites", "Whites", -100, 100)
+        self._row(p, "blacks", "Blacks", -100, 100)
+        p.caption("Presence")
+        self._row(p, "texture", "Texture", -100, 100)
+        self._row(p, "clarity", "Clarity", -100, 100)
+        self._row(p, "dehaze", "Dehaze", -100, 100)
+        p.gap(4)
+        self._row(p, "vibrance", "Vibrance", -100, 100, groove=grad(*GRADIENTS["vibrance"]))
+        self._row(p, "saturation", "Saturation", -100, 100, groove=grad(*GRADIENTS["saturation"]))
+        return p
+
+    def _basic_profile(self, p):
+        """Màu / đen trắng, Profile, Auto màu."""
         h = QHBoxLayout()
         h.setContentsMargins(6, 0, 6, 0)
         h.addWidget(cap_label("Treatment:"))
@@ -139,6 +161,9 @@ class PanelsMixin:
         f.setColumnStretch(1, 1)
         p.add_layout(f)
         p.add(self._make_row("profile_amount", "Amount", 0, 200))
+
+    def _basic_wb(self, p):
+        """Cân bằng trắng: ống hút, preset, Temp, Tint."""
         wb = QHBoxLayout()
         wb.setContentsMargins(6, 4, 6, 0)
         self.b_pick = QToolButton()
@@ -156,7 +181,9 @@ class PanelsMixin:
         p.add_layout(wb)
         self._row(p, "temp", "Temp", -100, 100, groove=grad(*GRADIENTS["temp"]))
         self._row(p, "tint", "Tint", -100, 100, groove=grad(*GRADIENTS["tint"]))
-        p.caption("Tone")
+
+    def _basic_ai_tone(self, p):
+        """Nút AI Auto Tone và menu phong cách đã học."""
         at = self.b_ai_tone = QPushButton(icon("spark", 16, "#bcd8ff"), "AI Auto Tone")
         at.setObjectName("smartDenoise")
         at.setToolTip("1 click (Ctrl+U): AI đo sáng toàn khung rồi tới khuôn mặt, dự đoán độ sáng theo phong cách CES\n"
@@ -183,21 +210,6 @@ class PanelsMixin:
         self.l_ai.setStyleSheet("color:#8fa6c4;font-size:11px;padding:0 6px")
         self.l_ai.setVisible(False)
         p.add(self.l_ai)
-        self._row(p, "exposure", "Exposure", -5, 5, 0.01, 2, grad("#111", "#eee"))
-        self._row(p, "contrast", "Contrast", -100, 100)
-        p.gap(4)
-        self._row(p, "highlights", "Highlights", -100, 100)
-        self._row(p, "shadows", "Shadows", -100, 100)
-        self._row(p, "whites", "Whites", -100, 100)
-        self._row(p, "blacks", "Blacks", -100, 100)
-        p.caption("Presence")
-        self._row(p, "texture", "Texture", -100, 100)
-        self._row(p, "clarity", "Clarity", -100, 100)
-        self._row(p, "dehaze", "Dehaze", -100, 100)
-        p.gap(4)
-        self._row(p, "vibrance", "Vibrance", -100, 100, groove=grad(*GRADIENTS["vibrance"]))
-        self._row(p, "saturation", "Saturation", -100, 100, groove=grad(*GRADIENTS["saturation"]))
-        return p
 
     # ------------------------------------------------------------ Tone Curve
     def fill_profiles(self, now="color"):
@@ -272,6 +284,14 @@ class PanelsMixin:
         self._build_match_box(p)
         p.caption("Chỉnh tay")
         self.mix_stack = QStackedWidget()
+        self._mixer_hsl()
+        self._mixer_color()
+        self._mixer_bw()
+        p.add(fit_stack(self.mix_stack))
+        return p
+
+    def _mixer_hsl(self):
+        """Trang HSL: 8 màu theo Hue, Saturation, Luminance hoặc tất cả."""
         # HSL
         hw = QWidget()
         hv = QVBoxLayout(hw)
@@ -294,6 +314,9 @@ class PanelsMixin:
             self.hsl_stack.addWidget(page)
         hv.addWidget(fit_stack(self.hsl_stack))
         self.mix_stack.addWidget(hw)
+
+    def _mixer_color(self):
+        """Trang Color: chọn một màu rồi chỉnh Hue / Sat / Lum của nó."""
         # Color: chọn 1 màu -> Hue / Sat / Lum
         cw = QWidget()
         cv = QVBoxLayout(cw)
@@ -319,6 +342,9 @@ class PanelsMixin:
             self.crow[pf] = r
             cv.addWidget(r)
         self.mix_stack.addWidget(cw)
+
+    def _mixer_bw(self):
+        """Trang B&W: độ sáng của từng màu khi chuyển đen trắng."""
         # B&W mix
         bw = QWidget()
         bv = QVBoxLayout(bw)
@@ -330,8 +356,6 @@ class PanelsMixin:
         for c in dv.COLORS8:
             bv.addWidget(self._make_row(f"bw_{c}", dv.COLOR_LABELS[c], -100, 100, groove=grad("#222", MIX_COLORS[c])))
         self.mix_stack.addWidget(bw)
-        p.add(fit_stack(self.mix_stack))
-        return p
 
     # ------------------------------------------------------------ Color Grading
     def _grading(self):

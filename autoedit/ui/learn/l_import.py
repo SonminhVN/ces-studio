@@ -7,6 +7,7 @@ TITLE, SUB, ICON, TAB = "Nhập ảnh", "Tab Culling: nhập, xem, chọn, lọc
 
 
 def chapters(m):
+    """Các bài của mô-đun này. Mỗi bước: tiêu đề, giải thích, công cụ được làm sáng, phần app tự diễn."""
     act = m.acts
     cp = m.cull_panel
 

@@ -113,6 +113,7 @@ class Runner:
                 w.writerow(r)
 
     def run_batch(self, files, progress=None):
+        """Xử lý mọi ảnh trong thư mục rồi thoát."""
         suffix = self.config["output"].get("suffix", "")
         jobs = [(f, out_path(f, self.in_dir, self.out_dir, suffix)) for f in files]
         if not jobs:
@@ -215,6 +216,7 @@ class Runner:
 
 
 def main(argv=None):
+    """Chạy từ dòng lệnh, không giao diện: xử lý cả thư mục, hoặc theo dõi thư mục (--watch)."""
     ap = argparse.ArgumentParser(description="Chỉnh ảnh tự động: sáng, màu, mặt, logo")
     ap.add_argument("--input", "-i", required=True, help="Thư mục ảnh gốc (JPG)")
     ap.add_argument("--output", "-o", required=True, help="Thư mục xuất")

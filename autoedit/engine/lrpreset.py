@@ -169,6 +169,7 @@ def _parse_template(raw):
 
 # ------------------------------------------------------------------ đổi sang thiết lập của app
 def _pairs():
+    """Tên thiết lập trong file Lightroom -> khoá của app."""
     p = {"Exposure2012": "exposure", "Contrast2012": "contrast", "Highlights2012": "highlights",
          "Shadows2012": "shadows", "Whites2012": "whites", "Blacks2012": "blacks", "Texture": "texture",
          "Clarity2012": "clarity", "Dehaze": "dehaze", "Vibrance": "vibrance", "Saturation": "saturation",
@@ -404,6 +405,7 @@ def _read_file(path):
 
 
 def _scan_zip(src, label, out, bad, depth=0):
+    """Tìm preset trong file zip, kể cả zip lồng nhau (có giới hạn độ sâu và số file)."""
     with zipfile.ZipFile(src) as z:
         for inf in z.infolist()[:MAX_FILES]:
             full = inf.filename.replace("\\", "/")         # vài bộ nén trên Windows ghi dấu gạch ngược

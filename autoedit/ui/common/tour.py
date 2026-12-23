@@ -123,6 +123,7 @@ class Tour(QWidget):
 
     # ------------------------------------------------------------ bước
     def go(self, i, animate=True):
+        """Chuyển sang bước i của lượt giới thiệu."""
         if not 0 <= i < len(self.steps):
             return
         self.i = i

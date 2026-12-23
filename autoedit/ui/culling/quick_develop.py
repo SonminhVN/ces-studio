@@ -84,6 +84,23 @@ class QuickDevelop(QWidget):
         lay.setContentsMargins(10, 8, 8, 8)
         lay.setSpacing(4)
 
+        self._ui_presets(scope_combo, main, lay)
+        self.rows = {}
+        self.gap_rows = []
+        self.wb_box = self._rows(["temp", "tint"])
+        lay.addWidget(self.wb_box)
+        self.tone_box = self._rows(TONE_FULL + ["saturation"], gaps=("highlights", "clarity"))
+        lay.addWidget(self.tone_box)
+
+        self._ui_bottom(main, lay)
+        app = main.cfg["app"]
+        self.wb_open = bool(app.get("qd_wb_open", False))
+        self.tone_open = bool(app.get("qd_tone_open", False))
+        self._apply_expand()
+        self.reload_presets()
+
+    def _ui_presets(self, scope_combo, main, lay):
+        """Khối trên: phạm vi, preset, cân bằng trắng, AI Auto, tự áp cho ảnh mới."""
         g = QGridLayout()
         g.setContentsMargins(0, 0, 0, 0)
         g.setHorizontalSpacing(4)
@@ -147,13 +164,8 @@ class QuickDevelop(QWidget):
         g.addWidget(self.k_live_tone, r, 0, 1, 3)
         lay.addLayout(g)
 
-        self.rows = {}
-        self.gap_rows = []
-        self.wb_box = self._rows(["temp", "tint"])
-        lay.addWidget(self.wb_box)
-        self.tone_box = self._rows(TONE_FULL + ["saturation"], gaps=("highlights", "clarity"))
-        lay.addWidget(self.tone_box)
-
+    def _ui_bottom(self, main, lay):
+        """Khối dưới: Smart Denoise / Deflicker, Hoàn tác, Reset All, dòng trạng thái."""
         self.smart = SmartBox(main, self.items, self._first, self._smart_write, label_w=80)
         for row in self.smart.rows.values():
             row.make_flat()
@@ -177,12 +189,6 @@ class QuickDevelop(QWidget):
         self.l_status.setObjectName("qdSub")
         self.l_status.setWordWrap(True)
         lay.addWidget(self.l_status)
-
-        app = main.cfg["app"]
-        self.wb_open = bool(app.get("qd_wb_open", False))
-        self.tone_open = bool(app.get("qd_tone_open", False))
-        self._apply_expand()
-        self.reload_presets()
 
     # ------------------------------------------------------------ dựng
     def _name(self, t):

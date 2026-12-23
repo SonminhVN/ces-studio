@@ -107,6 +107,7 @@ class LearnTour(tour.Tour):
 
     # ------------------------------------------------------------ chuyển trang
     def go(self, i, animate=True):
+        """Chuyển sang bước i: mở đúng tab, làm sáng công cụ, đặt bong bóng."""
         if not 0 <= i < len(self.steps):
             return
         same = i == self.i
@@ -179,6 +180,7 @@ class LearnTour(tour.Tour):
 
     # ------------------------------------------------------------ xem thử
     def play(self):
+        """Chạy phần tự diễn của bước: kéo thanh, bấm nút giúp người học xem."""
         self.stop()
         d = self.steps[self.i].get("demo")
         if not d or not self.isVisible():

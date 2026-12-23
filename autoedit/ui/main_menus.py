@@ -11,6 +11,20 @@ from autoedit.ui import tabs
 from autoedit.ui.develop.menus import DevMenus
 
 
+def item(menu, text, fn, shortcut=None, checkable=False, checked=False):
+    """Thêm một mục vào menu và nối nó với fn."""
+    ac = menu.addAction(text)
+    if shortcut:
+        ac.setShortcut(QKeySequence(shortcut))
+    if checkable:
+        ac.setCheckable(True)
+        ac.setChecked(checked)
+        ac.toggled.connect(fn)
+    else:
+        ac.triggered.connect(fn)
+    return ac
+
+
 class MenusMixin:
     """Trộn vào MainWindow."""
 
@@ -19,17 +33,23 @@ class MenusMixin:
         mb = self.menuBar()
         A = self.acts
 
-        def item(menu, text, fn, shortcut=None, checkable=False, checked=False):
-            ac = menu.addAction(text)
-            if shortcut:
-                ac.setShortcut(QKeySequence(shortcut))
-            if checkable:
-                ac.setCheckable(True)
-                ac.setChecked(checked)
-                ac.toggled.connect(fn)
-            else:
-                ac.triggered.connect(fn)
-            return ac
+        self._menu_file(mb, A)
+        self._menu_edit(mb, A)
+        self._menu_image(mb, A)
+        self._menu_view(mb, A)
+        self._menu_tools(mb, A)
+        self._menu_help(mb, A)
+        b = QToolButton()
+        b.setDefaultAction(self.act_pane)
+        b.setText("Preview")
+        b.setToolTip("Hiện / ẩn ô preview bên phải (P)")
+        self.pm_bar.addWidget(b)
+        self.set_preview_pane(self.act_pane.isChecked())
+        self.main_menus = mb.actions()              # ở Develop thay bằng bộ menu riêng kiểu LrC
+        self.dev_menus = DevMenus(self)
+
+    def _menu_file(self, mb, A):
+        """File: mở, nhập, đổi tên, xoá, xuất, in."""
         m = mb.addMenu("&File")
         m.addAction(A["open"])
         for text, key in (("Mở gần đây", "recent"), ("Thư mục hay dùng", "favorites")):
@@ -40,6 +60,9 @@ class MenusMixin:
                   "del_sel", "del_rej", "save_as", "edit_ext", None, "ftp_up", "export", "export_prev", "export_tag", None, "lr_import", "lr_read", None,
                   "page_setup", "print", None, "quit"):
             m.addAction(A[k]) if k else m.addSeparator()
+
+    def _menu_edit(self, mb, A):
+        """Edit: chọn ảnh, copy / sync thiết lập."""
         m = mb.addMenu("&Edit")
         item(m, "Chọn tất cả\tCtrl+A", lambda: self.view.selectAll())
         item(m, "Bỏ chọn", lambda: self.view.clearSelection(), "Ctrl+Shift+A")
@@ -53,6 +76,9 @@ class MenusMixin:
         item(m, "Đồng bộ màu theo ảnh đang xem (bù từng góc máy)\tCtrl+Alt+M", et.color_sync)
         m.addSeparator()
         m.addAction(A["settings"])
+
+    def _menu_image(self, mb, A):
+        """Image: ghép ảnh, stack, đánh dấu, caption, crop."""
         m = mb.addMenu("&Image")
         pm = m.addMenu("Photo Merge (ghép ảnh)")
         item(pm, "HDR...\tCtrl+H", lambda: self.photo_merge("hdr"))
@@ -85,6 +111,9 @@ class MenusMixin:
         m.addSeparator()
         self.act_adv = item(m, "Tự sang ảnh kế sau khi Tag / Loại / chấm sao", self.set_auto_advance, checkable=True,
                             checked=bool(self.cfg["app"].get("auto_advance")))
+
+    def _menu_view(self, mb, A):
+        """View: đổi tab, ô preview, cỡ ô ảnh."""
         m = mb.addMenu("&View")
         for k in tabs.SHOWN:
             item(m, f"{tabs.NAMES[k]}\t{tabs.label_key(k)}", lambda k=k: self.go(k))
@@ -100,6 +129,9 @@ class MenusMixin:
         m.addSeparator()
         item(m, "Hiện / ẩn Vectorscope (Develop)", lambda: self.develop_tab.scope.show_scope(not self.develop_tab.scope.state.get("show", True)))
         m.addAction(A["fullscreen"])
+
+    def _menu_tools(self, mb, A):
+        """Tools: deflicker, lọc, màu, FTP, cài đặt."""
         m = mb.addMenu("&Tools")
         item(m, "Smart Deflicker: dò nháy đèn mọi ảnh trong thư mục", self.flicker_scan)
         for k in ("cull", "eyes", "preset", "camcal"):
@@ -107,6 +139,9 @@ class MenusMixin:
         m.addSeparator()
         m.addAction(A["ftp_set"])
         m.addAction(A["settings"])
+
+    def _menu_help(self, mb, A):
+        """Help: Learn, hướng dẫn, sách, phím tắt."""
         m = mb.addMenu("&Help")
         item(m, "Learn: học từng công cụ trên ảnh demo...", lambda: self.start_learn())
         item(m, "Hướng dẫn nhanh cho module đang mở", lambda: self.start_tour())
@@ -115,16 +150,9 @@ class MenusMixin:
         m.addAction(A["help"])
         item(m, "Phím tắt", self.show_keys)
         item(m, f"Giới thiệu {APP_NAME}...", self.show_about)
-        b = QToolButton()
-        b.setDefaultAction(self.act_pane)
-        b.setText("Preview")
-        b.setToolTip("Hiện / ẩn ô preview bên phải (P)")
-        self.pm_bar.addWidget(b)
-        self.set_preview_pane(self.act_pane.isChecked())
-        self.main_menus = mb.actions()              # ở Develop thay bằng bộ menu riêng kiểu LrC
-        self.dev_menus = DevMenus(self)
 
     def _shortcuts(self, host=None):
+        """Gắn mọi phím tắt của Culling cho cửa sổ `host` (cửa sổ chính, và cửa sổ xem lớn)."""
         host = host or self
 
         def sc(key, fn):

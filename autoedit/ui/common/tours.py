@@ -103,8 +103,8 @@ def develop(m):
                  "vùng cháy sáng hoặc bệt đen. Bên dưới là <b>Vectorscope</b>: xem ảnh ám màu gì, da có đúng màu không.",
          "learn": "Histogram"},
         {"target": lambda: dt.tool_btns["crop"].parentWidget(), "title": "Công cụ",
-         "text": "<b>Crop</b> (R) cắt & xoay thẳng · <b>Spot</b> (Q) xoá đốm · mắt đỏ · <b>Masking</b> chỉnh riêng "
-                 "từng vùng (người, bầu trời, cọ vẽ).",
+         "text": "<b>Crop</b> (R) cắt & xoay thẳng · <b>Spot</b> (Q) xoá đốm · mắt đỏ · <b>Masking</b> (Shift+W) "
+                 "AI chọn sẵn chủ thể hoặc nền để chỉnh màu, ánh sáng riêng từng phần.",
          "learn": "Công cụ (dải ngay dưới histogram)"},
         {"target": basic, "prepare": lambda: _expand(basic()), "title": "Panel Basic",
          "text": "Cân bằng trắng (Temp, Tint) và 6 thanh sáng tối: Exposure, Contrast, Highlights, Shadows, "

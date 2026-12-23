@@ -428,58 +428,64 @@ class RenderMixin:
         self._shown_path = path
 
     def _rendered(self, gen, res, path):
+        """Nhận kết quả của _kick ở luồng giao diện: vẽ lên, rồi dựng tiếp nếu còn thiếu gì."""
         self.busy = False
-        if isinstance(res, dict) and ("stopped" in res or "view" in res):
-            if "stopped" in res:
-                self._base_due = True
-                if self.pending is None:
-                    self.pending = False
-            elif self.pending is None and not self.preview.covered(self._view_scale()) and self._view_scale():
-                self.pending = False             # ảnh đã bị kéo đi trong lúc dựng
-        elif isinstance(res, dict) and self.item and path == self.item.path:
-            it = self.item
-            p = self.preview
-            self._shown_path = path
-            if "ms" in res:
-                self._adapt_drag(res["ms"])
-            pm = QPixmap.fromImage(res["img"])
-            before = QPixmap.fromImage(res["before"]) if res.get("before") is not None else p.before
-            p.set_images(pm, before)
-            crop = None if self.tool == "crop" else it.crop
-            p.view_crop = tuple(crop) if crop else (0.0, 0.0, 1.0, 1.0)
-            p.full_size = self._full_size(it, crop, res)
-            self._shown_crop = crop
-            if not res["roi"]:
-                p.sharp = p.sharp_before = p.sharp_clip = None
-            p.clip_img = res.get("clip")
-            p.mask_img = res.get("mask")
-            if "out" in res:
-                self.last = {k: res.get(k) for k in ("out", "geom", "base", "geom_aspect", "geom_noup")}
-                if self.tool == "crop":
-                    p.geom_aspect = res["geom_aspect"]
-                self.navigator.set_pix(pm.scaled(NAV_SIDE, NAV_SIDE, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-            e = it.edit or {}
-            info = (("Bù máy · " if self.main.cam_of(it) is not None else "") +
-                    ("Auto màu · " if self.auto_of(it) else "") + ("B&W · " if dv.get(e, "bw") else "") +
-                    ("đã chỉnh" if dv.is_edited(e) else "chưa chỉnh"))
-            self.hist.values = {k: dv.get(e, k) for k in ("blacks", "shadows", "exposure", "highlights", "whites")}
-            self.hist.set_hist(res["hist"], info, res.get("clip_frac"))
-            if "scope" in res:
-                self.scope.set_data(res["scope"])
-            self.curve.set_hist(res["hist"])
-            self.pcurve.set_hist(res["hist"])
-            self.navigator.zoomed = p.zoomed()
-            self.navigator.view = p.visible_rect01()
-            self._update_film_head()
-            if "out" not in res and self.pending is None:
-                self.pending = False        # sau lúc kéo: dựng lại bản đầy đủ
-                self._base_due = True
-            elif "out" in res and self.pending is None and self._view_scale() and not p.covered(self._view_scale()):
-                self.pending = False        # vừa phóng to trong lúc dựng ảnh nền: còn thiếu vùng nét
-            elif "out" in res and self.pending is None:
-                self._prefetch()
-        elif isinstance(res, str):
+        if isinstance(res, str):
             self.main.log("Lỗi dựng preview: " + res.splitlines()[0])
             print(res)
+        elif "stopped" in res:
+            self._base_due = True
+            self._finish()
+        elif "view" in res:
+            if self._sharp_missing():             # ảnh đã bị kéo đi trong lúc dựng
+                self._finish()
+        elif self.item and path == self.item.path:
+            self._show(res)
+            if "out" not in res:                  # vừa thả tay: dựng lại bản đầy đủ
+                self._base_due = self._base_due or self.pending is None
+                self._finish()
+            elif self._sharp_missing():           # phóng to trong lúc dựng ảnh nền: còn thiếu vùng nét
+                self._finish()
+            elif self.pending is None:
+                self._prefetch()
         if self.pending is not None:
             self._kick()
+
+    def _finish(self):
+        """Hẹn dựng thêm một bản đầy đủ, trừ khi đã có thay đổi khác đang chờ."""
+        if self.pending is None:
+            self.pending = False
+
+    def _sharp_missing(self):
+        scale = self._view_scale()
+        return bool(scale) and not self.preview.covered(scale)
+
+    def _show(self, res):
+        """Đưa một lần dựng lên ảnh, histogram, vectorscope, đường cong và Navigator."""
+        it, p, edit = self.item, self.preview, self.item.edit or {}
+        self._shown_path = it.path
+        if "ms" in res:
+            self._adapt_drag(res["ms"])
+        pm = QPixmap.fromImage(res["img"])
+        p.set_images(pm, QPixmap.fromImage(res["before"]) if res.get("before") is not None else p.before)
+        crop = self._shown_crop = None if self.tool == "crop" else it.crop
+        p.view_crop = tuple(crop) if crop else (0.0, 0.0, 1.0, 1.0)
+        p.full_size = self._full_size(it, crop, res)
+        if not res["roi"]:
+            p.sharp = p.sharp_before = p.sharp_clip = None
+        p.clip_img, p.mask_img = res.get("clip"), res.get("mask")
+        if "out" in res:
+            self.last = {k: res.get(k) for k in ("out", "geom", "base", "geom_aspect", "geom_noup")}
+            if self.tool == "crop":
+                p.geom_aspect = res["geom_aspect"]
+            self.navigator.set_pix(pm.scaled(NAV_SIDE, NAV_SIDE, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        notes = [t for on, t in ((self.main.cam_of(it) is not None, "Bù máy"), (self.auto_of(it), "Auto màu"), (dv.get(edit, "bw"), "B&W"))
+                 if on] + ["đã chỉnh" if dv.is_edited(edit) else "chưa chỉnh"]
+        self.hist.values = {k: dv.get(edit, k) for k in ("blacks", "shadows", "exposure", "highlights", "whites")}
+        self.hist.set_hist(res["hist"], " · ".join(notes), res.get("clip_frac"))
+        if "scope" in res:
+            self.scope.set_data(res["scope"])
+        self.curve.set_hist(res["hist"])
+        self.pcurve.set_hist(res["hist"])
+        self.navigator.zoomed, self.navigator.view = p.zoomed(), p.visible_rect01()
+        self._update_film_head()

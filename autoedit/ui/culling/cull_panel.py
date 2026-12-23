@@ -151,7 +151,27 @@ class CullPanel(QWidget):
         app = main.cfg.get("app", {})
         sec_state = app.get("cull_sections", {})
 
-        # ---------------------------------------------------------------- Tiêu chí
+        self._ui_criteria(sec_state, lay)
+        self._ui_duplicates(sec_state, lay)
+        self._ui_color(sec_state, main, lay)
+        lay.addStretch(1)
+
+        self._ui_runbar()
+        for key, s in (("crit", self.sec_crit), ("dup", self.sec_dup), ("color", self.sec_color)):
+            s.toggled.connect(lambda on, key=key: self._sec_saved(key, on))
+
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(600)
+        self._save_timer.timeout.connect(self.main.save_cfg)
+        self._poll = QTimer(self)               # ảnh mới được phân tích -> cập nhật số đếm
+        self._poll.setInterval(1500)
+        self._poll.timeout.connect(self._maybe_refresh)
+        self._poll.start()
+        self.load_from_cfg()
+
+    def _ui_criteria(self, sec_state, lay):
+        """Mục Tiêu chí: mỗi tiêu chí một ô tích, một biểu đồ điểm và một ngưỡng."""
         s1 = self.sec_crit = _Section("Tiêu chí", sec_state.get("crit", True))
         self.k_face = QCheckBox("Không có mặt người")
         self.k_face.setToolTip("Loại ảnh không nhận ra khuôn mặt nào (người quay lưng, cảnh, đồ vật...).")
@@ -223,7 +243,8 @@ class CullPanel(QWidget):
         self.s_clip.valueChanged.connect(self._changed)
         lay.addWidget(s1)
 
-        # ---------------------------------------------------------------- Ảnh trùng
+    def _ui_duplicates(self, sec_state, lay):
+        """Mục Ảnh trùng: cách gom loạt chụp, số ảnh giữ lại, stack."""
         s2 = self.sec_dup = _Section("Ảnh trùng", sec_state.get("dup", False))
         self.c_mode = QComboBox()
         self.c_mode.addItem("Loạt chụp liên tiếp (chỉ theo giờ chụp)", "burst")
@@ -273,7 +294,8 @@ class CullPanel(QWidget):
         self.k_stack.toggled.connect(self._changed)
         lay.addWidget(s2)
 
-        # ---------------------------------------------------------------- Màu (trước đây là mục "LỌC & MÀU")
+    def _ui_color(self, sec_state, main, lay):
+        """Mục Màu. Khối Auto màu được thêm sau bằng add_color_widget()."""
         s4 = self.sec_color = _Section("Màu", sec_state.get("color", False))
         from autoedit.ui.common.shell import ActionButton
         for key in ("preset", "camcal"):
@@ -281,9 +303,8 @@ class CullPanel(QWidget):
                 s4.bl.addWidget(ActionButton(main.acts[key]))
         lay.addWidget(s4)
 
-        lay.addStretch(1)
-
-        # ---------------------------------------------------------------- thanh Chạy lọc (đáy panel)
+    def _ui_runbar(self):
+        """Thanh đáy: phạm vi, Chạy lọc, Bỏ dấu, xoá ảnh loại, chép ảnh đạt."""
         rb = self.runbar = QWidget()
         rb.setObjectName("cullRun")
         rb.setAttribute(Qt.WA_StyledBackground, True)
@@ -332,18 +353,6 @@ class CullPanel(QWidget):
         self.result.setWordWrap(True)
         self.result.setVisible(False)
         rl.addWidget(self.result)
-        for key, s in (("crit", s1), ("dup", s2), ("color", s4)):
-            s.toggled.connect(lambda on, key=key: self._sec_saved(key, on))
-
-        self._save_timer = QTimer(self)
-        self._save_timer.setSingleShot(True)
-        self._save_timer.setInterval(600)
-        self._save_timer.timeout.connect(self.main.save_cfg)
-        self._poll = QTimer(self)               # ảnh mới được phân tích -> cập nhật số đếm
-        self._poll.setInterval(1500)
-        self._poll.timeout.connect(self._maybe_refresh)
-        self._poll.start()
-        self.load_from_cfg()
 
     def add_color_widget(self, w):
         """Gắn khối "Auto màu theo / Bù màu theo máy" (tạo ở cửa sổ chính) vào mục Màu."""

@@ -2,6 +2,13 @@
 
 Tài liệu dành cho người bảo trì hoặc nhận bàn giao code. Hướng dẫn sử dụng app nằm ở `HUONG_DAN.md`.
 
+Mới vào dự án thì đọc theo thứ tự này:
+
+1. Mục 1 và 2: app gồm những gì, một tấm ảnh đi qua những đâu.
+2. Chạy `python tools/kiem_tra_nhanh.py` rồi `python run_gui.py` để chắc máy mình chạy được.
+3. Mục 3: file nào làm việc gì. Mỗi file mở đầu bằng vài dòng nói nó lo việc gì và vì sao làm như vậy.
+4. Mục 6: làm thử một việc nhỏ (thêm một thanh kéo) để đi hết một vòng từ engine tới giao diện.
+
 ## 1. Tổng quan
 
 - Ngôn ngữ: Python 3.11+ (đang dùng 3.13). Giao diện: PySide6 (Qt 6). Xử lý ảnh: numpy, OpenCV, Pillow.
@@ -13,7 +20,33 @@ Tài liệu dành cho người bảo trì hoặc nhận bàn giao code. Hướng
   - Giao diện: `python run_gui.py` (hoặc `Chay_Giao_Dien.bat`).
   - Dòng lệnh, không giao diện: `python -m autoedit.app ...` (hoặc `Chay_Lien_Tuc.bat`).
 
-## 2. Sơ đồ package
+## 2. Đường đi của một tấm ảnh
+
+```
+  thẻ nhớ / thư mục / máy chủ FTP
+        │  library/ingest, ftp_in, ui/folder_io        chép vào máy, mở thư mục (luồng nền)
+        ▼
+  Item trong Catalog  ──────────────►  lưới Culling     ảnh nhỏ lấy từ JPG nhúng (engine/fastjpeg, raw)
+        │                                    │
+        │  chỉ khi bấm Chạy lọc / Full Auto  │ sao, cờ, nhãn màu, crop
+        ▼                                    ▼
+  library/pipeline.analyze_job         Item.edit  ◄──── thanh kéo ở Develop, Quick Develop, Retouch, preset, Sync
+  (tiến trình phụ: nét, mặt, mắt)            │           (dict: tên thanh -> giá trị; chỉ ghi giá trị khác mặc định)
+                                             ▼
+                              library/pipeline.render_stages()          MỘT hàm cho cả xem và xuất
+                                ├─ xem:  ui/develop/render.Shot         ảnh thu nhỏ, luồng nền, bỏ dở được
+                                └─ xuất: pipeline.export_job            cỡ gốc, tiến trình phụ
+                                             │
+                                             ▼
+                                   file JPG / PNG / TIFF ... ──► library/ftpup
+```
+
+Hai điều phải giữ khi sửa code:
+
+- **Ảnh gốc không bao giờ bị ghi.** Mọi chỉnh sửa là số trong `Item.edit`, lưu ở `<thư mục ảnh>/.autoedit/catalog.json`.
+- **Xem sao thì xuất vậy.** Đừng thêm bước chỉnh ảnh ở giao diện; thêm vào `render_stages` để cả hai đường cùng có.
+
+## 3. Sơ đồ package
 
 ```
 autoedit/
@@ -27,8 +60,14 @@ autoedit/
     fastjpeg.py       đọc nhanh thumbnail / preview nhúng trong JPG
     raw.py            ảnh RAW: JPG nhúng để xem (preview, header), giải mã 16 bit bằng LibRaw để chỉnh (develop)
     native.py         cầu nối tới thư viện Rust (ghép lớp, cọ, thu ảnh, đọc đầu file)
+    grade.py          cầu nối tới phần chỉnh màu Develop viết bằng Rust
     develop.py        thiết lập Develop kiểu Lightroom (DEFAULTS, nhóm thanh) + áp lên ảnh
-    devlocal.py       ống kính, Transform / Upright, Spot, mắt đỏ, mask cục bộ
+    devlocal.py       ống kính, Transform / Upright, Spot, mắt đỏ
+    masking.py        Masking: ghép các thành phần của mask, chỉnh màu và ánh sáng riêng trong vùng đó
+    automask.py       vùng AI của Masking: chủ thể, nền, bầu trời; nhận diện một lần rồi nắn theo Lens / Transform
+    photocache.py     kết quả AI của từng ảnh cất trên đĩa (bản đã khử nhiễu, vùng chủ thể)
+    subject.py        tìm vùng chủ thể để chấm nét khi lọc ảnh
+    cropping.py       khung crop: tỉ lệ có sẵn, cắt ảnh theo khung
     denoise.py        đo nhiễu, khử nhiễu thường
     smartdn.py        Smart Denoise: mô hình AI khử nhiễu + phục hồi nét, bản đã khử lưu ở .autoedit/denoise
     colorprofile.py   preset màu đo từ ảnh mẫu, hiệu chỉnh màu theo đời máy (presets/cameras.json)
@@ -38,6 +77,8 @@ autoedit/
     accel.py          tăng tốc GPU (OpenCL) có đo trước khi bật
     flicker.py        dò và khử nháy đèn (ảnh lệch sáng trong loạt, sọc trong ảnh)
     flickermap.py     phần nháy đèn lệch theo vùng khi sân có nhiều đèn: canh chuyển động giữa các ảnh, bản đồ EV nhỏ
+    evenlight.py      cân sáng đều trong một ảnh (chỗ gần đèn chói, chỗ xa đèn tối)
+    colorsync.py      đồng bộ màu và sáng giữa các ảnh khác góc máy, so theo chất liệu (áo, da, cỏ)
     lrpreset.py       đọc preset và thiết lập Lightroom (.xmp, .lrtemplate, .dng, metadata trong JPG)
     colorlut.py       bảng màu 3D dùng làm Profile: đọc từ preset Lightroom, lưu ở presets/profiles, nội suy nhanh
     icc.py            hồ sơ màu sRGB / Adobe RGB / Display P3 khi xuất
@@ -46,7 +87,6 @@ autoedit/
     ai_tone.py        AI Auto Tone: 3D LUT + mô hình phong cách CES -> đích độ sáng cho Auto Tone (toàn khung rồi tới mặt; đích riêng cho ảnh trong nhà); learn() ghi lại chỗ người dùng sửa
     ai_scene.py       nhận diện cảnh (EfficientNet-Lite0) + khuôn mặt + trong nhà / ngoài trời (scene_indoor.npz), dùng cho ai_tone
     ai_style.py       StyleMemory: học gu người dùng từ các lần chỉnh lại thanh (presets/ai_style.json)
-    autocrop.py       khung crop theo người / mặt
   ai/               mô hình AI (file trong autoedit/models)
     people.py         tìm người (YOLOX-Nano, dự phòng HOG)
     ort.py            mở mô hình ONNX bằng onnxruntime (CPU hoặc DirectML), đo thời gian
@@ -66,7 +106,7 @@ autoedit/
     naming.py         quy tắc tên file chung: legal() theo Windows, tidy() theo cài đặt của người dùng (bỏ dấu, khoảng trắng)
     exporter.py       thiết lập xuất ảnh: tên file, thư mục, định dạng, cỡ, làm nét, metadata
     ftpup.py          upload FTP
-  design/           file thiết kế của tab Edit
+  design/           ghép ảnh nhiều lớp và đọc / ghi PSD, của tab Edit; phần tô theo nội dung cũng dùng cho Spot Removal
     psd.py            đọc / ghi PSD, PSB (tự viết): lớp, nhóm, mask, chữ, hiệu ứng, blend if
     psd_adjust.py     đổi lớp chỉnh màu của PSD <-> {"type", "params"} của filters
     filters.py        bảng ADJUSTMENTS: mọi phép chỉnh màu / bộ lọc (numpy); ADJUST_LAYERS, FILTER_MENU quyết định menu
@@ -74,22 +114,26 @@ autoedit/
     compose.py        Document / Layer, dựng ảnh nhiều lớp (27 blend mode, mask, clipping, layer style), lưu .apd
   ui/               giao diện PySide6
     splash.py         màn hình khởi động + run() (điểm vào của run_gui.py): nạp sẵn mô hình AI ở luồng nền, dựng sẵn tab, giữ ít nhất READ_SECONDS
-    mainwindow.py     MainWindow: thanh module, tab Culling (lưới, panel trái, preview), menu, phím tắt
+    tabs.py           bản này có những tab nào, tên và phím tắt của chúng (một chỗ duy nhất)
+    mainwindow.py     MainWindow: trạng thái chung, đổi tab, chế độ xử lý, lưu cài đặt, mở / đóng cửa sổ
+    main_*.py         các mixin của MainWindow, mỗi file một việc (bảng ở mục 5)
     folder_io.py      mixin của MainWindow: mở thư mục, thêm ảnh, quét Live Ingest ở luồng nền
-    main_jobs.py      mixin của MainWindow: phân tích nền, lọc, Full Auto, xuất, FTP
+    memory.py         canh RAM, tự thu gọn bộ nhớ đệm khi máy sắp hết RAM
     common/           dùng chung: theme, widgets, shell, dialogs, jobs, tour (lớp phủ hướng dẫn) + tours (nội dung), hovercard + hovertext (thẻ mô tả khi rê chuột), quotes (câu nói ở màn hình khởi động)
     prefs/            cửa sổ Cài đặt: __init__ (DEFAULTS, get), window (PrefsDialog), ops (PrefsMixin của MainWindow: áp dụng, âm báo, mở app ngoài, khởi động lại)
     culling/          tab Culling: cull_panel, quick_develop, big_preview, color_dialogs, merge_dialog, copy_dialog, caption,
                       ingest_dialog, rename_dialog, print_dialog, slideshow, ftp_browser (cây thư mục FTP);
                       mixin của MainWindow: photo_ops, file_ops (menu File), ingest_ops, ftp_receive, collect (Quick Collection, bộ sưu tập, bộ lọc)
-    develop/          tab Develop: develop_tab (DevelopTab) + menus (thanh menu riêng), tether (chụp nối máy), tools, library, keys, colormatch_ui, flicker_ui, smartdn_ui, colorsync_ui, lr_import (mixin), get_more, preview, widgets
-    edit/             tab Edit: edit_module (EditModule) + 10 mixin, canvas, paint, liquify, controls, toolbar, options_bar, layers_panel, props_panel, layer_style, qtdraw, param_form, dialogs, taskbar, subject_dialog
+    develop/          tab Develop: develop_tab (DevelopTab) và các mixin (bảng ở mục 5); preview (vùng xem ảnh), navigator, scope (vectorscope),
+                      widgets (thanh kéo, panel, histogram), copy_dialog, get_more
     retouch/          tab Retouch: retouch_tab (kế thừa DevelopTab)
     export/           tab Export: export_tab, form (các mục thiết lập), watermark_dialog
-    learn/            chế độ Learn: session, player, picker, demo + bài học l_import / l_develop / l_edit / l_retouch / l_export
+    learn/            chế độ Learn: session, player, picker, demo + bài học l_import / l_develop / l_retouch / l_export
+    edit/             tab Edit, đang tạm gỡ: không đóng gói, không nạp. Tài liệu riêng ở ui/edit/README.md
   models/           yolox_nano.onnx, u2net_human_seg.onnx (fp16), restore_srvgg.onnx, face_detection_yunet.onnx, face_landmarks / face_blendshapes.tflite
   assets/           logo CES, icon app, ui/ (mũi tên, dấu tích, tay nắm thanh kéo dạng PNG + @2x)
-tools/kiem_tra_nhanh.py   tự kiểm tra sau khi sửa code (mục 6)
+native/             phần viết bằng Rust, build bằng tools/build_native.py
+tools/kiem_tra_nhanh.py   tự kiểm tra sau khi sửa code (mục 8)
 ```
 
 Mỗi package con có `__init__.py` mô tả ngắn từng file. Đọc các docstring đó trước khi mở file.
@@ -100,29 +144,26 @@ Mỗi package con có `__init__.py` mô tả ngắn từng file. Đọc các doc
 ui       ──>  design, library, ai, engine, paths
 library  ──>  design, ai, engine
 design   ──>  engine   (+ ai.segment, import trong hàm, khi tự tách lại người lúc xuất)
-engine   ──>  numpy / OpenCV / Pillow   (+ ai.people / ai.faceai, import trong hàm, cho auto crop và mask chủ thể)
+engine   ──>  numpy / OpenCV / Pillow   (+ ai.people / ai.segment / ai.faceai cho vùng chủ thể và Auto Tone)
 ai       ──>  paths
 ```
 
 - `engine`, `ai`, `library`, `design` **không được import Qt**. Phân tích, xuất và Auto cho loạt ảnh chạy ở tiến trình phụ (`library/jobpool.JobPool`); bản dòng lệnh dùng ProcessPoolExecutor.
-- Chỗ `engine` hoặc `design` cần AI thì import **bên trong hàm**. Làm vậy để tránh vòng import và để file mô hình chỉ được nạp khi thật sự dùng.
+- Import một module `ai` không nạp mô hình: file mô hình chỉ được mở ở lần gọi đầu tiên. Chỗ nào import vòng thì import **bên trong hàm**.
 - Trong `ui`, các tab gần như không import lẫn nhau: chúng gọi qua `MainWindow` (thuộc tính `main`). Phần dùng chung đặt ở `ui/common`.
   - Ngoại lệ duy nhất: cửa sổ xem lớn của Culling dùng lại `HistogramWidget` của `ui/develop/widgets.py`.
 - Import luôn viết tuyệt đối: `from autoedit.engine import core`.
 
-## 3. Luồng dữ liệu
+## 4. Từng phần hoạt động ra sao
 
 ### Mở thư mục / Ingest
 1. `MainWindow.open_folder(dir)` tạo `Catalog(dir)`. Dữ liệu của phiên nằm ở `<dir>/.autoedit/`:
    - `catalog.json`: mọi Item.
    - `edit/<tên ảnh>.apd`: thiết kế của tab Edit.
    - Cache thumbnail.
-2. Ảnh mới được đưa vào `JobPool` (`MainWindow.pool`), chạy `pipeline.analyze_job(path, cfg)`:
-   - tìm người;
-   - tính auto crop;
-   - dò mặt, chấm mắt (`faceai`);
-   - chấm nét và lý do loại (`cull.analyze` / `cull.verdict`).
-3. Kết quả ghi vào `Item.analysis`, `score`, `cull_ok`, `auto_crop`. `faceai.AI_VERSION` thay đổi thì ảnh cũ được phân tích lại.
+2. Mở thư mục **không** chạy phân tích. Ảnh chỉ được đưa vào `JobPool` (`MainWindow.pool`) khi có việc cần tới kết quả: Chạy lọc, Full Auto, sắp theo điểm nét, hoặc người dùng bật "Phân tích ngay khi mở" (`cfg["app"]["analyze_open"]`).
+   `pipeline.analyze_job(path, cfg)` tìm người, dò mặt và chấm mắt (`faceai`), chấm nét và lý do loại (`cull.analyze` / `cull.verdict`).
+3. Kết quả ghi vào `Item.analysis`, `score`, `cull_ok`. `faceai.AI_VERSION` thay đổi thì ảnh cũ được phân tích lại.
 
 `ui/folder_io.py`: luồng giao diện **không chạm vào file**. Luồng nền lưu catalog cũ, nạp catalog mới, `scan`, đọc EXIF (`read_meta_st`, 12 luồng với ổ chậm, 2 luồng với ổ nhanh) rồi gửi gói qua `queue`; `_drain` nhận mỗi lượt ≤ 25 ms, thêm vào lưới ≤ `STEP` ảnh một lần. `_fgen` tăng mỗi lần đổi thư mục, gói của lần cũ bị bỏ; `drop_analysis()` huỷ phân tích còn xếp hàng. `poll_ingest` cũng quét ở luồng nền. `Catalog.save(background=True)` chụp trạng thái ở luồng gọi, tuần tự hoá và ghi ở luồng nền.
 
@@ -132,23 +173,23 @@ ai       ──>  paths
 
 ### Chỉnh màu (tab Develop)
 - Thiết lập của từng ảnh là một dict `Item.edit`. Các khoá mặc định nằm ở `engine/develop.py`.
-- Preview và file xuất đi qua cùng một hàm, `pipeline.render()`, nên ảnh xem và ảnh xuất luôn khớp nhau. Thứ tự xử lý:
-  1. bù màu theo máy;
-  2. auto màu;
-  3. lens;
-  4. transform;
-  5. spot / mắt đỏ;
-  6. chỉnh tay;
-  7. mask;
+- Preview và file xuất đi qua cùng một hàm, `pipeline.render_stages()`. Thứ tự xử lý:
+  1. Smart Denoise (`pipeline.load`: hoà với bản đã khử nhiễu);
+  2. khử nháy đèn và cân sáng đều (`flicker.apply`);
+  3. bù màu theo máy, auto màu theo ảnh mẫu;
+  4. retouch;
+  5. lens, transform, spot, mắt đỏ;
+  6. chỉnh màu chung (`develop.apply_global`);
+  7. Masking (`masking.apply`);
   8. crop;
-  9. nét / vignette / grain;
-  10. thiết kế tab Edit (`.apd`);
-  11. logo.
-- **Preview nhanh** (`develop_tab.py`):
-  - `get_base()` cache ảnh nền (đã bù máy + auto màu) theo (ảnh, cạnh, thiết lập auto), tối đa 10 bản, khoá `_CACHE_LOCK` vì dùng từ 2 luồng. Cần cạnh nhỏ hơn mà đã có bản lớn thì chỉ thu nhỏ bản lớn.
-  - Lúc kéo thanh: dựng ở `drag_side` (1000 → 820 → 680 → 560 px), `_adapt_drag` tự hạ / nâng để mỗi khung ~45 ms.
-  - Mở ảnh: `placeholder_image()` hiện ngay preview nhúng trong JPG (luồng `ppool`); sau khi dựng xong, `_prefetch` nạp sẵn ảnh trước / sau (luồng `xpool`).
-- **Phím tắt Develop** (`keys.py`): `shortcut_map()` trả về danh sách (phím, hàm). `MainWindow._shortcuts` đăng ký chúng thành QShortcut chỉ bật khi đang ở Develop (`_dev_only_sc`, bật / tắt trong `_dev_keys`), và tạm gỡ phím trùng của QAction Culling (P, Ctrl+=, Ctrl+-) để Qt không báo "ambiguous" rồi bỏ qua cả hai.
+  9. nét, vignette, grain (`develop.apply_output`);
+  10. thiết kế từ tab Edit (`.apd`), logo.
+- **Preview** (`ui/develop/render.py`, đọc phần đầu file trước):
+  - `_kick()` chụp mọi thiết lập thành một `Shot` ở luồng giao diện, `Shot` dựng ảnh ở luồng nền. Vì vậy trong `Shot` **không được đọc widget**.
+  - `get_base()` giữ ảnh nền (đã khử nháy, bù máy, auto màu), khoá `_CACHE_LOCK` vì dùng từ hai luồng. Cần cỡ nhỏ hơn mà đã có bản lớn thì chỉ thu nhỏ bản lớn.
+  - Lúc kéo thanh: dựng ở một trong các cỡ `DRAG_SIDES`, `_adapt_drag` tự hạ / nâng để mỗi khung khoảng `DRAG_TARGET_MS`.
+  - Mở ảnh: `placeholder_image()` hiện ngay ảnh nhúng trong JPG; dựng xong thì `_prefetch` nạp sẵn ảnh trước / sau.
+- **Phím tắt Develop** (`keys.py`): `shortcut_map()` trả về danh sách (phím, hàm). `MenusMixin._shortcuts` (`ui/main_menus.py`) đăng ký chúng thành QShortcut chỉ bật khi đang ở Develop (`_dev_only_sc`, bật / tắt trong `_dev_keys`), và tạm gỡ phím trùng của QAction Culling (P, Ctrl+=, Ctrl+-) để Qt không báo "ambiguous" rồi bỏ qua cả hai.
 - **Zoom bằng chuột** (`preview.py`): nhấp không kéo (dưới `CLICK_SLOP` px) phát `zoomRequest`; `zoom_at(z, pos)` giữ điểm nhấp nằm yên dưới con trỏ.
 - **Khớp màu theo ảnh mẫu** (`engine/colormatch.py`):
   - `band_stats()` đo mỗi kênh trong 8 kênh Color Mixer (trọng số tam giác giống hệt `np.interp` của engine): hue trung bình vòng tròn, độ bão hoà, L; cộng a*b* của vùng gần trung tính. `build_profile()` gộp nhiều ảnh mẫu thành hồ sơ.
@@ -158,13 +199,17 @@ ai       ──>  paths
   - Hồ sơ **có sẵn** nằm ở `autoedit/assets/match/*.json` (chỉ đọc, đi kèm exe), khoá `"@<tên file>"`, tên hiển thị lấy từ trường `name`. Hồ sơ người dùng ở `presets/match/`. `list_profiles()` trả về cả hai; panel Presets hiện chúng ở nhóm `MATCH_GROUP` ("Có sẵn · Theo ảnh mẫu"), nhấp thì gọi `color_match(key, items)`.
   - Thêm hồ sơ có sẵn mới: đo bộ ảnh bằng `build_profile(paths, "<tên hiển thị>")`, bỏ trường `sources`, lưu vào `autoedit/assets/match/<tên_ascii>.json`.
 
-**Preview khi phóng to** (`engine/region.py`): ảnh nền luôn ≤ `BASE_SIDE`; khi mức zoom cần nét hơn, `_view_spec()` cho vùng đang thấy + tỉ lệ, `region.render()` cắt đúng vùng đó (kèm lề cho phép làm mờ rộng) và chạy cùng công thức với lúc xuất. Đại lượng của cả ảnh (cạnh dài, mức sáng nền Dehaze, ngưỡng Masking, vị trí Vignette, mask) truyền qua `region.View`, tham số `view` của `apply_global` / `apply_output` / `apply_masks`: **thêm thanh mới có dùng thống kê hoặc toạ độ toàn ảnh thì phải xét `view`**. Phần trước chỉnh màu (`pipeline.before_color`) tính một lần trên cả ảnh, giữ ở `region.Source`. `DevPreview.sharp` là vùng nét phủ lên ảnh nền. `request(..., view=True)`: chỉ đổi zoom / vị trí. Hẹn giờ dựng ảnh không được khởi động lại khi đang chạy, nếu không kéo nhanh sẽ không có khung nào.
+**Preview khi phóng to** (`engine/region.py`): ảnh nền luôn ≤ `BASE_SIDE`; khi mức zoom cần nét hơn, `_view_spec()` cho vùng đang thấy + tỉ lệ, `region.render()` cắt đúng vùng đó (kèm lề cho phép làm mờ rộng) và chạy cùng công thức với lúc xuất. Đại lượng của cả ảnh (cạnh dài, mức sáng nền Dehaze, ngưỡng Masking của Sharpening, vị trí Vignette, vùng mask) truyền qua `region.View`, tham số `view` của `apply_global` / `apply_output` / `masking.apply`: **thêm thanh mới có dùng thống kê hoặc toạ độ toàn ảnh thì phải xét `view`**. Phần trước chỉnh màu (`pipeline.before_color`) tính một lần trên cả ảnh, giữ ở `region.Source`. `DevPreview.sharp` là vùng nét phủ lên ảnh nền. `request(..., view=True)`: chỉ đổi zoom / vị trí. Hẹn giờ dựng ảnh không được khởi động lại khi đang chạy, nếu không kéo nhanh sẽ không có khung nào.
 
 **Tab Retouch**: `ui/retouch/retouch_tab.py` kế thừa `DevelopTab`, thay cột phải; thiết lập là các khoá `rt_*` trong `edit`, chạy ở đầu `before_color`.
-Preset Lightroom: `engine/lrpreset.py` (`scan`, `read_photo`, `convert`; thêm khoá mới ở `PAIRS`) đổi khoá Camera Raw sang khoá Develop; giao diện ở `ui/develop/lr_import.py`. Hue của Color Grading phải qua `lab_hue` vì engine dùng góc Lab. Bảng RGB trong profile: `engine/colorlut.py` đổi thành `Lut` (luôn về sRGB); `Found.keep()` lưu ra `presets/profiles/<mã>.npz` và `edit["profile"] = "lut:<mã>"`, nên sync, snapshot, xuất ảnh chạy như profile có sẵn. `scan()` ghép preset với profile ở file khác theo UUID (`_link`) và bỏ bản trùng. Tab Edit (Color Lookup) dùng chung `colorlut.lookup`. Gói có sẵn: `assets/packs/the_thao.json`. Get more: danh mục `assets/packs/get_more.json`, giao diện `ui/develop/get_more.py`; `url` trống thì mở trang tác giả để người dùng tự tải. Preset cài từ đây mang khoá `pack` để gỡ được.
+Preset Lightroom: `engine/lrpreset.py` (`scan`, `read_photo`, `convert`; thêm khoá mới ở `PAIRS`) đổi khoá Camera Raw sang khoá Develop; giao diện ở `ui/develop/lr_import.py`. Hue của Color Grading phải qua `lab_hue` vì engine dùng góc Lab. Bảng RGB trong profile: `engine/colorlut.py` đổi thành `Lut` (luôn về sRGB); `Found.keep()` lưu ra `presets/profiles/<mã>.npz` và `edit["profile"] = "lut:<mã>"`, nên sync, snapshot, xuất ảnh chạy như profile có sẵn. `scan()` ghép preset với profile ở file khác theo UUID (`_link`) và bỏ bản trùng. Gói có sẵn: `assets/packs/the_thao.json`. Get more: danh mục `assets/packs/get_more.json`, giao diện `ui/develop/get_more.py`; `url` trống thì mở trang tác giả để người dùng tự tải. Preset cài từ đây mang khoá `pack` để gỡ được.
 Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từng ảnh lúc tạo job (không ghi vào ảnh). Nút Cài đặt của tab Export gọi `RetouchPage.start_session(...)`; xong thì quay lại tab Export (`open_at("retouch")`). Trong phiên này `RetouchTab.draft` khác None và `self.item` là **bản sao** của ảnh (`_stand_in`), nên mọi thao tác không đụng ảnh thật.
 
-**Smart Deflicker**: `engine/flicker.py` đo (`analyse`) và khử (`apply`, chạy đầu `base_auto`, trước auto màu). `ui/develop/flicker_ui.py`: `FlickerService` (main.flicker) gom loạt chụp, dò ở luồng nền, ghi vào `it.extra["flicker"]`; `FlickerMixin` gắn khối Smart Denoise + Smart Deflicker vào panel Detail. Khoá trong `edit`: `flicker_amt` (mức) và `flicker` (số đo riêng của ảnh, không copy sang ảnh khác mà đo lại). `analyse` thử mô hình theo hàng trước; phần còn sót trên 20% thì `_by_area` thay bằng bản đồ `fix["map"]` (JPEG base64, 6–10 KB). History / Snapshot không chép số đo (`LibraryMixin._state`), lúc quay lại thì lấy từ `it.extra`.
+**Masking**: `edit["masks"]` là danh sách mask, mỗi mask gồm nhiều thành phần cộng / trừ / giao (mô tả đủ các khoá ở đầu `engine/masking.py`). Thành phần do AI chọn (`subject`, `background`, `sky`) **chỉ lưu tên loại, không lưu hình**: chép sang ảnh khác thì ảnh đó tự được nhận diện lại. `engine/automask.py`: `make(path, kind)` nhận diện một lần và cất vùng trên đĩa, `Regions(path, edit)` lấy vùng đó ra và nắn theo Lens / Transform đang đặt. `ui/develop/mask_ui.py`: `MaskService` (`main.masks`) xếp hàng nhận diện ở luồng nền, xuất ảnh chờ hàng này xong; `MaskMixin` là ngăn công cụ. Đổi cách nhận diện thì tăng `automask.VERSION`.
+
+**Đồng bộ màu** (Ctrl+Alt+M): `engine/colorsync.py` lấy mẫu từng ảnh (`sample`), tìm mức bù chung cho cả loạt (`align`), đổi ra Temp, Tint, Exposure (`sliders`). `ui/develop/colorsync_ui.py` chép thiết lập của ảnh đang xem sang các ảnh đang chọn rồi cộng phần bù của từng ảnh.
+
+**Smart Deflicker**: `engine/flicker.py` đo (`analyse`) và khử (`apply`, chạy đầu `base_auto`, trước auto màu). `ui/develop/flicker_ui.py`: `FlickerService` (main.flicker) gom loạt chụp, dò ở luồng nền, ghi vào `it.extra["flicker"]`; `FlickerMixin` gắn khối Smart Denoise + Smart Deflicker vào panel Detail. Khoá trong `edit`: `flicker_amt` (mức khử), `flicker_even` (cân sáng đều trong từng ảnh, `engine/evenlight.py`, không cần loạt chụp) và `flicker` (số đo riêng của ảnh, không copy sang ảnh khác mà đo lại). `analyse` thử mô hình theo hàng trước; phần còn sót trên 20% thì `_by_area` thay bằng bản đồ `fix["map"]` (JPEG base64, 6–10 KB). History / Snapshot không chép số đo (`LibraryMixin._state`), lúc quay lại thì lấy từ `it.extra`.
 
 **Smart Denoise**: thiết lập chỉ có `sd_amt` (mức khử) và `sd_sharp` (phục hồi nét), nên copy / sync / preset được. `engine/smartdn.py`: `make(path)` đo rồi khử một ảnh, lưu JPG ở `.autoedit/denoise/<tên>.<crc>.jpg` (ảnh sạch: file `.clean` rỗng), hoặc ở thư mục cache người dùng chọn (`roots()`, tiến trình phụ gọi `use(cfg)` trước); `find()` tra bản đã khử; `apply()` hoà ảnh gốc với bản đó theo hai thanh, chạy đầu dây chuyền trước khử nháy và chỉnh màu. Đổi cách xử lý thì tăng `VERSION`. `ui/develop/smartdn_ui.py`: `DenoiseService` (`main.sdn`) xếp hàng, chạy ở **một tiến trình riêng kiểu spawn** (driver card đồ hoạ sập thì app vẫn sống, chạy lại bằng CPU); `SmartBox` là khối nút + thanh dùng chung cho Develop và Quick Develop. Ảnh nào có `sd_amt` mà chưa có bản đã khử thì `on_edit_changed` tự xếp hàng; `export_items` chờ dò nháy và khử xong mới xuất. `run_gui.py` phải gọi `freeze_support()` trước khi nạp gì khác.
 
@@ -179,11 +224,6 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 - `ui/learn/session.py`: `Session` cất cfg, thư mục, tab, ảnh đang xem; chép ảnh demo ra thư mục tạm (`demo.py` tạo 14 ảnh từ `assets/demo/demo.jpg`), chặn `save_cfg` để thiết lập nháp không ghi ra đĩa; `end()` trả lại hết. `main.learn` khác None khi đang học. Tiến độ ở `cfg["app"]["learn"]`.
 - `player.py`: `LearnTour` kế thừa `common/tour.Tour` (chương, mục lục, tự kéo thử, khoét lỗ để bấm được công cụ đang sáng). `picker.py`: hộp chọn mô-đun.
 - Mỗi bài là một file `l_<mô-đun>.py` có `TITLE, SUB, ICON, TAB, chapters(m)`. **Đổi tên / dời một công cụ thì sửa bài tương ứng.** Mục `learn` của mỗi trang là một đoạn tên đề mục trong HUONG_DAN.md.
-
-### Thiết kế (tab Edit)
-- `design/compose.py`: một `Document` gồm nhiều `Layer`. Lớp `kind="photo"` là ảnh đã chỉnh ở Develop. Lớp này luôn dựng lại từ ảnh gốc, nên không mất chất lượng.
-- `EditModule` tự lưu `.apd` sau mỗi thao tác. Khi xuất JPG, `pipeline.render(..., compose=path)` ghép thiết kế vào ảnh.
-- Nhập PSD qua `psd.read()` rồi `compose.from_psd()`. Xuất PSD qua `compose.export_psd()`.
 
 ### Xuất / FTP
 - `pipeline.export_job` dựng ảnh rồi ghi file. `job["export"]` là thiết lập tab Export (`library/exporter.py`, khoá trong `EXPORT_DEFAULTS`, lưu ở `cfg["export"]`; thiếu khoá thì lấy theo `cfg["output"]` cũ).
@@ -212,10 +252,11 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 ### Phần Rust (`native/`, `engine/native.py`)
 
-- `blend.rs`, `lib.rs`: ghép lớp, chỉnh màu theo bảng, cọ, thu nhỏ cho canvas tab Edit. `area.rs`: thu ảnh kiểu INTER_AREA. `head.rs`: đọc giờ chụp, máy, cỡ ảnh, vị trí JPG nhúng của hàng nghìn file cùng lúc.
+- `dev.rs`: các bước chỉnh màu theo từng điểm ảnh của Develop (cầu nối `engine/grade.py`). `nr.rs`: phần lặp nặng của khử nhiễu. `blend.rs`, `lib.rs`: ghép lớp, tra bảng màu, cọ, thu nhỏ. `area.rs`: thu ảnh kiểu INTER_AREA. `head.rs`: đọc giờ chụp, máy, cỡ ảnh, vị trí JPG nhúng của hàng nghìn file cùng lúc.
 - Build: `python tools/build_native.py` (cần cargo). Thư viện nằm ở `autoedit/native/`, không đưa vào git; GitHub Actions build lại mỗi lần phát hành.
-- Đổi chữ ký hàm hoặc cấu trúc `Head` thì tăng `ABI` ở **cả** `lib.rs` lẫn `engine/native.py`: thư viện cũ sẽ bị bỏ qua thay vì đọc sai bộ nhớ.
-- Chạy với `CES_NO_NATIVE=1` để thử đường Python. Hai đường phải cho cùng kết quả (`tools/kiem_tra_nhanh.py` có so).
+- Việc nào cần cả vùng ảnh (làm mờ, tìm cạnh) để OpenCV làm; Rust lo các phép tính theo từng điểm. Mỗi hàm Rust có một bản numpy cùng công thức, nằm ngay chỗ gọi nó.
+- Đổi chữ ký hàm hoặc cấu trúc `Head`, `Params` thì tăng `ABI` ở **cả** `lib.rs` lẫn `engine/native.py`: thư viện cũ sẽ bị bỏ qua thay vì đọc sai bộ nhớ.
+- Chạy với `CES_NO_NATIVE=1` để thử đường Python. Hai đường phải cho cùng kết quả (`tools/kiem_tra_nhanh.py` có so). Riêng đổi màu Lab: Rust tính đúng công thức, OpenCV tra bảng gần đúng, nên lệch nhau trung bình 0,2 đến 0,4 / 255.
 
 ### RAM
 
@@ -226,7 +267,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 ### Bản Lite (`autoedit/portable.py`, `tools/dong_goi_lite.py`)
 
-- `autoedit.LITE` bật bằng `assets/lite.txt` (spec tạo khi đóng gói với `CES_LITE=1`) hoặc biến môi trường `CES_LITE=1`. Tab Edit và Retouch thay bằng `OffTab`.
+- `autoedit.LITE` bật bằng `assets/lite.txt` (spec tạo khi đóng gói với `CES_LITE=1`) hoặc biến môi trường `CES_LITE=1`. Tab không có trong bản Lite thay bằng `OffTab` (`ui/tabs.py`).
 - Mọi thứ app ghi đều nằm trong thư mục của nó. GitHub Actions chạy thử từ file zip rồi so thư mục cài đặt và registry của máy để chắc không để lại gì.
 
 ### Copy / Sync / Preset Develop
@@ -269,18 +310,18 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 ### Auto Tone, Color Mixer AUTO, Smart Denoise
 - `develop.auto_tone(rgb, edit)`: dò toạ độ (coordinate descent) 6 thanh tone + Vibrance để thống kê sáng (`_tone_stats`, vùng giữa ảnh nặng ×2) tiến tới `auto_targets` (học từ ảnh mẫu LrC của CES). Chi phí `_tone_cost` có phạt nhẹ để không đẩy thanh ra biên; khoảng ở `AUTO_RANGES`.
 - **AI Auto Tone v2**: `ai_tone.analyze(rgb)` lấy đặc trưng cảnh + mặt (`ai_scene`), `CESModel` dự đoán các đích độ sáng theo phong cách CES (học từ ảnh ban đã chỉnh, càng lạ thì càng ít tin), cộng độ lệch cá nhân từ `ai_style.StyleMemory`, rồi `develop.auto_tone(..., targets=...)` dò các thanh kéo. Người dùng sửa thanh rồi sang ảnh khác thì `ai_tone.learn()` lưu chênh lệch. `develop.auto_tone` giải hai bước: đo toàn khung trước, mặt nằm ngoài khoảng cho phép (`t.face` .. `FACE_MAX`) mới dò tiếp với `t["frame"]` giữ khung không tối đi. **Trong nhà**: `edit["scene"] == "indoor"` (đặt bởi `dv.scene_of(tên preset)` khi áp preset, cả lúc ingest) thì chắc chắn, không có thì `ai_scene.indoor(emb)`; đích do `_indoor_targets` tính từ chính ảnh (điểm sáng nhất về `INDOOR_TOP`), không dùng trung độ của `CESModel`. File học: `presets/ai_style.json` (đổi chỗ bằng biến môi trường `CES_STYLE_FILE`, dùng khi chạy thử để không đụng dữ liệu thật).
-- **Thành phần 3D LUT của AI Auto Tone** (`engine/ai_tone.py`): mô hình Image-Adaptive 3D LUT (Apache-2.0, `models/lut3d_fivek.npz`). `lut_weights` chạy CNN (5 tích chập stride 2 + InstanceNorm + LeakyReLU, tích chập 8×8 cuối) bằng numpy trên ảnh 256×256 -> 3 trọng số; `build_lut` trộn 3 bảng 33³ đánh số [kênh, b, g, r]; `apply_lut` nội suy tam tuyến như `trilinear.c` gốc. `targets(cur)`: trung độ = trung bình (mô hình, `auto_targets`), các đích khác theo `auto_targets`; `auto_tone` gọi `develop.auto_tone(..., targets=...)`. Develop (nút Basic, Ctrl+U) và Quick Develop dùng hàm này. `QuickDevelop.run_tone(items, label)` chạy theo lô: quá `FEW` ảnh thì gửi `pipeline.tone_job` sang `JobPool` với `first=True` (chen trước ảnh đang chờ phân tích), ít ảnh thì tính ở QThreadPool cho khỏi chờ mở tiến trình (nhiều lô song song, `busy("tone")`). `develop.auto_tone` dựng thử khoảng 90 lần mỗi ảnh nên truyền `memo` cho `apply_global` để giữ các bước không đổi; `MainWindow.poll_ingest` gọi nó cho ảnh mới khi `cfg["live"]["ai_tone"]` bật (ô tick trong Quick Develop, các bảng đồng bộ qua `main._quick_devs`). Trọng số .pth gốc được đổi bằng bộ đọc pickle chỉ cho phép tensor (không cần torch); app chỉ đọc .npz.
+- **Thành phần 3D LUT của AI Auto Tone** (`engine/ai_tone.py`): mô hình Image-Adaptive 3D LUT (Apache-2.0, `models/lut3d_fivek.npz`). `lut_weights` chạy CNN (5 tích chập stride 2 + InstanceNorm + LeakyReLU, tích chập 8×8 cuối) bằng numpy trên ảnh 256×256 -> 3 trọng số; `build_lut` trộn 3 bảng 33³ đánh số [kênh, b, g, r]; `apply_lut` nội suy tam tuyến như `trilinear.c` gốc. `targets(cur)`: trung độ = trung bình (mô hình, `auto_targets`), các đích khác theo `auto_targets`; `auto_tone` gọi `develop.auto_tone(..., targets=...)`. Develop (nút Basic, Ctrl+U) và Quick Develop dùng hàm này. `QuickDevelop.run_tone(items, label)` chạy theo lô: quá `FEW` ảnh thì gửi `pipeline.tone_job` sang `JobPool` với `first=True` (chen trước ảnh đang chờ phân tích), ít ảnh thì tính ở QThreadPool cho khỏi chờ mở tiến trình (nhiều lô song song, `busy("tone")`). `develop.auto_tone` dựng thử khoảng 90 lần mỗi ảnh nên truyền `memo` cho `apply_global` để giữ các bước không đổi; `poll_ingest` (`ui/folder_io.py`) gọi nó cho ảnh mới khi `cfg["live"]["ai_tone"]` bật (ô tick trong Quick Develop, các bảng đồng bộ qua `main._quick_devs`). Trọng số .pth gốc được đổi bằng bộ đọc pickle chỉ cho phép tensor (không cần torch); app chỉ đọc .npz.
 - `colormatch.auto_balance(rgb, edit, parts=("hue", "sat", "lum"))`: chỉ đặt các thanh HSL thuộc `parts` (không đụng Temp / Tint; Lum kẹp ±20) theo `BALANCED_HUE` (màu ký ức: da, trời, cỏ) và `BALANCED_SAT`. Chỉ kéo dải đang lệch trong ±20° / ±6°, không đẩy hai dải kề nhau ngược chiều.
 - `denoise.smart_params(lum, col)` (Smart Denoise khi nhiễu nhẹ, dưới `AI_FROM`): từ mức nhiễu đo ở độ phân giải gốc (`estimate_file`) -> `nr_lum ≈ 0,75 × Auto`, `nr_color`, và làm nét bù chỉ ở viền (`sharp_masking` cao). Hệ số chọn bằng thí nghiệm SSIM so với ảnh sạch.
 
 ### GPU (`engine/accel.py`)
 - `configure(on)` chỉ bật OpenCL nếu `benchmark()` cho thấy GPU nhanh hơn CPU; ảnh nhỏ hơn `MIN_PIXELS` luôn chạy CPU. `gaussian()` / `sep_filter()` dùng `cv2.UMat` khi bật, nếu lỗi tự quay về CPU.
-- `MainWindow.auto_gpu()` đo ngầm một lần cho mỗi card rồi tự bật (`gpu_test` = tên card đã đo, "đang đo" = lần trước sập giữa chừng); người dùng tự đổi trong Cài đặt thì `gpu_by_user` = True và app không tự đổi nữa.
+- `GpuMixin.auto_gpu()` (`ui/main_gpu.py`) đo ngầm một lần cho mỗi card rồi tự bật (`gpu_test` = tên card đã đo, "đang đo" = lần trước sập giữa chừng); người dùng tự đổi trong Cài đặt thì `gpu_by_user` = True và app không tự đổi nữa.
 - `MainWindow` gọi `accel.configure(cfg["app"]["gpu"])` lúc khởi động; tiến trình xuất gọi lại trong `export_job` (mỗi tiến trình có trạng thái OpenCL riêng).
 
-- **Dò mặt** (`ai/faceai.py`): file YuNet ghi cứng đầu vào 320 × 320, `_Yunet.session` thay hai con số đó để có phiên cho từng cỡ ảnh. `MainWindow.measure_face_gpu()` gửi `faceai.benchmark` sang tiến trình phân tích ở lần phân tích đầu của mỗi phiên bản, `on_face_gpu` quyết định và ghi `app.face_gpu_test`; `analyze_job` đọc lại qua `pipeline.face_gpu(cfg)`. GPU chỉ có một mà mọi tiến trình cùng dùng, nên điều kiện tính cả số tiến trình. Không bật GPU ở tiến trình giao diện: driver sập thì chỉ mất tiến trình phụ, `JobPool` mở nhóm mới và `on_pool_crash` chuyển dò mặt về CPU.
+- **Dò mặt** (`ai/faceai.py`): file YuNet ghi cứng đầu vào 320 × 320, `_Yunet.session` thay hai con số đó để có phiên cho từng cỡ ảnh. `GpuMixin.measure_face_gpu()` gửi `faceai.benchmark` sang tiến trình phân tích ở lần phân tích đầu của mỗi phiên bản, `on_face_gpu` quyết định và ghi `app.face_gpu_test`; `analyze_job` đọc lại qua `pipeline.face_gpu(cfg)`. GPU chỉ có một mà mọi tiến trình cùng dùng, nên điều kiện tính cả số tiến trình. Không bật GPU ở tiến trình giao diện: driver sập thì chỉ mất tiến trình phụ, `JobPool` mở nhóm mới và `on_pool_crash` chuyển dò mặt về CPU.
 
-### Live Ingest (`ui/mainwindow.py`, `library/catalog.py`)
+### Live Ingest (`ui/main_live.py`, `ui/folder_io.py`, `library/catalog.py`)
 - Cấu hình `cfg["live"]`: `subdirs` (`merge_time` / `merge_name` / `merge_ingest` / `tabs` / `top`), `dup` (`update` / `skip`), `export_prefix`, `preset`, `preset_on`, `copy_on`, `copy_to`.
 - `Catalog.scan(recursive)` dùng `os.scandir`, trả thêm danh sách file **bị chép đè** (`changed`, so cỡ + giờ sửa); `refresh(it)` cập nhật rồi phân tích lại, giữ chỉnh màu / cờ / sao.
 - Chế độ `tabs`: `sess_tabs` (QTabBar trên lưới) + `FilterProxy.subfolder`. `out_path` thêm `_prefix` (tên thư mục con) khi `export_prefix`.
@@ -318,65 +359,80 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 - `bracket_sets(paths)` chia bộ bracketing theo `ExposureBiasValue` EXIF cho HDR Panorama.
 - `MergeDialog` dựng xem trước ở 900 px trong luồng; `JobsMixin.photo_merge(kind)` chạy bản đầy đủ ở QThreadPool riêng (1 luồng), ghi JPG cạnh ảnh đầu (`merge_dialog.out_path`, không ghi đè), chép EXIF ảnh giữa, nhập vào catalog, chọn ảnh mới, báo trên Activity (`"merge"`).
 
-### Dựng theo vùng nhìn (tab Edit, `ui/edit/canvas.py`, `design/compose.py`)
-- `compose.render(..., view=(x, y, w, h))` chỉ dựng một vùng (toạ độ đã nhân tỉ lệ). `RenderContext.off` / `full`: `_place(..., off=)` trừ gốc vùng vào phép biến đổi, mask (`_mask_f`), khung ảnh (`L.box`) và gradient của lớp màu cũng tính theo gốc này.
-- `view_safe(doc)` = False khi có lớp **Dissolve** hoặc **Gradient Overlay** (hai thứ tính theo cả khung lớp): khi đó dựng cả tài liệu như cũ.
-- `PsCanvas._plan_render`: khi phần đang thấy (+ lề `VIEW_MARGIN` 25 %) < `VIEW_PART` (55 %) tài liệu thì dựng theo vùng, ở tỉ lệ `min(1, zoom × dpr)`, trần 4 MP (1,4 MP khi đang kéo). `qimg_view` / `qimg_off` cho biết ảnh đang có ứng với vùng nào; `paintEvent` vẽ đúng chỗ, eyedropper trừ `qimg_off`. Cuộn / kéo ra ngoài vùng đã dựng -> `_ensure_view()` dựng lại.
-- Ảnh chính: `photo_premul(photo, f)` giữ bản thu nhỏ 1, 1/2, 1/4... (mipmap) theo đối tượng ảnh; `_layer_content` chọn mức nhỏ nhất vẫn ≥ độ phân giải cần vẽ.
-- `PsCanvas._render_doc` dựng phần nằm dưới lớp đang chọn một lần rồi nhớ (`_under`, khoá là `compose.fingerprint`), các lần sau chỉ dựng tiếp phần trên (`compose.render(onto=...)`). Kết quả trùng tuyệt đối với dựng đủ. Thêm trường mới ảnh hưởng tới cách dựng lớp thì phải đưa vào `Layer.FIELDS`.
-- Tự lưu `.apd`: `EditModule._autosave` nén PNG ở luồng nền (`compose.encode`, nhớ theo mảng trong `_PNG_CACHE`), xong mới ghi file ở luồng giao diện. Vì vậy **không sửa tại chỗ** `L.src` / `L.mask["img"]` của lớp đã `commit`: luôn gán mảng mới, History cũng dựa vào điều này.
-- `_is_empty(L)`: lớp pixel trong suốt hoàn toàn (vừa tạo) bị bỏ qua; kết quả cache theo (id lớp, phiên bản, id ảnh nguồn).
-- Phím kiểu Photoshop: `wheelEvent` (lăn = cuộn, Ctrl / Alt + lăn = zoom, `_clamp_pan`), Alt + kéo chuột phải (`drag["kind"] == "bsize"`, `_brush_drag`), `[` `]` / Shift+`[` `]`, phím số -> `EditModule.quick_opacity`, Alt+`[` `]` -> `select_near`.
-- So sánh dựng theo vùng với dựng cả ảnh trên ~90 file PSD mẫu: trùng nhau, chỉ lệch ≤ 3 % ở vài điểm ảnh do làm tròn nội suy.
-
 ### Ảnh JPG hỏng
 - `autoedit/__init__.py` bật `PIL.ImageFile.LOAD_TRUNCATED_IMAGES` cho mọi tiến trình. `core.is_truncated()` kiểm dấu FFD9 để cảnh báo.
 - Phân tích lỗi thì lưu `Item.extra["err_sig"]` (cỡ + giờ sửa file). `run_cull` bỏ qua ảnh lỗi có chữ ký file không đổi, nên không lặp phân tích lại mãi.
 
-## 4. Các lớp giao diện lớn và cách chia file
+## 5. Các lớp giao diện lớn và cách chia file
 
-| Lớp | File chính | Mixin (cùng thư mục) |
+`MainWindow` và `DevelopTab` có rất nhiều lệnh nên được chia thành **mixin**: mỗi file một việc, chỉ chứa method, không có `__init__`. Muốn tìm một lệnh thì tìm theo việc trong bảng này.
+
+| Lớp | File | Lo việc gì |
 |---|---|---|
-| `MainWindow` | `ui/mainwindow.py` | `ui/main_jobs.py` (việc nền) |
-| `DevelopTab` | `ui/develop/develop_tab.py` | `tools.py` (công cụ trên ảnh), `library.py` (History, Presets, Sync / Quick Sync, nhớ thiết lập gần đây), `keys.py` (phím tắt kiểu LrC, Lights Out, toàn màn hình, bảng phím tắt Ctrl+/), `colormatch_ui.py` (khối Khớp màu ở Color Mixer) |
-| `EditModule` | `ui/edit/edit_module.py` | `menus` (bảng lệnh + phím tắt), `layer_ops`, `transform`, `selection_paint`, `select_ops`, `adjust_canvas`, `doc_io`, `quick_ops`, `view_ops`, `tools_extra` (bộ điều khiển công cụ chuột) |
+| `MainWindow` | `ui/mainwindow.py` | trạng thái chung, khởi tạo, đổi tab, chế độ xử lý, lưu cài đặt, mở và đóng cửa sổ |
+| | `ui/main_layout.py` | dựng giao diện: thanh tab, cột trái, thanh lọc, lưới, ô preview |
+| | `ui/main_menus.py` | thanh menu, phím tắt |
+| | `ui/main_select.py` | chọn ảnh, Tag, Loại, sao, nhãn màu, chuyển ảnh |
+| | `ui/main_preview.py` | ô preview của Culling: nạp ảnh, zoom, crop, tách cửa sổ, xem lớn |
+| | `ui/main_color.py` | auto màu theo preset đã đo, bù màu theo máy, ảnh nào được gắn logo |
+| | `ui/main_live.py` | Live Ingest: bật tắt, cài đặt, tab phiên |
+| | `ui/main_jobs.py` | việc nền: phân tích, lọc, Full Auto, xuất, FTP, thanh tiến trình |
+| | `ui/main_gpu.py`, `ui/main_help.py` | đo và chọn GPU; sách hướng dẫn, phím tắt, Learn |
+| | `ui/folder_io.py`, `ui/culling/*_ops.py`, `ftp_receive.py`, `collect.py` | mở thư mục; chép, đổi tên, Ingest, nhận FTP, bộ sưu tập |
+| | `ui/develop/tether.py`, `ui/prefs/ops.py` | chụp nối máy; áp Cài đặt vào app đang chạy |
+| `DevelopTab` | `ui/develop/develop_tab.py` | ảnh đang mở, đổi giá trị thanh (`set_value`), Auto Tone, zoom, Before / After |
+| | `ui/develop/layout.py`, `panels.py` | khung của tab; các panel chỉnh ở cột phải |
+| | `ui/develop/render.py` | dựng ảnh xem trước ở luồng nền |
+| | `ui/develop/tools.py`, `mask_ui.py` | Crop, Upright, Spot, Red Eye, kéo trên ảnh; Masking |
+| | `ui/develop/library.py`, `lr_import.py` | History, Snapshots, Presets, Copy / Paste / Sync; nhập preset Lightroom |
+| | `ui/develop/keys.py`, `menus.py` | phím tắt, Lights Out, toàn màn hình; menu |
+| | `colormatch_ui.py`, `colorsync_ui.py`, `flicker_ui.py`, `smartdn_ui.py` | khớp màu theo ảnh mẫu, đồng bộ màu, khử nháy, khử nhiễu |
 
-Một mixin chỉ chứa method, không có `__init__`. Mixin dùng thuộc tính của lớp chính (`self.doc`, `self.canvas`, `self.commit()`...). Khi thêm chức năng, đặt method vào mixin cùng chủ đề. Nếu chức năng cần thuộc tính mới, khởi tạo thuộc tính đó trong `__init__` của lớp chính.
-
-### Mẫu thao tác trong tab Edit
-Mọi thao tác sửa tài liệu theo cùng một khuôn:
-
-```python
-def my_action(self):
-    L = self.active()
-    if not self._editable(L):          # kiểm tra lớp bị khoá / không hợp lệ, có báo lỗi
-        return
-    ...                                # sửa self.doc / L
-    self.commit("Tên bước trong History")   # lưu History + vẽ lại + hẹn tự lưu .apd
-```
-
-### Thêm lệnh, bộ lọc, công cụ cho tab Edit
-- **Lệnh menu / phím tắt**: thêm một dòng `("Tên", hàm, "Phím")` vào `_menu_table()` trong `menus.py`. Lệnh tự có trong Ctrl+F và bảng phím tắt. Phím người dùng tự đổi lưu ở `config["app"]["edit_keys"]` theo đường dẫn "Menu › Mục", nên đổi tên lệnh là mất phím riêng của lệnh đó.
-- **Bộ lọc / phép chỉnh màu**: viết hàm `f(rgb, a, v) -> (rgb, a)` (float 0..1) trong `design/filters.py`, khai báo thông số trong `ADJUSTMENTS`, thêm khoá vào `FILTER_MENU` hoặc `ADJUST_LAYERS`. Hộp thoại, xem trước, lớp chỉnh màu và panel Properties tự dựng từ bảng thông số (`param_form.py`).
-- **Công cụ**: thêm vào `TOOL_GROUPS` (`toolbar.py`), trang tuỳ chọn trong `OptionsBar`, rồi viết bộ điều khiển trong `tools_extra.py` (`press / move / release / draw / leave`), hoặc một chế độ của `paint.Stroke` nếu là loại cọ.
-- **Thông số bán kính tính theo px của tài liệu**: hàm xem trước nhận tỉ lệ và tự nhân, đừng dùng px màn hình.
-- Lớp chứa pixel của riêng một ảnh có `Layer.auto` = `"retouch"` (nét sửa) hoặc `"photo_px"` (bản pixel của ảnh); `compose.drop_photo_pixels` bỏ chúng khi đem thiết kế sang ảnh khác.
+- Mixin dùng thuộc tính của lớp chính (`self.item`, `self.rows`, `self.cfg`...). Chức năng mới cần thuộc tính mới thì khởi tạo nó trong `__init__` của lớp chính.
+- Method dựng giao diện tên là `_ui_<phần>` hoặc tên của panel; `__init__` chỉ gọi chúng theo thứ tự trên màn hình.
+- Hai mixin không được có method trùng tên: Python lặng lẽ lấy cái đứng trước. `RetouchTab` cố ý ghi đè vài method của `DevelopTab`.
 
 ### Giao diện tối
 - Develop dùng `theme.dev_css("#objectName")`, stylesheet kiểu Lightroom. Culling dùng `theme.flat_css(...)`: cùng nền đó, phủ thêm nút phẳng, thanh kéo tròn, ô tích và công tắc xanh. Ảnh mũi tên và dấu tích lấy từ `assets/ui`.
-- Edit dùng `PS_CSS` trong `ui/edit/controls.py`, kiểu Photoshop: nền `#323232`, màu nhấn `#1473e6`, nút bo tròn. Nút biểu tượng dùng `IconButton` (tự vẽ, không qua stylesheet), nhóm chọn một dùng `IconGroup`, đầu panel dùng `PanelHead`, dòng trạng thái dùng `TextLine`.
 - Biểu tượng được vẽ bằng QPainter: `theme.icon(kind, size, color, hover_color)`. Muốn thêm biểu tượng thì thêm một dòng vào `SHAPES` trong `ui/common/icons.py` (chuỗi nét trên lưới 20 × 20), hoặc một nhánh trong `_draw` nếu hình phức tạp. `icon()` tự nhớ kết quả.
-- Giữ cho tab Edit nhẹ:
-  - Chữ hay đổi (trạng thái, tên ảnh) để trong `TextLine`; `QLabel.setText` làm cả cửa sổ sắp xếp lại.
-  - `OptionsBar` tự đặt chỗ các trang, không dùng layout, cùng lý do trên.
-  - Rê chuột chỉ vẽ lại vùng quanh vòng cọ (`PsCanvas._hover_update`); đừng gọi `canvas.update()` không tham số trong lúc rê.
-  - `LayersPanel._fill_row` và `HistoryPanel.refresh` so với lần trước rồi mới sửa. Thêm thứ mới vào dòng lớp thì thêm vào `sig`.
 - Dải ảnh của Develop, Edit và cửa sổ xem lớn đều tạo bằng `common.widgets.film_strip()`.
 - Lưu ý khi sửa stylesheet:
   - Không đặt `min-height:0` cho nút, vì nút sẽ bị bóp mất.
   - Chữ có `&` phải viết `&&`.
 
-## 5. Đường dẫn, cấu hình, mô hình
+## 6. Việc hay gặp
+
+### Thêm một thanh kéo vào Develop
+
+Ví dụ thanh `glow` (0 đến 100) trong panel Effects.
+
+1. `engine/develop.py`:
+   - thêm `"glow": 0.0` vào `DEFAULTS`. Giá trị này phải nghĩa là "không làm gì": ảnh chỉ lưu những khoá khác mặc định.
+   - thêm `"glow"` vào nhóm của nó trong `GROUPS`, và thành một mục trong `COPY_ITEMS` + `COPY_LAYOUT`. Nhờ đó công tắc của panel, Copy, Sync, Preset, Reset đều hiểu thanh mới.
+   - viết phép tính ở `apply_global` (cần chạy trước crop) hoặc `apply_output` (sau crop, theo cỡ ảnh ra). Bỏ qua hẳn khi giá trị bằng 0.
+   - phép tính có dùng bán kính theo điểm ảnh thì nhân với `nr_scale` / `px_scale`; có dùng số đo hoặc toạ độ của cả ảnh thì xét `view` (lúc phóng to chỉ dựng một phần ảnh).
+2. `ui/develop/panels.py`, trong `_effects`: `self._row(p, "glow", "Glow", 0, 100)`. Kéo, gõ số, nhấp đúp để về 0, History, đồng bộ nhiều ảnh có sẵn từ đây.
+3. `ui/learn/l_develop.py`: thêm một dòng mô tả. Bài học và thẻ hiện khi rê chuột đều lấy từ đó.
+4. `engine/lrpreset.py`, bảng `PAIRS`: nếu Lightroom có thanh tương ứng, để preset nhập vào mang theo.
+5. `HUONG_DAN.md` và `CHANGELOG.md`: một dòng cho người dùng.
+
+Muốn nhanh hơn thì viết thêm bản Rust sau khi bản numpy đã đúng: một hàm trong `native/src/dev.rs`, một trường trong `Params` ở **cả hai** phía, rồi tăng `ABI`.
+
+### Thêm một lệnh có phím tắt
+
+- Culling và lệnh chung: một dòng `item(...)` trong `_menu_<tên>` của `ui/main_menus.py`.
+- Develop: một dòng trong bảng của `ui/develop/menus.py`. Phím không có trong menu thì thêm vào `shortcut_map()` của `keys.py`.
+- Ghi phím mới vào `SHORTCUT_HELP` (`keys.py`) để bảng phím tắt Ctrl+/ có nó.
+
+### Thêm một tuỳ chọn trong Cài đặt
+
+Thêm khoá vào `prefs.DEFAULTS`, một dòng `bind(...)` trong thẻ tương ứng của `ui/prefs/window.py`, và phần áp dụng trong `apply_prefs` nếu cần có tác dụng ngay.
+
+### Bật lại tab Edit
+
+Xem `autoedit/ui/edit/README.md`.
+
+## 7. Đường dẫn, cấu hình, mô hình
 
 - Mọi đường dẫn đều lấy từ `autoedit/paths.py`. Khi đóng gói exe, `APP_ROOT` là thư mục chứa `CES Studio.exe`, còn package nằm trong `_internal/`.
 - `config.json` nằm cạnh app. Khi nạp, `core.load_config` trộn file này đè lên `core.DEFAULT_CONFIG`. Khi thêm cấu hình mới, thêm khoá vào `DEFAULT_CONFIG` để file config cũ vẫn chạy được.
@@ -389,28 +445,31 @@ def my_action(self):
 - Mô hình: xem `autoedit/models/README.txt`. U²-Net đã đổi sang fp16 (88 MB thay vì 176 MB), kết quả gần như trùng bản gốc (IoU 0.9999).
   - Thiếu mô hình thì app vẫn chạy, nhưng chức năng tương ứng bị tắt: `people.available()`, `segment.available()`, `faceai.eyes_available()`.
 
-## 6. Kiểm tra sau khi sửa
+## 8. Kiểm tra sau khi sửa
 
 ```bash
 python tools/kiem_tra_nhanh.py
 ```
 
-Script này chạy khoảng 5–30 giây và không cần ảnh thật. Các bước:
+Script này không cần ảnh thật. Các bước:
 1. nạp đủ mọi module;
-2. kiểm tra mô hình AI;
-3. chạy thử U²-Net;
-4. dựng ảnh qua pipeline;
-5. chấm điểm lọc;
-6. ghi / đọc PSD;
-7. mở cửa sổ chính với 4 tab (offscreen, không dùng `config.json` thật).
+2. so kết quả phần Rust với bản numpy: ghép lớp, chỉnh màu Develop, đọc đầu file;
+3. đọc ảnh RAW (file DNG tự tạo);
+4. RAM: tiến trình phụ tự tắt khi app bị tắt ngang;
+5. mô hình AI: đủ file, tách người chạy được;
+6. dựng ảnh qua pipeline, khớp màu, chấm điểm lọc, ghi / đọc PSD;
+7. mở cửa sổ chính, đi qua mọi tab và mọi bài Learn (offscreen, không dùng `config.json` thật).
 
 Thêm `--no-gui` để bỏ bước giao diện. Mã thoát 0 nghĩa là tất cả đều đạt.
 
 Nên chạy thêm:
 - `python -m pyflakes autoedit run_gui.py tools` để bắt import thừa hoặc tên chưa định nghĩa. Lỗi này hay gặp khi chuyển method giữa các mixin.
-- Thử tay trên một thư mục ảnh thật: lọc, chỉnh Develop, ghép một PSD ở tab Edit, xuất JPG.
+- `CES_NO_NATIVE=1 python tools/kiem_tra_nhanh.py` để chắc app vẫn chạy khi không có thư viện Rust.
+- Thử tay trên một thư mục ảnh thật: mở, lọc, kéo thanh ở Develop, tạo mask Chủ thể, chép sang ảnh khác, xuất JPG.
 
-## 7. Đóng gói exe (Windows)
+GitHub Actions chạy script này trên Windows trước khi đóng gói; bước nào lỗi thì không có bản phát hành.
+
+## 9. Đóng gói exe (Windows)
 
 - Chạy `Dong_Goi_EXE.bat`. File này dùng PyInstaller với `CES_Studio.spec` (chế độ onedir) và kết quả nằm ở `dist/CES Studio/`.
 - `tools/installer/CES_Studio.nsi` (NSIS 3) tạo file cài đặt `dist/CES_Studio_Setup_<phiên bản>.exe`. `Dong_Goi_EXE.bat` gọi bước này, phiên bản lấy từ `autoedit/__init__.py` qua `tools/installer/version.py`.
@@ -431,10 +490,10 @@ Nên chạy thêm:
 - Đổi phiên bản: `python tools/doi_phien_ban.py sua` (bản sửa lỗi, tăng số cuối) hoặc `tinh-nang` (thêm tính năng, tăng số giữa). Lệnh sửa cả `APP_VERSION`, `$AppVersion` và dòng đầu sách hướng dẫn.
 - File `.ps1` lưu UTF-8 **có BOM** (PowerShell 5.1 mới đọc đúng tiếng Việt); file `.bat` chỉ dùng chữ không dấu.
 
-## 8. Quy ước
+## 10. Quy ước
 
-- Bình luận, docstring và chữ trên giao diện viết bằng tiếng Việt. Tên biến / hàm viết tiếng Anh, kiểu `snake_case`, lớp viết `CamelCase`.
-- Ảnh trong bộ nhớ là `float32` RGB 0..1, kích thước (H, W, 3). Lớp trong tab Edit là RGBA `uint8`. Khi dựng ảnh, lớp được chuyển sang dạng premultiplied float.
+- Bình luận, docstring và chữ trên giao diện viết bằng tiếng Việt. Bình luận nói **vì sao**, không kể lại code làm gì. Tên biến / hàm viết tiếng Anh, kiểu `snake_case`, lớp viết `CamelCase`.
+- Ảnh trong bộ nhớ là `float32` RGB 0..1, kích thước (H, W, 3). Mask là `float32` 0..1, (H, W).
 - Hàm chạy lâu (phân tích, xuất, tách người) không được chạy ở luồng giao diện:
   - Dùng `ui/common/jobs.FnJob` + `QThreadPool` cho việc trong cùng tiến trình.
   - Dùng `MainWindow.pool.submit(hàm, ..., first=True nếu người dùng đang chờ)` cho việc hàng loạt. Hàm phải nằm ở cấp module và không import Qt.
