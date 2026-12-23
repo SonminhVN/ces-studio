@@ -206,12 +206,12 @@ class ActivityView(QWidget):
 
 
 class ModuleHeader(QWidget):
-    """Thanh trên cùng kiểu Lightroom: tên app bên trái, các module bên phải (Culling | Develop | Edit)."""
+    """Thanh trên cùng kiểu Lightroom: tên app bên trái, các tab bên phải."""
     clicked = Signal(int)
     help = Signal()              # nút ?: hướng dẫn nhanh của module đang mở
 
-    def __init__(self, modules, shown=None):
-        """modules: (tên, phím) theo đúng thứ tự tab; shown: chỉ số các tab bản app này có."""
+    def __init__(self, modules):
+        """modules: [(chỉ số tab, tên, phím tắt)] theo thứ tự hiện."""
         super().__init__()
         self.setObjectName("lrHeader")
         self.setAttribute(Qt.WA_StyledBackground, True)
@@ -235,9 +235,7 @@ class ModuleHeader(QWidget):
         lay.addWidget(self.activity)
         lay.addStretch(1)
         self.btns = {}
-        shown = tuple(shown or range(len(modules)))
-        for i in shown:
-            name, key = modules[i]
+        for i, name, key in modules:
             b = QToolButton()
             b.setObjectName("module")
             b.setCheckable(True)

@@ -128,8 +128,6 @@ def chapters(m):
                  ("Crop (C)", "Bật khung crop. Kéo góc để đổi cỡ, kéo trong khung để dời, kéo ngoài khung để vẽ khung mới. "
                               "<b>Enter</b> áp dụng, <b>Esc</b> huỷ.", lambda: m.b_crop, lambda: crop(True)),
                  ("Tỉ lệ", "Khoá tỉ lệ khung: theo ảnh gốc, 3:2, 4:5 (Instagram), 1:1, 16:9 hoặc tự do.", lambda: m.c_aspect),
-                 ("Crop gợi ý", "App tìm người và bóng rồi gợi ý khung màu vàng, luôn hiện trên ảnh. Nút <b>Dùng gợi ý / Bỏ gợi ý</b> hiện cạnh ô tỉ lệ khi ảnh có gợi ý. "
-                                "Chọn nhiều ảnh rồi bấm thì áp cho tất cả.", lambda: [m.b_crop, m.c_aspect, m.b_suggest]),
                  ("Xem bản chỉnh (E)", "Xem ảnh sau khi áp màu, crop, logo như lúc xuất. Tắt đi để xem ảnh gốc.", lambda: m.b_edit),
                  ("Xem lớn", "Phím <b>Space</b>: mở cửa sổ lớn có filmstrip, thông số máy, histogram và mọi phím tắt lọc. "
                              "<b>Tách ra</b> đưa ô xem sang màn hình thứ hai.", lambda: m.b_pop)]},
@@ -187,8 +185,7 @@ def chapters(m):
              "prepare": lambda: (m.b_edit.setChecked(False), shot(m, "ok"), quick(m, "mode")),
              "text": "App tự làm bao nhiêu phần cho mỗi ảnh.", "learn": "Ba chế độ", "items": [
                  ("Ba chế độ", "<b>Thủ công</b>: bạn quyết hết. <b>Auto 1 phần</b>: chỉ những ô bạn bật bên dưới. "
-                               "<b>Full Auto</b>: tự lọc và áp crop, màu, logo cho ảnh mới, rồi chờ bạn duyệt và xuất. Ô nào không dùng ở chế độ đang chọn thì xám đi.", lambda: m.c_mode),
-                 ("Auto crop", "Dùng khung gợi ý cho mọi ảnh chưa crop tay.", lambda: m.k_crop),
+                               "<b>Full Auto</b>: tự lọc ảnh mới và gắn logo khi xuất, rồi chờ bạn duyệt và xuất. Ô nào không dùng ở chế độ đang chọn thì xám đi.", lambda: m.c_mode),
                  ("Auto màu", "Kéo màu, sáng về màu mặc định của app hoặc preset màu bạn chọn. Mặc định tắt.", lambda: m.k_color),
                  ("Gắn logo", "Tự gắn logo CES khi xuất. Chỉnh vị trí, cỡ logo trong Cài đặt.", lambda: m.k_logo),
                  ("Xuất ngay khi Tag", "Bấm T là ảnh được xuất luôn. Hợp khi cần đăng ngay trong trận.", lambda: m.k_ontag),

@@ -266,7 +266,7 @@ class ExportForm(QWidget):
         s = self._add("content", "Nội dung ảnh: áp những chỉnh sửa nào")
         self.k_edit = QCheckBox("Chỉnh màu, retouch, khử nhiễu, khử nháy đèn")
         self.k_crop = QCheckBox("Crop")
-        self.k_design = QCheckBox("Khung và lớp thiết kế của tab Edit")
+        self.k_design = QCheckBox("Khung và lớp thiết kế đã làm ở tab Edit")
         for label, k in (("Áp vào ảnh:", self.k_edit), ("", self.k_crop), ("", self.k_design)):
             s.row(label, k)
         self._watch(self.k_edit, self.k_crop, self.k_design)

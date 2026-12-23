@@ -1,6 +1,6 @@
 """Bản CES Studio Lite: chạy thẳng từ USB, không cài đặt, có Culling, Develop, Export.
 
-Khác bản đầy đủ: không có tab Edit, tab Retouch và Trợ lý AI (bỏ được mô hình tách người, phần nặng nhất). Ảnh đã làm ở bản
+Khác bản đầy đủ: không có tab Edit, tab Retouch và Trợ lý AI (bỏ được mô hình tách người, phần nặng nhất; xem ui/tabs.py). Ảnh đã làm ở bản
 đầy đủ vẫn xuất ra đúng như cũ. Mọi thứ app ghi đều nằm trong thư mục của nó: cài đặt, preset, file tạm.
 
 Bật bằng file assets/lite.txt (CES_Studio.spec tạo khi đóng gói với CES_LITE=1), hoặc biến môi trường CES_LITE=1 khi chạy thử."""
@@ -10,24 +10,9 @@ import os
 import shutil
 import tempfile
 
-from PySide6.QtWidgets import QWidget
-
 from autoedit import LITE, paths
 
 TEMP = os.path.join(paths.APP_ROOT, "tam")
-
-
-class OffTab(QWidget):
-    """Chỗ của tab không có trong bản Lite: giữ nguyên thứ tự tab, mọi lời gọi tới tab đó thành không làm gì."""
-    tab = session = film = None
-
-    def ensure(self):
-        return self
-
-    def attach(self, *_a):
-        pass
-
-    load_item = set_active_module = flush_save = drop_session = attach
 
 
 def start():

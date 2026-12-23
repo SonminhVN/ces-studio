@@ -13,6 +13,7 @@ from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QFormLayout, QHBoxLayout, QLabel, QVBoxLayout,
                                QWidget)
 
+from autoedit.ui import tabs
 from autoedit.ui.common.hovertext import more
 
 REST, NEXT = .55, .2            # chuột đứng yên bao lâu thì hiện; vừa xem thẻ khác xong thì hiện nhanh hơn (giây)
@@ -189,9 +190,9 @@ class HoverCards(QObject):
         tab, now = self.main.tabs.currentIndex(), time.monotonic()
         if self.index_of[0] == tab and now - self.index_of[1] < 20:
             return self.index_of[2]
-        from autoedit.ui.learn.picker import KEYS as MODULES, lessons
+        from autoedit.ui.learn.picker import lessons
         out = {}
-        for ch in lessons(MODULES[tab]).chapters(self.main):
+        for ch in lessons({"culling": "import"}.get(tabs.ALL[tab], tabs.ALL[tab])).chapters(self.main):
             for st in ch["steps"]:
                 for name, text, target, *_ in st.get("items") or [(st["title"], st["text"], st.get("target"))]:
                     try:

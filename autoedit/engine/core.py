@@ -54,7 +54,6 @@ DEFAULT_CONFIG = {
              "copy_on": False, "copy_to": ""},     # copy_*: chép thêm một bản ảnh mới sang thư mục khác
     # Trợ lý AI (Claude) trong Develop: api_key trống = dùng ant auth login / ANTHROPIC_API_KEY
     "ai": {"api_key": "", "model": "claude-opus-5-5", "effort": "medium", "auto_apply": True},
-    "autocrop": {"aspect": "original", "min_area": 0.6},
     # lọc hỗ trợ: thang nét 0..100 (0 = rất mờ, 100 = nét); mỗi tiêu chí bật/tắt riêng và có ngưỡng
     "cull": {"require_face": False, "face_blur_on": False, "face_min": 40, "subj_blur_on": True, "subj_min": 30,
              "eyes_check": True, "eyes_emotion": True, "eyes_on": False, "eyes_min": 15,      # AI: loại ảnh mặt chính nhắm mắt (độ mở mắt 0..100)
@@ -64,7 +63,7 @@ DEFAULT_CONFIG = {
              "dup_enabled": True, "dup_sensitivity": "medium", "dup_window": 0.7, "dup_keep": 1,
              "group_off": True, "stack": True},
     "app": {"incoming": "", "output": "", "ref": "", "preset": "", "mode": "partial",
-            "auto_crop": True, "auto_color": False, "auto_logo": True, "export_on_tag": False,
+            "auto_color": False, "auto_logo": True, "export_on_tag": False,
             "auto_ftp": False, "workers": 0, "ram_limit": 0, "cache_dir": "", "cache_gb": 10, "thumb_size": 180,
             "tours_on": True, "tours_seen": []},          # hướng dẫn trực quan cho người mới (đã xem module nào)
     "ftp": {"host": "", "port": 21, "user": "", "password": "", "remote_dir": "/", "tls": False,

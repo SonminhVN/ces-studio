@@ -4,7 +4,7 @@
     python tools/kiem_tra_nhanh.py --no-gui   # bỏ bước mở giao diện
 
 Các bước: nạp mọi module -> mô hình AI -> dựng ảnh qua pipeline -> khớp màu -> lọc ảnh (cull) -> thiết kế nhiều lớp + ghi / đọc PSD
--> mở cửa sổ chính (không hiện màn hình) và chuyển qua 5 tab, mở hộp Giới thiệu và đọc các bài học của Learn. Báo OK / LỖI từng bước, mã thoát 0 khi tất cả đạt.
+-> mở cửa sổ chính (không hiện màn hình) và chuyển qua các tab, mở hộp Giới thiệu và đọc các bài học của Learn. Báo OK / LỖI từng bước, mã thoát 0 khi tất cả đạt.
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def _imports():
     return f"{n} module"
 
 
-@step("Phần Rust (ghép lớp ở tab Edit)")
+@step("Phần Rust: ghép lớp")
 def _native():
     import numpy as np
     from autoedit.design import compose as cp
@@ -292,7 +292,7 @@ def _psd():
 def gui():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QPlainTextEdit
-    from autoedit.ui import mainwindow as mw
+    from autoedit.ui import mainwindow as mw, tabs
     tmp = tempfile.mkdtemp()
     mw.CONFIG_PATH = os.path.join(tmp, "config.json")        # không đụng config.json thật
     app = QApplication.instance() or QApplication(sys.argv)
@@ -301,12 +301,12 @@ def gui():
     w.resize(1400, 860)
     w.show()
     names = []
-    for i in range(w.tabs.count()):
-        w.tabs.setCurrentIndex(i)
+    for k in tabs.SHOWN:
+        w.go(k)
         for _ in range(10):
             app.processEvents()
-        names.append(w.tabs.tabText(i))
-    assert len(names) == 5, names
+        names.append(tabs.NAMES[k])
+    assert "Develop" in names and w.tabs.currentWidget() is w.export_tab, names
     from autoedit.ui.common.about import About
     from autoedit.ui.learn import picker
     assert "MIT" in About(w).findChild(QPlainTextEdit).toPlainText()
@@ -319,7 +319,7 @@ def gui():
 
 if __name__ == "__main__":
     if "--no-gui" not in sys.argv:
-        step("Mở cửa sổ chính + 5 tab + bài học Learn (offscreen)")(gui)
+        step("Mở cửa sổ chính + các tab + bài học Learn (offscreen)")(gui)
     ok = all(RESULTS)
     print("\nTẤT CẢ ĐẠT" if ok else f"\n{RESULTS.count(False)} BƯỚC LỖI")
     sys.exit(0 if ok else 1)

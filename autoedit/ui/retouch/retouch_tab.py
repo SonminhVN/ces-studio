@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLab
 
 from autoedit.engine import develop as dv
 from autoedit.engine import devlocal, retouch
-from autoedit.engine.autocrop import apply_crop
+from autoedit.engine.cropping import apply_crop
 from autoedit.ui.develop.develop_tab import DevelopTab, _alpha_img
 from autoedit.ui.develop.widgets import PanelGroup, muted_label
 

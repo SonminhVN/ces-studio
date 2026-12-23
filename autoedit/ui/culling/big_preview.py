@@ -295,16 +295,13 @@ class BigPreview(QWidget):
         f = QFormLayout()
         f.setContentsMargins(0, 0, 0, 0)
         self.c_auto = _Tri()
-        self.c_crop = _Tri()
         self.c_logo = _Tri()
         self.c_target = QComboBox()
         self.c_auto.currentIndexChanged.connect(lambda: self.set_override("auto", self.c_auto.currentData()))
-        self.c_crop.currentIndexChanged.connect(lambda: self.set_override("auto_crop", self.c_crop.currentData()))
         self.c_logo.currentIndexChanged.connect(lambda: self.set_override("logo", self.c_logo.currentData()))
         self.c_target.currentIndexChanged.connect(lambda: self.set_override("preset", self.c_target.currentData()))
         f.addRow("Auto màu / sáng", self.c_auto)
         f.addRow("Đích màu", self.c_target)
-        f.addRow("Auto crop", self.c_crop)
         f.addRow("Gắn logo", self.c_logo)
         v.addLayout(f)
         note = QLabel("Áp cho mọi ảnh đang chọn. Ưu tiên hơn chế độ chung, dùng cả khi xuất.")
@@ -357,12 +354,9 @@ class BigPreview(QWidget):
             b = QPushButton(t)
             b.clicked.connect(fn)
             g.addWidget(b, 1, i)
-        self.b_suggest = QPushButton()
-        self.b_suggest.clicked.connect(m.toggle_suggest_crop)
-        g.addWidget(self.b_suggest, 2, 0, 1, 3)
         self.l_crop = QLabel("")
         self.l_crop.setStyleSheet("color:#9a9a9a;font-size:10px")
-        g.addWidget(self.l_crop, 3, 0, 1, 3)
+        g.addWidget(self.l_crop, 2, 0, 1, 3)
         return w
 
     def _zoom_panel(self):
@@ -476,7 +470,7 @@ class BigPreview(QWidget):
         m = self.main
         it = m.current_item()
         on = it is not None
-        for wdg in (self.b_tag, self.b_rej, self.c_auto, self.c_crop, self.c_logo, self.c_target):
+        for wdg in (self.b_tag, self.b_rej, self.c_auto, self.c_logo, self.c_target):
             wdg.setEnabled(on)
         if not it:
             return
@@ -495,7 +489,6 @@ class BigPreview(QWidget):
         opts = m.effective()
         e = it.edit or {}
         self.c_auto.set_value(e.get("auto"), opts["color"])
-        self.c_crop.set_value(e.get("auto_crop"), opts["crop"])
         self.c_logo.set_value(e.get("logo"), opts["logo"])
         self.c_target.blockSignals(True)
         self.c_target.clear()
@@ -516,10 +509,8 @@ class BigPreview(QWidget):
             pass
         self.b_view.setChecked(m.show_edited)
         self.b_crop.setChecked(m.preview.crop_mode)
-        m.suggest_button(self.b_suggest, it, m.item_crop(it))
         c = it.crop
-        self.l_crop.setText("Crop tay: " + (f"{c[2] * 100:.0f}% x {c[3] * 100:.0f}%" if c else "không") +
-                            (" · auto crop bật" if m.item_crop_on(it) else ""))
+        self.l_crop.setText("Crop: " + (f"{c[2] * 100:.0f}% x {c[3] * 100:.0f}%" if c else "không"))
         z = m.preview.zoom
         for i, (zz, _t) in enumerate(ZOOMS):
             if abs(zz - z) < 1e-3:

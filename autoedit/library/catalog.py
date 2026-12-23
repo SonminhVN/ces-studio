@@ -48,7 +48,6 @@ class Item:
     color: int = 0
     reject: bool = False          # loại thủ công
     crop: list | None = None      # crop thủ công (x, y, w, h chuẩn hoá)
-    auto_crop: list | None = None
     analysis: dict | None = None
     score: float | None = None
     cull_ok: bool | None = None
@@ -203,7 +202,10 @@ class Catalog:
             if here != d.get("path") and here in have:         # thư mục đã chuyển chỗ, hoặc USB đổi ký tự ổ
                 old, d["path"] = d["path"], here
                 root = root or (old[:-len(d["name"])] if old.endswith(d["name"]) else "")
+            old_crop = d.get("auto_crop") if (d.get("edit") or {}).get("auto_crop") else None
             d = {k: v for k, v in d.items() if k in known}
+            if old_crop and not d.get("crop"):     # bản trước 1.4.0 có "crop gợi ý": ảnh nào từng bật riêng thì giữ khung đó
+                d["crop"] = old_crop
             it = Item(**d)
             if it.path in have or os.path.exists(it.path):
                 if it.status in ("analyzing", "exporting"):

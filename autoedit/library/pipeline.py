@@ -1,4 +1,4 @@
-"""Các tác vụ nặng chạy trong tiến trình con: phân tích (lọc + gợi ý crop) và xuất ảnh."""
+"""Các tác vụ nặng chạy trong tiến trình con: phân tích để lọc ảnh, và xuất ảnh."""
 from __future__ import annotations
 
 import io
@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 from autoedit import sysmem
-from autoedit.engine import accel, ai_tone, autocrop, colormatch, colorprofile, core, develop, devlocal, flicker, retouch, smartdn, watermark
+from autoedit.engine import accel, ai_tone, colormatch, colorprofile, core, cropping, develop, devlocal, flicker, retouch, smartdn, subject, watermark
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
 from autoedit.library import cull, exporter, iptc
@@ -76,12 +76,10 @@ def analyze_job(path, cfg):
     src = _Source(path)
     rgb = src(ANALYZE_SIDE)
     try:
-        dets = people.detect(rgb)          # chạy mô hình người một lần, dùng chung cho crop và lọc
-    except Exception:  # noqa: BLE001  (thiếu/hỏng mô hình -> crop dùng HOG, lọc không dùng người)
+        dets = people.detect(rgb)          # chạy mô hình người một lần, dùng chung cho mọi bước lọc
+    except Exception:  # noqa: BLE001  (thiếu/hỏng mô hình -> tìm chủ thể bằng HOG, lọc không dùng người)
         dets = None
-    box, faces = autocrop.subject_box(rgb, dets=dets)
-    ac = cfg["autocrop"]
-    crop = autocrop.compute_crop(rgb.shape, box, faces, ac.get("aspect", "original"), ac.get("min_area", 0.6))
+    box, faces = subject.subject_box(rgb, dets=dets)
     pp = people.analyze_people(rgb, faces, dets) if dets is not None else None
     fa = None
     if faceai.eyes_available():
@@ -96,7 +94,6 @@ def analyze_job(path, cfg):
         "score": round(cull.score(a), 2),
         "cull_ok": ok,
         "cull_reason": reason,
-        "auto_crop": [round(v, 4) for v in crop],
         "subject": [round(v, 4) for v in box] if box else None,
         "faces": [[round(v, 4) for v in f] for f in faces],
         "t": round(time.time() - t0, 2),
@@ -141,7 +138,7 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
         return None
     rgb = devlocal.apply_masks(rgb, develop.get(edit, "masks"), nr_scale, own=own)
     graded = None if own else rgb
-    rgb = autocrop.apply_crop(rgb, crop)
+    rgb = cropping.apply_crop(rgb, crop)
     rgb = develop.apply_output(rgb, edit, px_scale, seed, own=own)
     if compose and os.path.isfile(compose):         # ghép khung / lớp thiết kế của module Edit
         from autoedit.design import compose as composelib
@@ -233,7 +230,7 @@ def _export_image(job, side=None):
                         gpu=cfg["app"].get("ai_gpu", True), own=not side)
     f = exporter.output_scale(w, h, crop, es)
     k = min(1.0, f)
-    x0, y0, x1, y1 = autocrop.crop_box(crop, max(1, round(w * k)), max(1, round(h * k))) if crop else (0, 0, round(w * k), round(h * k))
+    x0, y0, x1, y1 = cropping.crop_box(crop, max(1, round(w * k)), max(1, round(h * k))) if crop else (0, 0, round(w * k), round(h * k))
     size = max(1, round((x1 - x0) * max(1.0, f))), max(1, round((y1 - y0) * max(1.0, f)))
     view = min(1.0, side / max(size)) if side else 1.0        # xem trước nhỏ hơn file thật bao nhiêu
     pre = min(1.0, f) * view

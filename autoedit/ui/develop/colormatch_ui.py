@@ -239,7 +239,7 @@ class ColorMatchMixin:
         cfg = self.main.cfg
         for it in items:
             edit = dict(it.edit or {})
-            crop = self.main.item_crop(it)
+            crop = it.crop
             cam = self.main.cam_of(it)
             self.mpool.start(FnJob(self._mgen, lambda p=it.path, e=edit, c=crop, cm=cam:
                                    match_photo(p, e, c, prof, cfg, cm, opts), self.msig, it.path))

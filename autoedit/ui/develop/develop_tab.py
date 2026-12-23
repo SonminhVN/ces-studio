@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QScrollArea, QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from autoedit import LITE, sysmem
-from autoedit.engine import ai_tone, autocrop, colorlut, core, denoise, develop as dv, devlocal as dl, fastjpeg, flicker, region, smartdn
+from autoedit.engine import ai_tone, colorlut, core, cropping, denoise, develop as dv, devlocal as dl, fastjpeg, flicker, region, smartdn
 from autoedit.library import pipeline
 from autoedit.ui.develop.preview import DevPreview
 from autoedit.ui.develop.library import DEFAULT_SYNC, GroupDialog, LibraryMixin, NAV_SIDE, _HoverList, _PresetTree
@@ -1779,7 +1779,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         tkey = self.main.target_key_for(it)
         cam = self.main.cam_of(it)
         edit = dict(it.edit or {})
-        crop = None if self.tool == "crop" else self.main.item_crop(it)
+        crop = None if self.tool == "crop" else it.crop
         path = it.path
         orig_long = max(it.width, it.height) or 6000
         cache, bcache = self.base_cache, self.before_cache
@@ -1863,7 +1863,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
                 if mask_sel < len(masks):
                     m = dl.mask_raster(masks[mask_sel], st["geom"])
                     if crop:
-                        m = autocrop.apply_crop(m[..., None], crop)[..., 0]
+                        m = cropping.apply_crop(m[..., None], crop)[..., 0]
                     res["mask"] = _alpha_img(m, (255, 40, 40), 120)
             self._extra(res, base, edit, crop, quick)
             res["roi"] = spec is not None
@@ -1945,7 +1945,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
     def _full_size(it, crop, res):
         """Cỡ gốc của phần ảnh đang xem; lấy từ cỡ file để không lệch theo độ phân giải của từng lần dựng."""
         if it.width and it.height:
-            x0, y0, x1, y1 = autocrop.crop_box(crop, it.width, it.height)
+            x0, y0, x1, y1 = cropping.crop_box(crop, it.width, it.height)
             if abs((x1 - x0) / (y1 - y0) - res["w"] / res["h"]) < .01 * res["w"] / res["h"]:
                 return x1 - x0, y1 - y0
         return res["w"] / res["sc"], res["h"] / res["sc"]
@@ -1984,16 +1984,15 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
                                    get_base(cache, p, BASE_SIDE, a, t, k, cfg, c, e) is not None, self.nsig, it.path))
 
     def _start_placeholder(self, it):
-        crop = self.main.item_crop(it)
+        crop = it.crop
         self.ppool.start(FnJob(self.gen, lambda: placeholder_image(it.path, crop), self.psig, it.path))
 
     def _placeholder_done(self, _gen, img, path):
         p = self.preview
         if not self.item or path != self.item.path or self._shown_path == path or not hasattr(img, "width"):
             return
-        crop = None if self.tool == "crop" else self.main.item_crop(self.item)
+        crop = None if self.tool == "crop" else self.item.crop
         p.view_crop = tuple(crop) if crop else (0.0, 0.0, 1.0, 1.0)
-        p.crop_suggest = self.main.suggest_crop(self.item)
         p.set_images(QPixmap.fromImage(img), None)
         self._shown_path = path
 
@@ -2015,9 +2014,8 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
             pm = QPixmap.fromImage(res["img"])
             before = QPixmap.fromImage(res["before"]) if res.get("before") is not None else p.before
             p.set_images(pm, before)
-            crop = None if self.tool == "crop" else self.main.item_crop(it)
+            crop = None if self.tool == "crop" else it.crop
             p.view_crop = tuple(crop) if crop else (0.0, 0.0, 1.0, 1.0)
-            p.crop_suggest = self.main.suggest_crop(self.item)
             p.full_size = self._full_size(it, crop, res)
             self._shown_crop = crop
             if not res["roi"]:

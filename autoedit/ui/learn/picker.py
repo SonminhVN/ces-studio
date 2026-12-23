@@ -5,9 +5,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
-from autoedit import LITE
+from autoedit.ui import tabs
 
-KEYS = ("import", "develop", "export") if LITE else ("import", "develop", "edit", "retouch", "export")
+KEYS = ("import", *(k for k in tabs.SHOWN if k != "culling"))       # mô-đun đầu dạy tab Culling
 CSS = """
 QDialog { background:#232529; }
 QLabel { color:#c9cfd8; font-size:12.5px; }
@@ -27,8 +27,11 @@ QProgressBar::chunk { background:#4b9bff; border-radius:2px; }
 
 
 def lessons(key):
-    from autoedit.ui.learn import l_develop, l_edit, l_export, l_import, l_retouch      # ghi rõ tên để PyInstaller gom đủ
-    return {"import": l_import, "develop": l_develop, "edit": l_edit, "retouch": l_retouch, "export": l_export}[key]
+    if key == "edit":
+        from autoedit.ui.learn import l_edit
+        return l_edit
+    from autoedit.ui.learn import l_develop, l_export, l_import, l_retouch      # ghi rõ tên để PyInstaller gom đủ
+    return {"import": l_import, "develop": l_develop, "retouch": l_retouch, "export": l_export}[key]
 
 
 def wait_cursor():

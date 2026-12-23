@@ -279,7 +279,7 @@ class EditModule(LayerOpsMixin, TransformMixin, SelectionPaintMixin, SelectOpsMi
                     w, h = im.size
             except Exception:  # noqa: BLE001
                 w, h = 3000, 2000
-        crop = self.main.item_crop(it) if self.main is not None else None
+        crop = it.crop
         if crop:
             w, h = w * crop[2], h * crop[3]
         return max(1, int(round(w))), max(1, int(round(h)))
@@ -347,7 +347,7 @@ class EditModule(LayerOpsMixin, TransformMixin, SelectionPaintMixin, SelectOpsMi
         target = m.target_for(it) if auto else None
         tkey = m.target_key_for(it) if auto else ""
         cam = m.cam_of(it)
-        crop = m.item_crop(it)
+        crop = it.crop
         edit = dict(it.edit or {})
         key = json.dumps([it.path, edit, crop, auto, tkey, cam, smartdn.key(develop.effective(edit), it.path)], default=str, sort_keys=True)
         return auto, target, cam, crop, edit, key

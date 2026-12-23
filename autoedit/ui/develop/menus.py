@@ -7,11 +7,11 @@ from __future__ import annotations
 import math
 import os
 
-from autoedit import LITE
 from autoedit.engine import develop as dv
 from autoedit.engine import flicker
 from autoedit.library import exporter
 from autoedit.library.catalog import COLOR_NAMES
+from autoedit.ui import tabs
 from autoedit.ui.develop.keys import LEFT_KEYS, PANEL_KEYS
 
 VIEWS = (("lr", "Trái | Phải", "Y"), ("tb", "Trên | Dưới", "Alt+Y"), ("split_lr", "Chia đôi", "Shift+Y"))
@@ -78,10 +78,10 @@ class DevMenus:
         exported = {"on": lambda: bool(m.selected_items())}
         teth = {"on": lambda: m.tether is not None}
         photo = [("Đưa vào / bỏ khỏi Quick Collection", m.toggle_quick, "B", has), None]
-        if not LITE:
+        if tabs.has("edit"):
             photo += [("Mở ở tab Edit", m.open_in_edit, "Ctrl+E", has)]
         photo += [
-            ("Mở bằng app khác...", m.edit_outside, "Ctrl+Alt+E", has),
+            ("Mở bằng app khác...", m.edit_outside, "Ctrl+Alt+E" if tabs.has("edit") else "Ctrl+E", has),
             ("Ghép ảnh (Photo Merge)", [("HDR...", lambda: m.photo_merge("hdr"), "Ctrl+H", many), ("Panorama...", lambda: m.photo_merge("pano"), "Ctrl+M", many),
                                         ("HDR Panorama...", lambda: m.photo_merge("hdrpano"), "", many)]),
             ("Stack (ảnh trùng)", [("Mở / gộp stack", m.toggle_stack, "S"), ("Mở tất cả stack", lambda: m.set_all_stacks(True)),
@@ -92,10 +92,8 @@ class DevMenus:
             None,
             ("Caption và thông tin ảnh...", m.edit_caption, "", has), ("Mở thư mục chứa ảnh", t.reveal_in_folder, "Ctrl+R", has), None,
             ("Xoá ảnh đang chọn...", m.delete_photos, "Ctrl+Delete", has), ("Xoá ảnh bị loại...", m.delete_rejected, "Ctrl+Backspace")]
-        view = [("Culling", lambda: m.tabs.setCurrentIndex(0), "G"), ("Develop", lambda: m.tabs.setCurrentIndex(1), "D")]
-        if not LITE:
-            view += [("Edit", lambda: m.tabs.setCurrentIndex(2), "Ctrl+Alt+3"), ("Retouch", lambda: m.tabs.setCurrentIndex(3), "Ctrl+Alt+4")]
-        view += [("Export", lambda: m.tabs.setCurrentIndex(4), "Ctrl+Alt+5"), None,
+        view = [(tabs.NAMES[k], lambda k=k: m.go(k), tabs.label_key(k)) for k in tabs.SHOWN]
+        view += [None,
                  ("Trước / Sau", [("Bật / tắt", t.b_before.toggle, "\\", {"check": t.b_before.isChecked}), None] +
                   [(name, lambda k=k: t.cycle_view(k), key, {"check": lambda k=k: t.preview.mode == k}) for k, name, key in VIEWS]), None,
                  ("Phóng to", lambda: t.zoom_step(1), "Ctrl+="), ("Thu nhỏ", lambda: t.zoom_step(-1), "Ctrl+-"), ("Vừa khung / 1:1", t.toggle_zoom, "Z"), None,
@@ -207,7 +205,7 @@ class DevMenus:
         items = self.m.selected_items() or [t.item]
         t._write(items, {}, drop=keys)
         for it in items if crop else ():
-            it.crop = self.m.full_crop(it)
+            it.crop = None
         t._push_history(items, label)
         t.editChanged.emit(items)
         t.refresh()

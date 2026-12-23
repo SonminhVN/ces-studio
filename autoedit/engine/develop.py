@@ -28,7 +28,6 @@ COLOR_LABELS = {"red": "Đỏ", "orange": "Cam", "yellow": "Vàng", "green": "Xa
 
 DEFAULTS: dict = {
     "auto": None,            # None = theo chế độ; True/False = ép bật/tắt auto màu theo ảnh mẫu
-    "auto_crop": None,       # None = theo chế độ; True/False = ép bật/tắt auto crop cho riêng ảnh này
     "logo": None,            # None = theo chế độ; True/False = ép gắn / không gắn logo
     "preset": None,          # None = đích màu chung; "" = ảnh mẫu (ref); "tên" = preset màu riêng cho ảnh này
     "scene": None,           # "indoor" = preset đã áp dành cho ảnh trong nhà (AI Auto Tone dùng); None = tự nhận
@@ -81,7 +80,7 @@ for _c in COLORS8:
     DEFAULTS[f"bw_{_c}"] = 0.0
 
 GROUPS = {
-    "treatment": ("Xử lý & Profile (B&W, preset auto riêng)", ["auto", "auto_crop", "logo", "preset", "scene", "bw", "profile",
+    "treatment": ("Xử lý & Profile (B&W, preset auto riêng)", ["auto", "logo", "preset", "scene", "bw", "profile",
                                                              "profile_amount"]),
     "wb": ("Cân bằng trắng", ["temp", "tint"]),
     "tone": ("Tone cơ bản", ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"]),
@@ -228,7 +227,7 @@ def clean(s):
     return out
 
 
-OVERRIDES = ("auto", "auto_crop", "logo", "preset")
+OVERRIDES = ("auto", "logo", "preset")
 INDOOR_WORDS = ("nhà thi đấu", "trong nhà", "futsal", "indoor", "gym", "hội trường")
 
 

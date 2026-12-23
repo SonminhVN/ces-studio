@@ -16,7 +16,7 @@ from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation,
 from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QMenu, QWidget
 
-from autoedit.ui.common.widgets import draw_suggest, zoom_lerp_rect
+from autoedit.ui.common.widgets import zoom_lerp_rect
 
 CLICK_SLOP = 4        # nhấp mà di chuột dưới ngưỡng này (px) vẫn tính là nhấp, không phải kéo
 _ZOOM_CURSORS = {}
@@ -103,7 +103,6 @@ class DevPreview(QWidget):
         self.overlay_mode = "auto"    # auto | always | never (hiện ghim công cụ)
         # dữ liệu công cụ (tab Edit đưa vào, sửa trực tiếp)
         self.crop = None              # [x, y, w, h] trên ảnh không crop
-        self.crop_suggest = None      # khung gợi ý (vàng nét đứt): khi đang crop, và khi đang xem cả ảnh chưa crop
         self.crop_ratio = None        # w/h theo điểm ảnh, None = tự do
         self.geom_aspect = 1.5        # w/h của ảnh hình học
         self.angle = 0.0
@@ -864,9 +863,6 @@ class DevPreview(QWidget):
             self._paint_mask(p)
         elif self.tool == "guided":
             self._paint_guides(p)
-        elif self.crop_suggest and pins and self.view_crop[2] > 0.985 and self.view_crop[3] > 0.985:
-            x, y, w, h = self.crop_suggest
-            draw_suggest(p, QRectF(self.g2v(x, y), self.g2v(x + w, y + h)), False)
         if self.show_before and self.tool is None:
             p.setPen(QColor("#ffcc80"))
             p.drawText(QRectF(r.left() + 8, r.top() + 6, 300, 18), Qt.AlignLeft, "TRƯỚC (ảnh gốc)")
@@ -885,10 +881,6 @@ class DevPreview(QWidget):
             if rr.width() > 0 and rr.height() > 0:
                 p.drawRect(rr)
         p.setBrush(Qt.NoBrush)
-        if self.crop_suggest:
-            x, y, w, h = self.crop_suggest
-            p.setPen(QPen(QColor(255, 213, 79, 200), 1.5, Qt.DashLine))
-            p.drawRect(QRectF(self.g2v(x, y), self.g2v(x + w, y + h)))
         p.setPen(QPen(QColor(255, 255, 255, 110), 1))
         for i in (1, 2):
             p.drawLine(QPointF(cr.left() + cr.width() * i / 3, cr.top()), QPointF(cr.left() + cr.width() * i / 3, cr.bottom()))

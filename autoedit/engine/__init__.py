@@ -14,5 +14,7 @@
     ai_assist     trợ lý chỉnh ảnh bằng Claude (thư viện anthropic, không Qt)
     ai_tone       AI Auto Tone: mô hình mở Image-Adaptive 3D LUT chạy bằng numpy
     colorprofile  preset màu đo từ ảnh mẫu + hiệu chỉnh màu theo đời máy
-    autocrop      tự cắt khung theo người / mặt
+    cropping      khung crop: tỉ lệ có sẵn, cắt ảnh theo khung
+    subject       tìm vùng chủ thể (mặt, người, vùng nổi bật) để chấm nét khi lọc
+    grade         cầu nối tới phần chỉnh màu Develop viết bằng Rust (native/src/dev.rs)
 """

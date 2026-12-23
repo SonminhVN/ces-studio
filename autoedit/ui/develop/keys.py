@@ -11,6 +11,8 @@ from PySide6.QtCore import QEvent, QRect, QUrl, Qt
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+from autoedit.ui import tabs
+
 # thanh Basic theo đúng thứ tự LrC (phím , . để chọn, + - để chỉnh)
 BASIC_KEYS = ["temp", "tint", "exposure", "contrast", "highlights", "shadows", "whites", "blacks", "texture",
               "clarity", "dehaze", "vibrance", "saturation"]
@@ -22,8 +24,8 @@ SEL_STYLE = "color:#ffffff;background:#3b5d86;border-radius:2px"
 LAB_STYLE = "color:#bdbdbd;background:transparent"
 
 SHORTCUT_HELP = [
-    ("Chuyển module", [("G", "Culling (lưới ảnh)"), ("D", "Develop"), ("Ctrl+E", "Mở ảnh ở Edit (như Edit in Photoshop)"),
-                       ("Ctrl+Alt+1 ... 5", "Culling / Develop / Edit / Retouch / Export")]),
+    ("Chuyển module", [("G", "Culling (lưới ảnh)"), ("D", "Develop"), ("Ctrl+E", "Mở ảnh ở tab Edit" if tabs.has("edit") else "Mở ảnh bằng app khác (Photoshop...)"),
+                       (f"Ctrl+Alt+1 ... {len(tabs.SHOWN)}", " / ".join(tabs.NAMES[k] for k in tabs.SHOWN))]),
     ("Xem ảnh", [("Nhấp chuột trái", "Phóng to đúng chỗ nhấp · nhấp lần nữa: về Fit"), ("Z / Space", "Fit ↔ 1:1"),
                  ("Ctrl+= / Ctrl+-", "Phóng to / thu nhỏ một nấc"), ("\\", "Trước / Sau"),
                  ("Y · Alt+Y · Shift+Y", "Trước|Sau trái-phải · trên-dưới · chia đôi"), ("J", "Báo cháy sáng / mất vùng tối"),

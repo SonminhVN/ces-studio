@@ -77,12 +77,6 @@ class ToolsMixin:
         h.addWidget(self.c_crop_aspect, 1)
         h.addWidget(self.b_lock)
         v.addLayout(h)
-        self.b_suggest = self._btn("", self._crop_suggest)
-        self.preview.cropChanged.connect(self._suggest_ui)
-        h = QHBoxLayout()
-        h.setContentsMargins(8, 2, 8, 2)
-        h.addWidget(self.b_suggest)
-        v.addLayout(h)
         self.crop_angle = SliderRow("rotate", "Angle", -45, 45, 0.1, 1)
         self.crop_angle.changed.connect(lambda _k, val, d: self.set_value("rotate", val, d))
         self.mirrors.setdefault("rotate", []).append(self.crop_angle)
@@ -396,34 +390,15 @@ class ToolsMixin:
     _crop_start = None                   # khung lúc mở công cụ
 
     def _crop_open(self):
-        """Khung bắt đầu = phần ảnh đang thấy (crop tay ở bất kỳ tab nào, hoặc gợi ý auto crop đang áp).
+        """Khung bắt đầu = phần ảnh đang thấy (crop đặt ở bất kỳ tab nào).
         Giữ đúng khung đó: tỉ lệ khoá lấy theo khung, không ép về tỉ lệ ở ô Aspect."""
         p = self.preview
-        c = self.main.item_crop(self.item) if self.item else None
+        c = self.item.crop if self.item else None
         p.crop = self._crop_start = list(c) if c else [0.0, 0.0, 1.0, 1.0]
         if self.c_crop_aspect.currentData() != "free":
             self._quiet(self.c_crop_aspect, lambda: self.c_crop_aspect.setCurrentIndex(
                 self.c_crop_aspect.findData("keep" if c else "original")))
         self._crop_aspect()
-        p.crop_suggest = self.main.suggest_crop(self.item)
-        self._suggest_ui()
-
-    def _suggest_ui(self, *_):
-        self.main.suggest_button(self.b_suggest, self.item, self.preview.crop)
-
-    def _crop_suggest(self):
-        """Đưa khung về crop gợi ý, hoặc về cả ảnh nếu khung đang là gợi ý. Áp khi xong (Enter), Esc để bỏ."""
-        s = self.main.suggest_crop(self.item)
-        if s is None:
-            return
-        on = not self.main.same_crop(self.preview.crop, s)
-        self.preview.crop = s if on else [0.0, 0.0, 1.0, 1.0]
-        if self.c_crop_aspect.currentData() != "free":
-            self._quiet(self.c_crop_aspect, lambda: self.c_crop_aspect.setCurrentIndex(
-                self.c_crop_aspect.findData("keep" if on else "original")))
-        self._crop_aspect()
-        self._suggest_ui()
-        self.preview.update()
 
     def _crop_aspect(self, *_):
         k = self.c_crop_aspect.currentData()
@@ -454,16 +429,15 @@ class ToolsMixin:
             nw, nh = nw * s, nh * s
             cx, cy = x + w / 2, y + h / 2
             p.crop = [min(max(cx - nw / 2, 0), 1 - nw), min(max(cy - nh / 2, 0), 1 - nh), nw, nh]
-            self._suggest_ui()
             p.update()
 
     def _crop_commit(self):
         c = self.preview.crop
-        if not c or c == self._crop_start:           # không kéo gì: giữ nguyên (kể cả đang theo gợi ý auto crop)
+        if not c or c == self._crop_start:           # không kéo gì: giữ nguyên
             return
         c = [round(float(v), 5) for v in c]
         if c[2] > 0.995 and c[3] > 0.995:
-            c = self.main.full_crop(self.item)
+            c = None
         if c != self.item.crop:
             self.item.crop = c
             self._push_history([self.item], "Crop")
@@ -472,7 +446,6 @@ class ToolsMixin:
     def _crop_reset(self):
         self.preview.crop = [0.0, 0.0, 1.0, 1.0]
         self.c_crop_aspect.setCurrentIndex(self.c_crop_aspect.findData("original"))
-        self._suggest_ui()
         self.set_value("rotate", 0.0)
 
     def _angle_from_preview(self, a, dragging):

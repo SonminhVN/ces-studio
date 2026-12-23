@@ -224,7 +224,7 @@ class PrefsMixin:
         if new("live.raw_jpg") and self.catalog:
             self.catalog.pairs = self.cfg["live"]["raw_jpg"]
             self.poll_ingest(settle=False)
-        if new("app.ref", "tone_match.", "white_balance.", "face.", "saturation_match.", "hue_match.", "logo.", "autocrop."):
+        if new("app.ref", "tone_match.", "white_balance.", "face.", "saturation_match.", "hue_match.", "logo."):
             self.target = None
             self.cull_panel.load_from_cfg()
             self.color_changed()
@@ -302,7 +302,7 @@ class PrefsMixin:
         paths = [d for _i, d in pairs]
         new = {i.path: i for i in self.add_photos([(p, m) for p, m in zip(paths, read_metas(paths)) if m is not None])}
         for it in new.values():
-            it.edit = {"auto": False, "auto_crop": False, "logo": False}       # chỉnh màu, crop đã nằm trong ảnh, không áp lần nữa
+            it.edit = {"auto": False, "logo": False}       # chỉnh màu, crop đã nằm trong ảnh, không áp lần nữa
         if self.pref("ext_stack"):
             for it, d in pairs:
                 if d in new and it.path in self.catalog.by_path:

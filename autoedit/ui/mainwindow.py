@@ -23,6 +23,7 @@ from autoedit.engine import accel, core, develop, fastjpeg, smartdn
 from autoedit.library import cull, ftpup, pipeline
 from autoedit.library.catalog import COLOR_NAMES, Catalog, read_meta
 from autoedit.library.jobpool import JobPool
+from autoedit.ui import tabs
 from autoedit.ui.culling.color_dialogs import CameraDialog, PresetDialog
 from autoedit.ui.culling.collect import CollectMixin
 from autoedit.ui.culling.file_ops import FileOpsMixin
@@ -191,8 +192,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
     # ------------------------------------------------------------ UI
     def _build_ui(self):
         self._ui_actions()
-        self.header = ModuleHeader([("Culling", "G"), ("Develop", "D"), ("Edit", "Ctrl+Alt+3"),
-                                    ("Retouch", "Ctrl+Alt+4"), ("Export", "Ctrl+Alt+5")], self.TABS)
+        self.header = ModuleHeader([(tabs.index(k), tabs.NAMES[k], tabs.label_key(k)) for k in tabs.SHOWN])
         self._ui_modules()
         central = QWidget()
         vl = QVBoxLayout(central)
@@ -288,11 +288,11 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         act("quit", "Thoát", self.close, "Ctrl+Q")
 
     def _ui_modules(self):
-        """Năm tab: Culling, Develop, Edit, Retouch, Export. Bản Lite để trống chỗ của Edit và Retouch."""
-        if LITE:
-            EditModule = RetouchPage = portable.OffTab
-        else:
+        """Dựng các tab theo đúng thứ tự tabs.ALL; tab bản này không có thì để chỗ trống."""
+        EditModule = RetouchPage = tabs.OffTab
+        if tabs.has("edit"):
             from autoedit.ui.edit.edit_module import EditModule
+        if tabs.has("retouch"):
             from autoedit.ui.retouch.retouch_tab import RetouchPage
         self.tabs = QTabWidget()
         self.tabs.tabBar().hide()
@@ -309,7 +309,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.develop_tab.attach(self.proxy, self.view.selectionModel())
         self.develop_tab.editChanged.connect(self.on_edit_changed)
         self.tabs.addTab(self.develop_tab, "Develop")
-        self.edit_module = EditModule(self)       # module Edit: ghép thiết kế / PSD kiểu Photoshop
+        self.edit_module = EditModule(self)       # ghép thiết kế / PSD kiểu Photoshop
         self.edit_module.attach(self.proxy, self.view.selectionModel())
         self.tabs.addTab(self.edit_module, "Edit")
         self.retouch_tab = RetouchPage(self)
@@ -484,13 +484,11 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.c_mode.setCurrentIndex(max(0, self.c_mode.findData(a.get("mode", "partial"))))
         self.c_mode.currentIndexChanged.connect(self.on_mode_changed)
         mf.addWidget(self.c_mode)
-        self.k_crop = QCheckBox("Auto crop")
-        self.k_crop.setToolTip("Dùng crop gợi ý cho mọi ảnh chưa crop tay. Ảnh nào không muốn thì bấm \"Bỏ gợi ý\" cạnh nút Crop")
         self.k_color = QCheckBox("Auto màu / sáng")
         self.k_logo = QCheckBox("Gắn logo")
         self.k_ontag = QCheckBox("Xuất ngay khi Tag")
         self.k_ftp = QCheckBox("Tự upload FTP sau khi xuất")
-        self.mode_boxes = ((self.k_crop, "auto_crop"), (self.k_color, "auto_color"), (self.k_logo, "auto_logo"),
+        self.mode_boxes = ((self.k_color, "auto_color"), (self.k_logo, "auto_logo"),
                            (self.k_ontag, "export_on_tag"), (self.k_ftp, "auto_ftp"))
         for k, key in self.mode_boxes:
             k.setObjectName("switch")
@@ -655,10 +653,6 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             self.c_aspect.addItem(v, k)
         self.c_aspect.currentIndexChanged.connect(lambda: self.preview.set_aspect(self.c_aspect.currentData()))
         pl.addWidget(self.c_aspect)
-        self.b_suggest = QPushButton()
-        self.b_suggest.clicked.connect(self.toggle_suggest_crop)
-        self.b_suggest.hide()                  # chỉ hiện khi ảnh đang xem có crop gợi ý
-        pl.addWidget(self.b_suggest)
         b = QPushButton("Xoá crop")
         b.clicked.connect(self.clear_crop)
         pl.addWidget(b)
@@ -682,7 +676,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         rl.addWidget(pbar)
         self.preview = PreviewWidget()
         self.preview.navigate.connect(self.move_current)
-        self.preview.cropApplied.connect(lambda c: self.on_crop_applied(c or self.full_crop(self.current_item())))
+        self.preview.cropApplied.connect(self.on_crop_applied)
         self.preview.cropModeChanged.connect(self.b_crop.setChecked)
         self.preview.zoomChanged.connect(self.on_zoom)
         rl.addWidget(self.preview, 1)
@@ -761,7 +755,6 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         item(m, "Sửa nhanh caption dưới ảnh\tCtrl+I", self.focus_caption)
         m.addSeparator()
         item(m, "Crop thủ công\tC", self.toggle_crop)
-        item(m, "Dùng / không dùng crop gợi ý", self.toggle_suggest_crop)
         item(m, "Xoá crop", self.clear_crop)
         m.addSeparator()
         item(m, "Xem bản đã chỉnh\tE", lambda: self.b_edit.toggle())
@@ -769,12 +762,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.act_adv = item(m, "Tự sang ảnh kế sau khi Tag / Loại / chấm sao", self.set_auto_advance, checkable=True,
                             checked=bool(self.cfg["app"].get("auto_advance")))
         m = mb.addMenu("&View")
-        item(m, "Culling\tG", lambda: self.tabs.setCurrentIndex(0))
-        item(m, "Develop\tD", lambda: self.tabs.setCurrentIndex(1))
-        if not LITE:
-            item(m, "Edit\tCtrl+Alt+3", lambda: self.tabs.setCurrentIndex(2))
-            item(m, "Retouch\tCtrl+Alt+4", lambda: self.tabs.setCurrentIndex(3))
-        item(m, "Export\tCtrl+Alt+5", lambda: self.tabs.setCurrentIndex(4))
+        for k in tabs.SHOWN:
+            item(m, f"{tabs.NAMES[k]}\t{tabs.label_key(k)}", lambda k=k: self.go(k))
         m.addSeparator()
         self.act_pane = item(m, "Ô preview bên phải", self.set_preview_pane, "P", checkable=True,
                              checked=bool(self.cfg["app"].get("preview_pane", True)))
@@ -839,8 +828,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         sc("Z", lambda: rt().toggle_zoom() if self.in_retouch() else et.toggle_zoom() if self.in_edit() else self.toggle_zoom())
         sc("D", lambda: self.tabs.setCurrentWidget(self.develop_tab))
         sc("G", lambda: self.tabs.setCurrentWidget(self.culling_page))
-        for i in self.TABS:   # như LrC: Ctrl+Alt+1..5 = Culling / Develop / Edit / Retouch / Export
-            sc(f"Ctrl+Alt+{i + 1}", lambda i=i: self.tabs.setCurrentIndex(i))
+        for k in tabs.SHOWN:
+            sc(tabs.shortcut(k), lambda k=k: self.go(k))
         sc("\\", lambda: (rt() if self.in_retouch() else et).b_before.toggle() if self.in_edit() or self.in_retouch() else None)
         sc("W", lambda: et.b_pick.toggle() if self.in_edit() else None)
         sc("V", lambda: (et.b_bw.toggle(), et.set_value("bw", et.b_bw.isChecked())) if self.in_edit() else None)
@@ -864,8 +853,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         sc("Ctrl+H", lambda: self.photo_merge("hdr") if (self.in_culling() or self.in_edit()) else None)
         sc("Ctrl+M", lambda: self.rename_photos() if self.in_culling() else self.photo_merge("pano") if self.in_edit() else None)
         sc("Ctrl+Shift+K", lambda: self.unstack() if self.in_culling() else None)
-        if not LITE:
-            sc("Ctrl+E", self.open_in_edit)      # như LrC "Edit in Photoshop": mở ảnh ở module Edit
+        sc("Ctrl+E", self.open_in_edit)          # như "Edit in Photoshop" của LrC
         sc("Ctrl+U", lambda: et.auto_tone() if self.in_edit() else self.upload_items(self.selected_items()))
         sc("Ctrl+A", self.view.selectAll)
         if host is self:
@@ -932,8 +920,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         m = self.mode()
         full = m == "full"
         manual = m == "manual"
-        lock = {"manual": {"auto_crop": False, "auto_color": False, "export_on_tag": False},
-                "full": {"auto_crop": True, "auto_logo": True, "export_on_tag": False}}.get(m, {})
+        lock = {"manual": {"auto_color": False, "export_on_tag": False},
+                "full": {"auto_logo": True, "export_on_tag": False}}.get(m, {})
         for k, key in self.mode_boxes:
             k.blockSignals(True)
             k.setEnabled(key not in lock)
@@ -942,7 +930,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         if not self.isVisible():
             return                      # lúc khởi động: chưa cần báo, và chữ báo sẽ đè lên dòng trạng thái
         if full:
-            self.statusBar().showMessage("Full Auto: ảnh mới tự lọc và crop. Logo, màu (nếu tích) áp khi bạn bấm Xuất", 5000)
+            self.statusBar().showMessage("Full Auto: ảnh mới tự lọc. Logo, màu (nếu tích) áp khi bạn bấm Xuất", 5000)
         elif manual:
             self.statusBar().showMessage("Thủ công: các ô tự động bị khoá. Khi xuất chỉ áp crop tay, và logo nếu bật", 5000)
 
@@ -950,10 +938,10 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         """Tuỳ chọn xử lý đang áp dụng theo chế độ."""
         m = self.mode()
         if m == "full":
-            return dict(crop=True, color=self.k_color.isChecked(), logo=True)     # Auto màu: tắt sẵn, tích mới bật
+            return dict(color=self.k_color.isChecked(), logo=True)     # Auto màu: tắt sẵn, tích mới bật
         if m == "manual":
-            return dict(crop=False, color=False, logo=self.k_logo.isChecked())
-        return dict(crop=self.k_crop.isChecked(), color=self.k_color.isChecked(), logo=self.k_logo.isChecked())
+            return dict(color=False, logo=self.k_logo.isChecked())
+        return dict(color=self.k_color.isChecked(), logo=self.k_logo.isChecked())
 
     def on_mode_changed(self):
         self.cfg["app"]["mode"] = self.mode()
@@ -986,38 +974,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         v = (it.edit or {}).get(key)
         return bool(default) if v is None else bool(v)
 
-    def item_crop_on(self, it, opts=None):
-        return self._ov(it, "auto_crop", (opts or self.effective())["crop"])
-
     def item_logo(self, it, opts=None):
         return self._ov(it, "logo", (opts or self.effective())["logo"])
-
-    def item_crop(self, it, opts=None):
-        """Crop dùng khi xuất: crop tay, hoặc gợi ý auto nếu ảnh này bật auto crop."""
-        return it.crop or (it.auto_crop if self.item_crop_on(it, opts) else None)
-
-    def full_crop(self, it):
-        """Người dùng chọn lấy cả ảnh: None, hoặc khung cả ảnh nếu bỏ trống sẽ bị gợi ý auto crop thay vào."""
-        return [0.0, 0.0, 1.0, 1.0] if it is not None and it.auto_crop and self.item_crop_on(it) else None
-
-    @staticmethod
-    def suggest_crop(it):
-        """Khung gợi ý của ảnh, None nếu chưa có hoặc gợi ý là giữ cả ảnh."""
-        c = it.auto_crop if it is not None else None
-        return list(c) if c and not (c[2] > 0.985 and c[3] > 0.985) else None
-
-    @classmethod
-    def suggest_button(cls, b, it, crop, word="crop gợi ý"):
-        """Nút đổi qua lại dùng / không dùng crop gợi ý; `crop` = khung đang áp. Ảnh không có gợi ý thì ẩn nút."""
-        s = cls.suggest_crop(it)
-        b.setVisible(s is not None)
-        b.setText(("Không dùng " if word != "gợi ý" else "Bỏ ") + word if cls.same_crop(crop, s) else "Dùng " + word)
-        b.setToolTip("Không dùng crop gợi ý, lấy lại cả ảnh" if cls.same_crop(crop, s) else
-                     "Áp khung app gợi ý theo chủ thể (khung vàng nét đứt trên ảnh), sau đó vẫn kéo sửa được")
-
-    @staticmethod
-    def same_crop(a, b):
-        return bool(a and b) and all(abs(x - y) < .003 for x, y in zip(a, b))
 
     def target_for(self, it):
         """Đích màu cho ảnh: preset riêng của ảnh (nếu đặt) hoặc đích chung."""
@@ -1086,9 +1044,11 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
                 ac.setShortcuts([])
 
     def open_in_edit(self):
-        """Ctrl+E (như "Edit in Photoshop" của LrC): mở ảnh đang chọn ở module Edit."""
-        if self.current_item() is not None:
-            self.tabs.setCurrentWidget(self.edit_module)
+        """Mở ảnh đang chọn ở tab Edit; bản không có tab Edit thì mở bằng app ngoài đã chọn trong Cài đặt."""
+        if not tabs.has("edit"):
+            self.edit_outside()
+        elif self.current_item() is not None:
+            self.go("edit")
 
     def _dev_keys(self, on):
         """Ở Develop: P = Pick, Ctrl+= / Ctrl+- = zoom ảnh (thay cho phím của Culling: ô preview, cỡ ô lưới)."""
@@ -1105,8 +1065,12 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             elif not on and k in saved:
                 ac.setShortcuts(saved.pop(k))
 
+    def go(self, key):
+        """Chuyển sang một tab theo tên ("culling", "develop"...)."""
+        self.tabs.setCurrentIndex(tabs.index(key))
+
     def on_tab_changed(self, idx):
-        QTimer.singleShot(600, lambda: self.maybe_tour(self.TOUR_NAMES[idx]))
+        QTimer.singleShot(600, lambda: self.maybe_tour(tabs.ALL[idx]))
         dev = self.tabs.widget(idx) is self.develop_tab
         self._cull_del.setEnabled(self.in_culling())
         # khung crop đang kéo dở ở tab vừa rời: áp luôn, để tab mới thấy đúng crop
@@ -1313,18 +1277,15 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             self.view.setVisible(True)
         self.cfg["app"]["preview_pane"] = bool(on)
 
-    def open_help(self, heading=""):
-        """Sách hướng dẫn trong app; heading: mở thẳng tới đề mục đó ("Tìm hiểu thêm")."""
+    def open_help(self, heading=None):
+        """Sách hướng dẫn trong app; heading: mở thẳng tới đề mục đó ("Tìm hiểu thêm"), None = của thẻ mô tả đang hiện."""
         from autoedit.ui.common.tour import help_window
-        if not isinstance(heading, str):                    # F1 / menu: đang xem thẻ mô tả thì mở đúng mục của công cụ đó
+        if heading is None:                                 # F1 / menu
             heading = self.cards.learn if self.cards.visible() else ""
             self.cards.dismiss()
         help_window(self).open_at(heading or "")
 
     # ------------------------------------------------------------ hướng dẫn trực quan cho người mới
-    TOUR_NAMES = ("culling", "develop", "edit", "retouch", "export")
-    TABS = (0, 1, 4) if LITE else (0, 1, 2, 3, 4)      # các tab bản này có
-
     learn = None                               # buổi học đang mở (ui/learn/session.Session)
 
     def show_about(self):
@@ -1341,14 +1302,14 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         if self.learn is not None:
             return
         from autoedit.ui.common import tour, tours
-        name = name or self.TOUR_NAMES[self.tabs.currentIndex()]
+        name = name or tabs.ALL[self.tabs.currentIndex()]
         old = self.__dict__.pop("_tour", None)
         if old is not None:
             try:
                 old.close_tour(False)
             except RuntimeError:           # hướng dẫn trước đã đóng
                 pass
-        self.tabs.setCurrentIndex(self.TOUR_NAMES.index(name))
+        self.go(name)
         QApplication.sendPostedEvents()        # tab vừa dựng lần đầu: xếp bố cục xong mới tính được chỗ cần làm sáng
         t = self._tour = tour.Tour(self, tours.STEPS[name](self), name, on_learn=self.open_help)
         t.finished.connect(lambda _done, n=name: self._tour_done(n))
@@ -1368,7 +1329,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             return
         if self.retouch_tab.session or QApplication.platformName() == "offscreen" or QApplication.activeModalWidget() is not None:
             return
-        if self.isVisible() and self.TOUR_NAMES[self.tabs.currentIndex()] == name:
+        if self.isVisible() and tabs.ALL[self.tabs.currentIndex()] == name:
             self.start_tour(name)
 
     def reset_tours(self):
@@ -1385,7 +1346,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             "Ctrl+M  đổi tên ảnh   ·   Ctrl+Y  chép / chuyển sang thư mục   ·   Ctrl+S  lưu thành file mới   ·   Ctrl+P  in\n"
             "Delete  xoá ảnh bị loại   ·   Ctrl+Delete  xoá ảnh đang chọn\n"
             "Ctrl+Shift+E  xuất ngay   ·   Ctrl+Alt+X  tab Export   ·   Ctrl+Alt+Shift+X  xuất ảnh Tag   ·   Ctrl+U  FTP\n"
-            "Ctrl+Alt+E  mở bằng app khác" + ("" if LITE else "   ·   Ctrl+E  mở ở tab Edit") + "\n"
+            "Ctrl+Alt+E  mở bằng app khác" + ("   ·   Ctrl+E  mở ở tab Edit" if tabs.has("edit") else "") + "\n"
             "I  caption và thông tin ảnh   ·   Ctrl+I  sửa nhanh caption\n"
             "Ctrl+Shift+C / V  copy / paste chỉnh màu   ·   Ctrl+Alt+S  Quick Sync   ·   Ctrl+,  Cài đặt"))
 
@@ -1861,21 +1822,16 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             if pm is None:
                 return
             self.preview.full_size = None
-            c = self.item_crop(it)                      # bản chỉnh đã cắt theo crop thì khung gợi ý không còn chỗ vẽ
-            whole = not c or (c[2] > 0.985 and c[3] > 0.985)
-            self.preview.show_suggest = False
-            self.preview.set_image(pm, suggest=self.suggest_crop(it) if whole else None, edited=True)
+            self.preview.set_image(pm, edited=True)
         else:
             pm = self.preview_cache.get(("orig", it.path)) or self.preview_cache.get(("fast", it.path))
             if pm is None:
                 return
-            opts = self.effective()
-            self.preview.show_suggest = self.item_crop_on(it, opts)
             fw, fh = it.width or pm.width(), it.height or pm.height()
             if (fw > fh) != (pm.width() > pm.height()):
                 fw, fh = fh, fw
             self.preview.full_size = (fw, fh)
-            self.preview.set_image(pm, crop=it.crop, suggest=self.suggest_crop(it), key=it.path)
+            self.preview.set_image(pm, crop=it.crop, key=it.path)
             if self.preview.zoom:
                 fpm = self.preview_cache.get(("full", it.path))
                 if fpm is not None:
@@ -1888,7 +1844,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             self.big.refresh_state()
 
     def _edit_sig(self, it):
-        return json.dumps([self.effective(), it.crop, it.auto_crop, it.edit, cp.target_key(self.cfg, self.preset_dir),
+        return json.dumps([self.effective(), it.crop, it.edit, cp.target_key(self.cfg, self.preset_dir),
                            self.cfg["logo"], self.cam_of(it), smartdn.key(develop.effective(it.edit), it.path)])
 
     def refresh_preview(self):
@@ -1924,7 +1880,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         target = self.target_for(it) if auto else None
         cfg = json.loads(json.dumps(self.cfg))
         cfg["output"]["max_long_edge"] = 0
-        crop, logo = self.item_crop(it, opts), self.item_logo(it, opts)
+        crop, logo = it.crop, self.item_logo(it, opts)
         edit, cam = dict(it.edit or {}), self.cam_of(it)
         long = max(it.width, it.height, 1)
         if crop and sharp:
@@ -1948,7 +1904,6 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         it = self.current_item()
         if not it:
             self.info.setText("")
-            self.b_suggest.hide()
             return
         t = datetime.fromtimestamp(it.capture).strftime("%d/%m/%Y %H:%M:%S.%f")[:-4] if it.capture else "?"
         esc = html.escape
@@ -1980,7 +1935,6 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             line += f" · {esc(it.message)}"
         parts.append(line)
         self.info.setText("<br>".join(parts))
-        self.suggest_button(self.b_suggest, it, self.item_crop(it), "gợi ý")
 
     # ------------------------------------------------------------ crop
     def toggle_crop(self):
@@ -2009,29 +1963,6 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             if it.export_path:
                 self.export_items([it], opts=it.extra.get("last_opts") or self.effective())
         return len(pairs)
-
-    def toggle_suggest_crop(self):
-        """Dùng / không dùng crop gợi ý cho các ảnh đang chọn (ảnh đang xem quyết định chiều đổi)."""
-        it = self.current_item()
-        s = self.suggest_crop(it)
-        if s is None:
-            return
-        on = not self.same_crop(self.item_crop(it), s)
-        if self.preview.crop_mode:
-            self.preview.exit_crop(apply=False)
-        sel = self.selected_items()
-        pairs = []
-        for i in sel if it in sel else [it]:
-            c = self.suggest_crop(i)
-            if c is None:
-                continue
-            if on:
-                pairs.append((i, c))
-            elif i.crop is None or self.same_crop(i.crop, c):       # bỏ gợi ý không đụng tới crop tay
-                pairs.append((i, self.full_crop(i)))
-        n = self._set_crops(pairs)
-        self.log(("Dùng" if on else "Không dùng") + f" crop gợi ý: {n} ảnh")
-        self.refresh_preview()
 
     def clear_crop(self):
         if self.preview.crop_mode:
@@ -2111,7 +2042,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         super().showEvent(e)
         if not self.__dict__.get("_shown_once"):       # lần đầu mở app: hướng dẫn cho người mới
             self._shown_once = True
-            QTimer.singleShot(1200, lambda: self.maybe_tour(self.TOUR_NAMES[self.tabs.currentIndex()]))
+            QTimer.singleShot(1200, lambda: self.maybe_tour(tabs.ALL[self.tabs.currentIndex()]))
 
     # ------------------------------------------------------------------ mở / đóng cửa sổ
     def open_window(self):

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 from autoedit.design import compose
 from autoedit import disk, paths, sysmem
 from autoedit.engine import flicker, retouch, watermark
+from autoedit.ui import tabs
 from autoedit.ui.culling.photo_ops import steady
 from autoedit.library import cull, exporter, pipeline
 from autoedit.ui.common.dialogs import FtpDialog
@@ -204,7 +205,6 @@ class JobsMixin:
             it.score = res["score"]
             it.cull_ok = res["cull_ok"]
             it.cull_reason = res["cull_reason"]
-            it.auto_crop = res["auto_crop"]
             it.extra["faces"] = res["faces"]
             if it.status == "analyzing":
                 it.status = "exported" if it.export_path else "ready"
@@ -219,9 +219,6 @@ class JobsMixin:
                 fn()
         if path == self.current_path:
             self.update_info()
-            if not self.show_edited:
-                self.preview.suggest = self.suggest_crop(it)
-                self.preview.update()
 
     # ------------------------------------------------------------ Full Auto: lọc + loạt chụp
     def fa_feed(self, it):
@@ -692,7 +689,7 @@ class JobsMixin:
         else:
             self.export_previous()
             self.statusBar().showMessage("Xuất theo thiết lập lần trước — đổi thiết lập: tab Export "
-                                         "(Ctrl+Alt+5)", 6000)
+                                         f"({tabs.shortcut('export')})", 6000)
 
     def export_previous(self):
         """Xuất ngay ảnh đang chọn với thiết lập lần trước (Export with Previous)."""
@@ -775,7 +772,7 @@ class JobsMixin:
                 logo = self.item_logo(it, opts)            # logo CES theo Cài đặt
             elif self._ov(it, "logo", True):               # ảnh này không bị tắt logo riêng
                 mark = self.watermark_spec(es["watermark"])
-        return {"src": it.path, "dst": dst, "crop": self.item_crop(it, opts) if es["use_crop"] else None, "auto": auto,
+        return {"src": it.path, "dst": dst, "crop": it.crop if es["use_crop"] else None, "auto": auto,
                 "edit": retouch.for_export(edit, es) if es["use_edit"] else {}, "logo": logo,
                 "target": self.target_for(it) if auto else None, "config": self.cfg, "export": es, "watermark": mark,
                 "logo_path": self.logo_path(), "cam": self.cam_of(it) if es["use_edit"] else None,

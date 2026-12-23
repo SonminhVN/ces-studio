@@ -385,7 +385,7 @@ class ExportTab(QWidget):
         name = os.path.basename(path)
         text = ""
         if it.width and it.height:
-            crop = self.main.item_crop(it) if es["use_crop"] else None
+            crop = it.crop if es["use_crop"] else None
             f = exporter.output_scale(it.width, it.height, crop, es)
             w, h = round(it.width * (crop[2] if crop else 1) * f), round(it.height * (crop[3] if crop else 1) * f)
             text = f"{w} × {h} px · {w * h / 1e6:.1f} MP · in {w / es['ppi'] * 2.54:.1f} × {h / es['ppi'] * 2.54:.1f} cm".replace(".", ",")

@@ -122,8 +122,6 @@ def chapters(m):
              "text": "Kéo góc hoặc cạnh để cắt, kéo <b>bên ngoài</b> khung để xoay. <b>Enter</b> để xong, <b>Esc</b> để huỷ.",
              "learn": "Công cụ (dải ngay dưới histogram)", "items": [
                  ("Aspect", "Tỉ lệ khung: 3:2, 4:5, 1:1, 16:9... Ổ khoá giữ nguyên tỉ lệ khi kéo.", lambda: [dt.c_crop_aspect, dt.b_lock]),
-                 ("Dùng crop gợi ý", "Nhận hoặc bỏ khung mà app gợi ý ở Culling. Khung đã crop ở Culling cũng chỉnh tiếp được ở đây.",
-                  lambda: [dt.b_suggest, dt.c_crop_aspect]),
                  ("Angle", "Xoay từng chút. Ảnh demo này nghiêng 4 độ.", lambda: dt.crop_angle),
                  ("Auto", "Tự tìm đường chân trời hoặc cạnh thẳng đứng rồi xoay cho thẳng.", lambda: by_text(dt.drawer_pages["crop"], "Auto"),
                   lambda: dt._auto_straighten()),
@@ -131,7 +129,7 @@ def chapters(m):
         ]},
         {"title": "Xoá đốm và mắt đỏ", "steps": [
             {"title": "Spot Removal (Q)", "target": lambda: dt.tool_btns["spot"], "also": pv, "prepare": tool("spot"),
-             "text": "Nhấp vào vết bụi hoặc vật nhỏ thừa, app tự tìm chỗ sạch gần đó để đắp vào. Vật lớn thì dùng tab Edit.",
+             "text": "Nhấp vào vết bụi hoặc vật nhỏ thừa, app tự tìm chỗ sạch gần đó để đắp vào.",
              "learn": "Công cụ (dải ngay dưới histogram)", "items": [
                  ("Xem thử", "Một chấm được đặt lên tường. Vòng còn lại là chỗ lấy mẫu, kéo được sang chỗ khác.", lambda: dt.tool_btns["spot"], spots),
                  ("Heal / Clone", "<b>Heal</b> hoà màu với xung quanh, dùng cho hầu hết trường hợp. <b>Clone</b> chép y nguyên, dùng ở sát mép vật.",

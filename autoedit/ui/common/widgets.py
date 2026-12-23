@@ -695,14 +695,6 @@ class ZoomAnim(QVariantAnimation):
         self._w.update()
 
 
-def draw_suggest(p, r, used):
-    """Khung crop gợi ý: vàng nét đứt, có chữ cho biết đang dùng hay chỉ là gợi ý."""
-    p.setBrush(Qt.NoBrush)
-    p.setPen(QPen(QColor("#ffd54f"), 1.5, Qt.DashLine))
-    p.drawRect(r)
-    p.drawText(QRectF(r.left() + 5, r.top() + 3, 260, 18), Qt.AlignLeft, "crop gợi ý (đang dùng)" if used else "crop gợi ý")
-
-
 class PreviewWidget(QWidget):
     navigate = Signal(int)
     cropApplied = Signal(object)     # list hoặc None
@@ -719,8 +711,6 @@ class PreviewWidget(QWidget):
         self.pix: QPixmap | None = None
         self.message = "Chọn một ảnh để xem"
         self.crop = None          # crop đã lưu
-        self.suggest = None       # khung gợi ý (luôn vẽ nét đứt vàng khi ảnh có)
-        self.show_suggest = True  # khung gợi ý đang được dùng làm crop
         self.faces = []
         self.key = None            # ảnh đang hiện (đường dẫn)
         self.crop_mode = False
@@ -777,7 +767,7 @@ class PreviewWidget(QWidget):
         super().wheelEvent(e)
 
     # ---- dữ liệu
-    def set_image(self, pix, crop=None, suggest=None, edited=False, key=None):
+    def set_image(self, pix, crop=None, edited=False, key=None):
         if self.crop_mode and key is not None and key == self.key and not edited and pix is not None and self.pix is not None:
             # bản nét hơn của chính ảnh đang crop vừa nạp xong: giữ khung đang kéo
             fx, fy = pix.width() / self.pix.width(), pix.height() / self.pix.height()
@@ -790,7 +780,7 @@ class PreviewWidget(QWidget):
         self.key = key
         self.pix = pix
         self.edited = edited
-        self.crop, self.suggest = crop, suggest
+        self.crop = crop
         if self.crop_mode:
             self.exit_crop(apply=False)
         if self.zpix is not None and pix is not None and abs(
@@ -828,7 +818,7 @@ class PreviewWidget(QWidget):
         return min(max(x, 0), iw), min(max(y, 0), ih)
 
     def ratio(self):
-        from autoedit.engine.autocrop import ASPECTS
+        from autoedit.engine.cropping import ASPECTS
         if self.aspect == "free":
             return None
         r = ASPECTS.get(self.aspect)
@@ -844,9 +834,8 @@ class PreviewWidget(QWidget):
         if self.zoom:
             self.set_zoom(0)
         iw, ih = self.img_size()
-        base = self.crop or (self.suggest if self.show_suggest else None)
-        if base:
-            x, y, w, h = base
+        if self.crop:
+            x, y, w, h = self.crop
             self.rect_px = [x * iw, y * ih, (x + w) * iw, (y + h) * ih]
         else:
             self.rect_px = [0, 0, iw, ih]
@@ -1060,10 +1049,6 @@ class PreviewWidget(QWidget):
             x0, y0, x1, y1 = self.rect_px
             rr = QRectF(self._to_view(x0, y0), self._to_view(x1, y1))
             dim_outside(rr, 160)
-            if self.suggest:
-                p.setBrush(Qt.NoBrush)
-                p.setPen(QPen(QColor(255, 213, 79, 200), 1.5, Qt.DashLine))
-                p.drawRect(nrect(self.suggest))
             p.setBrush(Qt.NoBrush)
             p.setPen(QPen(QColor(255, 255, 255, 110), 1))
             for i in (1, 2):
@@ -1084,8 +1069,6 @@ class PreviewWidget(QWidget):
                 p.setBrush(Qt.NoBrush)
                 p.setPen(QPen(QColor("white"), 1.5))
                 p.drawRect(rr)
-            if self.suggest and self.suggest != self.crop:
-                draw_suggest(p, nrect(self.suggest), self.show_suggest and not self.crop)
         if self.edited:
             p.setPen(QColor("#80cbc4"))
             p.drawText(QRectF(vr.left() + 6, vr.top() + 4, 300, 18), Qt.AlignLeft, "BẢN ĐÃ CHỈNH (xem trước)")

@@ -16,7 +16,7 @@ from autoedit.engine import colorprofile as cp
 from autoedit.library import naming
 from autoedit.ui import prefs
 from autoedit.ui.common import theme
-from autoedit.ui.common.dialogs import ASPECT_LABELS, FtpDialog
+from autoedit.ui.common.dialogs import FtpDialog
 from autoedit.ui.common.shell import RAW_JPG, fill_presets
 from autoedit.ui.prefs import ops
 
@@ -288,9 +288,6 @@ class PrefsDialog(QDialog):
         s.row("Kéo vùng màu chuẩn", self.spin(0, 100, "hue_match.anchor_strength", cp.HUE_DEFAULTS["anchor_strength"], 5, **pct))
         if self.cfg["app"].get("ref"):       # người dùng từng tự chọn ảnh mẫu riêng: cho xem và xoá. Cách mới: Preset màu
             self.path_row(s, "Ảnh mẫu riêng", "app.ref", "Ảnh (*.jpg *.jpeg *.png)")
-        s = Section("Auto crop", p)
-        s.row("Tỉ lệ", self.combo(ASPECT_LABELS[:-1], "autocrop.aspect", "original"))
-        s.row("Giữ ít nhất", self.spin(30, 100, "autocrop.min_area", .6, 5, " % diện tích", 100))
         s = Section("Gắn logo", p)
         self.path_row(s, "Logo", "logo.path", "PNG (*.png)")
         self.path_row(s, "Logo cho nền sáng (tuỳ chọn)", "logo.path_dark", "PNG (*.png)")

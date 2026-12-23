@@ -18,7 +18,7 @@ from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIcon, QLinearGradien
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
 from autoedit import APP_NAME, APP_SUB, APP_VERSION, LITE, paths
-from autoedit.ui import prefs
+from autoedit.ui import prefs, tabs
 from autoedit.ui.common import quotes
 
 ASSETS = paths.ASSETS_DIR
@@ -297,8 +297,8 @@ def _smoke(w, out):
     try:
         from autoedit.ai import faceai, people, segment
         from autoedit.engine import ai_scene, native, raw, smartdn
-        for i in w.TABS:
-            w.tabs.setCurrentIndex(i)
+        for k in tabs.SHOWN:
+            w.go(k)
             w.repaint()
         with ProcessPoolExecutor(1, mp_context=mp.get_context("spawn")) as ex:
             dev = ex.submit(smartdn.device).result(300)
@@ -309,7 +309,7 @@ def _smoke(w, out):
         bad = [k for k, n in nets.items() if n is None or n is False]
         good = not bad
         face = f"CPU {cpu:.0f} ms, GPU " + (f"{gpu:.0f} ms" if gpu else "không có")
-        text = f"SMOKE {'OK' if good else 'LOI'} tab: {len(w.TABS)}, Smart Denoise: {dev}, dò mặt: {face}, mô hình lỗi: {bad or 'không'}"
+        text = f"SMOKE {'OK' if good else 'LOI'} tab: {len(tabs.SHOWN)}, Smart Denoise: {dev}, dò mặt: {face}, mô hình lỗi: {bad or 'không'}"
     except Exception:   # noqa: BLE001
         good, text = False, "SMOKE LOI\n" + traceback.format_exc()
     print(text, flush=True)

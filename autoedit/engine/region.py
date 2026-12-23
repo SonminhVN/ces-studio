@@ -12,7 +12,7 @@ from collections import OrderedDict
 import cv2
 import numpy as np
 
-from autoedit.engine import autocrop, colorprofile, core, develop, devlocal, flicker, retouch, smartdn
+from autoedit.engine import colorprofile, core, cropping, develop, devlocal, flicker, retouch, smartdn
 from autoedit.engine import raw as rawlib
 
 LOW = 900              # cạnh dài ảnh nhỏ dùng để tính thống kê và mask
@@ -201,7 +201,7 @@ def render(geom, edit, crop, rect, f=1.0, px_scale=1.0, seed=0):
     img, low, cam = geom
     edit = develop.effective(edit)
     H, W = img.shape[:2]
-    X0, Y0, X1, Y1 = autocrop.crop_box(crop, W, H)
+    X0, Y0, X1, Y1 = cropping.crop_box(crop, W, H)
     cw, ch = X1 - X0, Y1 - Y0
     x0, x1 = X0 + int(rect[0] * cw), min(X1, X0 + int(np.ceil(rect[2] * cw)))
     y0, y1 = Y0 + int(rect[1] * ch), min(Y1, Y0 + int(np.ceil(rect[3] * ch)))

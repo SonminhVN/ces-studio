@@ -3,8 +3,9 @@ phần chuyên sâu để ở "Tìm hiểu thêm" (mở đúng mục trong HUONG
 from __future__ import annotations
 
 from autoedit import LITE
+from autoedit.ui import tabs
 
-NAMES = {"culling": "Culling", "develop": "Develop", "edit": "Edit", "retouch": "Retouch", "export": "Export"}
+TAB_DOES = {"culling": "lọc ảnh", "develop": "chỉnh màu", "edit": "ghép thiết kế (PSD)", "retouch": "da mặt", "export": "xuất ảnh"}
 
 
 def _panel(group, title):
@@ -37,13 +38,9 @@ def culling(m):
                  "Hướng dẫn này giới thiệu nhanh các công cụ chính (khoảng 1 phút). Bấm <b>Tiếp</b> hoặc phím →, "
                  "<b>Esc</b> để bỏ qua.",
          "learn": "Quy trình làm việc"},
-        {"target": lambda: m.header, "title": "3 tab",
-         "text": "<b>Culling</b> lọc ảnh · <b>Develop</b> chỉnh màu · <b>Export</b> xuất ảnh.<br>Chuyển nhanh: phím <b>G</b> / <b>D</b>, "
-                 "<b>Ctrl+Alt+5</b>. Bản Lite chạy từ USB nên không có Edit và Retouch.",
-         "learn": "Giao diện Culling (tối"} if LITE else
-        {"target": lambda: m.header, "title": "5 tab",
-         "text": "<b>Culling</b> lọc ảnh · <b>Develop</b> chỉnh màu · <b>Edit</b> ghép thiết kế (PSD) · "
-                 "<b>Retouch</b> da mặt · <b>Export</b> xuất ảnh.<br>Chuyển nhanh: phím <b>G</b> / <b>D</b> hoặc <b>Ctrl+Alt+1…5</b>.",
+        {"target": lambda: m.header, "title": f"{len(tabs.SHOWN)} tab",
+         "text": " · ".join(f"<b>{tabs.NAMES[k]}</b> {TAB_DOES[k]}" for k in tabs.SHOWN) + ".<br>Chuyển nhanh: phím <b>G</b> / <b>D</b> hoặc "
+                 f"<b>Ctrl+Alt+1…{len(tabs.SHOWN)}</b>." + (" Bản Lite chạy từ USB nên không có Retouch." if LITE else ""),
          "learn": "Giao diện Culling (tối"},
         {"target": lambda: _qbox(m, "import"), "prepare": lambda: _qsec(m, "import"), "title": "Nhập ảnh",
          "text": "<b>Mở thư mục</b> ảnh có sẵn trên máy. <b>Ingest</b> chép từ thẻ nhớ hoặc máy chủ FTP, cắm thẻ là cửa sổ tự mở. Đang chụp thì bật <b>Live Ingest</b> "
@@ -57,7 +54,7 @@ def culling(m):
          "text": "Chỉ hiện ảnh theo sao, nhãn màu hoặc cờ (⚑ Tag, ✕ loại). Bấm nhiều chip để lọc kết hợp.",
          "learn": "Lọc ảnh thủ công: phím tắt"},
         {"target": lambda: m.preview, "title": "Ô xem trước",
-         "text": "Xem ảnh đang chọn. <b>C</b> để crop, không ưng khung tự động thì bấm <b>Bỏ gợi ý</b>, <b>E</b> xem bản đã chỉnh, <b>Z</b> phóng 100 % kiểm tra nét.",
+         "text": "Xem ảnh đang chọn. <b>C</b> để crop, <b>E</b> xem bản đã chỉnh, <b>Z</b> phóng 100 % kiểm tra nét.",
          "learn": "Cửa sổ xem ảnh lớn (Space)"},
         {"target": lambda: m.lp_cull, "prepare": lambda: _expand(m.lp_cull), "title": "Lọc hỗ trợ bằng AI",
          "text": "AI chấm độ nét chủ thể, khuôn mặt, mắt nhắm và gom ảnh trùng thành stack. Chọn tiêu chí rồi "

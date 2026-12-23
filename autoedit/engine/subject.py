@@ -1,4 +1,4 @@
-"""Tự động crop bỏ phần thừa: tìm vùng chủ thể (mặt, người, vùng nổi bật) rồi cắt theo tỉ lệ khung."""
+"""Tìm vùng chủ thể của ảnh (mặt, người, vùng nổi bật), dùng để chấm độ nét chủ thể khi lọc ảnh."""
 from __future__ import annotations
 
 import cv2
@@ -7,9 +7,6 @@ import numpy as np
 from autoedit.engine import core
 
 ANALYZE_SIZE = 900
-
-ASPECTS = {"original": None, "3:2": 1.5, "2:3": 2 / 3, "4:3": 4 / 3, "3:4": 0.75,
-           "16:9": 16 / 9, "4:5": 0.8, "5:4": 1.25, "1:1": 1.0}
 
 _hog = None
 
@@ -96,65 +93,3 @@ def subject_box(rgb, faces=None, dets=None):
     box = (max(0, x0) / W, max(0, y0) / H, min(W, x1) / W, min(H, y1) / H)
     nfaces = [(x / W, y / H, w / W, h / H) for (x, y, w, h) in faces]
     return box, nfaces
-
-
-def compute_crop(img_shape, box, faces, aspect="original", min_area=0.6, padding=0.06):
-    """Trả về crop chuẩn hoá (x, y, w, h). Luôn chứa chủ thể (nếu được), giữ tối thiểu min_area diện tích."""
-    H, W = img_shape[:2]
-    ar = ASPECTS.get(aspect) if isinstance(aspect, str) else aspect
-    if ar is None:
-        ar = W / H
-    # khung lớn nhất có tỉ lệ ar
-    if W / H > ar:
-        fh, fw = H, H * ar
-    else:
-        fw, fh = W, W / ar
-    if box is None:
-        cw, ch = fw, fh
-        cx, cy = W / 2, H / 2
-    else:
-        bx0, by0, bx1, by1 = box[0] * W, box[1] * H, box[2] * W, box[3] * H
-        bw, bh = (bx1 - bx0) * (1 + 2 * padding), (by1 - by0) * (1 + 2 * padding)
-        # nhỏ nhất chứa chủ thể với tỉ lệ ar
-        cw = max(bw, bh * ar)
-        ch = cw / ar
-        # không thu nhỏ quá min_area so với khung lớn nhất
-        scale_min = np.sqrt(min_area)
-        if cw < fw * scale_min:
-            cw, ch = fw * scale_min, fh * scale_min
-        cw, ch = min(cw, fw), min(ch, fh)
-        cx = (bx0 + bx1) / 2
-        cy = (by0 + by1) / 2
-        if faces:  # đặt mặt chính gần đường 1/3 trên
-            fx, fy, fw_, fh_ = max(faces, key=lambda f: f[2] * f[3])
-            face_cy = (fy + fh_ / 2) * H
-            want_cy = face_cy + ch * (0.5 - 0.33)
-            # chỉ dịch nếu vẫn chứa chủ thể theo chiều dọc
-            lo, hi = by1 - ch / 2, by0 + ch / 2
-            cy = float(np.clip(want_cy, min(lo, hi), max(lo, hi))) if ch >= (by1 - by0) else cy
-    x = float(np.clip(cx - cw / 2, 0, W - cw))
-    y = float(np.clip(cy - ch / 2, 0, H - ch))
-    return (x / W, y / H, cw / W, ch / H)
-
-
-def auto_crop(rgb, aspect="original", min_area=0.6):
-    box, faces = subject_box(rgb)
-    return compute_crop(rgb.shape, box, faces, aspect, min_area), box
-
-
-def apply_crop(rgb, crop):
-    if not crop:
-        return rgb
-    x0, y0, x1, y1 = crop_box(crop, rgb.shape[1], rgb.shape[0])
-    return np.ascontiguousarray(rgb[y0:y1, x0:x1])
-
-
-def crop_box(crop, W, H):
-    """Khung crop (tỉ lệ 0..1) -> (x0, y0, x1, y1) theo điểm ảnh của ảnh W × H."""
-    if not crop:
-        return 0, 0, W, H
-    x, y, w, h = crop
-    x0, y0 = int(round(x * W)), int(round(y * H))
-    x1, y1 = int(round((x + w) * W)), int(round((y + h) * H))
-    x0, y0 = max(0, x0), max(0, y0)
-    return x0, y0, min(W, max(x1, x0 + 1)), min(H, max(y1, y0 + 1))

@@ -34,10 +34,6 @@
     "suffix": "",
     "keep_exif": true
   },
-  "autocrop": {
-    "aspect": "original",
-    "min_area": 0.6
-  },
   "cull": {
     "require_face": false,
     "face_blur_on": false,
@@ -62,7 +58,6 @@
     "output": "",
     "ref": "",
     "mode": "partial",
-    "auto_crop": true,
     "auto_color": false,
     "auto_logo": true,
     "export_on_tag": false,

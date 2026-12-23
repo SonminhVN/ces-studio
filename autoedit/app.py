@@ -42,15 +42,12 @@ def _analyze(src):
 def _work(src, dst, pre=None):
     try:
         c = _W_CONFIG
-        crop = None
-        if c.get("_cull") or c.get("_auto_crop"):
+        if c.get("_cull"):
             a = pre or pipeline.analyze_job(src, c)
-            if c.get("_cull") and not a["cull_ok"]:
+            if not a["cull_ok"]:
                 return src, {"bo_qua": a["cull_reason"]}, None
-            if c.get("_auto_crop"):
-                crop = a["auto_crop"]
         cam = cp.camera_matrix(_W_CAMS, read_meta(src).get("camera")) if _W_CAMS else None
-        info = pipeline.export_job({"src": src, "dst": dst, "crop": crop, "color": True, "logo": True,
+        info = pipeline.export_job({"src": src, "dst": dst, "crop": None, "color": True, "logo": True,
                                     "target": _W_TARGET, "config": c, "cam": cam})
         return src, info, None
     except Exception as e:  # noqa: BLE001
@@ -227,7 +224,6 @@ def main(argv=None):
     ap.add_argument("--watch", "-w", action="store_true", help="Chạy liên tục, tự xử lý ảnh mới")
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--preset", "-p", help="Tên preset màu (trong thư mục presets cạnh config.json)")
-    ap.add_argument("--auto-crop", action="store_true", help="Tự động crop bỏ phần thừa")
     ap.add_argument("--cull", action="store_true", help="Tự động bỏ qua ảnh mờ / cháy sáng")
     ap.add_argument("--loc-lap", action="store_true", help="(cùng --cull) gộp ảnh lặp, chỉ giữ ảnh tốt nhất mỗi nhóm")
     ap.add_argument("--loai-khong-mat", action="store_true", help="(cùng --cull) loại ảnh không thấy mặt người")
@@ -239,8 +235,7 @@ def main(argv=None):
     cfg = core.load_config(a.config)
     if a.logo:
         cfg["logo"]["path"] = a.logo
-    cfg["_auto_crop"], cfg["_cull"] = a.auto_crop, (a.cull or a.loc_lap or a.loai_khong_mat
-                                                 or a.mat_net is not None or a.chu_the_net is not None)
+    cfg["_cull"] = (a.cull or a.loc_lap or a.loai_khong_mat or a.mat_net is not None or a.chu_the_net is not None)
     if a.loc_lap:
         cfg["cull"].update(dup_enabled=True, group_off=False)
     if a.loai_khong_mat:

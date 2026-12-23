@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Cấu hình PyInstaller: đóng gói CES Studio thành thư mục chạy (onedir) có file "CES Studio.exe".
 # Dùng qua Dong_Goi_EXE.bat (Windows) hoặc: pyinstaller --noconfirm CES_Studio.spec
+# Tab Edit đang tạm gỡ (autoedit/ui/tabs.py): mã của nó không vào bản đóng gói, trừ khi đặt CES_EDIT_TAB=1.
 # Đặt biến môi trường CES_LITE=1 để ra bản Lite chạy từ USB (autoedit/portable.py): dist/CES Studio Lite
 import os
 import re
@@ -25,12 +26,12 @@ if sys.platform == "win32":               # chuột phải vào file exe -> Prop
 LIB = {"win32": "ces_core.dll", "darwin": "libces_core.dylib"}.get(sys.platform, "libces_core.so")
 NATIVE = [(f"autoedit/native/{LIB}", "autoedit/native")]        # phần Rust, tạo bằng tools/build_native.py
 if not os.path.exists(NATIVE[0][0]):
-    print("CHÚ Ý: chưa biên dịch phần Rust, bản đóng gói sẽ chạy tab Edit chậm hơn (python tools/build_native.py)")
+    print("CHÚ Ý: chưa biên dịch phần Rust, bản đóng gói sẽ chỉnh ảnh chậm hơn (python tools/build_native.py)")
     NATIVE = []
 ICON = "autoedit/assets/app.ico" if sys.platform == "win32" else None
 
 MODELS = [("autoedit/models", "autoedit/models")]
-if LITE:                                  # bỏ mô hình tách người của tab Edit (84 MB); lite.txt báo cho app biết nó là bản Lite
+if LITE:                                  # bỏ mô hình tách người (84 MB), mask Chủ thể dùng cách cũ; lite.txt báo cho app biết nó là bản Lite
     MODELS = [(f"autoedit/models/{n}", "autoedit/models") for n in os.listdir("autoedit/models")
               if os.path.isfile(f"autoedit/models/{n}") and not n.startswith("u2net")]
     os.makedirs("build", exist_ok=True)
@@ -49,7 +50,8 @@ a = Analysis(
     excludes=["tkinter", "sympy", "onnx", "matplotlib", "scipy", "pandas", "IPython", "pytest",
               "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore", "PySide6.QtQuick",
               "PySide6.QtQml", "PySide6.QtMultimedia", "PySide6.QtCharts", "PySide6.QtDataVisualization",
-              "PySide6.QtPdf", "PySide6.QtBluetooth", "PySide6.QtSql"] + (["anthropic"] if LITE else []),
+              "PySide6.QtPdf", "PySide6.QtBluetooth", "PySide6.QtSql"] + (["anthropic"] if LITE else [])
+             + ([] if os.environ.get("CES_EDIT_TAB") == "1" else ["autoedit.ui.edit", "autoedit.ui.learn.l_edit"]),
     noarchive=False,
 )
 # Bỏ thư viện Qt / hệ thống app không dùng (giảm dung lượng): Qt Quick / QML / PDF / bàn phím ảo, gói phần
