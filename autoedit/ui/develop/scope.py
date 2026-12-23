@@ -106,8 +106,8 @@ class VectorScope(QWidget):
     """Khối Vectorscope: nhấp tên để thu gọn, nút phóng to, nút × để ẩn. `state` là dict lưu trong config."""
     changed = Signal()                      # vừa mở / thu / ẩn / đổi cỡ
 
-    def __init__(self, state):
-        super().__init__()
+    def __init__(self, state, parent):
+        super().__init__(parent)                # _sync() gọi setVisible: chưa có cha thì khối này loé lên thành một cửa sổ riêng
         self.state = state
         self.setObjectName("devScope")
         self.setAttribute(Qt.WA_StyledBackground, True)

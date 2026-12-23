@@ -74,9 +74,9 @@ class GroupDialog(QDialog):
         self.k_balance = QCheckBox("Bù màu và độ sáng theo từng góc máy")
         self.k_balance.setToolTip("Sau khi chép, app so áo, da, cỏ, tường giữa các ảnh rồi chỉnh thêm Temp, Tint, Exposure của từng ảnh\n"
                                   "để cùng một chiếc áo ra cùng một màu, dù chụp từ góc khác.")
-        self.k_balance.setVisible(balance is not None)
         self.k_balance.setChecked(bool(balance))
         lay.addWidget(self.k_balance)
+        self.k_balance.setVisible(balance is not None)      # sau addWidget: chưa có cha mà hiện thì thành một cửa sổ riêng, cướp phím tắt
         self._ui_bottom(ok_text, lay)
         self._mark_subset()
 

@@ -390,6 +390,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 - Mixin dùng thuộc tính của lớp chính (`self.item`, `self.rows`, `self.cfg`...). Chức năng mới cần thuộc tính mới thì khởi tạo nó trong `__init__` của lớp chính.
 - Method dựng giao diện tên là `_ui_<phần>` hoặc tên của panel; `__init__` chỉ gọi chúng theo thứ tự trên màn hình.
+- `setVisible(True)` / `show()` chỉ gọi **sau khi** widget đã nằm trong layout. Gọi sớm thì nó loé lên thành một cửa sổ riêng và phím tắt ngừng chạy; `tools/kiem_tra_nhanh.py` có bắt lỗi này. Bỏ một widget thì `hide()` rồi `deleteLater()`, không `setParent(None)`.
 - Hai mixin không được có method trùng tên: Python lặng lẽ lấy cái đứng trước. `RetouchTab` cố ý ghi đè vài method của `DevelopTab`.
 
 ### Giao diện tối

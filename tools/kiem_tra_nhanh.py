@@ -310,6 +310,23 @@ def _psd():
     return f"{len(layers)} lớp đọc lại"
 
 
+def watch_strays(app):
+    """Danh sách widget bị hiện khi chưa có cha: chúng loé lên thành cửa sổ riêng và cướp phím tắt của cửa sổ chính."""
+    from PySide6.QtCore import QEvent, QObject, Qt
+    from PySide6.QtWidgets import QDialog, QMainWindow, QWidget
+    found = []
+
+    class Watch(QObject):
+        def eventFilter(self, o, e):
+            if e.type() == QEvent.Show and isinstance(o, QWidget) and o.isWindow() and o.windowType() == Qt.Window \
+                    and not isinstance(o, (QDialog, QMainWindow)):
+                found.append(f"{type(o).__name__} {o.objectName()}")
+            return False
+    app.strays = Watch()
+    app.installEventFilter(app.strays)
+    return found
+
+
 def gui():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QPlainTextEdit
@@ -318,6 +335,7 @@ def gui():
     mw.CONFIG_PATH = os.path.join(tmp, "config.json")        # không đụng config.json thật
     app = QApplication.instance() or QApplication(sys.argv)
     mw.dark_palette(app)
+    strays = watch_strays(app)
     w = mw.MainWindow()
     w.resize(1400, 860)
     w.show()
@@ -332,6 +350,7 @@ def gui():
     from autoedit.ui.learn import picker
     assert "MIT" in About(w).findChild(QPlainTextEdit).toPlainText()
     names.append(f"{sum(len(picker.lessons(k).chapters(w)) for k in picker.KEYS)} phần học")
+    assert not strays, f"hiện trước khi có cha: {strays}"
     w.confirm_exit = lambda: True                              # không có người bấm "Thoát"
     w.close()
     app.processEvents()

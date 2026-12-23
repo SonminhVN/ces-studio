@@ -222,7 +222,8 @@ class Tether(QObject):
 
     def close(self):
         self.t_show.stop()
-        self.bar.setParent(None)
+        self.bar.parentWidget().layout().removeWidget(self.bar)
+        self.bar.hide()
         self.bar.deleteLater()
         self.deleteLater()
 

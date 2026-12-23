@@ -326,7 +326,7 @@ class LayoutMixin:
         self.hist.clipToggled.connect(self._clip_toggled)
         self.preview.probed.connect(self.hist.set_probe)
         rl.addWidget(self.hist)
-        self.scope = VectorScope(self.main.cfg["app"].setdefault(self.scope_key, {"show": self.scope_show}))
+        self.scope = VectorScope(self.main.cfg["app"].setdefault(self.scope_key, {"show": self.scope_show}), self)
         self.scope.changed.connect(self._scope_changed)
         self.hist.setContextMenuPolicy(Qt.CustomContextMenu)
         self.hist.customContextMenuRequested.connect(self._hist_menu)

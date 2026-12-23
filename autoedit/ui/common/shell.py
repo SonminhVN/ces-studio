@@ -181,7 +181,7 @@ class ActivityView(QWidget):
         if r is None:
             return
         self.order.remove(key)
-        r["w"].setParent(None)
+        r["w"].hide()                 # không setParent(None): dòng này sẽ loé lên thành một cửa sổ riêng trước khi bị xoá
         r["w"].deleteLater()
         self._relayout()
 

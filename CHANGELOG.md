@@ -2,6 +2,38 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.4.0 (23/12/2026)
+
+Bản này làm theo góp ý của những người dùng thử: nhẹ hơn, dễ kéo hơn, cân sáng đều hơn, đồng bộ màu được giữa các góc máy.
+
+### Mới
+
+- **Masking chủ thể và nền** (Develop, Shift+W): bấm **Chủ thể** hoặc **Nền**, AI tự khoanh vùng, rồi chỉnh màu và ánh sáng riêng từng phần. Copy, Sync, preset đều mang theo mask; sang ảnh khác thì AI tìm lại chủ thể của ảnh đó. Ghép thêm được cọ, gradient, dải màu, dải sáng.
+- **Đều sáng** trong Smart Deflicker: cân ánh sáng ngay trong từng ảnh, chỗ xa đèn sáng lên, chỗ gần đèn dịu xuống, mà không làm nền trời đêm bị xám. Tích Smart Deflicker là có sẵn ở mức 60, kéo thêm bớt tuỳ ý.
+- **Đồng bộ màu** (Ctrl+Alt+M): đưa màu và độ sáng của cả loạt về giống ảnh đang xem, kể cả ảnh chụp ở góc khác. App so theo màu áo, da, cỏ chứ không so cả khung hình, và bù riêng cho từng ảnh bằng Temp, Tint, Exposure nên bạn sửa lại được. Nên chọn từ khoảng mười ảnh trở lên. Ảnh lệch Temp rất mạnh thì app chỉ kéo về được một phần.
+
+### Nhẹ và nhanh hơn
+
+- **Mở thư mục không còn chạy AI ngay.** AI chỉ phân tích khi cần: bấm Chạy lọc, bật Full Auto, hoặc xếp ảnh theo điểm. Mở thư mục 61 ảnh: từ 35 giây CPU và 1,4 GB RAM xuống 0,2 giây và 0,2 GB. Muốn phân tích sẵn như trước thì bật trong Cài đặt → Chung.
+- **Chỉnh màu và khử nhiễu ở Develop viết lại bằng Rust**, chạy trên mọi nhân của CPU. Trên máy thử 4 nhân, xuất cả loạt nhanh hơn khoảng 1,6 đến 2 lần.
+- **Cột thanh kéo bên phải của Develop rộng rãi hơn**: thanh dài hơn, vùng bấm cao hơn, cột cao hết cửa sổ, kéo mép để đổi bề rộng và app nhớ bề rộng đó. Giữ Shift khi kéo để chỉnh thật nhẹ, hoặc kéo ngang ngay trên tên thanh.
+
+### Bỏ bớt
+
+- Bỏ **gợi ý crop**. Ảnh nào từng bật crop gợi ý thì giữ nguyên khung đó, sửa được như crop thường.
+- Bỏ **trợ lý AI Claude**. API key cũ trong máy được xoá khỏi file cài đặt khi mở app.
+- **Tạm gỡ tab Edit.** Ảnh đã có thiết kế vẫn xuất đúng. Ctrl+E giờ mở ảnh bằng app ngoài (Photoshop...). Retouch là Ctrl+Alt+3, Export là Ctrl+Alt+4.
+
+### Sửa
+
+- Vectorscope, ô tick trong hộp Sync và dòng tiến trình không còn loé lên thành cửa sổ riêng khi mở app hoặc khi xong việc.
+- F1 mở đúng mục của thẻ mô tả đang hiện.
+- Bản Lite: hết lỗi khi rê chuột ở tab Develop.
+
+### Cho người đọc mã nguồn
+
+- Hai file giao diện lớn nhất được tách theo từng việc, các hàm dài chia thành phần có tên, `KIEN_TRUC.md` viết lại: đường đi của một tấm ảnh, lệnh nào nằm ở file nào, cách thêm một thanh kéo.
+
 ## 1.3.3 (23/12/2026)
 
 ### Sửa
