@@ -2,6 +2,24 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.3.3 (23/12/2026)
+
+### Sửa
+
+- **Xuất nhiều ảnh bị hết bộ nhớ** (xuất 9 ảnh chỉ ra 1, [góp ý số 1](https://github.com/SonminhVN/ces-studio/issues/1)). Trước đây app mở một lúc nhiều ảnh cỡ gốc hơn mức RAM chịu được. Giờ:
+  - Mỗi ảnh tốn ít RAM hơn 2 đến 4 lần khi xuất. Ảnh 24 MP chỉnh đủ các mục: từ 3,5 GB xuống 0,9 GB. File xuất ra như cũ.
+  - App xem RAM còn trống rồi mới quyết định xuất bao nhiêu ảnh cùng lúc.
+  - Ảnh nào lỡ hết RAM thì tự làm lại một mình, không bỏ qua.
+- App bị tắt ngang (End task, treo máy) thì các tiến trình chạy nền tắt theo. Trước đây chúng nằm lại, mỗi cái giữ khoảng 350 MB RAM cho tới khi khởi động lại máy.
+- Xuất **TIFF** và **PNG 16 bit** giờ giữ thông tin máy ảnh, ống kính, ISO, giờ chụp. Caption, từ khoá, bản quyền cũng được ghi vào WebP, AVIF, PNG, TIFF, trước đây chỉ có ở JPG.
+- Windows: đổi tên, xoá, ghi đè ảnh khi file đang bận thì app chờ một chút rồi làm lại thay vì báo lỗi.
+- Sao, cờ, chỉnh màu tự lưu sau 2 giây (trước là 3 giây).
+
+### Mới trong Cài đặt → Hiệu năng
+
+- **Giới hạn RAM cho app**: để Tự động, hoặc chọn từ 1,5 GB trở lên. Máy 4 GB RAM dùng được. Khi máy sắp hết RAM, app tự bỏ bớt ảnh giữ sẵn và làm ít ảnh lại, có báo ở nhật ký.
+- **Cache trên ổ đĩa**: chọn thư mục đặt cache và dung lượng tối đa (GB). Đổi chỗ thì các bản khử nhiễu đã tính được chuyển theo. File tạm cũ của app được dọn lúc mở app.
+
 ## 1.3.2 (23/12/2026)
 
 ### Mới

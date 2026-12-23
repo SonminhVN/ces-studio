@@ -15,8 +15,10 @@ import zlib
 
 import cv2
 import numpy as np
-from PIL import Image, features
+from PIL import Image, PngImagePlugin, TiffImagePlugin, features
 
+from autoedit import disk
+from autoedit.engine import develop
 from autoedit.engine import icc as iccs
 from autoedit.engine import raw
 from autoedit.library import naming
@@ -252,19 +254,40 @@ SHARPEN = {  # (bán kính px, mức) theo nơi dùng; nhân thêm với mức L
 AMOUNT = {"low": 0.6, "standard": 1.0, "high": 1.5}
 
 
-def output_sharpen(rgb, es):
+def output_sharpen(rgb, es, own=False):
+    """own: được ghi đè lên rgb."""
     if not es.get("sharpen_on"):
         return rgb
     r, a = SHARPEN.get(es.get("sharpen_for", "screen"), SHARPEN["screen"])
     a *= AMOUNT.get(es.get("sharpen_amount", "standard"), 1.0)
-    rgb = np.clip(rgb, 0, 1).astype(np.float32)
-    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2Lab)
-    L = lab[..., 0]
-    blur = cv2.GaussianBlur(L, (0, 0), r)
-    d = L - blur
-    d = np.where(np.abs(d) < 0.6, 0, d)          # bỏ nhiễu nhỏ (threshold) để không làm sần vùng phẳng
-    lab[..., 0] = np.clip(L + a * d, 0, 100)
-    return cv2.cvtColor(lab, cv2.COLOR_Lab2RGB)
+    out = rgb if own and rgb.dtype == np.float32 and rgb.flags.writeable else np.empty(rgb.shape, np.float32)
+    rows, L = develop.bands(*rgb.shape[:2]), np.empty(rgb.shape[:2], np.float32)
+
+    def lab_of(y0, y1):
+        return cv2.cvtColor(np.clip(rgb[y0:y1], 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
+
+    def light(y0, y1):
+        L[y0:y1] = lab_of(y0, y1)[..., 0]
+    develop.each(rows, light)
+    soft = cv2.GaussianBlur(L, (0, 0), r)
+
+    def crisp(y0, y1):
+        lab, d = lab_of(y0, y1), L[y0:y1] - soft[y0:y1]
+        d = np.where(np.abs(d) < 0.6, 0, d)      # bỏ nhiễu nhỏ (threshold) để không làm sần vùng phẳng
+        lab[..., 0] = np.clip(L[y0:y1] + a * d, 0, 100)
+        out[y0:y1] = cv2.cvtColor(lab, cv2.COLOR_Lab2RGB)
+    develop.each(rows, crisp)
+    return out
+
+
+def _pixels(rgb, dtype):
+    """Ảnh float 0..1 -> số nguyên 8 / 16 bit, làm từng dải cho đỡ RAM."""
+    out, top = np.empty(rgb.shape, dtype), np.iinfo(dtype).max
+
+    def part(y0, y1):
+        out[y0:y1] = np.clip(rgb[y0:y1] * float(top) + 0.5, 0, top)
+    develop.each(develop.bands(*rgb.shape[:2]), part)
+    return out
 
 
 # ------------------------------------------------------------------ metadata
@@ -304,17 +327,25 @@ def _chunk(tag, data):
     return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
 
-def _png16(arr, ppi, icc):
+def _png16(arr, ppi, icc, exif=None, xmp=None):
     h, w = arr.shape[:2]
-    a = arr.astype(">u2").view(np.uint8).reshape(h, -1)
-    up = a.copy()
-    up[1:] -= a[:-1]                                   # lọc "Up": nén tốt hơn hẳn cho ảnh chụp
-    raw = np.hstack([np.full((h, 1), 2, np.uint8), up]).tobytes()
+    z, last, idat = zlib.compressobj(5), np.zeros((1, w * 6), np.uint8), []
+    for y in range(0, h, 256):                         # từng dải cho đỡ RAM
+        a = arr[y:y + 256].astype(">u2").view(np.uint8).reshape(-1, w * 6)
+        up = a - np.vstack([last, a[:-1]])             # lọc "Up": nén tốt hơn hẳn cho ảnh chụp
+        idat.append(z.compress(np.hstack([np.full((len(a), 1), 2, np.uint8), up]).tobytes()))
+        last = a[-1:]
+    idat.append(z.flush())
     out = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 16, 2, 0, 0, 0))
     if icc:
         out += _chunk(b"iCCP", b"icc\0\0" + zlib.compress(icc))
     ppm = round(ppi / .0254)
-    return out + _chunk(b"pHYs", struct.pack(">IIB", ppm, ppm, 1)) + _chunk(b"IDAT", zlib.compress(raw, 5)) + _chunk(b"IEND", b"")
+    out += _chunk(b"pHYs", struct.pack(">IIB", ppm, ppm, 1))
+    if exif:
+        out += _chunk(b"eXIf", exif.removeprefix(b"Exif\0\0"))
+    if xmp:
+        out += _chunk(b"iTXt", b"XML:com.adobe.xmp\0\0\0\0\0" + xmp)
+    return out + _chunk(b"IDAT", b"".join(idat)) + _chunk(b"IEND", b"")
 
 
 def _tif16(arr, ppi, icc, comp):
@@ -323,9 +354,12 @@ def _tif16(arr, ppi, icc, comp):
     if comp == "none":
         data = arr.astype("<u2").tobytes()
     else:
-        d = arr.copy()
-        d[:, 1:] -= arr[:, :-1]
-        data = zlib.compress(d.astype("<u2").tobytes(), 5)
+        z, data = zlib.compressobj(5), []
+        for y in range(0, h, 256):
+            d = arr[y:y + 256].copy()
+            d[:, 1:] -= arr[y:y + 256, :-1]
+            data.append(z.compress(d.astype("<u2").tobytes()))
+        data = b"".join(data + [z.flush()])
     tags = [(256, 4, w), (257, 4, h), (258, 3, (16, 16, 16)), (259, 3, 1 if comp == "none" else 8), (262, 3, 2), (273, 4, 8), (277, 3, 3),
             (278, 4, h), (279, 4, len(data)), (282, 5, (ppi, 1)), (283, 5, (ppi, 1)), (284, 3, 1), (296, 3, 2),
             (317, 3, 1 if comp == "none" else 2)] + ([(34675, 7, icc)] if icc else [])
@@ -345,6 +379,48 @@ def _tif16(arr, ppi, icc, comp):
     return b"II*\0" + struct.pack("<I", 8 + len(data)) + data + struct.pack("<H", len(tags)) + ifd + b"\0\0\0\0" + extra
 
 
+def _tif_exif(data, exif, xmp=None):
+    """Ghi EXIF, XMP vào file TIFF đã dựng: chép bảng thẻ ra cuối file, thêm tên máy, ngày giờ và hai bảng con EXIF, GPS.
+    (libtiff của Pillow không nhận khối EXIF của JPG.)"""
+    if not exif and not xmp:
+        return data
+    ex = Image.Exif()
+    if exif:
+        ex.load(exif)
+    e = "<" if data[:2] == b"II" else ">"
+    at, = struct.unpack(e + "I", data[4:8])
+    n, = struct.unpack(e + "H", data[at:at + 2])
+    rows = {struct.unpack(e + "H", data[i:i + 2])[0]: data[i:i + 12] for i in range(at + 2, at + 2 + 12 * n, 12)}
+    data += b"\0" * (len(data) % 2)
+    more, base = b"", len(data)
+
+    def add(tag, typ, count, raw):
+        nonlocal more
+        if len(raw) > 4:
+            raw, more = struct.pack(e + "I", base + len(more)), more + raw + b"\0" * (len(raw) % 2)
+        rows[tag] = struct.pack(e + "HHI", tag, typ, count) + raw.ljust(4, b"\0")
+    for tag in (0x010E, 0x010F, 0x0110, 0x0131, 0x0132, 0x013B, 0x8298):
+        v = str(ex.get(tag) or "").strip("\0 ")
+        if v:
+            raw = v.encode("utf-8") + b"\0"
+            add(tag, 2, len(raw), raw)
+    if xmp:
+        add(700, 1, len(xmp), xmp)
+    for tag in (0x8769, 0x8825):
+        d = TiffImagePlugin.ImageFileDirectory_v2(prefix=data[:2], group=tag)
+        for k, v in ex.get_ifd(tag).items():
+            if k != 0xA005:                               # bảng tương thích, trỏ tới chỗ không còn
+                d[k] = v
+        if len(d):
+            here = base + len(more)
+            raw = d.tobytes(here)
+            more += raw + b"\0" * (len(raw) % 2)
+            rows[tag] = struct.pack(e + "HHII", tag, 4, 1, here)
+    end = base + len(more)
+    return data[:4] + struct.pack(e + "I", end) + data[8:] + more + struct.pack(e + "H", len(rows)) + b"".join(
+        rows[t] for t in sorted(rows)) + b"\0" * 4
+
+
 def _encode(im, es, quality, kw):
     buf, fmt = io.BytesIO(), es.get("format", "jpg")
     if fmt == "jpg":
@@ -362,20 +438,30 @@ def _encode(im, es, quality, kw):
     return buf.getvalue()
 
 
-def encode(rgb, es, exif=None, icc=None):
-    """-> bytes của file xuất (JPG, WebP, AVIF có thể hạ chất lượng để vừa 'Giới hạn dung lượng')."""
+def encode(rgb, es, exif=None, icc=None, xmp=None):
+    """-> bytes của file xuất (JPG, WebP, AVIF có thể hạ chất lượng để vừa 'Giới hạn dung lượng').
+    xmp: chú thích, bản quyền... cho các định dạng không phải JPG (JPG ghi sau bằng iptc.embed).
+    rgb: ảnh, hoặc [ảnh] thì lấy ra và bỏ ngay khi đã đổi sang số nguyên (đỡ RAM lúc nén)."""
+    rgb = rgb.pop() if isinstance(rgb, list) else rgb
     fmt, ppi, space = es.get("format", "jpg"), int(es.get("ppi", 300)), es.get("colorspace", "same")
     if space in iccs.SPACES:
         rgb, icc = iccs.convert(rgb, iccs.detect(icc), space), iccs.profile(space)
     if fmt in ("png", "tif") and int(es.get("bits", 8)) == 16:
-        arr = (np.clip(rgb, 0, 1) * 65535.0 + 0.5).astype(np.uint16)
-        return _png16(arr, ppi, icc) if fmt == "png" else _tif16(arr, ppi, icc, es.get("tif_comp", "lzw"))
-    im = Image.fromarray(np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
+        arr = _pixels(rgb, np.uint16)
+        del rgb
+        return _png16(arr, ppi, icc, exif, xmp) if fmt == "png" else _tif_exif(_tif16(arr, ppi, icc, es.get("tif_comp", "lzw")), exif, xmp)
+    im = Image.fromarray(_pixels(rgb, np.uint8), "RGB")
+    del rgb
     kw = {"dpi": (ppi, ppi)}
     if icc:
         kw["icc_profile"] = icc
-    if exif and fmt != "tif":         # libtiff không nhận khối EXIF của JPG (lỗi "EXIFIFDOffset"): TIFF bỏ EXIF
+    if exif and fmt != "tif":
         kw["exif"] = exif
+    if xmp and fmt in ("webp", "avif"):
+        kw["xmp"] = xmp
+    elif xmp and fmt == "png":
+        kw["pnginfo"] = PngImagePlugin.PngInfo()
+        kw["pnginfo"].add_itxt("XML:com.adobe.xmp", xmp.decode("utf-8"))
     q = int(es.get("quality", 95))
     data = _encode(im, es, q, kw)
     lim = int(es.get("limit_kb", 1000)) * 1024
@@ -389,7 +475,7 @@ def encode(rgb, es, exif=None, icc=None):
             else:
                 hi = mid - 1
         data = best or _encode(im, es, 5, kw)
-    return data
+    return _tif_exif(data, exif, xmp) if fmt == "tif" else data
 
 
 def write(path, data):
@@ -397,7 +483,7 @@ def write(path, data):
     tmp = path + ".part"
     with open(tmp, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
+    disk.replace(tmp, path)
 
 
 def summary(es):

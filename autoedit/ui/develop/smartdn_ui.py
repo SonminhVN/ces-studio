@@ -21,9 +21,11 @@ from autoedit.library import pipeline
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.jobs import FnSignal
 from autoedit.ui.develop.widgets import SliderRow
+from autoedit.ui.prefs import ops
 
 KEYS = ("sd_amt", "sd_sharp", "flicker_amt")
 IDLE = 60_000                   # hết việc bấy lâu thì đóng tiến trình, trả lại RAM và bộ nhớ card đồ hoạ
+NEED = 600                      # MB: RAM cần cho một ảnh 24 MP lúc cao nhất
 LEVEL = 80.0                    # mức khử lần đầu; sau đó nhớ mức dùng gần nhất
 
 _prog = _stop = None
@@ -35,7 +37,9 @@ def _init(prog, stop):
     pipeline.worker_init()
 
 
-def _job(path, gpu):
+def _job(path, gpu, cfg):
+    smartdn.use(cfg)
+
     def step(x):
         _prog.value = x
         return bool(_stop.value)
@@ -60,6 +64,11 @@ class DenoiseService(QObject):
         self.waiters = []                   # [(tập đường dẫn, hàm gọi khi xong)]
         self.gpu = True
         self.times, self.dev = [], ""
+        self.seat = None                    # chỗ đã xin ở main.pool (chia RAM với phân tích, xuất)
+        self.wait = QTimer(self)
+        self.wait.setSingleShot(True)
+        self.wait.setInterval(700)
+        self.wait.timeout.connect(self._next)
         self.tick = QTimer(self)
         self.tick.setInterval(300)
         self.tick.timeout.connect(self._tick)
@@ -127,8 +136,15 @@ class DenoiseService(QObject):
         self.waiters = []
         self.now = None
         self.tick.stop()
+        self._leave()
         self._close()
         self.main._act("sdn").update(total=0, done=0, err=0, cancel=0)
+        ops.trim_cache(self.main)
+
+    def _leave(self):
+        if self.seat is not None:
+            self.main.pool.leave(self.seat)
+            self.seat = None
 
     def _close(self):
         if self.pool is not None:
@@ -141,6 +157,11 @@ class DenoiseService(QObject):
         if self.now is not None or not self.queue:
             return
         self.idle.stop()
+        if self.seat is None:
+            self.seat = self.main.pool.join(NEED)
+            if self.seat is None:                # đang phân tích / xuất và RAM không đủ cho cả hai: chờ
+                self.wait.start()
+                return
         cur = self.main.develop_tab.item
         p = cur.path if cur is not None and cur.path in self.queue else next(iter(self.queue))
         del self.queue[p]
@@ -152,7 +173,7 @@ class DenoiseService(QObject):
         self.now, gen = p, self.gen
         gpu = self.gpu and self.main.cfg["app"].get("ai_gpu", True)
         try:
-            fut = self.pool.submit(_job, p, gpu)
+            fut = self.pool.submit(_job, p, gpu, self.main.cfg)
         except (BrokenProcessPool, RuntimeError) as e:
             QTimer.singleShot(0, lambda e=e: self._done(gen, e, p))
             return
@@ -173,6 +194,7 @@ class DenoiseService(QObject):
             return
         m, self.now = self.main, None
         self.tick.stop()
+        self._leave()
         if isinstance(res, BrokenProcessPool):              # driver card đồ hoạ làm sập tiến trình: chạy lại bằng CPU
             self.pool = None
             if self.gpu:

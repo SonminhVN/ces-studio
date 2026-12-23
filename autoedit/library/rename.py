@@ -7,7 +7,8 @@ import os
 import shutil
 from dataclasses import dataclass, field
 
-from autoedit.engine import raw
+from autoedit import disk
+from autoedit.engine import raw, smartdn
 from autoedit.library import copier, ingest
 from autoedit.library.catalog import JPG, Catalog
 
@@ -36,7 +37,7 @@ class Planner:
             self.twins.setdefault(os.path.splitext(it.path)[0].lower(), []).append(it)
 
     def _dir(self, folder):
-        """-> (mọi tên file viết thường, {tên không đuôi: [ảnh, .xmp]}, {tên file ảnh: [bản khử nhiễu]})"""
+        """-> (mọi tên file viết thường, {tên không đuôi: [ảnh, .xmp]}, {tên file ảnh: [(nơi cất thứ mấy, bản khử nhiễu)]})"""
         if folder not in self.dirs:
             names, group, clean = set(), {}, {}
             with contextlib.suppress(OSError):
@@ -45,9 +46,10 @@ class Planner:
                     stem, ext = os.path.splitext(e.name.lower())
                     if ext in FILES:
                         group.setdefault(stem, []).append(e.path)
-            with contextlib.suppress(OSError):
-                for e in os.scandir(os.path.join(folder, ".autoedit", "denoise")):
-                    clean.setdefault(e.name.rsplit(".", 2)[0].lower(), []).append(e.path)      # ảnh.jpg.<mã>.jpg
+            for k, root in enumerate(smartdn.roots(folder)):
+                with contextlib.suppress(OSError):
+                    for e in os.scandir(root):
+                        clean.setdefault(e.name.rsplit(".", 2)[0].lower(), []).append((k, e.path))      # ảnh.jpg.<mã>.jpg
             self.dirs[folder] = names, group, clean
         return self.dirs[folder]
 
@@ -105,14 +107,14 @@ class Planner:
     def _move(self, it, files, outs, folder, dest, new):
         """Nhóm file của một ảnh, kèm thiết kế và bản khử nhiễu app cất trong .autoedit."""
         base = os.path.splitext(it.path)[0]
-        stem, own = os.path.basename(base), os.path.join(dest, ".autoedit")
+        stem = os.path.basename(base)
         m = Move(self.twins.get(base.lower(), [it]), new, list(zip(files, outs)))
         apd = os.path.join(folder, ".autoedit", "edit", stem + ".apd")
         if os.path.isfile(apd):
-            m.files.append((apd, os.path.join(own, "edit", new + ".apd")))
+            m.files.append((apd, os.path.join(dest, ".autoedit", "edit", new + ".apd")))
         for p in files:
-            for c in self._dir(folder)[2].get(os.path.basename(p).lower(), []):
-                m.files.append((c, os.path.join(own, "denoise", new + os.path.basename(c)[len(stem):])))
+            for k, c in self._dir(folder)[2].get(os.path.basename(p).lower(), []):
+                m.files.append((c, os.path.join(smartdn.roots(dest)[k], new + os.path.basename(c)[len(stem):])))
         return m
 
 
@@ -120,7 +122,7 @@ def _mv(a, b):
     """Đổi tên; khác ổ đĩa thì chép xong, đủ dung lượng mới xoá bản cũ."""
     os.makedirs(os.path.dirname(b), exist_ok=True)
     try:
-        os.rename(a, b)
+        disk.rename(a, b)
     except OSError as e:
         if e.errno != errno.EXDEV and getattr(e, "winerror", 0) != 17:
             raise
@@ -129,12 +131,12 @@ def _mv(a, b):
             shutil.copy2(a, tmp)
             if os.path.getsize(tmp) != os.path.getsize(a):
                 raise OSError(f"chép chưa đủ: {os.path.basename(a)}") from e
-            os.replace(tmp, b)
+            disk.replace(tmp, b)
         except OSError:
             with contextlib.suppress(OSError):
                 os.remove(tmp)
             raise
-        os.remove(a)
+        disk.remove(a)
 
 
 def _apply(files):

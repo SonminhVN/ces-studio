@@ -35,6 +35,19 @@ def _smooth(img, j):
     return accel.sep_filter(img, k)
 
 
+def _shrink_rows(d, g, sig, scale, keep, out):
+    """out += d đã co (sigma tra theo g), làm từng dải cho đỡ RAM."""
+    h, w = d.shape
+    lut = g.sigma_lut(sig, scale)
+    n = max(32, (1 << 20) // w)
+    for y in range(0, h, n):
+        a, b = max(0, y - 1), min(h, y + n + 1)            # thêm một hàng mỗi bên cho trung bình 3x3
+        sh = _shrink(d[a:b], lut[g.q[a:b]])[y - a:y - a + n]
+        if keep:
+            sh += keep * (d[y:y + n] - sh)
+        out[y:y + n] += sh
+
+
 def _shrink(d, t):
     """Co hệ số theo năng lượng lân cận 3x3 (NeighShrink): d·max(0, 1 − t²/E), E = trung bình d² quanh điểm.
     Cạnh/chi tiết thật có cả vùng hệ số lớn nên được giữ; một hệ số nhiễu lẻ loi vượt ngưỡng (gây chấm li ti)
@@ -49,7 +62,13 @@ def _shrink(d, t):
 
 def _flat_mask(smooth, frac=0.5):
     """Vùng phẳng = độ dốc của ảnh đã làm mượt thấp (nửa dưới) -> nơi hệ số mịn chủ yếu là nhiễu."""
-    g = np.abs(cv2.Sobel(smooth, cv2.CV_32F, 1, 0, ksize=3)) + np.abs(cv2.Sobel(smooth, cv2.CV_32F, 0, 1, ksize=3))
+    g = np.empty_like(smooth)
+    h, w = smooth.shape
+    n = max(32, (1 << 20) // w)
+    for y in range(0, h, n):                            # từng dải, thêm một hàng mỗi bên cho Sobel 3x3
+        a, b = max(0, y - 1), min(h, y + n + 1)
+        x = smooth[a:b]
+        g[y:y + n] = (np.abs(cv2.Sobel(x, cv2.CV_32F, 1, 0, ksize=3)) + np.abs(cv2.Sobel(x, cv2.CV_32F, 0, 1, ksize=3)))[y - a:y - a + n]
     return g <= np.percentile(g.ravel()[::7], frac * 100)
 
 
@@ -66,7 +85,10 @@ class _Guide:
         edges = np.linspace(lo, hi, _NBINS + 1)
         self.centers = ((edges[:-1] + edges[1:]) / 2).astype(np.float32)
         self.bins = np.clip(np.digitize(guide.ravel()[flat], edges) - 1, 0, _NBINS - 1)
-        self.q = np.clip((guide - lo) * (self.Q / (hi - lo)), 0, self.Q - 1).astype(np.uint8)
+        self.q = np.empty(guide.shape, np.uint8)
+        n = max(32, (1 << 20) // guide.shape[1])
+        for y in range(0, guide.shape[0], n):
+            self.q[y:y + n] = np.clip((guide[y:y + n] - lo) * (self.Q / (hi - lo)), 0, self.Q - 1).astype(np.uint8)
         self.qc = lo + (np.arange(self.Q, dtype=np.float32) + 0.5) * ((hi - lo) / self.Q)
 
     def profile(self, coef):
@@ -84,9 +106,11 @@ class _Guide:
         sp = np.pad(sig, 1, mode="edge")                # làm mượt nhẹ giữa các ô sáng
         return (0.25 * sp[:-2] + 0.5 * sp[1:-1] + 0.25 * sp[2:]).astype(np.float32)
 
+    def sigma_lut(self, sig, scale=1.0):
+        return (np.interp(self.qc, self.centers, sig) * scale).astype(np.float32)
+
     def sigma_map(self, sig, scale=1.0):
-        lut = (np.interp(self.qc, self.centers, sig) * scale).astype(np.float32)
-        return lut[self.q]
+        return self.sigma_lut(sig, scale)[self.q]
 
 
 def _decompose(img, levels, start=0):
@@ -98,13 +122,27 @@ def _decompose(img, levels, start=0):
     return det, cur
 
 
+class _Levels:
+    """Như _decompose nhưng tính lần lượt từng thang khi duyệt, không giữ mọi thang cùng lúc. base: phần mượt còn lại."""
+
+    def __init__(self, img, levels):
+        self.base, self.n = img, levels
+
+    def __iter__(self):
+        for j in range(self.n):
+            nxt = _smooth(self.base, j)
+            d, self.base = self.base - nxt, nxt
+            yield d
+
+
 def _shrink_levels(det, g, k, weights, keep, jcap, decay, prev=None):
     """Co hệ số từng thang theo hồ sơ nhiễu (g: _Guide). Từ thang jcap trở đi, sigma đo được bị chặn <= sigma
     thang trước × decay: ở thang thô, kể cả vùng "phẳng" vẫn có chi tiết thật nên MAD bị đội lên, còn nhiễu
     thì giảm dần theo thang. prev: sigma thang ngay trước (khi tiếp tục trên ảnh thu nhỏ).
     -> (tổng hệ số đã co, sigma thang cuối)."""
-    out = np.zeros_like(det[0])
+    out = None
     for j, d in enumerate(det):
+        out = np.zeros_like(d) if out is None else out
         sig = g.profile(d)
         if prev is not None and j >= jcap:
             sig = np.minimum(sig, prev * decay)
@@ -113,10 +151,7 @@ def _shrink_levels(det, g, k, weights, keep, jcap, decay, prev=None):
         if w <= 0 or k <= 0:
             out += d
             continue
-        sh = _shrink(d, g.sigma_map(sig, k * w))
-        if keep:
-            sh += keep * (d - sh)
-        out += sh
+        _shrink_rows(d, g, sig, k * w, keep, out)
     return out, prev
 
 
@@ -143,30 +178,40 @@ def luminance(L, amount, detail=0.5, contrast=0.0):
     w = [_LEVEL_W[0] * fine, _LEVEL_W[1] * fine, _LEVEL_W[2] * coarse, _LEVEL_W[3] * coarse, _LEVEL_W[4] * coarse]
     keep = 0.12 * (1 - amount)                          # giữ chút hạt tự nhiên khi khử nhẹ (đỡ "nhựa")
     H, W = L.shape
-    mask = _flat_mask(_smooth(_smooth(L, 0), 1))
-    g = _Guide(_smooth(L, 0), mask)
+    soft = _smooth(L, 0)
+    mask = _flat_mask(_smooth(soft, 1))
+    g = _Guide(soft, mask)
     # chấm lẻ (nhiễu xung): lệch khỏi trung vị 3x3 quá vài sigma thì thay bằng trung vị — wavelet không bắt
     # được vì một chấm đơn lẻ có hệ số lớn như một chi tiết thật
-    med = cv2.medianBlur(L, 3)
-    sig0 = g.profile(L - _smooth(L, 0)) / 0.85
-    spike = np.abs(L - med) > g.sigma_map(sig0, 4.5 - 1.5 * amount)
-    L = np.where(spike, med, L).astype(np.float32)
-    det, base = _decompose(L, 3)                         # 3 thang mịn ở độ phân giải gốc
+    np.subtract(L, soft, out=soft)
+    lut = g.sigma_lut(g.profile(soft) / 0.85, 4.5 - 1.5 * amount)
+    med = cv2.medianBlur(L, 3, dst=soft)
+    del soft
+    L = L.copy()
+    n = max(32, (1 << 20) // W)
+    for y in range(0, H, n):
+        x, m = L[y:y + n], med[y:y + n]
+        np.copyto(x, m, where=np.abs(x - m) > lut[g.q[y:y + n]])
+    del med, x, m
+    det = _Levels(L, 3)                                  # 3 thang mịn ở độ phân giải gốc
+    del L
     out, prev = _shrink_levels(det, g, k, w[:3], keep, 2, 0.6)
+    base = det.base
     if min(H, W) >= 256:                                 # 2 thang thô trên ảnh 1/4, chỉ cộng phần sửa trở lại
         small = _down(base, 4)
         sdet, sbase = _decompose(small, 2, start=1)
         smask = _down(mask.astype(np.float32), 4) > 0.5
         fixed, _ = _shrink_levels(sdet, _Guide(small, smask), k, w[3:], keep, 0, 0.6, prev)
-        base = base + _up(fixed + sbase - small, base.shape)
-    return out + base
+        out += _up(fixed + sbase - small, base.shape)
+    out += base
+    return out
 
 
-def color(lab, amount, detail=0.5, smooth=0.5):
-    """Khử nhiễu màu trên a/b (trả về bản sao). lab: HxWx3 float32 (L 0..100)."""
+def color(lab, amount, detail=0.5, smooth=0.5, own=False):
+    """Khử nhiễu màu trên a/b (own: ghi đè, không thì trả về bản sao). lab: HxWx3 float32 (L 0..100)."""
     if amount <= 0:
         return lab
-    lab = lab.copy()
+    lab = lab if own else lab.copy()
     L = np.ascontiguousarray(lab[..., 0])
     H, W = L.shape
     f = 1                                               # ảnh rất lớn: làm ở 1/2, 1/4 (mắt kém nhạy chi tiết màu)

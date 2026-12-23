@@ -12,10 +12,10 @@ from __future__ import annotations
 import os
 import shutil
 import struct
-import time
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
+from autoedit import disk
 from autoedit.engine import raw
 
 NS = {"rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#", "dc": "http://purl.org/dc/elements/1.1/",
@@ -340,7 +340,7 @@ def embed(data, fields):
             + data[sos:])
 
 
-def write_file(path, fields, tries=6):
+def write_file(path, fields):
     """Ghi vào file gốc: dựng file mới bên cạnh, đọc lại kiểm tra, rồi mới thay file cũ. -> (dung lượng, giờ sửa)
     Ảnh RAW: ghi vào file .xmp bên cạnh."""
     photo, side = path, raw.is_raw(path)
@@ -366,14 +366,7 @@ def write_file(path, fields, tries=6):
                 shutil.copymode(path, tmp)
             except OSError:
                 pass
-            for i in range(tries):
-                try:
-                    os.replace(tmp, path)
-                    break
-                except PermissionError:           # Windows: file đang được phần khác của app đọc
-                    if i == tries - 1:
-                        raise
-                    time.sleep(0.25)
+            disk.replace(tmp, path)
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
@@ -381,10 +374,15 @@ def write_file(path, fields, tries=6):
     return st.st_size, st.st_mtime
 
 
+def packet(fields):
+    """Gói XMP chứa các mục, cho định dạng không phải JPG (WebP, AVIF, PNG, TIFF)."""
+    return _xmp_update(b"", fields)
+
+
 def for_export(fields, es):
     """Các mục được ghi vào file xuất, theo mục Metadata của tab Export."""
     mode = es.get("metadata", "all")
-    if mode == "none" or es.get("format", "jpg") != "jpg":
+    if mode == "none":
         return {}
     keys = ("creator", "copyright") if mode == "copyright" or es.get("strip_caption") else tuple(FIELDS)
     own = {k: es.get(s, "").strip() for k, s in (("creator", "artist"), ("copyright", "copyright"))}

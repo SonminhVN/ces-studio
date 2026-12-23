@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
                                QScrollArea, QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from autoedit import LITE
+from autoedit import LITE, sysmem
 from autoedit.engine import ai_tone, autocrop, colorlut, core, denoise, develop as dv, devlocal as dl, fastjpeg, flicker, region, smartdn
 from autoedit.library import pipeline
 from autoedit.ui.develop.preview import DevPreview
@@ -100,6 +100,7 @@ def get_base(cache, path, side, auto, target, tkey_s, cfg, cam, edit=None):
         while len(cache) >= 14:
             cache.pop(next(iter(cache)))
         cache[key] = base
+        sysmem.trim(cache, sysmem.share(.03, 110, 420), lambda a: a.nbytes)
     return base
 
 
@@ -1966,7 +1967,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         """Nạp sẵn ảnh nền của ảnh kế tiếp / trước (luồng riêng) để chuyển ảnh gần như tức thì."""
         cfg, cache = self.main.cfg, self.base_cache
         it, src = self.item, self.region
-        if max(it.width, it.height) > BASE_SIDE:          # giải mã sẵn ảnh cỡ gốc: bấm phóng to là nét ngay
+        if max(it.width, it.height) > BASE_SIDE and not sysmem.small():          # giải mã sẵn ảnh cỡ gốc: bấm phóng to là nét ngay
             key = (it.path, it.mtime)
             self.xpool.start(FnJob(0, lambda: self.item is it and src.raw(key) is not None, self.nsig, it.path))
         for it in self._neighbors():

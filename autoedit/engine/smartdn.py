@@ -26,7 +26,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from autoedit import paths
+from autoedit import disk, paths
 from autoedit.ai import ort
 from autoedit.engine import core, denoise, develop
 from autoedit.engine import raw as rawlib
@@ -182,6 +182,7 @@ def run(img, level=65, gpu=True, step=None):
 
 # ------------------------------------------------------------------ bản đã khử nhiễu, lưu cạnh ảnh
 _tags = {}
+CACHE = ""                     # thư mục cache trong Cài đặt; trống = cạnh ảnh
 
 
 def _names(path):
@@ -200,10 +201,23 @@ def _names(path):
     return os.path.dirname(os.path.abspath(path)), name
 
 
-def _roots(d):
-    """Nơi lưu: cạnh ảnh; thư mục chỉ đọc (thẻ nhớ khoá, ổ mạng) thì lưu tạm trong máy."""
-    return (os.path.join(d, ".autoedit", "denoise"),
-            os.path.join(tempfile.gettempdir(), "ces_studio_denoise", f"{zlib.crc32(d.encode()):08x}"))
+def use(cfg):
+    """Lấy thư mục cache trong Cài đặt. Tiến trình phụ gọi ở đầu mỗi việc vì người dùng có thể vừa đổi."""
+    global CACHE
+    CACHE = cfg["app"].get("cache_dir") or ""
+
+
+def store():
+    """Thư mục riêng của app bên trong thư mục cache người dùng chọn; "" nếu cất cạnh ảnh."""
+    return os.path.join(CACHE, "CES Studio Cache", "denoise") if CACHE else ""
+
+
+def roots(d):
+    """Nơi lưu cho ảnh trong thư mục d, thử lần lượt: thư mục cache đã chọn, cạnh ảnh; không ghi được (thẻ nhớ khoá, ổ mạng)
+    thì lưu tạm trong máy."""
+    key = f"{zlib.crc32(os.path.normcase(d).encode('utf-8', 'surrogatepass')):08x}"
+    return [os.path.join(p, key) for p in [store()] if p] + [
+        os.path.join(d, ".autoedit", "denoise"), os.path.join(tempfile.gettempdir(), "ces_studio_denoise", key)]
 
 
 def find(path):
@@ -212,7 +226,7 @@ def find(path):
         d, name = _names(path)
     except OSError:
         return None
-    for root in _roots(d):
+    for root in roots(d):
         p = os.path.join(root, name)
         if os.path.isfile(p + ".jpg"):
             return p + ".jpg"
@@ -224,7 +238,7 @@ def find(path):
 def _save(path, img):
     d, name = _names(path)
     ext = ".clean" if img is None else ".jpg"
-    for root in _roots(d):
+    for root in roots(d):
         out = os.path.join(root, name + ext)
         tmp = f"{out}.{os.getpid()}.part"
         try:
@@ -233,7 +247,7 @@ def _save(path, img):
                 open(tmp, "wb").close()
             else:
                 Image.fromarray(img).save(tmp, format="JPEG", quality=QUALITY, subsampling=1)
-            os.replace(tmp, out)
+            disk.replace(tmp, out)
         except OSError:
             if os.path.exists(tmp):
                 os.remove(tmp)
@@ -246,12 +260,19 @@ def _save(path, img):
     raise OSError("không ghi được bản đã khử nhiễu (ổ đĩa đầy hoặc chỉ đọc)")
 
 
+def _eight(rgb):
+    out = np.empty(rgb.shape, np.uint8)
+    for y in range(0, len(rgb), 256):
+        out[y:y + 256] = np.clip(rgb[y:y + 256], 0, 1) * 255 + .5
+    return out
+
+
 def make(path, gpu=True, step=None):
     """Đo và khử nhiễu một ảnh rồi lưu lại. -> như find(); None nếu bị dừng."""
     got = find(path)
     if got is not None:
         return got
-    raw = (core.load_image(path)[0] * 255 + .5).astype(np.uint8) if rawlib.is_raw(path) else core.load_u8(path)
+    raw = _eight(core.load_image(path)[0]) if rawlib.is_raw(path) else core.load_u8(path)
     lum, col = denoise.estimate_array(raw)
     if lum < CLEAN:
         return _save(path, None)
@@ -259,11 +280,12 @@ def make(path, gpu=True, step=None):
         out = run(raw, lum, gpu, step)
         return None if out is None else _save(path, out)
     s = denoise.smart_params(lum, col)
-    out = develop.apply_global(raw.astype(np.float32) / 255, s)
+    hold = [core.to_float(raw)]
+    del raw
+    out = develop.apply_global(hold.pop(), s, own=True)
     if step and step(.7):
         return None
-    out = develop.apply_output(out, s)
-    return _save(path, (np.clip(out, 0, 1) * 255 + .5).astype(np.uint8))
+    return _save(path, _eight(develop.apply_output(out, s, own=True)))
 
 
 # ------------------------------------------------------------------ dùng trong dây chuyền dựng ảnh
@@ -296,9 +318,9 @@ def raw_depth(a):
     return {np.dtype(np.uint8): cv2.CV_8U, np.dtype(np.uint16): cv2.CV_16U}.get(a.dtype, cv2.CV_32F)
 
 
-def apply(rgb, path, edit, compute=False, gpu=True, load=None):
+def apply(rgb, path, edit, compute=False, gpu=True, load=None, own=False):
     """Áp Smart Denoise lên ảnh nền rgb (float, cỡ bất kỳ) của file path. compute: ảnh chưa chạy thì chạy ngay.
-    load(file, cạnh dài): hàm đọc ảnh (để dùng bộ nhớ đệm)."""
+    load(file, cạnh dài): hàm đọc ảnh (để dùng bộ nhớ đệm). own: được ghi đè lên rgb."""
     a = amount(edit)
     if not a:
         return rgb
@@ -311,5 +333,19 @@ def apply(rgb, path, edit, compute=False, gpu=True, load=None):
         clean = cv2.resize(clean, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_AREA)
     with Image.open(got) as im:
         f = long / max(im.size)
-    out = mix(rgb, clean, a, develop.get(edit, "sd_sharp") / 100, f)
-    return out + a * np.maximum(rgb - 1, 0) if rawlib.over(rgb) else out      # RAW: giữ phần vùng sáng lớn hơn 1
+    sharp, hdr = develop.get(edit, "sd_sharp") / 100, rawlib.over(rgb)
+    out = rgb if own and rgb.dtype == np.float32 and rgb.flags.writeable else np.empty(rgb.shape, np.float32)
+    H = rgb.shape[0]
+
+    def part(y0, y1):
+        t, b = max(0, y0 - 8), min(H, y1 + 8)               # lề cho phép làm nét của mix
+        x = rgb[y0:y1]
+        r = mix(edge(t, b, y0, y1), clean[t:b], a, sharp, f)[y0 - t:y1 - t]
+        out[y0:y1] = r + a * np.maximum(x - 1, 0) if hdr else r      # RAW: giữ phần vùng sáng lớn hơn 1
+
+    def edge(t, b, y0, y1):                                 # ảnh gốc của dải; phần lề không dùng tới nên để trống
+        x = np.zeros((b - t,) + rgb.shape[1:], np.float32)
+        x[y0 - t:y1 - t] = rgb[y0:y1]
+        return x
+    develop.each(develop.bands(*rgb.shape[:2]), part)
+    return out

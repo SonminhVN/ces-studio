@@ -85,12 +85,17 @@ def lens_vignette(rgb, amount, mid):
     if not amount:
         return rgb
     h, w = rgb.shape[:2]
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    r = np.hypot((xx - w / 2) / (w / 2), (yy - h / 2) / (h / 2)) / math.sqrt(2)
     start = 0.1 + (mid / 100.0) * 0.6
-    m = dv.smoothstep(start - 0.15, 1.0, r) ** 1.3
-    lin = dv.lut_apply(rgb, dv._LIN) * (1 + amount / 100.0 * 1.2 * m)[..., None]
-    return dv.linear_to_srgb(np.maximum(lin, 0))
+    xx, out = np.arange(w, dtype=np.float32)[None], np.empty(rgb.shape, np.float32)
+
+    def part(y0, y1):
+        yy = np.arange(y0, y1, dtype=np.float32)[:, None]
+        r = np.hypot((xx - w / 2) / (w / 2), (yy - h / 2) / (h / 2)) / math.sqrt(2)
+        m = dv.smoothstep(start - 0.15, 1.0, r) ** 1.3
+        lin = dv.lut_apply(rgb[y0:y1], dv._LIN) * (1 + amount / 100.0 * 1.2 * m)[..., None]
+        out[y0:y1] = dv.linear_to_srgb(np.maximum(lin, 0))
+    dv.each(dv.bands(h, w), part)
+    return out
 
 
 def apply_lens(rgb, s):
@@ -686,13 +691,13 @@ def local_adjust(rgb, adj, amount=1.0, nr_scale=1.0, view=None):
     return out
 
 
-def apply_masks(rgb, masks, nr_scale=1.0, view=None):
+def apply_masks(rgb, masks, nr_scale=1.0, view=None, own=False):
+    masks = [mk for mk in masks or () if mk.get("on", True) and mk.get("adj")]
     if not masks:
         return rgb
     base = rgb
+    own = own and len(masks) == 1 and rgb.dtype == np.float32 and rgb.flags.writeable      # nhiều mask: mask sau còn đọc ảnh gốc
     for mk in masks:
-        if not mk.get("on", True) or not mk.get("adj"):
-            continue
         m = view.mask(mk, base.shape) if view else mask_raster(mk, base)
         if float(m.max()) <= 1e-4:
             continue
@@ -707,6 +712,10 @@ def apply_masks(rgb, masks, nr_scale=1.0, view=None):
             y0, y1, x0, x1 = 0, h, 0, w
         sub = rgb[y0:y1, x0:x1]
         adj = local_adjust(sub, mk.get("adj"), mk.get("amount", 100) / 100.0, nr_scale, view)
-        rgb = rgb.copy() if rgb is base else rgb
-        rgb[y0:y1, x0:x1] = sub + (adj - sub) * m[y0:y1, x0:x1, None]
-    return np.clip(rgb, 0, 1).astype(np.float32)
+        rgb = rgb.copy() if rgb is base and not own else rgb
+        for a, b in dv.bands(y1 - y0, x1 - x0):
+            x = sub[a:b]
+            rgb[y0 + a:y0 + b, x0:x1] = x + (adj[a:b] - x) * m[y0 + a:y0 + b, x0:x1, None]
+    if rgb is base and not own:
+        return np.clip(rgb, 0, 1).astype(np.float32)
+    return np.clip(rgb, 0, 1, out=rgb)

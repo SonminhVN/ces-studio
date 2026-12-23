@@ -11,6 +11,7 @@ Thứ tự xử lý gần với LrC:
 from __future__ import annotations
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 import unicodedata
 
 import cv2
@@ -335,8 +336,11 @@ def guided(I, r, eps):
     b = cv2.boxFilter(b, -1, k)
     if f < 1:
         a = cv2.resize(a, (w, h), interpolation=cv2.INTER_LINEAR)
+    a *= I
+    if f < 1:
         b = cv2.resize(b, (w, h), interpolation=cv2.INTER_LINEAR)
-    return a * I + b
+    a += b
+    return a
 
 
 # ------------------------------------------------------------------ cân bằng trắng
@@ -511,186 +515,263 @@ def _once(memo, key, make):
     return memo[key]
 
 
-def apply_global(rgb, s, nr_scale=1.0, view=None, memo=None):
+def bands(h, w, px=1 << 18):
+    """Các dải ngang (đầu, cuối) của ảnh h x w, mỗi dải khoảng px điểm ảnh. Phép tính theo từng điểm ảnh chạy trên từng dải
+    cho cùng kết quả mà không phải giữ các bản sao cỡ cả ảnh: ảnh 24 MP đỡ khoảng 2 GB RAM, lại vừa bộ nhớ đệm của CPU."""
+    n = max(32, -(-px // max(1, w)))
+    return [(y, min(h, y + n)) for y in range(0, h, n)]
+
+
+_threads, _crew = 1, None
+
+
+def use_threads(n):
+    """Số luồng tính các dải cùng lúc trong tiến trình này."""
+    global _threads, _crew
+    if n != _threads:
+        _threads, old, _crew = n, _crew, ThreadPoolExecutor(n, "dai") if n > 1 else None
+        if old:
+            old.shutdown(wait=False)
+
+
+def each(rows, fn):
+    """fn(đầu, cuối) cho mọi dải; các dải không phụ thuộc nhau."""
+    crew = _crew
+    if crew is None or len(rows) < 2:
+        for y0, y1 in rows:
+            fn(y0, y1)
+    else:
+        for _ in crew.map(lambda r: fn(*r), rows):
+            pass
+
+
+def apply_global(rgb, s, nr_scale=1.0, view=None, memo=None, own=False):
     """Các điều chỉnh toàn ảnh (trước crop). nr_scale = độ phân giải hiện tại / độ phân giải gốc.
     view (region.View): rgb chỉ là một vùng của ảnh; cạnh dài và mức sáng nền lấy theo cả ảnh.
     memo (dict): giữ lại các bước đầu giữa những lần dựng CÙNG một ảnh chỉ khác nhau ở nhóm Tone (Auto Tone dò hàng
-    trăm lần), khỏi tính lại."""
+    trăm lần), khỏi tính lại.
+    own: được ghi đè lên rgb (float32) để đỡ RAM."""
     s = s or {}
     hdr = rawlib.over(rgb)                       # ảnh RAW: còn dữ liệu vùng sáng ngoài khung
     if not is_edited(s):
-        return np.minimum(rgb, 1) if hdr else rgb
+        return np.minimum(rgb, 1, out=rgb if own else None) if hdr else rgb
     h, w = rgb.shape[:2]
     long = view.long if view else max(h, w)
-
-    # 1) WB + Exposure + Dehaze (không gian tuyến tính)
-    temp, tint, ev, dh = get(s, "temp"), get(s, "tint"), get(s, "exposure"), get(s, "dehaze") / 100.0
-    calm = calibration_matrix(s)
-    pull = max(0.0, -get(s, "highlights") / 100.0) if hdr else 0.0
-
-    def linear():
-        lin = rawlib.to_linear(rgb) if hdr else lut_apply(rgb, _LIN)
-        return lin if calm is None else cv2.transform(lin, calm)
-
-    def light():
-        """-> ảnh Lab sau bước 1 và profile."""
-        if not (temp or tint or ev or dh or calm is not None or pull):
-            return to_lab(rgb.astype(np.float32, copy=True))
-        gains = wb_gains(temp, tint) * (2.0 ** ev)
-        lin = _once(memo, "lin", linear) * gains
-        if dh > 0:
-            dark = blur(np.minimum(np.minimum(lin[..., 0], lin[..., 1]), lin[..., 2]), long * 0.02)
-            ref = lin[::6, ::6]
-            if view:                         # mức sáng nền tính trên cả ảnh (bản nhỏ), không phải riêng vùng này
-                ref = lut_apply(view.ref[::2, ::2], _LIN)
-                ref = (cv2.transform(ref, calm) if calm is not None else ref) * gains
-            A = max(float(np.percentile(ref.max(axis=2), 99.5)), 0.3)
-            v = np.clip(dh * 0.6 * dark / A, 0, 0.85)[..., None]
-            lin = (lin - v * A) / (1 - v)
-        elif dh < 0:
-            A = 0.75
-            lin = lin * (1 + dh * 0.55) - dh * 0.55 * A
-        if pull:
-            lin = rawlib.recover(lin, pull)
-        return to_lab(linear_to_srgb(np.maximum(lin, 0)))
-
-    def to_lab(x):
-        x = _profile_look(x, get(s, "profile"), get(s, "profile_amount") / 100.0)
-        return cv2.cvtColor(np.clip(x, 0, 1), cv2.COLOR_RGB2Lab)
-    lab = _once(memo, (ev, pull), light)
+    rows = bands(h, w)
+    ev, pull = get(s, "exposure"), max(0.0, -get(s, "highlights") / 100.0) if hdr else 0.0
+    own = own and memo is None and rgb.dtype == np.float32 and rgb.flags.writeable and rgb.flags.c_contiguous
+    lab = _once(memo, (ev, pull), lambda: _light(rgb, s, hdr, pull, long, rows, view, memo, rgb if own else None))
     if memo is not None:
         lab = lab.copy()
-    L = lab[..., 0] / 100.0
-
-    # 2) Tone: Contrast, Highlights, Shadows, Whites, Blacks
-    c = get(s, "contrast") / 100.0
-    if c:
-        L = L - c * 0.75 * np.sin(2 * np.pi * L) / (2 * np.pi)
-    hl, sh = get(s, "highlights") / 100.0, get(s, "shadows") / 100.0
-    if hl or sh:
-        base = _once(memo, (ev, pull, c), lambda: guided(L.astype(np.float32), long * 0.015, 0.02))
-        detail = L - base
-        nb = base.copy()
-        if sh:
-            nb += sh * 0.30 * (1 - smoothstep(0.0, 0.6, base)) * (0.35 + 0.65 * base / 0.6).clip(0, 1)
-        if hl:
-            nb += hl * 0.30 * smoothstep(0.35, 1.0, base)
-        L = nb + detail
-    wh, bl = get(s, "whites") / 100.0, get(s, "blacks") / 100.0
-    if wh:
-        L = L + wh * 0.18 * smoothstep(0.45, 1.0, L)
-    if bl:
-        L = L + bl * 0.15 * (1 - smoothstep(0.0, 0.5, L))
-
-    # 3) Texture (chi tiết vừa) + Clarity (tương phản cục bộ, tập trung trung tông)
-    tex, cla = get(s, "texture") / 100.0, get(s, "clarity") / 100.0
-    if tex:
-        Lf = L.astype(np.float32)
-        L = L + tex * 0.9 * (Lf - blur(Lf, max(0.8, long * 0.0012)))
-    if cla:
-        Lf = L.astype(np.float32)
-        mid = 1 - np.abs(2 * np.clip(Lf, 0, 1) - 1) ** 2
-        L = L + cla * 0.6 * (Lf - blur(Lf, long * 0.012)) * mid
-
-    lab[..., 0] = np.clip(L, 0, 1) * 100.0
-    rgb = cv2.cvtColor(lab, cv2.COLOR_Lab2RGB)
-
-    # 4) Tone curve (parametric + point, theo từng kênh RGB)
-    luts = curve_luts(s)
-    if luts:
-        rgb = np.clip(rgb, 0, 1)
-        out = np.empty_like(rgb)
-        for i in range(3):
-            out[..., i] = lut_apply(rgb[..., i], luts[i])
-        rgb = out
-
-    # 5) Color mixer HSL
-    hue_v = [get(s, f"hue_{c}") for c in COLORS8]
-    sat_v = [get(s, f"sat_{c}") for c in COLORS8]
-    lum_v = [get(s, f"lum_{c}") for c in COLORS8]
-    bw = bool(get(s, "bw")) or get(s, "profile") == "mono"
-    bw_v = [get(s, f"bw_{c}") for c in COLORS8]
-    need_hsv = any(hue_v) or any(sat_v) or any(lum_v) or (bw and any(bw_v))
-    lum_shift = None
-    if need_hsv:
-        hsv = cv2.cvtColor(np.clip(rgb, 0, 1), cv2.COLOR_RGB2HSV)
-        H, S = hsv[..., 0], hsv[..., 1]
-        cx = HUE_CENTERS + [360]
-
-        def interp(vals):
-            return np.interp(H, cx, vals + [vals[0]]).astype(np.float32)
-        if any(hue_v):
-            H2 = (H + interp([v / 100.0 * 30.0 for v in hue_v])) % 360
-            hsv[..., 0] = H2
-        if any(sat_v):
-            hsv[..., 1] = np.clip(S * (1 + interp([v / 100.0 for v in sat_v])), 0, 1)
-        if any(lum_v):
-            lum_shift = interp([v / 100.0 * 22.0 for v in lum_v]) * np.sqrt(S)
-        bw_shift = interp([v / 100.0 * 30.0 for v in bw_v]) * np.sqrt(S) if (bw and any(bw_v)) else None
-        if any(hue_v) or any(sat_v):
-            rgb = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
-    else:
-        bw_shift = None
-
-    vib, sat = get(s, "vibrance") / 100.0, get(s, "saturation") / 100.0
-    st = 0.0 if bw else get(s, "cal_shadow_tint") / 100.0
-    grade = any(get(s, k) for k in _GRADE)
+    _tone(lab, s, long, rows, lambda f: _once(memo, (ev, pull, get(s, "contrast") / 100.0), f))
     nrc, nrl = get(s, "nr_color") / 100.0, get(s, "nr_lum") / 100.0
-    if not (lum_shift is not None or vib or sat or bw or grade or st or nrc > 0 or nrl > 0):
-        return np.clip(rgb, 0, 1)                 # không còn gì phải làm trong Lab
-    lab = cv2.cvtColor(np.clip(rgb, 0, 1), cv2.COLOR_RGB2Lab)
-    if lum_shift is not None:
-        lab[..., 0] = np.clip(lab[..., 0] + lum_shift, 0, 100)
+    nr = nrc > 0 or nrl > 0
+    colour = _colour(s, keep_lab=nr)
 
-    # 6) Vibrance / Saturation (trên độ bão hoà Lab)
-    if vib or sat:
-        a, b = lab[..., 1], lab[..., 2]
-        C = np.hypot(a, b)
-        f = np.full_like(C, 1 + sat)
-        if vib:
-            hue = np.degrees(np.arctan2(b, a))
-            skin = 1 - 0.6 * np.exp(-((hue - 55) / 25) ** 2) if vib > 0 else 1.0
-            f = f * (1 + vib * np.clip(1 - C / 70, 0, 1) * skin)
-        lab[..., 1] = a * f
-        lab[..., 2] = b * f
-
-    # 7) Đen trắng
-    if bw:
-        if bw_shift is not None:
-            lab[..., 0] = np.clip(lab[..., 0] + bw_shift, 0, 100)
-        lab[..., 1] = 0
-        lab[..., 2] = 0
-
-    # 8) Color grading (shadows / midtones / highlights / global)
-    if grade:
-        x = np.clip(lab[..., 0] / 100.0 - get(s, "cg_balance") / 100.0 * 0.3, 0, 1)
-        p = 1 + (50 - get(s, "cg_blend")) / 50.0
-        ws, wh_ = (1 - x) ** 2, x ** 2
-        wm = np.clip(1 - ws - wh_, 0, 1)
-        if p != 1:
-            ws, wm, wh_ = ws ** p, wm ** p, wh_ ** p
-        for key, wgt in (("shadow", ws), ("mid", wm), ("high", wh_), ("global", 1.0)):
-            hh, ss, ll = get(s, f"cg_{key}_h"), get(s, f"cg_{key}_s") / 100.0, get(s, f"cg_{key}_l") / 100.0
-            if ss:
-                rad = math.radians(hh)
-                lab[..., 1] += ss * 30 * math.cos(rad) * wgt
-                lab[..., 2] += ss * 30 * math.sin(rad) * wgt
-            if ll:
-                lab[..., 0] = np.clip(lab[..., 0] + ll * 20 * wgt, 0, 100)
-
-    # 8b) Calibration: Shadows tint (xanh lá ↔ hồng tím ở vùng tối)
-    if st:
-        wsh = (1 - np.clip(lab[..., 0] / 100.0, 0, 1)) ** 2
-        lab[..., 1] += st * 12 * wsh
-
+    def paint(y0, y1):
+        lab[y0:y1] = colour(lab[y0:y1])
+    each(rows, paint)
+    if not nr:
+        return lab                               # đã là RGB
     # 9) Khử nhiễu (module denoise): nhiễu màu (Detail / Smoothness) rồi nhiễu hạt (Detail / Contrast)
     if nrc > 0:
-        lab = denoise.color(lab, nrc, get(s, "nr_color_detail") / 100.0, get(s, "nr_color_smooth") / 100.0)
+        denoise.color(lab, nrc, get(s, "nr_color_detail") / 100.0, get(s, "nr_color_smooth") / 100.0, own=True)
     if nrl > 0 and nr_scale > 0.2:          # ảnh thumbnail rất nhỏ: nhiễu hạt không thấy, bỏ qua cho nhanh
         lab[..., 0] = denoise.luminance(lab[..., 0], nrl, get(s, "nr_lum_detail") / 100.0,
                                         get(s, "nr_lum_contrast") / 100.0)
 
-    return np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2RGB), 0, 1)
+    def back(y0, y1):
+        lab[y0:y1] = np.clip(cv2.cvtColor(lab[y0:y1], cv2.COLOR_Lab2RGB), 0, 1)
+    each(rows, back)
+    return lab
+
+
+def _light(rgb, s, hdr, pull, long, rows, view, memo, out):
+    """Bước 1: WB + Exposure + Dehaze (không gian tuyến tính) và profile -> ảnh Lab. out: nơi ghi, None = mảng mới."""
+    temp, tint, ev, dh = get(s, "temp"), get(s, "tint"), get(s, "exposure"), get(s, "dehaze") / 100.0
+    calm = calibration_matrix(s)
+    name, amount = get(s, "profile"), get(s, "profile_amount") / 100.0
+    out = np.empty(rgb.shape, np.float32) if out is None else out
+
+    def linear(x):
+        lin = rawlib.to_linear(x) if hdr else lut_apply(x, _LIN)
+        return lin if calm is None else cv2.transform(lin, calm)
+
+    def to_lab(x):
+        return cv2.cvtColor(np.clip(_profile_look(x, name, amount), 0, 1), cv2.COLOR_RGB2Lab)
+    if not (temp or tint or ev or dh or calm is not None or pull):
+        def plain(y0, y1):
+            out[y0:y1] = to_lab(rgb[y0:y1].astype(np.float32, copy=False))
+        each(rows, plain)
+        return out
+    gains = wb_gains(temp, tint) * (2.0 ** ev)
+    whole = None if memo is None else _once(memo, "lin", lambda: linear(rgb))
+
+    def lit(y0, y1):
+        return (linear(rgb[y0:y1]) if whole is None else whole[y0:y1]) * gains
+    if dh > 0:
+        dark = np.empty(rgb.shape[:2], np.float32)
+
+        def least(y0, y1):
+            lin = lit(y0, y1)
+            dark[y0:y1] = np.minimum(np.minimum(lin[..., 0], lin[..., 1]), lin[..., 2])
+        each(rows, least)
+        dark = blur(dark, long * 0.02)
+        ref = lut_apply(view.ref[::2, ::2], _LIN) if view else None      # mức sáng nền tính trên cả ảnh (bản nhỏ), không phải riêng vùng này
+        ref = (linear(rgb[::6, ::6]) if ref is None else ref if calm is None else cv2.transform(ref, calm)) * gains
+        A = max(float(np.percentile(ref.max(axis=2), 99.5)), 0.3)
+
+    def full(y0, y1):
+        lin = lit(y0, y1)
+        if dh > 0:
+            v = np.clip(dh * 0.6 * dark[y0:y1] / A, 0, 0.85)[..., None]
+            lin = (lin - v * A) / (1 - v)
+        elif dh < 0:
+            lin = lin * (1 + dh * 0.55) - dh * 0.55 * 0.75
+        if pull:
+            lin = rawlib.recover(lin, pull)
+        out[y0:y1] = to_lab(linear_to_srgb(np.maximum(lin, 0)))
+    each(rows, full)
+    return out
+
+
+def _tone(lab, s, long, rows, once):
+    """Bước 2, 3 trên kênh sáng của lab (ghi đè): Contrast, Highlights, Shadows, Whites, Blacks, Texture, Clarity."""
+    c, hl, sh, wh, bl, tex, cla = (get(s, k) / 100.0 for k in ("contrast", "highlights", "shadows", "whites", "blacks", "texture", "clarity"))
+    L = np.empty(lab.shape[:2], np.float32)
+
+    def contrast(y0, y1):
+        x = lab[y0:y1, :, 0] / 100.0
+        L[y0:y1] = x - c * 0.75 * np.sin(2 * np.pi * x) / (2 * np.pi) if c else x
+    each(rows, contrast)
+    soft = once(lambda: guided(L, long * 0.015, 0.02)) if hl or sh else None
+
+    def levels(y0, y1):
+        x = L[y0:y1]
+        if hl or sh:
+            base = soft[y0:y1]
+            nb = base.copy()
+            if sh:
+                nb += sh * 0.30 * (1 - smoothstep(0.0, 0.6, base)) * (0.35 + 0.65 * base / 0.6).clip(0, 1)
+            if hl:
+                nb += hl * 0.30 * smoothstep(0.35, 1.0, base)
+            x = nb + (x - base)
+        if wh:
+            x = x + wh * 0.18 * smoothstep(0.45, 1.0, x)
+        if bl:
+            x = x + bl * 0.15 * (1 - smoothstep(0.0, 0.5, x))
+        L[y0:y1] = x
+
+    def texture(y0, y1):                         # chi tiết vừa
+        x = L[y0:y1]
+        L[y0:y1] = x + tex * 0.9 * (x - soft[y0:y1])
+
+    def clarity(y0, y1):                         # tương phản cục bộ, tập trung trung tông
+        x = L[y0:y1]
+        mid = 1 - np.abs(2 * np.clip(x, 0, 1) - 1) ** 2
+        L[y0:y1] = x + cla * 0.6 * (x - soft[y0:y1]) * mid
+
+    def store(y0, y1):
+        lab[y0:y1, :, 0] = np.clip(L[y0:y1], 0, 1) * 100.0
+    if hl or sh or wh or bl:
+        each(rows, levels)
+    if tex:
+        soft = None
+        soft = blur(L, max(0.8, long * 0.0012))
+        each(rows, texture)
+    if cla:
+        soft = None
+        soft = blur(L, long * 0.012)
+        each(rows, clarity)
+    each(rows, store)
+
+
+def _colour(s, keep_lab=False):
+    """Bước 4 đến 8 -> hàm tính một dải: Lab vào, RGB ra (keep_lab: ra Lab, để khử nhiễu tiếp)."""
+    luts = curve_luts(s)
+    hue_v, sat_v, lum_v, bw_v = ([get(s, f"{k}_{c}") for c in COLORS8] for k in ("hue", "sat", "lum", "bw"))
+    bw = bool(get(s, "bw")) or get(s, "profile") == "mono"
+    need_hsv = any(hue_v) or any(sat_v) or any(lum_v) or (bw and any(bw_v))
+    vib, sat = get(s, "vibrance") / 100.0, get(s, "saturation") / 100.0
+    st = 0.0 if bw else get(s, "cal_shadow_tint") / 100.0
+    grade = any(get(s, k) for k in _GRADE)
+    in_lab = keep_lab or any(lum_v) or vib or sat or bw or grade or st
+    cx = HUE_CENTERS + [360]
+
+    def run(lab):
+        rgb = cv2.cvtColor(lab, cv2.COLOR_Lab2RGB)
+        # 4) Tone curve (parametric + point, theo từng kênh RGB)
+        if luts:
+            rgb = np.clip(rgb, 0, 1)
+            for i in range(3):
+                rgb[..., i] = lut_apply(rgb[..., i], luts[i])
+        # 5) Color mixer HSL
+        lum_shift = bw_shift = None
+        if need_hsv:
+            hsv = cv2.cvtColor(np.clip(rgb, 0, 1), cv2.COLOR_RGB2HSV)
+            H, S = hsv[..., 0], hsv[..., 1]
+
+            def interp(vals):
+                return np.interp(H, cx, vals + [vals[0]]).astype(np.float32)
+            if any(hue_v):
+                hsv[..., 0] = (H + interp([v / 100.0 * 30.0 for v in hue_v])) % 360
+            if any(sat_v):
+                hsv[..., 1] = np.clip(S * (1 + interp([v / 100.0 for v in sat_v])), 0, 1)
+            if any(lum_v):
+                lum_shift = interp([v / 100.0 * 22.0 for v in lum_v]) * np.sqrt(S)
+            if bw and any(bw_v):
+                bw_shift = interp([v / 100.0 * 30.0 for v in bw_v]) * np.sqrt(S)
+            if any(hue_v) or any(sat_v):
+                rgb = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
+        rgb = np.clip(rgb, 0, 1)
+        if not in_lab:
+            return rgb                           # không còn gì phải làm trong Lab
+        lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2Lab)
+        if lum_shift is not None:
+            lab[..., 0] = np.clip(lab[..., 0] + lum_shift, 0, 100)
+
+        # 6) Vibrance / Saturation (trên độ bão hoà Lab)
+        if vib or sat:
+            a, b = lab[..., 1], lab[..., 2]
+            C = np.hypot(a, b)
+            f = np.full_like(C, 1 + sat)
+            if vib:
+                hue = np.degrees(np.arctan2(b, a))
+                skin = 1 - 0.6 * np.exp(-((hue - 55) / 25) ** 2) if vib > 0 else 1.0
+                f = f * (1 + vib * np.clip(1 - C / 70, 0, 1) * skin)
+            lab[..., 1] = a * f
+            lab[..., 2] = b * f
+
+        # 7) Đen trắng
+        if bw:
+            if bw_shift is not None:
+                lab[..., 0] = np.clip(lab[..., 0] + bw_shift, 0, 100)
+            lab[..., 1] = 0
+            lab[..., 2] = 0
+
+        # 8) Color grading (shadows / midtones / highlights / global)
+        if grade:
+            x = np.clip(lab[..., 0] / 100.0 - get(s, "cg_balance") / 100.0 * 0.3, 0, 1)
+            p = 1 + (50 - get(s, "cg_blend")) / 50.0
+            ws, wh_ = (1 - x) ** 2, x ** 2
+            wm = np.clip(1 - ws - wh_, 0, 1)
+            if p != 1:
+                ws, wm, wh_ = ws ** p, wm ** p, wh_ ** p
+            for key, wgt in (("shadow", ws), ("mid", wm), ("high", wh_), ("global", 1.0)):
+                hh, ss, ll = get(s, f"cg_{key}_h"), get(s, f"cg_{key}_s") / 100.0, get(s, f"cg_{key}_l") / 100.0
+                if ss:
+                    rad = math.radians(hh)
+                    lab[..., 1] += ss * 30 * math.cos(rad) * wgt
+                    lab[..., 2] += ss * 30 * math.sin(rad) * wgt
+                if ll:
+                    lab[..., 0] = np.clip(lab[..., 0] + ll * 20 * wgt, 0, 100)
+
+        # 8b) Calibration: Shadows tint (xanh lá ↔ hồng tím ở vùng tối)
+        if st:
+            wsh = (1 - np.clip(lab[..., 0] / 100.0, 0, 1)) ** 2
+            lab[..., 1] += st * 12 * wsh
+        return lab if keep_lab else np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2RGB), 0, 1)
+    return run
 
 
 def rotate(rgb, angle):
@@ -719,81 +800,105 @@ def _grain_tile(rng, view, h, w, size):
     return t[np.ix_((oy + np.arange(h)) % 1024, (ox + np.arange(w)) % 1024)]
 
 
-def apply_output(rgb, s, px_scale=1.0, seed=0, view=None):
-    """Sau crop/resize: Sharpening, Vignette, Grain. px_scale = tỉ lệ ảnh này / ảnh xuất."""
+def apply_output(rgb, s, px_scale=1.0, seed=0, view=None, own=False):
+    """Sau crop/resize: Sharpening, Vignette, Grain. px_scale = tỉ lệ ảnh này / ảnh xuất. own: được ghi đè lên rgb."""
     s = s or {}
     amt = get(s, "sharp_amount") / 100.0
     vig = get(s, "vig_amount") / 100.0
     gr = get(s, "grain_amount") / 100.0
     if not (amt or vig or gr):
         return rgb
-    rgb = rgb.astype(np.float32, copy=True)
+    if not (own and rgb.dtype == np.float32 and rgb.flags.writeable):
+        rgb = rgb.astype(np.float32, copy=True)
     h, w = rgb.shape[:2]
+    rows = bands(h, w)
     if amt:
-        lab = cv2.cvtColor(np.clip(rgb, 0, 1), cv2.COLOR_RGB2Lab)
-        L = lab[..., 0]
-        sig = max(0.4, get(s, "sharp_radius") * px_scale)
-        hp = L - accel.gaussian(L, sig)
-        det = get(s, "sharp_detail") / 100.0
-        lim = 2.0 + 30.0 * det          # Detail thấp: chặn quầng sáng (halo) ở cạnh mạnh
-        hp = lim * np.tanh(hp / lim) * (0.6 + 0.8 * det)
-        m = get(s, "sharp_masking") / 100.0
-        if m > 0:
-            g = edge_strength(L)
-            thr = view.thr if view else np.percentile(g[::4, ::4], 30 + m * 65)
-            hp = hp * smoothstep(thr * 0.5, thr * 1.5 + 1e-3, g)
-        lab[..., 0] = np.clip(L + amt * 1.2 * hp, 0, 100)
-        rgb = np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2RGB), 0, 1)
-    if vig:
-        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-        ih, iw = h, w
-        if view:
-            xx, yy, (w, h) = xx + view.off[0], yy + view.off[1], view.size
-        rnd = get(s, "vig_round") / 100.0
-        nx, ny = np.abs(xx - w / 2) / (w / 2), np.abs(yy - h / 2) / (h / 2)
-        if rnd > 0:      # tròn hơn: pha dần sang chuẩn hoá theo cạnh ngắn (hình tròn)
-            mn = min(w, h) / 2
-            nx = (1 - rnd) * nx + rnd * np.abs(xx - w / 2) / mn
-            ny = (1 - rnd) * ny + rnd * np.abs(yy - h / 2) / mn
-        pw = 2.0 + max(0.0, -rnd) * 4.0      # âm: gần hình chữ nhật bo góc
-        r = (nx ** pw + ny ** pw) ** (1 / pw) / (2 ** (1 / pw))
-        mid = get(s, "vig_mid") / 100.0
-        fe = max(get(s, "vig_feather") / 100.0, 0.05)
-        start = 0.15 + mid * 0.6
-        mask = smoothstep(start - fe * 0.5, start + fe * 0.6, r)[..., None]
-        style = get(s, "vig_style")
-        if vig < 0:
-            hlp = get(s, "vig_highlights") / 100.0
-            k = vig * 0.85 * mask
-            if hlp > 0:   # giữ lại vùng sáng trong vùng tối góc
-                Y = (rgb[..., 0] * 0.2126 + rgb[..., 1] * 0.7152 + rgb[..., 2] * 0.0722)[..., None]
-                k = k * (1 - hlp * smoothstep(0.55, 0.95, Y))
-            if style == "paint":
-                rgb = rgb * (1 + k)
-            elif style == "color":       # Color priority: tối đi nhưng giữ độ bão hoà
-                lab = cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
-                lab[..., 0] *= (1 + k[..., 0])
-                rgb = np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2RGB), 0, 1)
-            else:
-                rgb = linear_to_srgb(lut_apply(rgb, _LIN) * (1 + k))
-        else:
-            rgb = rgb + (1 - rgb) * vig * 0.75 * mask
-        h, w = ih, iw
+        _sharpen(rgb, s, amt, px_scale, view, rows)
+    vignette = _vignette(s, vig, view, h, w) if vig else None
     if gr:
         rng = np.random.default_rng(seed)
         size = 1 + get(s, "grain_size") / 100.0 * 3 * max(px_scale, 0.3)
+        rough = get(s, "grain_rough") / 100.0
         if view:
             noise = _grain_tile(rng, view, h, w, size)
+            fine = _grain_tile(rng, view, h, w, 1) if rough > 0 else None
         else:
-            nh, nw = max(1, int(h / size)), max(1, int(w / size))
-            noise = rng.standard_normal((nh, nw)).astype(np.float32)
+            noise = rng.standard_normal((max(1, int(h / size)), max(1, int(w / size)))).astype(np.float32)
             noise = cv2.resize(noise, (w, h), interpolation=cv2.INTER_LINEAR)
-        rough = get(s, "grain_rough") / 100.0
-        if rough > 0:    # Roughness: thêm hạt nhỏ không đều
-            fine = _grain_tile(rng, view, h, w, 1) if view else rng.standard_normal((h, w)).astype(np.float32)
-            noise = noise * (1 - 0.5 * rough) + fine * 0.6 * rough
-        rgb = np.clip(rgb + (gr * 0.04 * noise)[..., None], 0, 1)
-    return rgb.astype(np.float32)
+    for y0, y1 in rows:
+        x = rgb[y0:y1]
+        if vig:
+            x = vignette(x, y0)
+        if gr:
+            n = noise[y0:y1]
+            if rough > 0:                        # Roughness: thêm hạt nhỏ không đều
+                f = fine[y0:y1] if view else rng.standard_normal((y1 - y0, w)).astype(np.float32)
+                n = n * (1 - 0.5 * rough) + f * 0.6 * rough
+            x = np.clip(x + (gr * 0.04 * n)[..., None], 0, 1)
+        if vig or gr:
+            rgb[y0:y1] = x
+    return rgb
+
+
+def _sharpen(rgb, s, amt, px_scale, view, rows):
+    """Sharpening trên kênh sáng, ghi đè lên rgb."""
+    L = np.empty(rgb.shape[:2], np.float32)
+
+    def light(y0, y1):
+        L[y0:y1] = cv2.cvtColor(np.clip(rgb[y0:y1], 0, 1), cv2.COLOR_RGB2Lab)[..., 0]
+    each(rows, light)
+    soft = accel.gaussian(L, max(0.4, get(s, "sharp_radius") * px_scale))
+    det = get(s, "sharp_detail") / 100.0
+    lim = 2.0 + 30.0 * det              # Detail thấp: chặn quầng sáng (halo) ở cạnh mạnh
+    m = get(s, "sharp_masking") / 100.0
+    if m > 0:
+        g = edge_strength(L)
+        thr = view.thr if view else np.percentile(g[::4, ::4], 30 + m * 65)
+
+    def crisp(y0, y1):
+        hp = L[y0:y1] - soft[y0:y1]
+        hp = lim * np.tanh(hp / lim) * (0.6 + 0.8 * det)
+        if m > 0:
+            hp = hp * smoothstep(thr * 0.5, thr * 1.5 + 1e-3, g[y0:y1])
+        lab = cv2.cvtColor(np.clip(rgb[y0:y1], 0, 1), cv2.COLOR_RGB2Lab)
+        lab[..., 0] = np.clip(L[y0:y1] + amt * 1.2 * hp, 0, 100)
+        rgb[y0:y1] = np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2RGB), 0, 1)
+    each(rows, crisp)
+
+
+def _vignette(s, vig, view, h, w):
+    """-> hàm(dải ảnh, hàng đầu của dải) làm tối / sáng góc."""
+    ox, oy, (W, H) = (view.off[0], view.off[1], view.size) if view else (0, 0, (w, h))
+    xx = (np.arange(w, dtype=np.float32) + ox)[None]
+    rnd = get(s, "vig_round") / 100.0
+    pw = 2.0 + max(0.0, -rnd) * 4.0              # âm: gần hình chữ nhật bo góc
+    mid, fe = get(s, "vig_mid") / 100.0, max(get(s, "vig_feather") / 100.0, 0.05)
+    start = 0.15 + mid * 0.6
+    style, hlp = get(s, "vig_style"), get(s, "vig_highlights") / 100.0
+
+    def run(rgb, y0):
+        yy = (np.arange(y0, y0 + len(rgb), dtype=np.float32) + oy)[:, None]
+        nx, ny = np.abs(xx - W / 2) / (W / 2), np.abs(yy - H / 2) / (H / 2)
+        if rnd > 0:                              # tròn hơn: pha dần sang chuẩn hoá theo cạnh ngắn (hình tròn)
+            mn = min(W, H) / 2
+            nx = (1 - rnd) * nx + rnd * np.abs(xx - W / 2) / mn
+            ny = (1 - rnd) * ny + rnd * np.abs(yy - H / 2) / mn
+        r = (nx ** pw + ny ** pw) ** (1 / pw) / (2 ** (1 / pw))
+        mask = smoothstep(start - fe * 0.5, start + fe * 0.6, r)[..., None]
+        if vig > 0:
+            return rgb + (1 - rgb) * vig * 0.75 * mask
+        k = vig * 0.85 * mask
+        if hlp > 0:                              # giữ lại vùng sáng trong vùng tối góc
+            Y = (rgb[..., 0] * 0.2126 + rgb[..., 1] * 0.7152 + rgb[..., 2] * 0.0722)[..., None]
+            k = k * (1 - hlp * smoothstep(0.55, 0.95, Y))
+        if style == "paint":
+            return rgb * (1 + k)
+        if style == "color":                     # Color priority: tối đi nhưng giữ độ bão hoà
+            lab = cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
+            lab[..., 0] *= (1 + k[..., 0])
+            return np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2RGB), 0, 1)
+        return linear_to_srgb(lut_apply(rgb, _LIN) * (1 + k))
+    return run
 
 
 # ------------------------------------------------------------------ Auto (Tone / WB) kiểu LrC

@@ -73,6 +73,19 @@ class _Cache:
 _jpgs, _lins, _looks = _Cache(JPG_KEEP), _Cache(LIN_KEEP), _Cache(4000)
 
 
+def keep(mb):
+    """Đặt lại phần RAM giữ ảnh cảm biến vừa giải mã."""
+    _lins.limit = mb << 20
+
+
+def forget():
+    """Bỏ các bản đang giữ (sắp hết RAM)."""
+    for c in (_jpgs, _lins):
+        with c.lock:
+            c.items.clear()
+            c.used = 0
+
+
 # ------------------------------------------------------------------ thông tin chụp
 class _Patched:
     """File RAW kiểu TIFF có chữ ký riêng (Olympus, Panasonic): đọc như TIFF thường."""
@@ -201,11 +214,15 @@ def header(path):
     return Header(path) if is_raw(path) else Image.open(path)
 
 
-def _open(path):
+def _open(path, whole=False):
+    """whole: đọc cả file vào RAM rồi đóng ngay, để ảnh đang giải mã (vài giây) vẫn đổi tên, xoá được trên Windows."""
     if not available():
         raise OSError("Thiếu thư viện đọc ảnh RAW (rawpy). Chạy lại Cai_Dat.bat để cài.")
     import rawpy
-    return rawpy.imread(path)
+    if not whole:
+        return rawpy.imread(path)
+    with open(path, "rb") as f:
+        return rawpy.imread(f)
 
 
 # ------------------------------------------------------------------ JPG nhúng
@@ -275,7 +292,7 @@ _PARAMS = _params()
 def linear(path, half=False):
     """Ảnh cảm biến đã nội suy màu, tuyến tính, uint16, đã xoay. half: nửa độ phân giải, nhanh hơn nhiều lần."""
     def make():
-        with _open(path) as r:
+        with _open(path, True) as r:
             a = r.postprocess(half_size=half, **_PARAMS)
         return a, a.nbytes
     return _lins.get(path, "", make) if half else make()[0]
@@ -396,7 +413,8 @@ def _apply(lin, look):
     table, m = look
     rgb = _tone(lin, table)
     if m is not None:
-        rgb = np.clip(cv2.transform(rgb, m), 0, TOP)
+        for i in range(0, len(rgb), 256):                         # từng dải cho đỡ RAM
+            rgb[i:i + 256] = np.clip(cv2.transform(rgb[i:i + 256], m), 0, TOP)
     return rgb
 
 
@@ -408,8 +426,11 @@ def develop(path, side=None):
         return _apply(_shrink(linear(path, True), side), look)
     rgb = _apply(linear(path), look)
     y = cv2.transform(rgb, LUMA.reshape(1, 3))                    # nét nền: ảnh cảm biến mềm hơn JPG của máy
-    d = (y - cv2.GaussianBlur(y, (0, 0), .8)) * .6
-    rgb = np.maximum(rgb + np.clip(d, -.06, .06)[..., None], 0)
+    y -= cv2.GaussianBlur(y, (0, 0), .8)
+    for i in range(0, len(rgb), 256):
+        x = rgb[i:i + 256]
+        x += np.clip(y[i:i + 256] * .6, -.06, .06)[..., None]
+        np.maximum(x, 0, out=x)
     return _shrink(rgb, side) if side else rgb
 
 

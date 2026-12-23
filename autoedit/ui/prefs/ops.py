@@ -1,16 +1,18 @@
 """Áp cài đặt vào app đang chạy, và các lệnh đi kèm: âm báo, mở ảnh bằng app ngoài, thông tin hệ thống."""
 from __future__ import annotations
 
+import contextlib
 import os
 import platform
 import shutil
+import threading
 
 from PySide6.QtCore import QFileSystemWatcher, QProcess, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from autoedit import APP_NAME, APP_VERSION, LITE
-from autoedit.engine import accel, native, raw
+from autoedit import APP_NAME, APP_VERSION, LITE, disk, sysmem
+from autoedit.engine import accel, native, raw, smartdn
 from autoedit.library import exporter, ftpup, naming, pipeline
 from autoedit.library.catalog import CAT_DIR, read_metas
 from autoedit.ui import prefs, splash
@@ -57,21 +59,56 @@ def apply_proxy(mode, host):
 
 
 # ------------------------------------------------------------------ dữ liệu app cất
+def _photo_dirs(main):
+    return sorted({main.catalog.folder} | {os.path.dirname(p) for p in main.catalog.by_path}) if main.catalog else []
+
+
 def _cache_dirs(main):
-    if not main.catalog:
-        return []
-    top = main.catalog.folder
-    dirs = {top} | {os.path.dirname(p) for p in main.catalog.by_path}
-    return [d for d in (os.path.join(x, CAT_DIR, "denoise") for x in sorted(dirs)) if os.path.isdir(d)]
+    """Các thư mục đang chứa bản khử nhiễu: của mọi thư mục ảnh trong thư mục cache đã chọn, và cạnh ảnh đang mở."""
+    top, own = smartdn.store(), []
+    with contextlib.suppress(OSError):
+        own = [e.path for e in os.scandir(top) if e.is_dir()] if top else []
+    return own + [d for d in (os.path.join(x, CAT_DIR, "denoise") for x in _photo_dirs(main)) if os.path.isdir(d)]
+
+
+def move_cache(main, old):
+    """Đổi nơi đặt cache: mang các bản đã tính sang nơi mới, khỏi phải khử nhiễu lại. old: smartdn.store() trước khi đổi."""
+    new, pairs = smartdn.store(), []
+    if new:
+        with contextlib.suppress(OSError):
+            pairs = [(e.path, os.path.join(new, e.name)) for e in os.scandir(old) if e.is_dir()] if old else []
+    for d in _photo_dirs(main):
+        near, to = os.path.join(d, CAT_DIR, "denoise"), smartdn.roots(os.path.abspath(d))[0]
+        pairs.append((near, to) if new else (os.path.join(old, os.path.basename(smartdn.roots(os.path.abspath(d))[-1])), near))
+
+    def run():
+        for a, b in pairs:
+            with contextlib.suppress(OSError):
+                names = os.listdir(a)
+                os.makedirs(b, exist_ok=True)
+                for n in names:
+                    with contextlib.suppress(OSError):
+                        shutil.move(os.path.join(a, n), os.path.join(b, n))
+                os.rmdir(a)
+        disk.trim(_cache_dirs(main), int(main.cfg["app"].get("cache_gb", 10)) << 10)
+    threading.Thread(target=run, daemon=True, name="chuyen-cache").start()
 
 
 def cache_info(main):
     n = size = 0
     for d in _cache_dirs(main):
-        for e in os.scandir(d):
-            if e.is_file():
-                n, size = n + 1, size + e.stat().st_size
+        with contextlib.suppress(OSError):
+            for e in os.scandir(d):
+                if e.is_file():
+                    n, size = n + 1, size + e.stat().st_size
     return n, size
+
+
+def trim_cache(main):
+    """Bản khử nhiễu vượt mức trong Cài đặt: xoá bản cũ nhất (app tự tính lại khi cần). Chạy nền."""
+    dirs, gb = _cache_dirs(main), int(main.cfg["app"].get("cache_gb", 10))
+    if dirs:
+        threading.Thread(target=disk.trim, args=(dirs, gb << 10), daemon=True, name="don-ban-khu-nhieu").start()
 
 
 def purge_cache(main):
@@ -87,21 +124,9 @@ def system_info(main):
     import onnxruntime
     import PySide6
     a = main.cfg["app"]
-    ram = ""
-    try:
-        if os.name == "nt":
-            import ctypes
-
-            class Mem(ctypes.Structure):
-                _fields_ = [("n", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(k, ctypes.c_ulonglong) for k in ("total", "free", "a", "b", "c", "d", "e")]
-            m = Mem()
-            m.n = ctypes.sizeof(m)
-            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-            ram = f"{m.total / 2**30:.1f} GB, đang trống {m.free / 2**30:.1f} GB"
-        else:
-            ram = f"{os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30:.1f} GB"
-    except (OSError, ValueError, AttributeError):
-        pass
+    total, free = sysmem.read()
+    ram = f"{total / 1024:.1f} GB, đang trống {free / 1024:.1f} GB; app đang dùng {sysmem.used() / 1024:.1f} GB, " + (
+        f"giới hạn {sysmem.LIMIT / 1024:g} GB" if sysmem.LIMIT else "giới hạn tự động") + f", tối đa {main.pool.workers} ảnh cùng lúc"
     cpu = platform.processor() or platform.machine()
     try:
         cpu = next(x.split(":")[1].strip() for x in open("/proc/cpuinfo", encoding="utf-8") if x.startswith("model name"))     # noqa: SIM115
@@ -176,7 +201,13 @@ class PrefsMixin:
             apply_proxy(self.pref("proxy"), self.pref("proxy_host"))
         self.uploader.retries = int(self.pref("ftp_retries"))
         ftpup.TIMEOUT[0] = int(self.pref("ftp_timeout"))
-        self.thumbs.limit = int(self.pref("thumb_count"))
+        self.memory.apply()
+        old = smartdn.store()
+        smartdn.use(self.cfg)
+        if changed is not None and old != smartdn.store():
+            move_cache(self, old)
+        elif new("app.cache_gb"):
+            trim_cache(self)
         if new("prefs.bg") and t.__dict__.get("_fs_state") is None:
             t.preview.bg = QColor(self.pref("bg"))
         t.preview.center_zoom = self.pref("zoom_center")
@@ -240,7 +271,8 @@ class PrefsMixin:
         for n, it in enumerate(items):
             dst = exporter.unique_path(os.path.join(os.path.dirname(it.path), exporter.file_name(it.path, es, n, len(items))), taken)
             taken.add(dst)
-            jobs.append((it, dst, self.pool.submit(pipeline.export_job, self.make_job(it, es, dst=dst))))
+            job = self.make_job(it, es, dst=dst)
+            jobs.append((it, dst, self.pool.submit(pipeline.export_job, job, mb=pipeline.export_cost(job, it.width or 6000, it.height or 4000))))
         self.statusBar().showMessage(f"Đang dựng {len(jobs)} ảnh để mở bằng {os.path.splitext(os.path.basename(app))[0]}...")
         timer = QTimer(self)
 

@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from autoedit import paths
+from autoedit import disk, paths
 from autoedit.engine import core
 
 SOURCE = "demo/demo.jpg"
@@ -88,4 +88,4 @@ def write(path, rgb, sec, iso):
     sub[0x8827], sub[0x829A], sub[0x829D], sub[0x920A] = iso, (1, 800), (28, 10), (135, 1)
     tmp = path + ".part"
     Image.fromarray(np.ascontiguousarray(rgb)).save(tmp, "JPEG", quality=90, exif=ex)
-    os.replace(tmp, path)
+    disk.replace(tmp, path)

@@ -255,9 +255,18 @@ def landmarks(rgb, face):
     lm, bs = _nets()
     if lm is None:
         return None
-    M = _roi(face)
-    f = rgb.astype(np.float32) / 255.0 if rgb.dtype == np.uint8 else rgb.astype(np.float32, copy=False)
-    crop = cv2.warpAffine(f, M, (LM_SIZE, LM_SIZE), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+    M = near = _roi(face)
+    if rgb.dtype == np.uint8:                    # chỉ đổi sang float phần quanh mặt, không đổi cả ảnh lớn
+        back = cv2.invertAffineTransform(M)
+        c = np.float64([[0, 0, 1], [LM_SIZE, 0, 1], [0, LM_SIZE, 1], [LM_SIZE, LM_SIZE, 1]]) @ back.T
+        x0, y0 = np.maximum(np.floor(c.min(0)).astype(int) - 2, 0)
+        x1, y1 = np.ceil(c.max(0)).astype(int) + 3
+        f = rgb[y0:y1, x0:x1].astype(np.float32) / 255.0
+        near = M.copy()
+        near[:, 2] += M[:, :2] @ (x0, y0)
+    else:
+        f = rgb.astype(np.float32, copy=False)
+    crop = cv2.warpAffine(f, near, (LM_SIZE, LM_SIZE), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
     blob = np.ascontiguousarray(np.clip(crop, 0, 1).transpose(2, 0, 1)[None])
     with _lock:
         lm.setInput(blob)

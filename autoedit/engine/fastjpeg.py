@@ -182,14 +182,14 @@ def embedded_preview(path, min_side=1000):
         if native.LIB is not None:
             got = _camera_view(path, native.LARGE, min_side)
             return got and _turn(got[0].convert("RGB"), got[1])
-        im = Image.open(path)
-        if not any("Large Thumbnail" in e["Attribute"]["MPType"] for e in (getattr(im, "mpinfo", None) or {}).get(0xB002, ())[1:2]):
-            return None
-        orient, ratio = im.getexif().get(0x0112, 1), im.width / im.height
-        im.seek(1)
-        if max(im.size) < min_side or abs(im.width / im.height / ratio - 1) > .02:
-            return None
-        return _turn(im.convert("RGB"), orient)
+        with Image.open(path) as im:
+            if not any("Large Thumbnail" in e["Attribute"]["MPType"] for e in (getattr(im, "mpinfo", None) or {}).get(0xB002, ())[1:2]):
+                return None
+            orient, ratio = im.getexif().get(0x0112, 1), im.width / im.height
+            im.seek(1)
+            if max(im.size) < min_side or abs(im.width / im.height / ratio - 1) > .02:
+                return None
+            return _turn(im.convert("RGB"), orient)
     except Exception:  # noqa: BLE001
         return None
 

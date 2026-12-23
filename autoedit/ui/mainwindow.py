@@ -5,6 +5,7 @@ import html
 import json
 import os
 import sys
+import threading
 import time
 from collections import OrderedDict
 from datetime import datetime
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QLabel, QLineEdit, QListView, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
                                QPushButton, QSlider, QSplitter, QTabBar, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from autoedit import APP_NAME, APP_VERSION, LITE, paths, portable
+from autoedit import APP_NAME, APP_VERSION, LITE, disk, paths, portable, sysmem
 from autoedit.ai import faceai
 from autoedit.engine import colorprofile as cp
 from autoedit.engine import accel, core, develop, fastjpeg, smartdn
@@ -31,6 +32,7 @@ from autoedit.ui.culling.caption import CaptionBar
 from autoedit.ui.culling.cull_panel import CullPanel
 from autoedit.ui.culling.photo_ops import PhotoOpsMixin
 from autoedit.ui.common import smooth
+from autoedit.ui.memory import MemoryGuard
 from autoedit.ui.common.dialogs import ASPECT_LABELS
 from autoedit.ui.culling.big_preview import BigPreview
 from autoedit.ui.develop.develop_tab import DevelopTab
@@ -74,7 +76,7 @@ def save_config(cfg):
     tmp = CONFIG_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(portable.to_disk(cfg), f, ensure_ascii=False, indent=2)
-    os.replace(tmp, CONFIG_PATH)
+    disk.replace(tmp, CONFIG_PATH)
 
 
 # lệnh -> biểu tượng trên nút ở cột trái
@@ -123,8 +125,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.bridge.exported.connect(self.on_exported)
         self.bridge.ftp.connect(self.on_ftp)
         self.bridge.sig.connect(self.on_sig)
-        nw = self.cfg["app"].get("workers") or max(1, (os.cpu_count() or 2) - 1)
-        self.pool = JobPool(nw, pipeline.worker_init, self.bridge.crashed.emit)
+        self.pool = JobPool(sysmem.workers(os.cpu_count() or 2), pipeline.worker_init, self.bridge.crashed.emit)
+        self.memory = MemoryGuard(self)
         self.bridge.crashed.connect(self.on_pool_crash)
         self.bridge.face_gpu.connect(self.on_face_gpu)
         self.n_analyzing = 0
@@ -173,7 +175,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.ingest_timer.timeout.connect(self.poll_ingest)
         self.save_timer = QTimer(self)
         self.save_timer.timeout.connect(self.autosave)
-        self.save_timer.start(3000)
+        self.save_timer.start(2000)
+        threading.Thread(target=disk.tidy, daemon=True, name="don-file-tam").start()
         self.burst_timer = QTimer(self)
         self.burst_timer.timeout.connect(self.check_bursts)
         self.burst_timer.start(1000)
@@ -1844,6 +1847,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             self.preview_cache.pop(("fast", k[1]), None)
         while len(self.preview_cache) > 24:
             self.preview_cache.popitem(last=False)
+        sysmem.trim(self.preview_cache, sysmem.share(.02, 70, 400), lambda p: p.width() * p.height() * 4)
         if k[1] == self.current_path and k[0] == ("edit" if self.show_edited else "orig"):
             self.show_preview()
 

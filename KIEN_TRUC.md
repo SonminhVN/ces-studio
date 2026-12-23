@@ -18,6 +18,8 @@ Tài liệu dành cho người bảo trì hoặc nhận bàn giao code. Hướng
 ```
 autoedit/
   portable.py       bản CES Studio Lite: tab bị lược, file tạm và cài đặt nằm cạnh app
+  sysmem.py         RAM của máy, phần app đang dùng, giới hạn RAM trong Cài đặt; follow_app() cho tiến trình phụ
+  disk.py           đổi tên / thay / xoá file có chờ khi file bận (Windows), dọn file tạm, giữ cache trong mức GB
   paths.py          mọi đường dẫn cố định: APP_ROOT, CONFIG_PATH, MODELS_DIR, ASSETS_DIR, model(), asset()
   app.py            chạy dòng lệnh (theo dõi thư mục, xử lý hàng loạt bằng ProcessPoolExecutor)
   engine/           xử lý ảnh thuần, KHÔNG import Qt (dùng được ở tiến trình phụ và dòng lệnh)
@@ -54,7 +56,7 @@ autoedit/
   library/          thư viện ảnh và luồng xử lý
     catalog.py        Item (một ảnh: sao, nhãn, crop, edit, phân tích...) + Catalog (lưu .autoedit/catalog.json)
     cull.py           chấm điểm nét / mặt / mắt, lý do loại, nhóm ảnh lặp, xếp hạng trong nhóm
-    jobpool.py        JobPool: nhóm tiến trình chạy việc nặng, có hàng ưu tiên, tự mở lại khi có tiến trình sập
+    jobpool.py        JobPool: nhóm tiến trình chạy việc nặng, có hàng ưu tiên, nhận việc theo RAM còn trống, tự mở lại khi có tiến trình sập, tự đóng khi rảnh
     pipeline.py       analyze_job (phân tích 1 ảnh), tone_job / mix_job (Auto cho loạt ảnh), dup_sig_job, render / export_job (dựng ảnh cuối)
     iptc.py           đọc / ghi caption, từ khoá... (IPTC-IIM + XMP) vào JPG, không nén lại
     copier.py         chép file gốc an toàn (.part, trùng tên), dùng cho Ingest / Live Ingest / Ctrl+Y
@@ -165,7 +167,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 **Smart Deflicker**: `engine/flicker.py` đo (`analyse`) và khử (`apply`, chạy đầu `base_auto`, trước auto màu). `ui/develop/flicker_ui.py`: `FlickerService` (main.flicker) gom loạt chụp, dò ở luồng nền, ghi vào `it.extra["flicker"]`; `FlickerMixin` gắn khối Smart Denoise + Smart Deflicker vào panel Detail. Khoá trong `edit`: `flicker_amt` (mức) và `flicker` (số đo riêng của ảnh, không copy sang ảnh khác mà đo lại). `analyse` thử mô hình theo hàng trước; phần còn sót trên 20% thì `_by_area` thay bằng bản đồ `fix["map"]` (JPEG base64, 6–10 KB). History / Snapshot không chép số đo (`LibraryMixin._state`), lúc quay lại thì lấy từ `it.extra`.
 
-**Smart Denoise**: thiết lập chỉ có `sd_amt` (mức khử) và `sd_sharp` (phục hồi nét), nên copy / sync / preset được. `engine/smartdn.py`: `make(path)` đo rồi khử một ảnh, lưu JPG ở `.autoedit/denoise/<tên>.<crc>.jpg` (ảnh sạch: file `.clean` rỗng); `find()` tra bản đã khử; `apply()` hoà ảnh gốc với bản đó theo hai thanh, chạy đầu dây chuyền trước khử nháy và chỉnh màu. Đổi cách xử lý thì tăng `VERSION`. `ui/develop/smartdn_ui.py`: `DenoiseService` (`main.sdn`) xếp hàng, chạy ở **một tiến trình riêng kiểu spawn** (driver card đồ hoạ sập thì app vẫn sống, chạy lại bằng CPU); `SmartBox` là khối nút + thanh dùng chung cho Develop và Quick Develop. Ảnh nào có `sd_amt` mà chưa có bản đã khử thì `on_edit_changed` tự xếp hàng; `export_items` chờ dò nháy và khử xong mới xuất. `run_gui.py` phải gọi `freeze_support()` trước khi nạp gì khác.
+**Smart Denoise**: thiết lập chỉ có `sd_amt` (mức khử) và `sd_sharp` (phục hồi nét), nên copy / sync / preset được. `engine/smartdn.py`: `make(path)` đo rồi khử một ảnh, lưu JPG ở `.autoedit/denoise/<tên>.<crc>.jpg` (ảnh sạch: file `.clean` rỗng), hoặc ở thư mục cache người dùng chọn (`roots()`, tiến trình phụ gọi `use(cfg)` trước); `find()` tra bản đã khử; `apply()` hoà ảnh gốc với bản đó theo hai thanh, chạy đầu dây chuyền trước khử nháy và chỉnh màu. Đổi cách xử lý thì tăng `VERSION`. `ui/develop/smartdn_ui.py`: `DenoiseService` (`main.sdn`) xếp hàng, chạy ở **một tiến trình riêng kiểu spawn** (driver card đồ hoạ sập thì app vẫn sống, chạy lại bằng CPU); `SmartBox` là khối nút + thanh dùng chung cho Develop và Quick Develop. Ảnh nào có `sd_amt` mà chưa có bản đã khử thì `on_edit_changed` tự xếp hàng; `export_items` chờ dò nháy và khử xong mới xuất. `run_gui.py` phải gọi `freeze_support()` trước khi nạp gì khác.
 
 **Vectorscope**: `ui/develop/scope.py`. `scope_data()` chạy ở luồng dựng ảnh cùng `histogram()` (chỉ khi khối đang mở), `VectorScope` vẽ bảng 128 × 128. Trạng thái nằm ở `cfg["app"]["scope"]` (Retouch: `scope_retouch`).
 
@@ -215,6 +217,13 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 - Build: `python tools/build_native.py` (cần cargo). Thư viện nằm ở `autoedit/native/`, không đưa vào git; GitHub Actions build lại mỗi lần phát hành.
 - Đổi chữ ký hàm hoặc cấu trúc `Head` thì tăng `ABI` ở **cả** `lib.rs` lẫn `engine/native.py`: thư viện cũ sẽ bị bỏ qua thay vì đọc sai bộ nhớ.
 - Chạy với `CES_NO_NATIVE=1` để thử đường Python. Hai đường phải cho cùng kết quả (`tools/kiem_tra_nhanh.py` có so).
+
+### RAM
+
+- `sysmem.free()` là RAM app còn được dùng: theo máy, và theo `app.ram_limit` nếu người dùng đặt. `JobPool.submit(fn, ..., mb=...)` khai trước việc cần thêm bao nhiêu MB; pool chỉ cho chạy khi đủ chỗ. Hết RAM (`MemoryError`) hoặc tiến trình sập thì việc đó được làm lại **một mình** một lần. `pipeline.export_cost()` ước lượng cho một lượt xuất: sửa engine làm tốn RAM hơn thì phải sửa số này.
+- Xuất ảnh dựng theo từng dải (`develop.each`, `bands`), và ghi đè lên mảng cũ khi được phép (`own=True`). `render_stages` nhận ảnh trong một danh sách `[img]` để bỏ bản gốc sớm. Thêm bước mới thì tránh `.copy()` và mảng tạm cỡ cả ảnh.
+- `ui/memory.py` (`main.memory`) xem RAM mỗi 2 giây, sắp hết thì bỏ bớt các bộ nhớ đệm. Bộ nhớ đệm mới phải tính theo byte và lấy mức từ `sysmem.share()`.
+- Tiến trình phụ gọi `sysmem.follow_app()` để tắt theo app; nhóm tiến trình tự đóng khi rảnh.
 
 ### Bản Lite (`autoedit/portable.py`, `tools/dong_goi_lite.py`)
 

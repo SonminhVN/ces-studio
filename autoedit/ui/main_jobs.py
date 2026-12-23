@@ -11,7 +11,7 @@ from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
 from autoedit.design import compose
-from autoedit import paths
+from autoedit import disk, paths, sysmem
 from autoedit.engine import flicker, retouch, watermark
 from autoedit.ui.culling.photo_ops import steady
 from autoedit.library import cull, exporter, pipeline
@@ -132,7 +132,7 @@ class JobsMixin:
         self._act_kick()
         self.n_analyzing += 1
         self.measure_face_gpu()
-        fut = self.pool.submit(pipeline.analyze_job, it.path, self.cfg)
+        fut = self.pool.submit(pipeline.analyze_job, it.path, self.cfg, mb=pipeline.ANALYZE_MB)
         path = it.path
         self.__dict__.setdefault("_an_futs", {})[path] = fut
 
@@ -638,12 +638,14 @@ class JobsMixin:
                 if dlg.wasCanceled():                      # ảnh chưa tới lượt vẫn nguyên chỗ cũ
                     break
                 for p in [it.path] + mates[it.path]:
+                    if not disk.released(p):              # chương trình khác đang mở: để nguyên, không chép ra bản thừa
+                        break
                     r = QFile.moveToTrash(p)
                     ok = r[0] if isinstance(r, tuple) else bool(r)
                     if not ok and os.path.exists(p):
                         try:        # ổ không có Thùng rác (ổ mạng, USB...): chuyển vào thư mục dự phòng
                             os.makedirs(spare, exist_ok=True)
-                            shutil.move(p, exporter.unique_path(os.path.join(spare, os.path.basename(p))))
+                            disk.patient(shutil.move, p, exporter.unique_path(os.path.join(spare, os.path.basename(p))))
                             fallback.append(p)
                         except OSError:
                             break                          # ảnh không xoá được thì file đi kèm cũng để nguyên
@@ -661,7 +663,7 @@ class JobsMixin:
         self.statusBar().showMessage(f"Đã {verb} {len(done)} ảnh {which}", 6000)
         if failed:
             QMessageBox.warning(win, title, f"{len(failed)} ảnh không chuyển được vào Thùng rác "
-                                f"(file đang mở hoặc ổ không có Thùng rác), vd: {failed[0].name}")
+                                f"(chương trình khác đang mở file, hoặc ổ không có Thùng rác), vd: {failed[0].name}")
 
     def remove_items(self, items, ignore=False):
         if not items:
@@ -823,14 +825,17 @@ class JobsMixin:
                                   "after": es["after"], "app": es["app_path"], "ftp": es["ftp"], "beep": es["beep"]}
         if force and es["retouch_on"] and es["use_edit"]:
             self.log(f"Retouch khi xuất: {retouch.export_summary(es)}")
-        for it, dst in plan:
-            job = self.make_job(it, es, opts, dst)
+        jobs = [(it, dst, self.make_job(it, es, opts, dst)) for it, dst in plan]
+        cost = [pipeline.export_cost(job, it.width or 6000, it.height or 4000) for it, _dst, job in jobs]
+        side_by_side = self.pool.fit(max(cost), len(jobs))
+        for (it, _dst, job), mb in zip(jobs, cost):
+            job["threads"] = max(1, self.pool.workers // side_by_side)       # ít ảnh một lúc: mỗi ảnh được nhiều nhân hơn
             it.extra.pop("stale", None)
             it.status = "exporting"
             it.extra["last_opts"] = opts
             self.n_exporting += 1
             self.model.changed(it.path)
-            fut = self.pool.submit(pipeline.export_job, job)
+            fut = self.pool.submit(pipeline.export_job, job, mb=mb)
             path = it.path
 
             futs[path] = fut
@@ -842,7 +847,7 @@ class JobsMixin:
                 try:
                     self.bridge.exported.emit(path, f.result(), "")
                 except Exception as e:  # noqa: BLE001
-                    self.bridge.exported.emit(path, None, f"{type(e).__name__}: {e}")
+                    self.bridge.exported.emit(path, None, sysmem.explain(e))
             fut.add_done_callback(done)
 
     @steady

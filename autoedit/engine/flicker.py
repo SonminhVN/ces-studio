@@ -589,8 +589,8 @@ def curve(fix, u):
     return out
 
 
-def apply(rgb, edit):
-    """Khử nháy theo edit["flicker"]. Vùng cháy sáng giữ nguyên trắng, không ngả màu."""
+def apply(rgb, edit, own=False):
+    """Khử nháy theo edit["flicker"]. Vùng cháy sáng giữ nguyên trắng, không ngả màu. own: được ghi đè lên rgb."""
     if not active(edit):
         return rgb
     fix, k = edit["flicker"], edit["flicker_amt"] / 100.0
@@ -606,7 +606,7 @@ def apply(rgb, edit):
     if area is not None:
         area = cv2.transpose(area) if ax else area
         sx, sy = area.shape[1] / w, area.shape[0] / h
-    out = np.empty_like(rgb, np.float32)
+    out = rgb if own and rgb.dtype == np.float32 and rgb.flags.writeable and rgb.flags.c_contiguous else np.empty_like(rgb, np.float32)
 
     def part(tops):                                       # từng dải, dùng lại bộ đệm: ảnh 24 MP không tốn thêm bộ nhớ
         x, t, idx, g = (np.empty((STRIP, w, 3), d) for d in (np.float32, np.float32, np.uint16, np.float32))

@@ -24,13 +24,14 @@ import numpy as np
 from PySide6.QtCore import QThreadPool, QTimer, Qt
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMenuBar, QMessageBox, QSplitter, QVBoxLayout, QWidget
 
+from autoedit import sysmem
 from autoedit.design import compose as cp
 from autoedit.engine import core, develop, smartdn
 from autoedit.library import pipeline
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.common.widgets import film_strip
 from autoedit.ui.edit.canvas import PsCanvas
-from autoedit.ui.edit.consts import HIST_BYTES, HIST_MAX, PHOTO_SIDE
+from autoedit.ui.edit.consts import HIST_MAX, PHOTO_SIDE
 from autoedit.ui.edit.paint import PAINT_TOOLS
 from autoedit.ui.edit.controls import PS_CSS, TextLine
 from autoedit.ui.edit.layers_panel import LayersPanel
@@ -426,9 +427,10 @@ class EditModule(LayerOpsMixin, TransformMixin, SelectionPaintMixin, SelectOpsMi
         """Ảnh chính ở độ phân giải gốc (cho xuất PSD / rasterize)."""
         auto, target, cam, crop, edit, _ = self._photo_params(it)
         rgb, _exif, _icc = core.load_image(it.path, headroom=True)
-        rgb = smartdn.apply(rgb, it.path, develop.effective(edit))       # như bản xem trước: có Smart Denoise thì dùng luôn
-        out = pipeline.render_stages(rgb, edit, auto, target, self.main.cfg, crop, nr_scale=1.0, px_scale=1.0,
-                                     seed=pipeline.seed_of(it.path), logo=False, cam=cam)["out"]
+        hold = [smartdn.apply(rgb, it.path, develop.effective(edit), own=True)]     # có Smart Denoise thì dùng luôn, như bản xem trước
+        del rgb
+        out = pipeline.render_stages(hold, edit, auto, target, self.main.cfg, crop, nr_scale=1.0, px_scale=1.0,
+                                     seed=pipeline.seed_of(it.path), logo=False, cam=cam, own=True)["out"]
         return np.ascontiguousarray(np.clip(out, 0, 1).astype(np.float32))
 
     # ============================================================ trạng thái
@@ -536,7 +538,8 @@ class EditModule(LayerOpsMixin, TransformMixin, SelectionPaintMixin, SelectOpsMi
             del self.history[self.hidx + 1:]
             self.history.append(snap)
             self.hist_src = min(self.hist_src, len(self.history) - 1)
-            while len(self.history) > 3 and (len(self.history) > HIST_MAX or self._hist_bytes() > HIST_BYTES):
+            most = sysmem.share(.08, 200, 1300) * 1e6               # RAM tối đa cho pixel trong History
+            while len(self.history) > 3 and (len(self.history) > HIST_MAX or self._hist_bytes() > most):
                 i = 1 if self.hist_src != 1 else 2          # giữ bước đầu và bước đang làm nguồn cho History Brush
                 self.history.pop(i)
                 self.hist_src -= self.hist_src > i

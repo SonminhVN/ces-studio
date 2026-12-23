@@ -1,4 +1,4 @@
-# CES Studio 1.3.2: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.3.3: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -11,6 +11,11 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 ## Có gì mới trong bản này
 
 Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mục Releases trên GitHub.
+
+**1.3.3**
+- **Sửa lỗi hết bộ nhớ khi xuất nhiều ảnh.** Mỗi ảnh tốn ít RAM hơn 2 đến 4 lần, app tự tính số ảnh làm cùng lúc theo RAM còn trống. Máy 4 GB RAM dùng được.
+- ⚙ Cài đặt → *Hiệu năng* có thêm **Giới hạn RAM cho app** và **Cache trên ổ đĩa** (chọn thư mục, dung lượng tối đa).
+- Xuất TIFF, PNG 16 bit giữ thông tin máy ảnh; caption và bản quyền ghi được vào mọi định dạng.
 
 **1.3.2**
 - **Ingest từ máy chủ FTP**: cửa sổ Ingest có thêm nguồn **Máy chủ FTP**, nối xong chọn thư mục có ảnh trên cây thư mục (xem mục *Ingest (chép ảnh từ thẻ nhớ)*).
@@ -630,7 +635,7 @@ Khử nhiễu ảnh ISO cao như Denoise của Lightroom, nhưng dùng được 
 
 **Nên biết:**
 - Xuất ảnh khi chưa khử xong: app tự khử nốt rồi mới xuất.
-- Kết quả lưu ở `.autoedit/denoise` cạnh ảnh, nên mở lại không phải chạy lại. Ảnh gốc không bị sửa. Muốn lấy lại chỗ trống thì xoá thư mục đó, app sẽ chạy lại khi cần.
+- Kết quả lưu ở `.autoedit/denoise` cạnh ảnh, nên mở lại không phải chạy lại. Ảnh gốc không bị sửa. Muốn cất ở ổ khác, đặt dung lượng tối đa (mặc định 10 GB) hoặc xoá bớt: ⚙ Cài đặt → *Hiệu năng* → **Cache trên ổ đĩa**. Ảnh nào cần thì app khử lại.
 - App dùng card đồ hoạ (DirectML, Windows) nếu chạy nhanh hơn CPU, tắt ở ⚙ Cài đặt. Nhật ký ghi rõ đang chạy bằng gì và mất bao nhiêu giây mỗi ảnh. Máy không có card rời thì ảnh 24 MP mất vài phút.
 - AI dựng lại cạnh dựa trên những gì còn trong ảnh. Chữ rất nhỏ đã nhoè hẳn có thể ra hình dạng không đúng: giảm **Phục hồi nét** hoặc **Mức khử** nếu gặp.
 
@@ -1051,13 +1056,14 @@ Mở bằng **Ctrl+,**, nút **Cài đặt** ở cột trái hoặc menu Edit. R
 | **Preset** | Preset tự áp cho ảnh mới, và **preset riêng cho từng máy ảnh**; mở thư mục chứa preset |
 | **Tự động** | Mức của Auto màu (theo độ sáng, khử ám màu, căn mặt, khớp dải màu, màu da), Auto crop (tỉ lệ, giữ ít nhất bao nhiêu diện tích), logo (file, vị trí, cỡ) |
 | **Mở app ngoài** | Ứng dụng mở bằng Ctrl+Alt+E, định dạng gửi đi (JPEG, TIFF, PNG 8 / 16 bit, file gốc), không gian màu, ppi, tên file, xếp chung stack |
-| **File** | Thư mục xuất mặc định; quy tắc tên file (thay ký tự cấm, thay khoảng trắng, **bỏ dấu tiếng Việt**) dùng chung cho xuất, đổi tên và Ingest; dung lượng bản khử nhiễu đã tính và nút xoá |
+| **File** | Thư mục xuất mặc định; quy tắc tên file (thay ký tự cấm, thay khoảng trắng, **bỏ dấu tiếng Việt**) dùng chung cho xuất, đổi tên và Ingest |
 | **Giao diện** | Cỡ chữ và nút (80–150 %); màu nền quanh ảnh, nền toàn màn hình; màu và mức che của Lights Out; dấu, sao, thông tin trên dải phim; cách phóng to khi nhấp; thẻ mô tả khi rê chuột |
-| **Hiệu năng** | GPU tự động / bật / tắt, tên card đang thấy, GPU cho Smart Denoise, GPU cho dò mặt (kèm kết quả đo), **Thông tin hệ thống** (chép được, dùng khi báo lỗi); số tiến trình; số ảnh nhỏ giữ trong bộ nhớ; số R G B dưới con trỏ; xem thử khi rê chuột |
+| **Hiệu năng** | GPU tự động / bật / tắt, tên card đang thấy, GPU cho Smart Denoise, GPU cho dò mặt (kèm kết quả đo), **Thông tin hệ thống** (chép được, dùng khi báo lỗi); **giới hạn RAM cho app**, số tiến trình chạy cùng lúc; **thư mục cache và dung lượng tối đa**, nút xoá cache; số ảnh nhỏ giữ trong bộ nhớ; số R G B dưới con trỏ; xem thử khi rê chuột |
 | **Màn hình** | Mở app và cửa sổ xem ảnh lớn ở màn hình nào, có toàn màn hình không |
 | **Mạng** | Proxy (theo Windows, không dùng, tự nhập); FTP chờ bao lâu, thử lại mấy lần; mở cài đặt máy chủ gửi và nhận |
 
 - Định dạng, chất lượng JPG và cỡ ảnh xuất đặt ở tab **Export**.
+- **Giới hạn RAM**: nên để *Tự động*. Máy yếu hoặc phải mở thêm app khác thì chọn một mức, ví dụ máy 8 GB chọn 4 GB. Mức này tính cả giao diện lẫn các tiến trình chạy nền. Mức càng thấp thì xuất càng ít ảnh cùng lúc, chậm hơn nhưng không treo máy. App giữ mức này bằng cách tự tính trước, nên lúc cao điểm có thể vượt chút ít.
 - Auto màu không cần ảnh mẫu: số đo mặc định nằm sẵn trong app. Muốn theo ảnh của bạn thì tạo **Preset màu**.
 - Mọi cài đặt lưu trong `config.json` cạnh app. Trạng thái lọc (Tag, sao, crop, đã xuất, đã upload) lưu ở `<thư mục ảnh>/.autoedit/catalog.json`, tắt app rồi mở lại vẫn còn nguyên.
 

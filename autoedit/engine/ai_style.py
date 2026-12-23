@@ -19,6 +19,7 @@ import time
 
 import numpy as np
 
+from autoedit import disk
 from autoedit.paths import read_json
 
 KEYS = ("med", "p25", "p75", "p995", "p005", "C", "face")
@@ -66,7 +67,7 @@ class StyleMemory:
         tmp = self.path + ".part"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, ensure_ascii=False)
-        os.replace(tmp, self.path)
+        disk.replace(tmp, self.path)
 
     def export(self, path):
         with open(path, "w", encoding="utf-8") as f:

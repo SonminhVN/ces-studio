@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-from autoedit import paths
+from autoedit import disk, paths
 from autoedit.engine import native, raw
 
 STATS_SIZE = 900          # cạnh dài khi đo thống kê (cho nhanh)
@@ -65,7 +65,7 @@ DEFAULT_CONFIG = {
              "group_off": True, "stack": True},
     "app": {"incoming": "", "output": "", "ref": "", "preset": "", "mode": "partial",
             "auto_crop": True, "auto_color": False, "auto_logo": True, "export_on_tag": False,
-            "auto_ftp": False, "workers": 0, "thumb_size": 180,
+            "auto_ftp": False, "workers": 0, "ram_limit": 0, "cache_dir": "", "cache_gb": 10, "thumb_size": 180,
             "tours_on": True, "tours_seen": []},          # hướng dẫn trực quan cho người mới (đã xem module nào)
     "ftp": {"host": "", "port": 21, "user": "", "password": "", "remote_dir": "/", "tls": False,
             "passive": True, "timeout": 30},
@@ -140,25 +140,34 @@ def is_truncated(path: str) -> bool:
     return b"\xff\xd9" not in tail
 
 
-def load_image(path: str, headroom=False):
+def load_image(path: str, headroom=False, fit=None):
     """Đọc ảnh, xoay đúng chiều theo EXIF. Trả về (rgb float32, exif bytes, icc).
-    RAW: giải mã thật; headroom=True giữ cả phần vùng sáng lớn hơn 1 (pipeline tự xử lý)."""
+    RAW: giải mã thật; headroom=True giữ cả phần vùng sáng lớn hơn 1 (pipeline tự xử lý).
+    fit(rộng, cao) -> cỡ cần: thu nhỏ ngay từ bản 8 bit (không áp dụng cho RAW), trả thêm cỡ gốc."""
     if raw.is_raw(path):
         ex = raw.Header(path).getexif()
         ex[0x0112] = 1
         rgb = raw.develop(path)
-        return (rgb if headroom else np.minimum(rgb, 1)), ex.tobytes(), None
-    im = Image.open(path)
-    icc = im.info.get("icc_profile")
-    exif = None
-    try:
-        ex = im.getexif() if "exif" in im.info else None
-        if ex:
-            ex[0x0112] = 1  # orientation đã áp dụng
-            exif = ex.tobytes()
-    except Exception:
+        rgb = rgb if headroom else np.minimum(rgb, 1)
+        return (rgb, ex.tobytes(), None) + ((rgb.shape[1::-1],) if fit else ())
+    with Image.open(path) as im:
+        icc = im.info.get("icc_profile")
         exif = None
-    return to_float(load_u8(path)), exif, icc
+        try:
+            ex = im.getexif() if "exif" in im.info else None
+            if ex:
+                ex[0x0112] = 1  # orientation đã áp dụng
+                exif = ex.tobytes()
+        except Exception:
+            exif = None
+    u8 = load_u8(path)
+    if fit is None:
+        return to_float(u8), exif, icc
+    size = u8.shape[1::-1]
+    out = native.area(u8, *fit(*size))
+    if out is None:
+        out = cv2.resize(np.asarray(u8, np.float32) / 255.0, fit(*size), interpolation=cv2.INTER_AREA)
+    return out, exif, icc, size
 
 
 def save_image(path: str, rgb: np.ndarray, quality=95, exif=None, icc=None):
@@ -171,7 +180,7 @@ def save_image(path: str, rgb: np.ndarray, quality=95, exif=None, icc=None):
         kw["icc_profile"] = icc
     tmp = path + ".part"
     im.save(tmp, format="JPEG", **kw)
-    os.replace(tmp, path)
+    disk.replace(tmp, path)
 
 
 def fast_load(path, max_side=None):
@@ -625,7 +634,8 @@ _logo_cache = {}
 
 def _load_logo(path):
     if path not in _logo_cache:
-        im = Image.open(path).convert("RGBA")
+        with Image.open(path) as im:
+            im = im.convert("RGBA")
         _logo_cache[path] = np.asarray(im, dtype=np.float32) / 255.0
     return _logo_cache[path]
 
@@ -642,7 +652,7 @@ def logo_box(img_shape, logo_shape, cfg):
     return x, y, lw, lh
 
 
-def apply_logo(rgb, cfg):
+def apply_logo(rgb, cfg, own=False):
     path = cfg.get("path")
     if not path or not os.path.exists(path):
         return rgb, {}
@@ -659,7 +669,7 @@ def apply_logo(rgb, cfg):
             x, y, lw, lh = logo_box(rgb.shape, logo.shape, cfg)
     lg = cv2.resize(logo, (lw, lh), interpolation=cv2.INTER_AREA if lw < logo.shape[1] else cv2.INTER_CUBIC)
     alpha = np.clip(lg[..., 3:4] * float(cfg.get("opacity", 1.0)), 0, 1)
-    out = rgb.copy()
+    out = rgb if own else rgb.copy()
     roi = out[y:y + lh, x:x + lw]
     # chỉ phần nằm trong ảnh
     lg = lg[:roi.shape[0], :roi.shape[1]]

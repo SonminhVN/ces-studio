@@ -21,6 +21,7 @@ from itertools import count
 import cv2
 import numpy as np
 
+from autoedit import disk
 from autoedit.design import filters as flt
 from autoedit.design import psd as psdlib
 from autoedit.design import psd_adjust
@@ -1564,7 +1565,7 @@ def save(doc, path, cache=True):
         z.writestr("doc.json", json.dumps(meta, ensure_ascii=False))
         for fn, b in files.items():
             z.writestr(fn, b)
-    os.replace(tmp, path)
+    disk.replace(tmp, path)
     for k in set(_PNG_CACHE) - used:
         _PNG_CACHE.pop(k, None)
 

@@ -127,8 +127,8 @@ def resolve_font(family, style, size):
 # ------------------------------------------------------------------ dựng watermark (RGBA float 0..1)
 @functools.lru_cache(maxsize=8)
 def _load_graphic(path, mtime):
-    im = Image.open(path)
-    im = im.convert("RGBA")
+    with Image.open(path) as im:
+        im = im.convert("RGBA")
     return np.asarray(im, np.float32) / 255.0
 
 
@@ -214,7 +214,7 @@ def place(img_w, img_h, mark_w, mark_h, spec):
     return int(round(x)), int(round(y)), w, h
 
 
-def apply(rgb, spec, logo_path=None):
+def apply(rgb, spec, logo_path=None, own=False):
     """Gắn watermark lên rgb (float 0..1). -> (ảnh mới, (x, y, w, h)) hoặc (rgb, None) nếu không có gì."""
     mark = build_mark(spec, logo_path)
     if mark is None:
@@ -229,7 +229,7 @@ def apply(rgb, spec, logo_path=None):
         return rgb, (x, y, w, h)
     part = mk[y0 - y:y1 - y, x0 - x:x1 - x]
     alpha = part[..., 3:4] * (s["opacity"] / 100.0)
-    out = rgb.copy()
+    out = rgb if own else rgb.copy()
     roi = out[y0:y1, x0:x1]
     out[y0:y1, x0:x1] = roi * (1 - alpha) + part[..., :3] * alpha
     return out, (x, y, w, h)

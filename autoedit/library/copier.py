@@ -7,6 +7,8 @@ import os
 import shutil
 import threading
 
+from autoedit import disk
+
 _LOCK = threading.Condition()         # nhiều luồng cùng chép vào một thư mục: không chọn trùng tên
 _BUSY = set()                         # file đích đang được ghi: ảnh khác cùng tên đợi ghi xong rồi mới so
 
@@ -68,7 +70,7 @@ def copy(src, folder, name=None, existing="both", before=None, data=None, move=F
                 shutil.copystat(src, tmp)
             if before is not None:
                 before(out)
-            os.replace(tmp, out)
+            disk.replace(tmp, out)
         except OSError:
             if os.path.exists(tmp):
                 os.remove(tmp)

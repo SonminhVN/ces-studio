@@ -13,7 +13,7 @@ Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao tron
 | Tab | Culling, Develop, Edit, Retouch, Export | Culling, Develop, Export |
 | Nơi lưu cài đặt | Thư mục cài trên máy | Cạnh file chạy, đi theo USB |
 
-Cần Windows 10 hoặc 11, 64 bit. File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**. Cài đè bản mới lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
+Cần Windows 10 hoặc 11, 64 bit, RAM từ 4 GB (nên có 8 GB trở lên). File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**. Cài đè bản mới lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
 
 Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling để học trên ảnh demo. Rê chuột lên một công cụ rồi để yên để xem nó làm gì.
 
@@ -75,6 +75,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 
 - 9 thẻ, xếp như Preferences của Lightroom: khởi động và âm báo, preset theo từng máy ảnh, mức tự động, app mở ngoài, quy tắc tên file, giao diện, GPU, màn hình thứ hai, mạng.
 - GPU được đo thử ở lần chạy đầu và chỉ bật khi nhanh hơn CPU.
+- Giới hạn RAM cho app theo từng máy; chọn thư mục cache và dung lượng tối đa.
 
 ## Phím hay dùng
 
@@ -108,6 +109,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.3.3** | Hết lỗi tràn bộ nhớ khi xuất nhiều ảnh, chạy được trên máy 4 GB RAM, chọn giới hạn RAM và nơi đặt cache |
 | **1.3.2** | Ingest lấy ảnh thẳng từ máy chủ FTP, chọn thư mục trên cây |
 | **1.3.1** | AI Auto Tone nhanh gần 3 lần, phân tích nhanh hơn, dò mặt chạy được bằng GPU |
 | **1.3.0** | Ingest tự nhận thẻ nhớ, nhận ảnh từ máy chủ FTP, chụp nối máy, menu riêng cho Develop, cửa sổ Cài đặt 9 thẻ |

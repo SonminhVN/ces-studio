@@ -19,6 +19,7 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
+from autoedit import disk
 from autoedit.engine import icc
 from autoedit.paths import APP_ROOT
 
@@ -106,7 +107,7 @@ def save(lut):
         os.makedirs(DIR, exist_ok=True)
         with open(_path(k) + ".tmp", "wb") as f:
             np.savez_compressed(f, table=lut.table, amount=[lut.lo, lut.hi], name=lut.name)
-        os.replace(_path(k) + ".tmp", _path(k))
+        disk.replace(_path(k) + ".tmp", _path(k))
     return k
 
 

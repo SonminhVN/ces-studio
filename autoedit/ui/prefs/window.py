@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
@@ -9,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTabWidget, QVBoxLayout,
                                QWidget)
 
-from autoedit import LITE
+from autoedit import LITE, sysmem
 from autoedit.engine import accel
 from autoedit.engine import colorprofile as cp
 from autoedit.library import naming
@@ -30,6 +31,9 @@ def note(text):
     lab.setWordWrap(True)
     lab.setStyleSheet("color:#9a9a9a")
     return lab
+
+
+RAM_STEPS = (1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536)       # MB
 
 
 class Section(QGroupBox):
@@ -168,14 +172,15 @@ class PrefsDialog(QDialog):
         b.clicked.connect(lambda: fn())
         return b
 
-    def path_row(self, sec, label, path, kind, default=""):
+    def path_row(self, sec, label, path, kind, default="", clear=""):
+        """clear: chữ trên nút trả ô về trống."""
         e = self.bind(QLineEdit(), path, default)
 
         def pick():
             p = QFileDialog.getExistingDirectory(self, label, e.text()) if kind == "dir" else QFileDialog.getOpenFileName(self, label, e.text(), kind)[0]
             if p:
                 e.setText(os.path.normpath(p))
-        sec.row(label, e, self.button("Chọn...", pick))
+        sec.row(label, e, self.button("Chọn...", pick), *([self.button(clear, e.clear)] if clear else []))
         return e
 
     def changes(self):
@@ -336,15 +341,32 @@ class PrefsDialog(QDialog):
             sig.connect(sync)
         sync()
         s = Section("Dữ liệu app cất trong thư mục ảnh", p)
-        self.l_cache = QLabel()
-        s.row("Bản khử nhiễu đã tính", self.l_cache, self.button("Xoá", self._purge, "Xoá các bản khử nhiễu của thư mục đang mở. Ảnh, sao, chỉnh màu giữ "
-                                                                                       "nguyên; ảnh nào cần thì app tính lại"))
         s.wide(note("Sao, nhãn, chỉnh màu, thiết kế nằm trong thư mục con .autoedit của từng thư mục ảnh. Chép cả thư mục sang máy khác là mang theo đủ."))
+
+    def _cache(self, p):
+        s = Section("Cache trên ổ đĩa (bản khử nhiễu đã tính)", p)
+        e = self.path_row(s, "Thư mục cache", "app.cache_dir", "dir", clear="Cạnh ảnh")
+        e.setPlaceholderText("Cạnh ảnh, trong thư mục .autoedit (mặc định)")
+        gb = s.row("Dung lượng tối đa", self.spin(0, 4000, "app.cache_gb", 10, suffix=" GB", special="Không giới hạn"),
+                   note("vượt mức thì xoá bản cũ nhất trước, mỗi ảnh khoảng 3 MB"))
+        gb.setMinimumWidth(150)
+        self.l_cache = QLabel()
+        s.row("Đang dùng", self.l_cache, self.button("Xoá cache", self._purge, "Chỉ xoá bản khử nhiễu. Ảnh, sao, chỉnh màu giữ nguyên; ảnh nào cần thì app tính lại"))
+        s.wide(note("Nên chọn ổ SSD còn trống nhiều. App chỉ ghi và xoá trong thư mục con CES Studio Cache ở nơi bạn chọn. Đổi nơi đặt thì các bản đã tính "
+                    "được chuyển theo. Để cạnh ảnh thì chép thư mục ảnh sang máy khác là mang theo luôn."))
+        e.textChanged.connect(self._cache_size)
         self._cache_size()
 
-    def _cache_size(self):
+    def _cache_size(self, *_):
         n, size = ops.cache_info(self.main)
-        self.l_cache.setText(f"{n} ảnh, {size / 1e6:,.0f} MB".replace(",", ".") if n else "Không có")
+        vn = lambda x: f"{x:.1f}".replace(".", ",")
+        text = f"{n} ảnh, {vn(size / 1e9)} GB" if size >= 1e9 else f"{n} ảnh, {size / 1e6:.0f} MB" if n else "Chưa có gì"
+        at = dict((path, read()) for path, read, _old in self.binds).get("app.cache_dir") or (self.main.catalog.folder if self.main.catalog else "")
+        try:
+            text += f"; ổ này còn trống {vn(shutil.disk_usage(at).free / 1e9)} GB" if at else ""
+        except OSError:
+            text += "; không mở được thư mục đã chọn"
+        self.l_cache.setText(text)
 
     def _purge(self):
         ops.purge_cache(self.main)
@@ -387,11 +409,30 @@ class PrefsDialog(QDialog):
                              "App tự đo cả hai trên máy này, chỉ dùng GPU nếu có lợi. Bỏ tick rồi tick lại để đo lần nữa"))
         s.row("", note("Dò mặt: " + self._face_note(a)))
         s.row("", self.button("Thông tin hệ thống...", self._info))
-        s = Section("Xử lý", p)
-        s.row("Số tiến trình chạy cùng lúc", self.spin(0, 64, "app.workers", 0, special="Tự động"),
-              note(f"máy có {os.cpu_count() or 1} luồng; có tác dụng khi mở lại app"))
+        s = Section("Bộ nhớ (RAM)", p)
+        total, free = sysmem.read()
+        lim = s.row("Giới hạn RAM cho app", self.combo([(0, "Tự động (nên dùng)")] + [(g, f"{g / 1024:g} GB".replace(".", ",")) for g in RAM_STEPS
+                                                                                     if g < total - 512], "app.ram_limit", 0),
+                    tip="Tự động: app xem RAM trống của máy rồi quyết định làm bao nhiêu ảnh cùng lúc.\nĐặt một mức: tính cả giao diện lẫn các tiến trình "
+                        "chạy nền. Mức thấp thì xuất chậm hơn, bù lại máy còn chỗ cho app khác")
+        num = s.row("Số tiến trình chạy cùng lúc", self.spin(0, 64, "app.workers", 0, special="Tự động"),
+                    note(f"máy có {os.cpu_count() or 1} luồng"))
+        s.row("", note("Máy có {} GB, đang trống {} GB. App đang dùng {} GB.".format(
+            *(f"{mb / 1024:.1f}".replace(".", ",") for mb in (total, free, sysmem.used())))))
+        says = s.row("", note(""))
+
+        def effect(*_):
+            old, sysmem.LIMIT = sysmem.LIMIT, int(lim.currentData() or 0)
+            n = num.value() or sysmem.workers(os.cpu_count() or 2)
+            sysmem.LIMIT = old
+            says.setText(f"Với thiết lập này: phân tích và xuất tối đa {n} ảnh cùng lúc. Khi RAM gần hết, app tự làm ít ảnh lại và bỏ bớt ảnh giữ "
+                         "sẵn, không để treo máy.")
+        lim.currentIndexChanged.connect(effect)
+        num.valueChanged.connect(effect)
+        effect()
         s.row("Ảnh nhỏ giữ trong bộ nhớ", self.combo([(1000, "1.000 ảnh"), (3000, "3.000 ảnh (mặc định)"), (6000, "6.000 ảnh"), (12000, "12.000 ảnh")],
                                                      "prefs.thumb_count"), tip="Nhiều hơn: cuộn thư mục lớn mượt hơn, tốn RAM hơn")
+        self._cache(p)
         s = Section("Develop", p)
         s.row("", self.check("Hiện số R G B dưới con trỏ ở histogram", "prefs.hist_rgb"))
         s.row("", self.check("Xem thử preset, snapshot, history khi rê chuột", "prefs.hover_preview", tip="Hiện ở ô Navigator. Tắt nếu máy yếu"))

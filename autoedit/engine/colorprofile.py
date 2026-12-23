@@ -20,6 +20,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from autoedit import disk
 from autoedit.engine import core, develop
 
 N_BINS = 12
@@ -271,7 +272,7 @@ def save_preset(d, preset, thumb_rgb=None):
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(preset, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, p)
+    disk.replace(tmp, p)
     if thumb_rgb is not None:
         im = Image.fromarray((np.clip(core.resize_long(thumb_rgb, 320), 0, 1) * 255).astype(np.uint8))
         im.save(os.path.splitext(p)[0] + ".jpg", quality=85)
@@ -301,7 +302,7 @@ def rename_preset(d, old, new):
     pr["name"] = new
     save_preset(d, pr)
     if os.path.exists(thumb):
-        os.replace(thumb, os.path.splitext(preset_path(d, new))[0] + ".jpg")
+        disk.replace(thumb, os.path.splitext(preset_path(d, new))[0] + ".jpg")
     if safe_name(old) != safe_name(new):
         os.remove(preset_path(d, old))
     return True
@@ -356,7 +357,7 @@ def save_cameras(d, data):
     p = os.path.join(d, "cameras.json")
     with open(p + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
-    os.replace(p + ".tmp", p)
+    disk.replace(p + ".tmp", p)
 
 
 def camera_matrix(data, camera):

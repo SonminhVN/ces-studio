@@ -5,6 +5,8 @@ import os
 import urllib.error
 import urllib.request
 
+from autoedit import disk
+
 LIMIT = 200 << 20
 SCHEMES = ("https",)
 AGENT = "Mozilla/5.0 (compatible; preset-downloader)"
@@ -51,7 +53,7 @@ def fetch(url, dest, progress=None, stop=lambda: False, timeout=30, limit=LIMIT)
                     progress(n, total)
             if total and n < total:
                 raise ConnectionError("đứt giữa chừng")
-        os.replace(part, dest)
+        disk.replace(part, dest)
         ok = True
         return True
     finally:

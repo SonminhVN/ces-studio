@@ -147,6 +147,64 @@ def _raw():
     return "LibRaw " + ".".join(map(str, rawpy.libraw_version))
 
 
+HELPER = """import multiprocessing as mp, os, sys, time
+sys.path.insert(0, sys.argv[1])
+def wait():
+    from autoedit import sysmem
+    sysmem.follow_app()
+    time.sleep(120)
+if __name__ == "__main__":
+    p = mp.get_context("spawn").Process(target=wait)
+    p.start()
+    print(p.pid, flush=True)
+    time.sleep(120)
+"""
+
+
+@step("RAM, file đang bận, tiến trình phụ")
+def _machine():
+    """Ba việc khác nhau giữa Windows và Linux: đọc RAM, thay file đang có ai mở, tiến trình phụ tự thoát khi app bị tắt ngang."""
+    import subprocess
+    import threading
+    from autoedit import disk, sysmem
+    total, free = sysmem.read()
+    assert (total, free) != (8192, 4096) and total > 1000 and 0 < free <= total and sysmem.used() > 5, (total, free, sysmem.used())
+
+    def alive(pid):
+        try:
+            return sysmem._private(pid) > 0
+        except OSError:
+            return False
+    with tempfile.TemporaryDirectory() as d:
+        a, b = os.path.join(d, "mới.jpg"), os.path.join(d, "Ảnh cũ.jpg")
+        for p, text in ((a, "2"), (b, "1")):
+            with open(p, "w") as f:
+                f.write(text)
+        held = open(b)                                           # noqa: SIM115 - giữ file đích một lúc như phần mềm diệt virus
+        threading.Timer(.3, held.close).start()
+        disk.replace(a, b)
+        with open(b) as f:
+            assert f.read() == "2"
+        script = os.path.join(d, "phu.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(HELPER)
+        app = subprocess.Popen([sys.executable, script, ROOT], stdout=subprocess.PIPE, text=True)
+        pid = int(app.stdout.readline())
+        end = time.time() + 20
+        while time.time() < end and not alive(pid):
+            time.sleep(.1)
+        time.sleep(3)                                            # tiến trình phụ nạp xong và bắt đầu theo dõi app
+        assert alive(pid), "tiến trình phụ không chạy"
+        app.kill()
+        app.wait()
+        app.stdout.close()
+        end = time.time() + 10
+        while time.time() < end and alive(pid):
+            time.sleep(.1)
+        assert not alive(pid), "tiến trình phụ còn nằm lại sau khi app bị tắt"
+    return f"{total} MB, trống {free} MB; app này dùng {sysmem.used()} MB"
+
+
 @step("Phiên bản ghi khớp nhau")
 def _version():
     from autoedit import APP_VERSION

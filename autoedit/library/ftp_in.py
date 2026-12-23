@@ -17,6 +17,7 @@ import time
 import zlib
 from dataclasses import dataclass
 
+from autoedit import disk
 from autoedit.library import cards, ftpup, naming
 from autoedit.library.catalog import EXTS
 
@@ -425,7 +426,7 @@ class Puller(threading.Thread):
                     return out
                 k += 1
                 out = f"{base}_{k}{ext}"
-            os.replace(part, out)                            # ảnh cùng tên máy chủ vừa thay bản mới: cập nhật bản đã tải
+            disk.replace(part, out)                            # ảnh cùng tên máy chủ vừa thay bản mới: cập nhật bản đã tải
         return out
 
 
@@ -476,4 +477,4 @@ def save_seen(path, seen, limit=100_000):
     rows = list(seen.items())[-limit:]
     with open(path + ".part", "w", encoding="utf-8") as f:
         f.writelines(f"{k}\t{v}\n" for k, v in rows if "\n" not in k)
-    os.replace(path + ".part", path)
+    disk.replace(path + ".part", path)

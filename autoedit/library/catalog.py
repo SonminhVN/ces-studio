@@ -18,6 +18,7 @@ from datetime import datetime
 
 from PIL import Image
 
+from autoedit import disk
 from autoedit.engine import native, raw
 from autoedit.paths import read_json
 
@@ -400,4 +401,4 @@ def _write(path, text):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
-    os.replace(tmp, path)
+    disk.replace(tmp, path)

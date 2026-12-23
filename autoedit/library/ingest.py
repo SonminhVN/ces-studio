@@ -14,7 +14,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
 
-from autoedit import paths
+from autoedit import disk, paths
 from autoedit.engine import raw
 from autoedit.library import copier, ftp_in, iptc, naming
 from autoedit.library.catalog import EXTS, read_metas
@@ -336,7 +336,7 @@ class Job:
             self.pool.fetch(p, out + ".part", size, step)
             if t:
                 os.utime(out + ".part", (t, t))
-            os.replace(out + ".part", out)
+            disk.replace(out + ".part", out)
             files.append((out, size, t or time.time()))
         here = replace(shot, files=files, time=0.0)
         read_times([here])

@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from autoedit import sysmem
 from autoedit.engine import accel, ai_tone, autocrop, colormatch, colorprofile, core, develop, devlocal, flicker, retouch, smartdn, watermark
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
@@ -18,11 +19,13 @@ from autoedit.library import cull, exporter, iptc
 from autoedit.ai import faceai, people
 
 ANALYZE_SIDE = 1500
+ANALYZE_MB = 350               # RAM một lượt phân tích cần thêm lúc cao nhất
 
 
 def worker_init():
     """Tiến trình phân tích / xuất chạy ưu tiên thấp hơn giao diện: lọc 2000 ảnh app vẫn mượt."""
     faceai.threads = people.threads = 1          # đã có một tiến trình cho mỗi nhân
+    sysmem.follow_app()
     try:
         if os.name == "nt":
             import ctypes
@@ -52,6 +55,14 @@ class _Source:
             self.out[side] = core.to_float(self.u8[size], side)
         return self.out[side]
 
+    def sharp(self, side=4000):
+        """Bản lớn 8 bit để xem mắt của mặt nhỏ (bằng 1/4 RAM của bản float)."""
+        if self.raw:
+            return self(side)
+        u8 = core.load_u8(self.path, side, self.data)
+        k = side / max(u8.shape[:2])
+        return cv2.resize(u8, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else u8
+
 
 def face_gpu(cfg):
     """Dò mặt có chạy GPU không: ô trong Cài đặt đang tick và máy này đo thấy GPU có lợi."""
@@ -75,7 +86,7 @@ def analyze_job(path, cfg):
     fa = None
     if faceai.eyes_available():
         try:
-            fa = faceai.analyze(rgb, path, hires_loader=lambda: src(4000))
+            fa = faceai.analyze(rgb, path, hires_loader=src.sharp)
         except Exception:  # noqa: BLE001  (lỗi mô hình mặt -> lọc như trước, không chấm mắt)
             fa = None
     a = cull.analyze(rgb, faces, box, pp, load=src, fa=fa)
@@ -110,29 +121,33 @@ def render(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, nr_scal
 
 
 def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, nr_scale=1.0, px_scale=1.0,
-                  seed=0, logo=True, cam=None, base_done=False, compose=None, stop=None):
+                  seed=0, logo=True, cam=None, base_done=False, compose=None, stop=None, own=False):
     """Như render() nhưng trả thêm ảnh trung gian: "geom" (sau lens/transform/spot, trước chỉnh màu) và
     "graded" (sau chỉnh màu + mask, trước crop) — tab Develop dùng để vẽ mask, chọn nguồn spot...
-    stop: hàm kiểm tra giữa các bước; trả True thì bỏ dở và trả về None (preview có việc gấp hơn)."""
+    stop: hàm kiểm tra giữa các bước; trả True thì bỏ dở và trả về None (preview có việc gấp hơn).
+    own: rgb là [ảnh], được lấy ra dùng và ghi đè từng bước, không giữ ảnh trung gian (xuất file: đỡ RAM vài lần)."""
     edit = develop.effective(edit)
+    hold = rgb if own else [rgb]
+    del rgb
     if not base_done:
-        rgb = base_auto(rgb, auto, target, cfg, cam, edit)
+        hold.append(base_auto(hold.pop(), auto, target, cfg, cam, edit, own))
     stop = stop or (lambda: False)
-    geom = rgb = before_color(rgb, edit)
+    rgb = before_color(hold.pop(), edit)
+    geom = None if own else rgb
     if stop():
         return None
-    rgb = develop.apply_global(rgb, edit, nr_scale)
+    rgb = develop.apply_global(rgb, edit, nr_scale, own=own)
     if stop():
         return None
-    rgb = devlocal.apply_masks(rgb, develop.get(edit, "masks"), nr_scale)
-    graded = rgb
+    rgb = devlocal.apply_masks(rgb, develop.get(edit, "masks"), nr_scale, own=own)
+    graded = None if own else rgb
     rgb = autocrop.apply_crop(rgb, crop)
-    rgb = develop.apply_output(rgb, edit, px_scale, seed)
+    rgb = develop.apply_output(rgb, edit, px_scale, seed, own=own)
     if compose and os.path.isfile(compose):         # ghép khung / lớp thiết kế của module Edit
         from autoedit.design import compose as composelib
         rgb = composelib.apply_file(rgb, compose)
     if logo:
-        rgb, _ = core.apply_logo(rgb, cfg["logo"])
+        rgb, _ = core.apply_logo(rgb, cfg["logo"], own)
     return {"out": rgb, "geom": geom, "graded": graded}
 
 
@@ -150,9 +165,9 @@ def load(path, side, edit, light=False):
     return smartdn.apply(core.load_rgb(path, side, develop=not light), path, develop.effective(edit))
 
 
-def base_auto(rgb, auto, target, cfg, cam=None, edit=None):
+def base_auto(rgb, auto, target, cfg, cam=None, edit=None, own=False):
     """Phần đứng đầu: khử nháy đèn (nếu bật), bù màu theo máy (ma trận), khớp màu theo preset/ảnh mẫu."""
-    rgb = flicker.apply(rgb, develop.effective(edit))
+    rgb = flicker.apply(rgb, develop.effective(edit), own)
     if cam is not None:
         rgb = colorprofile.apply_matrix(rgb, cam)
     if auto and target is not None:
@@ -166,6 +181,7 @@ _style = None, None
 def tone_job(path, edit, auto, target, cfg, cam, style=None):
     """AI Auto Tone cho một ảnh -> các thanh Basic. style: StyleMemory đã đóng gói (pickle), chung cho cả loạt nên mỗi
     tiến trình chỉ mở một lần."""
+    smartdn.use(cfg)
     global _style
     if style != _style[0]:
         _style = style, style and pickle.loads(style)
@@ -175,6 +191,7 @@ def tone_job(path, edit, auto, target, cfg, cam, style=None):
 
 def mix_job(path, edit, auto, target, cfg, cam):
     """Auto của Color Mixer cho một ảnh: cùng phép tính với nút Auto trong Develop."""
+    smartdn.use(cfg)
     rgb = base_auto(core.load_rgb(path, 900), auto, target, cfg, cam, edit)
     return colormatch.auto_balance(before_color(rgb, develop.effective(edit)), edit)
 
@@ -199,6 +216,7 @@ def export_scale(w, h, crop, cfg_or_long_edge):
 def _export_image(job, side=None):
     """Dựng ảnh xuất. side: bản xem trước, giới hạn cạnh dài. -> (rgb, exif, icc, thiết lập, (rộng, cao) của file thật)."""
     cfg = job["config"]
+    smartdn.use(cfg)
     es = exporter.settings(job.get("export"), cfg.get("output"))
     crop = job.get("crop")
     if side:
@@ -207,28 +225,33 @@ def _export_image(job, side=None):
             w, h = (h, w) if im.getexif().get(0x0112, 1) >= 5 else (w, h)
         rgb = core.load_rgb(job["src"], min(max(w, h), round(1.3 * side / min(crop[2:]))) if crop else side, develop=True)
     else:
-        rgb, exif, icc = core.load_image(job["src"], headroom=True)
-        h, w = rgb.shape[:2]
+        def fit(w, h):                                 # xuất nhỏ hơn gốc: thu nhỏ ngay lúc đọc, không dựng ảnh cỡ gốc
+            k = 1.0 if smartdn.active(develop.effective(job.get("edit"))) else min(1.0, exporter.output_scale(w, h, crop, es))
+            return max(1, round(w * k)), max(1, round(h * k))
+        rgb, exif, icc, (w, h) = core.load_image(job["src"], headroom=True, fit=fit)
     rgb = smartdn.apply(rgb, job["src"], develop.effective(job.get("edit")), compute=not side,
-                        gpu=cfg["app"].get("ai_gpu", True))
+                        gpu=cfg["app"].get("ai_gpu", True), own=not side)
     f = exporter.output_scale(w, h, crop, es)
     k = min(1.0, f)
     x0, y0, x1, y1 = autocrop.crop_box(crop, max(1, round(w * k)), max(1, round(h * k))) if crop else (0, 0, round(w * k), round(h * k))
     size = max(1, round((x1 - x0) * max(1.0, f))), max(1, round((y1 - y0) * max(1.0, f)))
     view = min(1.0, side / max(size)) if side else 1.0        # xem trước nhỏ hơn file thật bao nhiêu
     pre = min(1.0, f) * view
-    if pre < 1:   # thu nhỏ trước để xử lý nhanh (ảnh cho web)
-        rgb = cv2.resize(rgb, (max(1, round(w * pre)), max(1, round(h * pre))), interpolation=cv2.INTER_AREA)
+    small = max(1, round(w * pre)), max(1, round(h * pre))
+    if pre < 1 and rgb.shape[1::-1] != small:   # thu nhỏ trước để xử lý nhanh (ảnh cho web)
+        rgb = cv2.resize(rgb, small, interpolation=cv2.INTER_AREA)
     auto = job.get("auto", job.get("color", True))
-    out = render(rgb, job.get("edit"), auto, job.get("target"), cfg, crop, nr_scale=pre, px_scale=view,
-                 seed=seed_of(job["src"]), logo=job.get("logo", True), cam=job.get("cam"), compose=job.get("compose"))
+    hold = [rgb]
+    del rgb
+    out = render_stages(hold, job.get("edit"), auto, job.get("target"), cfg, crop, nr_scale=pre, px_scale=view, seed=seed_of(job["src"]),
+                        logo=job.get("logo", True), cam=job.get("cam"), compose=job.get("compose"), own=True)["out"]
     if f > 1 and view == 1:     # phóng to (chỉ khi bỏ "Không phóng to")
         oh, ow = out.shape[:2]
         out = cv2.resize(out, (round(ow * f), round(oh * f)), interpolation=cv2.INTER_CUBIC)
     if view == 1:
-        out = exporter.output_sharpen(out, es)
+        out = exporter.output_sharpen(out, es, own=True)
     if job.get("watermark"):            # watermark từ Watermark Editor (gắn trên ảnh đã đúng cỡ xuất, như LrC)
-        out, _box = watermark.apply(out, job["watermark"], job.get("logo_path"))
+        out, _box = watermark.apply(out, job["watermark"], job.get("logo_path"), own=True)
     return out, exif, icc, es, size
 
 
@@ -236,8 +259,9 @@ def _export_bytes(job, out, exif, icc, es):
     info = iptc.for_export({**iptc.read(job["src"]), **(job.get("iptc") or {})}, es)
     if info and es.get("limit_on"):       # chừa chỗ cho caption để file vẫn vừa giới hạn dung lượng
         es = {**es, "limit_kb": max(20, int(es["limit_kb"]) - 4 - sum(len(v.encode("utf-8")) for v in info.values()) // 400)}
-    data = exporter.encode(out, es, exporter.filter_exif(exif, es), icc)
-    return iptc.embed(data, info) if info else data
+    jpg = es.get("format", "jpg") == "jpg"
+    data = exporter.encode(out, es, exporter.filter_exif(exif, es), icc, iptc.packet(info) if info and not jpg else None)
+    return iptc.embed(data, info) if info and jpg else data
 
 
 def export_job(job):
@@ -246,10 +270,30 @@ def export_job(job):
     iptc (caption chưa ghi được vào file gốc; bình thường caption đọc thẳng từ file gốc)."""
     t0 = time.time()
     accel.configure(job["config"]["app"].get("gpu", False))     # tiến trình xuất là tiến trình riêng: bật GPU theo cài đặt
+    develop.use_threads(job.get("threads", 1))
     out, exif, icc, es, _size = _export_image(job)
-    data = _export_bytes(job, out, exif, icc, es)
+    hold = [out]
+    del out
+    data = _export_bytes(job, hold, exif, icc, es)
     exporter.write(job["dst"], data)
     return {"t": round(time.time() - t0, 2), "dst": job["dst"], "bytes": len(data)}
+
+
+def export_cost(job, w=6000, h=4000):
+    """RAM (MB) một việc xuất cần lúc cao nhất, cho JobPool. w, h: cỡ ảnh gốc. Hệ số lấy từ đo thật (byte trên mỗi điểm ảnh)."""
+    e = develop.effective(job.get("edit"))
+    mp = w * h / 1e6
+    k = export_scale(w, h, job.get("crop"), {"export": job.get("export"), "output": job["config"].get("output")}) ** 2
+    per = 28 if develop.get(e, "nr_lum") > 0 else 20
+    if smartdn.active(e):
+        per, k = max(per, 32), 1.0
+    if job.get("auto") and job.get("target") is not None:
+        per = max(per, 60)
+    if develop.get(e, "masks") or job.get("compose") or retouch.active(e):
+        per = max(per, 40)
+    if rawlib.is_raw(job["src"]):
+        per, k = max(per, 30), max(k, .8)
+    return round(120 + mp * (per * k + 5))
 
 
 def export_preview(job, side):
