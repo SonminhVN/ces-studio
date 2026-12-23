@@ -12,7 +12,7 @@ from collections import OrderedDict
 import cv2
 import numpy as np
 
-from autoedit.engine import colorprofile, core, cropping, develop, devlocal, flicker, retouch, smartdn
+from autoedit.engine import automask, colorprofile, core, cropping, develop, devlocal, flicker, masking, retouch, smartdn
 from autoedit.engine import raw as rawlib
 
 LOW = 900              # cạnh dài ảnh nhỏ dùng để tính thống kê và mask
@@ -25,12 +25,17 @@ class View:
     def __init__(self, long, ref):
         self.long, self.ref = long, ref
         self.graded = None               # ảnh nhỏ sau chỉnh màu (để vẽ mask)
+        self.regions = None              # vùng AI của Masking (automask.Regions)
         self.to_low = None               # (sx, sy, ox, oy): điểm ảnh vùng -> điểm ảnh nhỏ
         self.off, self.size, self.thr = (0, 0), None, None
 
     def mask(self, mk, shape):
-        m = devlocal.mask_raster(mk, self.graded)
-        sx, sy, ox, oy = self.to_low
+        low, (sx, sy, ox, oy) = self.graded, self.to_low
+        if any(p.get("type") in automask.KINDS for p in mk.get("parts", [])):      # mép vùng AI sắc hơn cỡ LOW: vẽ ở cỡ của nó
+            f = automask.SIDE / max(low.shape[:2])
+            low = cv2.resize(low, None, fx=f, fy=f, interpolation=cv2.INTER_LINEAR)
+            sx, sy = sx * low.shape[1] / self.graded.shape[1], sy * low.shape[0] / self.graded.shape[0]
+        m = masking.raster(mk, low, self.regions)
         M = np.float64([[sx, 0, (ox + .5) * sx - .5], [0, sy, (oy + .5) * sy - .5]])
         return cv2.warpAffine(m, M, (shape[1], shape[0]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
                               borderMode=cv2.BORDER_REPLICATE)
@@ -195,8 +200,9 @@ def _take(img, cam, x0, y0, x1, y1, f):
     return colorprofile.apply_matrix(a, cam) if cam is not None else a
 
 
-def render(geom, edit, crop, rect, f=1.0, px_scale=1.0, seed=0):
+def render(geom, edit, crop, rect, f=1.0, px_scale=1.0, seed=0, regions=None):
     """geom: kết quả Source.geom. rect: (u0, v0, u1, v1) trên ảnh đã crop. f: tỉ lệ dựng (1 = điểm ảnh gốc).
+    regions: vùng AI của Masking.
     -> (ảnh float của vùng, rect thật sau khi làm tròn theo điểm ảnh)."""
     img, low, cam = geom
     edit = develop.effective(edit)
@@ -215,12 +221,13 @@ def render(geom, edit, crop, rect, f=1.0, px_scale=1.0, seed=0):
     if develop.get(edit, "sharp_amount") and develop.get(edit, "sharp_masking"):
         thr = _threshold(img, cam, edit, f, view)
     rgb = develop.apply_global(rgb, edit, f, view)
-    masks = develop.get(edit, "masks")
+    masks = masking.active(develop.get(edit, "masks"))
     if masks:
         s = View(max(low.shape[:2]), low)
         view.graded = develop.apply_global(low, edit, max(low.shape[:2]) / max(H, W), s)
         view.to_low = (low.shape[1] / W / fx, low.shape[0] / H / fy, px0 * fx, py0 * fy)
-        rgb = devlocal.apply_masks(rgb, masks, f, view)
+        view.regions = regions
+        rgb = masking.apply(rgb, masks, f, view)
     # bỏ lề, chừa vài điểm cho Sharpening
     k = 8
     ax0, ay0 = max(px0, x0 - k, X0), max(py0, y0 - k, Y0)

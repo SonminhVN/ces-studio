@@ -1,4 +1,4 @@
-"""Tách người khỏi nền (module "Tách người" của tab Edit).
+"""Tách người khỏi nền: vùng "Chủ thể" / "Nền" của Masking (engine/automask.py) và module "Tách người" của tab Edit.
 
 1. Mô hình U²-Net (bản huấn luyện tách người, Apache-2.0) chạy trên cả ảnh -> bản đồ người thô.
 2. Chạy lại trên từng người do YOLOX tìm thấy (khung cắt riêng) -> mép chi tiết hơn nhiều khi ảnh có cả nhóm người,
@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from autoedit import paths
-from autoedit.ai import people
+from autoedit.ai import ort, people
 
 MODEL = paths.model("u2net_human_seg.onnx")
 SIDE = 320
@@ -29,10 +29,28 @@ def available():
 
 
 def _get_net():
+    """-> hàm (1, 3, 320, 320) -> (1, 1, 320, 320)."""
     global _net
     if _net is None:
-        _net = cv2.dnn.readNetFromONNX(paths.read_model(MODEL))
+        data = paths.read_model(MODEL)
+        try:
+            s = ort.session(data.tobytes(), threads=ort.spare())
+            first, name = [s.get_outputs()[0].name], s.get_inputs()[0].name       # đầu ra chính d0 (đã sigmoid)
+            _net = lambda x: s.run(first, {name: x})[0]
+        except Exception:  # noqa: BLE001   thiếu onnxruntime
+            n = cv2.dnn.readNetFromONNX(data)
+
+            def _net(x):
+                n.setInput(x)
+                return n.forward(list(n.getUnconnectedOutLayersNames()))[0]
     return _net
+
+
+def release():
+    """Trả lại bộ nhớ của mô hình (máy ít RAM)."""
+    global _net
+    with _lock:
+        _net = None
 
 
 def _prep(rgb):
@@ -42,23 +60,13 @@ def _prep(rgb):
     return x.transpose(2, 0, 1)
 
 
-def _run(crops):
-    """Danh sách ảnh RGB float -> danh sách bản đồ người (cùng cỡ ảnh), 0..1."""
-    if not crops:
-        return []
-    blob = np.stack([_prep(c) for c in crops]).astype(np.float32)
+def _run(crop):
+    """Ảnh RGB float -> bản đồ người (cùng cỡ ảnh), 0..1."""
     with _lock:
-        net = _get_net()
-        net.setInput(blob)
-        names = list(net.getUnconnectedOutLayersNames())
-        out = net.forward(names)[0]              # (N, 1, 320, 320) — đầu ra chính d0 (đã sigmoid)
-    res = []
-    for i, c in enumerate(crops):
-        d = out[i, 0]
-        lo, hi = float(d.min()), float(d.max())
-        d = (d - lo) / (hi - lo) if hi - lo > 0.2 else np.clip(d, 0, 1)
-        res.append(cv2.resize(d, (c.shape[1], c.shape[0]), interpolation=cv2.INTER_CUBIC).clip(0, 1))
-    return res
+        d = _get_net()(_prep(crop)[None].astype(np.float32))[0, 0]
+    lo, hi = float(d.min()), float(d.max())
+    d = (d - lo) / (hi - lo) if hi - lo > 0.2 else np.clip(d, 0, 1)
+    return cv2.resize(d, (crop.shape[1], crop.shape[0]), interpolation=cv2.INTER_CUBIC).clip(0, 1)
 
 
 def guided(I, p, r, eps):
@@ -73,53 +81,121 @@ def guided(I, p, r, eps):
     return cv2.boxFilter(a, -1, k) * I + cv2.boxFilter(b, -1, k)
 
 
-def analyze(rgb, dets=None):
-    """rgb float 0..1 (H, W, 3) -> dict: alpha (h, w) float, inst (h, w) int16 (-1 = phần khác),
-    boxes [(x, y, w, h, điểm)] chuẩn hoá, scale (h / H). Tính ở cạnh dài tối đa WORK."""
-    H, W = rgb.shape[:2]
-    s = min(1.0, WORK / max(H, W))
-    img = cv2.resize(rgb, (max(1, int(W * s)), max(1, int(H * s))), interpolation=cv2.INTER_AREA) if s < 1 else rgb
-    img = img.astype(np.float32)
+def _merge(boxes, most):
+    """Gộp các khung (x0, y0, x1, y1) nằm cạnh nhau cho tới khi còn nhiều nhất `most` khung, chọn cặp gộp ít tốn chỗ nhất."""
+    boxes = list(boxes)
+
+    def union(a, b):
+        return min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
+
+    def area(a):
+        return (a[2] - a[0]) * (a[3] - a[1])
+    while len(boxes) > most:
+        _, i, j = min((area(union(a, b)) - area(a) - area(b), i, j)
+                      for i, a in enumerate(boxes) for j, b in enumerate(boxes[:i]))
+        a = boxes.pop(i)
+        boxes[j] = union(boxes[j], a)
+    return boxes
+
+
+def _people_map(img, dets, most=None):
+    """Bản đồ người của cả ảnh, ghép từ lượt chạy trên cả ảnh và trên từng khung người. most: gộp khung để chỉ chạy tối đa
+    chừng đó lượt. -> (bản đồ, [(khung, bản đồ riêng của khung)])."""
     h, w = img.shape[:2]
-    if dets is None:
-        try:
-            dets = people.detect(img) or []
-        except Exception:  # noqa: BLE001
-            dets = []
-    dets = [d for d in dets if d[4] >= 0.4]
-    dets.sort(key=lambda d: d[0])
-    if not available():
-        m = people.subject_mask(img, dets) if dets else None
-        alpha = (m.astype(np.float32) / 255.0) if m is not None else np.zeros((h, w), np.float32)
-        inst = _assign(alpha, dets, w, h, None)
-        return {"alpha": alpha, "inst": inst, "boxes": dets, "scale": s, "model": False}
-    crops, boxes = [img], []
+    inside = np.zeros((h, w), np.uint8)                 # trong khung người mà YOLOX đã thấy
+    boxes = []
     for x, y, bw, bh, _ in dets:
         x0, y0 = max(0, int((x - bw * 0.15) * w)), max(0, int((y - bh * 0.08) * h))
         x1, y1 = min(w, int((x + bw * 1.15) * w)), min(h, int((y + bh * 1.05) * h))
         if x1 - x0 < 8 or y1 - y0 < 8:
             continue
-        crops.append(img[y0:y1, x0:x1])
         boxes.append((x0, y0, x1, y1))
-    maps = []
-    for i in range(0, len(crops), 4):                 # chạy theo lô cho nhanh
-        maps += _run(crops[i:i + 4])
-    glob = maps[0]
+        inside[int(y * h):int((y + bh) * h), int(x * w):int((x + bw) * w)] = 1
+    if most:
+        boxes = _merge(boxes, most)
+    whole = _run(img)
+    best = whole.copy()                                 # cả ảnh: vẫn giữ người nhỏ / bị che không có khung
     tiles = []
-    best = glob.copy()                                  # cả ảnh: vẫn giữ người nhỏ / bị che không có khung
-    for (x0, y0, x1, y1), m in zip(boxes, maps[1:]):
-        # mờ dần ở mép khung cắt để không lộ đường nối; chỉ nhận vùng toàn ảnh cũng thấy là người
+    for x0, y0, x1, y1 in boxes:
+        m = _run(img[y0:y1, x0:x1])
+        # mờ dần ở mép khung cắt để không lộ đường nối; ngoài khung người thì chỉ nhận chỗ lượt cả ảnh cũng thấy là người
         fh, fw = m.shape
         wy = np.minimum(1, np.minimum(np.arange(fh), np.arange(fh)[::-1]) / max(1, fh * 0.06) + 0.15)
         wx = np.minimum(1, np.minimum(np.arange(fw), np.arange(fw)[::-1]) / max(1, fw * 0.06) + 0.15)
-        gate = cv2.dilate((glob[y0:y1, x0:x1] > 0.35).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32)
-        t = m * np.minimum(1, wy[:, None] * wx[None, :]) * gate
+        near = cv2.dilate((whole[y0:y1, x0:x1] > 0.35).astype(np.uint8), np.ones((9, 9), np.uint8))
+        t = m * np.minimum(1, wy[:, None] * wx[None, :]) * np.maximum(near, inside[y0:y1, x0:x1])
         tiles.append(((x0, y0, x1, y1), t))
         reg = best[y0:y1, x0:x1]
         np.maximum(reg, t, out=reg)
+    return best, tiles
+
+
+def _work_size(rgb):
+    H, W = rgb.shape[:2]
+    s = min(1.0, WORK / max(H, W))
+    img = cv2.resize(rgb, (max(1, int(W * s)), max(1, int(H * s))), interpolation=cv2.INTER_AREA) if s < 1 else rgb
+    return img.astype(np.float32), s
+
+
+def _persons(img):
+    try:
+        dets = people.detect(img) or []
+    except Exception:  # noqa: BLE001
+        dets = []
+    return sorted((d for d in dets if d[4] >= 0.4), key=lambda d: d[0])
+
+
+def _snap(img, a):
+    """Kéo mép vùng chọn về đúng mép người. Bản đồ của mô hình chỉ 320 điểm nên mép lệch vài điểm ảnh, chỉnh chủ thể và nền
+    ngược nhau là lộ viền. Trong dải quanh mép: lấy màu người và màu nền trung bình tại chỗ (từ hai phía chắc chắn), điểm nào
+    giống bên nào hơn thì thuộc bên đó. Chỗ hai bên trùng màu (áo trắng trên tường trắng) thì giữ kết quả của mô hình."""
+    r = max(2, round(max(img.shape[:2]) / 230))
+    solid = (a > 0.5).astype(np.uint8)
+    disk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    inner, outer = cv2.erode(solid, disk), cv2.dilate(solid, disk)
+    band = (outer > 0) & (inner == 0)
+
+    def around(sure):
+        """Màu trung bình và độ tản màu của phía `sure` quanh mỗi điểm."""
+        w = sure.astype(np.float32)
+        n = cv2.GaussianBlur(w, (0, 0), r * 1.5) + 1e-4
+        mean = cv2.GaussianBlur(img * w[..., None], (0, 0), r * 1.5) / n[..., None]
+        square = cv2.GaussianBlur((img * img).sum(2) * w, (0, 0), r * 1.5) / n
+        return mean, np.maximum(square - (mean * mean).sum(2), 0), n
+    F, vf, nf = around(inner)
+    B, vb, nb = around(1 - outer)
+    d = F - B
+    gap = (d * d).sum(2)
+    t = ((img - B) * d).sum(2) / (gap + 1e-5)                 # 0 = màu nền, 1 = màu người
+    sure = gap / (gap + 1.5 * (vf + vb) + .004) * np.minimum(1, np.minimum(nf, nb) * 12)
+    sure = np.clip(sure * 1.6 - .3, 0, 1)
+    out = np.where(band, a + (np.clip((t - .5) * 1.4 + .5, 0, 1) - a) * sure, solid)
+    return np.clip(out, 0, 1).astype(np.float32)
+
+
+def subject(rgb, most=6):
+    """Vùng người trong ảnh, (h, w) float 0..1 ở cạnh dài tối đa WORK; None: không có người hoặc bản Lite không có mô hình."""
+    if not available():
+        return None
+    img, _ = _work_size(rgb)
+    m = _people_map(img, _persons(img), most)[0]
+    return _refine(img, _snap(img, m)) if float((m > 0.5).mean()) > 0.002 else None
+
+
+def analyze(rgb, dets=None):
+    """rgb float 0..1 (H, W, 3) -> dict: alpha (h, w) float, inst (h, w) int16 (-1 = phần khác),
+    boxes [(x, y, w, h, điểm)] chuẩn hoá, scale (h / H). Tính ở cạnh dài tối đa WORK."""
+    img, s = _work_size(rgb)
+    h, w = img.shape[:2]
+    dets = _persons(img) if dets is None else sorted((d for d in dets if d[4] >= 0.4), key=lambda d: d[0])
+    if not available():
+        m = people.subject_mask(img, dets) if dets else None
+        alpha = (m.astype(np.float32) / 255.0) if m is not None else np.zeros((h, w), np.float32)
+        inst = _assign(alpha, dets, w, h, None)
+        return {"alpha": alpha, "inst": inst, "boxes": dets, "scale": s, "model": False}
+    best, tiles = _people_map(img, dets)
     alpha = _refine(img, best)
-    inst = _assign(alpha, dets, w, h, tiles)
-    return {"alpha": alpha, "inst": inst, "boxes": dets, "scale": s, "model": True}
+    return {"alpha": alpha, "inst": _assign(alpha, dets, w, h, tiles), "boxes": dets, "scale": s, "model": True}
 
 
 def _refine(img, a):

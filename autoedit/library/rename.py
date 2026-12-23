@@ -8,7 +8,7 @@ import shutil
 from dataclasses import dataclass, field
 
 from autoedit import disk
-from autoedit.engine import raw, smartdn
+from autoedit.engine import photocache, raw
 from autoedit.library import copier, ingest
 from autoedit.library.catalog import JPG, Catalog
 
@@ -46,7 +46,7 @@ class Planner:
                     stem, ext = os.path.splitext(e.name.lower())
                     if ext in FILES:
                         group.setdefault(stem, []).append(e.path)
-            for k, root in enumerate(smartdn.roots(folder)):
+            for k, root in enumerate(photocache.places(folder)):
                 with contextlib.suppress(OSError):
                     for e in os.scandir(root):
                         clean.setdefault(e.name.rsplit(".", 2)[0].lower(), []).append((k, e.path))      # ảnh.jpg.<mã>.jpg
@@ -114,7 +114,7 @@ class Planner:
             m.files.append((apd, os.path.join(dest, ".autoedit", "edit", new + ".apd")))
         for p in files:
             for k, c in self._dir(folder)[2].get(os.path.basename(p).lower(), []):
-                m.files.append((c, os.path.join(smartdn.roots(dest)[k], new + os.path.basename(c)[len(stem):])))
+                m.files.append((c, os.path.join(photocache.places(dest)[k], new + os.path.basename(c)[len(stem):])))
         return m
 
 

@@ -1,13 +1,11 @@
-"""Phần Develop theo vị trí: Lens Corrections, Transform (Upright), Spot Removal, Red Eye, Masking.
+"""Phần Develop theo vị trí: Lens Corrections, Transform (Upright), Spot Removal, Red Eye. Masking ở masking.py.
 
 Toạ độ của spot / red eye / mask là toạ độ chuẩn hoá 0..1 trên ảnh SAU lens + transform + xoay và TRƯỚC crop
 (gọi là "không gian hình học"). Bán kính chuẩn hoá theo cạnh dài.
 """
 from __future__ import annotations
 
-import hashlib
 import math
-from collections import OrderedDict
 
 import cv2
 import numpy as np
@@ -192,12 +190,13 @@ def geometry_matrix(w, h, s):
     return Hinv, k
 
 
-def apply_geometry(rgb, s):
+def apply_geometry(rgb, s, fill=FILL):
+    """Méo ống kính + Upright / Transform + xoay. fill: giá trị phần trống lộ ra."""
     if not geometry_active(s):
         return rgb
     h, w = rgb.shape[:2]
     Hinv, k = geometry_matrix(w, h, s)
-    border = dict(borderMode=cv2.BORDER_CONSTANT, borderValue=(FILL, FILL, FILL))
+    border = dict(borderMode=cv2.BORDER_CONSTANT, borderValue=(fill, fill, fill))
     if not k:
         return cv2.warpPerspective(rgb, Hinv, (w, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, **border)
     # có méo ống kính: tính bản đồ trên lưới thưa rồi phóng (bản đồ trơn) -> remap
@@ -465,257 +464,3 @@ def apply_redeye(rgb, eyes):
         grey = ((G + B) / 2 * dk)[..., None]
         rgb[y0:y1, x0:x1] = reg * (1 - m) + grey * m
     return rgb
-
-
-# ================================================================== Masking (chỉnh cục bộ)
-
-_AUTO_CACHE: OrderedDict = OrderedDict()
-
-
-
-def _img_key(rgb, kind):
-    small = cv2.resize(rgb, (24, 16), interpolation=cv2.INTER_AREA)
-    return kind + hashlib.md5((np.clip(small, 0, 1) * 31).astype(np.uint8).tobytes()).hexdigest() + \
-        f"{rgb.shape[1] / rgb.shape[0]:.3f}"
-
-
-def _auto_mask(rgb, kind):
-    key = _img_key(rgb, kind)
-    if key in _AUTO_CACHE:
-        _AUTO_CACHE.move_to_end(key)
-        m = _AUTO_CACHE[key]
-    else:
-        s = 640 / max(rgb.shape[:2])
-        small = cv2.resize(rgb, None, fx=min(1, s), fy=min(1, s), interpolation=cv2.INTER_AREA)
-        m = subject_mask(small) if kind == "subject" else sky_mask(small)
-        _AUTO_CACHE[key] = m
-        while len(_AUTO_CACHE) > 12:
-            _AUTO_CACHE.popitem(last=False)
-    return cv2.resize(m, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_LINEAR)
-
-
-def subject_mask(small):
-    """Select Subject: người (YOLOX) + GrabCut tinh mép; không có người thì lấy vùng nổi bật ở giữa."""
-    h, w = small.shape[:2]
-    img = (np.clip(small, 0, 1) * 255).astype(np.uint8)[..., ::-1].copy()
-    boxes = []
-    try:
-        from autoedit.ai import people
-        if people.available():
-            boxes = [b for b in people.detect(small, conf=0.35) if b[2] * b[3] > 0.01]
-    except Exception:   # noqa: BLE001
-        boxes = []
-    mask = np.full((h, w), cv2.GC_BGD, np.uint8)
-    if boxes:
-        yy, xx = np.mgrid[0:h, 0:w]
-        for (x, y, bw, bh, _sc) in boxes:
-            x0, y0 = int(max(0, (x - bw * 0.05) * w)), int(max(0, (y - bh * 0.03) * h))
-            x1, y1 = int(min(w, (x + bw * 1.05) * w)), int(min(h, (y + bh * 1.03) * h))
-            box = mask[y0:y1, x0:x1]
-            box[box == cv2.GC_BGD] = cv2.GC_PR_BGD          # trong khung: chưa chắc
-            ell = ((xx - (x + bw / 2) * w) / (bw * w * 0.55)) ** 2 + ((yy - (y + bh / 2) * h) / (bh * h * 0.55)) ** 2
-            inbox = (xx >= x0) & (xx < x1) & (yy >= y0) & (yy < y1)
-            mask[inbox & (ell < 1) & (mask != cv2.GC_FGD)] = cv2.GC_PR_FGD
-            # thân người (dải giữa khung) chắc chắn là chủ thể
-            core_ = ((np.abs(xx - (x + bw / 2) * w) < bw * w * 0.12) & (yy > (y + bh * 0.1) * h) &
-                     (yy < (y + bh * 0.75) * h))
-            mask[core_] = cv2.GC_FGD
-    else:
-        yy, xx = np.mgrid[0:h, 0:w]
-        ell = ((xx - w / 2) / (w * 0.32)) ** 2 + ((yy - h * 0.55) / (h * 0.4)) ** 2
-        mask[ell < 1] = cv2.GC_PR_FGD
-        mask[ell < 0.15] = cv2.GC_FGD
-    try:
-        bgd, fgd = np.zeros((1, 65), np.float64), np.zeros((1, 65), np.float64)
-        cv2.grabCut(img, mask, None, bgd, fgd, 5, cv2.GC_INIT_WITH_MASK)
-        m = np.where((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD), 1.0, 0.0).astype(np.float32)
-    except cv2.error:
-        m = np.where(mask != cv2.GC_BGD, 1.0, 0.0).astype(np.float32)
-    g = cv2.cvtColor(small.astype(np.float32), cv2.COLOR_RGB2GRAY)
-    m = _refine(g, m, 4)
-    return np.clip(m, 0, 1)
-
-
-def sky_mask(small):
-    """Select Sky: vùng xanh trời / sáng, ít chi tiết, nối liền với mép trên ảnh."""
-    h, w = small.shape[:2]
-    lab = cv2.cvtColor(np.clip(small, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
-    L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
-    g = cv2.cvtColor(small.astype(np.float32), cv2.COLOR_RGB2GRAY)
-    tex = cv2.GaussianBlur(np.abs(cv2.Laplacian(g, cv2.CV_32F, ksize=3)), (0, 0), 3)
-    blue = (b < -6) & (L > 50)
-    bright = (L > 80) & (np.hypot(a, b) < 15)
-    yy = np.mgrid[0:h, 0:w][0]
-    cand = (blue | bright) & (tex < np.percentile(tex, 45) + 0.01) & (yy < h * 0.7)
-    cand = cv2.morphologyEx(cand.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    n, lab_cc = cv2.connectedComponents(cand)
-    top = set(np.unique(lab_cc[: max(2, h // 30)])) - {0}
-    # chỉ nhận vùng chạm mép trên ở phần lớn chiều ngang (trời thật thường trải rộng mép trên)
-    keep = [c for c in top if np.mean(lab_cc[: max(2, h // 30)] == c) > 0.08]
-    m = np.isin(lab_cc, keep).astype(np.float32) if keep else np.zeros((h, w), np.float32)
-    return np.clip(_refine(g, m, 6), 0, 1)
-
-
-def _refine(guide, m, r):
-    """Làm mềm mép mask bám theo cạnh ảnh (guided filter)."""
-    k = (2 * r + 1, 2 * r + 1)
-    mI = cv2.boxFilter(guide, -1, k)
-    mp = cv2.boxFilter(m, -1, k)
-    cov = cv2.boxFilter(guide * m, -1, k) - mI * mp
-    var = cv2.boxFilter(guide * guide, -1, k) - mI * mI
-    a = cov / (var + 1e-3)
-    b = mp - a * mI
-    return cv2.boxFilter(a, -1, k) * guide + cv2.boxFilter(b, -1, k)
-
-
-def _brush(part, h, w):
-    s = min(1.0, 1024 / max(h, w))
-    sh, sw = max(1, int(h * s)), max(1, int(w * s))
-    m = np.zeros((sh, sw), np.float32)
-    L = max(sh, sw)
-    for st in part.get("strokes", []):
-        pts = st.get("pts") or []
-        if not pts:
-            continue
-        rad = max(1, int(st.get("size", 0.03) * L))
-        layer = np.zeros_like(m)
-        P = [(int(x * sw), int(y * sh)) for x, y in pts]
-        for i, p in enumerate(P):
-            cv2.circle(layer, p, rad, 1.0, -1, cv2.LINE_AA)
-            if i:
-                cv2.line(layer, P[i - 1], p, 1.0, 2 * rad, cv2.LINE_AA)
-        fe = st.get("feather", 50) / 100.0
-        if fe > 0:
-            layer = cv2.GaussianBlur(layer, (0, 0), max(0.5, rad * fe * 0.6))
-        flow = st.get("flow", 100) / 100.0 * st.get("density", 100) / 100.0
-        if st.get("erase"):
-            m = m * (1 - layer * flow)
-        else:
-            m = m + (1 - m) * layer * flow
-    return cv2.resize(m, (w, h), interpolation=cv2.INTER_LINEAR)
-
-
-def part_raster(part, rgb):
-    h, w = rgb.shape[:2]
-    t = part.get("type")
-    if t in ("linear", "radial") and max(h, w) > 1200:    # mask hình học trơn: tính nhỏ rồi phóng
-        f = 1200 / max(h, w)
-        sh, sw = max(1, int(round(h * f))), max(1, int(round(w * f)))
-        small = part_raster(part, np.zeros((sh, sw, 1), np.float32))
-        return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
-    if t == "linear":
-        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-        x0, y0, x1, y1 = part["x0"] * w, part["y0"] * h, part["x1"] * w, part["y1"] * h
-        dx, dy = x1 - x0, y1 - y0
-        ll = dx * dx + dy * dy + 1e-6
-        tt = ((xx - x0) * dx + (yy - y0) * dy) / ll
-        return 1 - dv.smoothstep(0.0, 1.0, tt)
-    if t == "radial":
-        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-        cx, cy = part["cx"] * w, part["cy"] * h
-        rx, ry = max(part["rx"] * w, 1), max(part["ry"] * h, 1)
-        an = math.radians(part.get("angle", 0))
-        u = (xx - cx) * math.cos(an) + (yy - cy) * math.sin(an)
-        v = -(xx - cx) * math.sin(an) + (yy - cy) * math.cos(an)
-        d = np.sqrt((u / rx) ** 2 + (v / ry) ** 2)
-        f = max(part.get("feather", 50) / 100.0, 0.01)
-        return 1 - dv.smoothstep(1 - f, 1.0, d)
-    if t == "brush":
-        return _brush(part, h, w)
-    if t in ("subject", "sky"):
-        return _auto_mask(rgb, t)
-    if t == "lum_range":
-        Y = rgb[..., 0] * 0.2126 + rgb[..., 1] * 0.7152 + rgb[..., 2] * 0.0722
-        lo, hi = part.get("lo", 0) / 100.0, part.get("hi", 100) / 100.0
-        sm = max(part.get("smooth", 50) / 100.0 * 0.25, 0.005)
-        return dv.smoothstep(lo - sm, lo, Y) * (1 - dv.smoothstep(hi, hi + sm, Y))
-    if t == "color_range":
-        lab = cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
-        d = np.hypot(lab[..., 1] - part.get("a", 0), lab[..., 2] - part.get("b", 0))
-        tol = 6 + part.get("tol", 50) / 100.0 * 40
-        return 1 - dv.smoothstep(tol * 0.6, tol, d)
-    return np.zeros((h, w), np.float32)
-
-
-def mask_raster(mask, rgb):
-    h, w = rgb.shape[:2]
-    m = None
-    for part in mask.get("parts", []):
-        c = part_raster(part, rgb).astype(np.float32)
-        if part.get("invert"):
-            c = 1 - c
-        mode = part.get("mode", "add")
-        if m is None:
-            m = c if mode != "sub" else 1 - c
-        elif mode == "sub":
-            m = m * (1 - c)
-        elif mode == "intersect":
-            m = m * c
-        else:
-            m = np.maximum(m, c)
-    if m is None:
-        m = np.zeros((h, w), np.float32)
-    if mask.get("invert"):
-        m = 1 - m
-    return np.clip(m, 0, 1)
-
-
-def local_adjust(rgb, adj, amount=1.0, nr_scale=1.0, view=None):
-    """Ảnh sau khi áp các thanh chỉnh cục bộ (toàn ảnh); trộn bằng mask ở ngoài."""
-    a = {k: float(v) * amount for k, v in (adj or {}).items() if v}
-    if not a:
-        return rgb
-    g = {k: a[k] for k in ("temp", "tint", "exposure", "contrast", "highlights", "shadows", "whites", "blacks",
-                           "texture", "clarity", "dehaze", "saturation") if k in a}
-    out = dv.apply_global(rgb, g, nr_scale, view) if g else rgb.copy()
-    hue, ch, cs = a.get("hue", 0), (adj or {}).get("color_h", 0), a.get("color_s", 0)
-    if hue or cs:
-        lab = cv2.cvtColor(np.clip(out, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
-        if hue:
-            t = math.radians(hue / 180.0 * 60)
-            A, B = lab[..., 1].copy(), lab[..., 2].copy()
-            lab[..., 1] = A * math.cos(t) - B * math.sin(t)
-            lab[..., 2] = A * math.sin(t) + B * math.cos(t)
-        if cs:
-            r = math.radians(ch)
-            lab[..., 1] += cs / 100.0 * 25 * math.cos(r)
-            lab[..., 2] += cs / 100.0 * 25 * math.sin(r)
-        out = np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2RGB), 0, 1)
-    sharp, noise = a.get("sharpness", 0), a.get("noise", 0)
-    if sharp > 0:
-        out = np.clip(out + sharp / 100.0 * 1.2 * (out - cv2.GaussianBlur(out, (0, 0), max(0.6, 1.0 * nr_scale))), 0, 1)
-    elif sharp < 0:
-        out = cv2.GaussianBlur(out, (0, 0), max(0.5, -sharp / 100.0 * 4 * max(nr_scale, 0.2)))
-    if noise > 0:
-        out = cv2.bilateralFilter(out.astype(np.float32), 0, noise / 100.0 * 0.12, max(1.0, 3 * nr_scale))
-    return out
-
-
-def apply_masks(rgb, masks, nr_scale=1.0, view=None, own=False):
-    masks = [mk for mk in masks or () if mk.get("on", True) and mk.get("adj")]
-    if not masks:
-        return rgb
-    base = rgb
-    own = own and len(masks) == 1 and rgb.dtype == np.float32 and rgb.flags.writeable      # nhiều mask: mask sau còn đọc ảnh gốc
-    for mk in masks:
-        m = view.mask(mk, base.shape) if view else mask_raster(mk, base)
-        if float(m.max()) <= 1e-4:
-            continue
-        h, w = m.shape
-        ys, xs = np.nonzero(m[::4, ::4] > 1e-3)
-        if not len(ys):
-            continue
-        y0, y1, x0, x1 = ys.min() * 4, ys.max() * 4 + 4, xs.min() * 4, xs.max() * 4 + 4
-        pad = int((view.long if view else max(h, w)) * 0.04)          # lề cho clarity / dehaze (dùng làm mờ diện rộng)
-        y0, y1, x0, x1 = max(0, y0 - pad), min(h, y1 + pad), max(0, x0 - pad), min(w, x1 + pad)
-        if (y1 - y0) * (x1 - x0) > 0.75 * h * w:
-            y0, y1, x0, x1 = 0, h, 0, w
-        sub = rgb[y0:y1, x0:x1]
-        adj = local_adjust(sub, mk.get("adj"), mk.get("amount", 100) / 100.0, nr_scale, view)
-        rgb = rgb.copy() if rgb is base and not own else rgb
-        for a, b in dv.bands(y1 - y0, x1 - x0):
-            x = sub[a:b]
-            rgb[y0 + a:y0 + b, x0:x1] = x + (adj[a:b] - x) * m[y0 + a:y0 + b, x0:x1, None]
-    if rgb is base and not own:
-        return np.clip(rgb, 0, 1).astype(np.float32)
-    return np.clip(rgb, 0, 1, out=rgb)

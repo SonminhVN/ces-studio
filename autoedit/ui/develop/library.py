@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import QInputDialog, QListWidget, QListWidgetItem, QMenu, QMessageBox, QTreeWidget, QTreeWidgetItem
 
-from autoedit.engine import colormatch, develop as dv
+from autoedit.engine import automask, colormatch, develop as dv
 from autoedit.library import pipeline
 from autoedit.paths import asset, read_json
 from autoedit.ui.common.jobs import FnJob
@@ -544,10 +544,11 @@ class LibraryMixin:
         cfg = self.main.cfg
         edit = copy.deepcopy(edit)
         sc = max(small.shape[:2]) / (max(it.width, it.height) or 6000)
+        regions = automask.Regions(it.path, edit, compute=False)
 
         def fn():
             out = pipeline.render_stages(small, edit, False, None, cfg, crop, nr_scale=sc, px_scale=sc, logo=False,
-                                         base_done=True)["out"]
+                                         base_done=True, regions=regions)["out"]
             return {"img": to_qimage(out), "name": name}
         self.hpool.start(FnJob(self._hover_gen, fn, self.hsig, it.path))
 

@@ -12,7 +12,8 @@ import numpy as np
 from PIL import Image
 
 from autoedit import sysmem
-from autoedit.engine import accel, ai_tone, colormatch, colorprofile, core, cropping, develop, devlocal, flicker, retouch, smartdn, subject, watermark
+from autoedit.engine import (accel, ai_tone, automask, colormatch, colorprofile, core, cropping, develop, devlocal, flicker, masking,
+                             photocache, retouch, smartdn, subject, watermark)
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
 from autoedit.library import cull, exporter, iptc
@@ -110,18 +111,19 @@ def seed_of(path):
 
 
 def render(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, nr_scale=1.0, px_scale=1.0,
-           seed=0, logo=True, cam=None, compose=None):
+           seed=0, logo=True, cam=None, compose=None, path=None):
     """Dựng ảnh cuối: bù màu theo máy → auto màu → lens → transform → spot/red eye → chỉnh tay → mask → crop
     → nét/vignette/grain → thiết kế tab Edit (compose: file .apd) → logo. Dùng chung cho preview và xuất file."""
     return render_stages(rgb, edit, auto, target, cfg, crop, nr_scale, px_scale, seed, logo, cam,
-                         compose=compose)["out"]
+                         compose=compose, path=path)["out"]
 
 
 def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, nr_scale=1.0, px_scale=1.0,
-                  seed=0, logo=True, cam=None, base_done=False, compose=None, stop=None, own=False):
+                  seed=0, logo=True, cam=None, base_done=False, compose=None, stop=None, own=False, path=None, regions=None):
     """Như render() nhưng trả thêm ảnh trung gian: "geom" (sau lens/transform/spot, trước chỉnh màu) và
     "graded" (sau chỉnh màu + mask, trước crop) — tab Develop dùng để vẽ mask, chọn nguồn spot...
     stop: hàm kiểm tra giữa các bước; trả True thì bỏ dở và trả về None (preview có việc gấp hơn).
+    path: file ảnh, để tìm vùng AI của Masking (regions: vùng đã chuẩn bị sẵn); thiếu cả hai thì mask AI không có tác dụng.
     own: rgb là [ảnh], được lấy ra dùng và ghi đè từng bước, không giữ ảnh trung gian (xuất file: đỡ RAM vài lần)."""
     edit = develop.effective(edit)
     hold = rgb if own else [rgb]
@@ -136,7 +138,7 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
     rgb = develop.apply_global(rgb, edit, nr_scale, own=own)
     if stop():
         return None
-    rgb = devlocal.apply_masks(rgb, develop.get(edit, "masks"), nr_scale, own=own)
+    rgb = masking.apply(rgb, develop.get(edit, "masks"), nr_scale, own=own, regions=regions or path and automask.Regions(path, edit))
     graded = None if own else rgb
     rgb = cropping.apply_crop(rgb, crop)
     rgb = develop.apply_output(rgb, edit, px_scale, seed, own=own)
@@ -178,7 +180,7 @@ _style = None, None
 def tone_job(path, edit, auto, target, cfg, cam, style=None):
     """AI Auto Tone cho một ảnh -> các thanh Basic. style: StyleMemory đã đóng gói (pickle), chung cho cả loạt nên mỗi
     tiến trình chỉ mở một lần."""
-    smartdn.use(cfg)
+    photocache.use(cfg)
     global _style
     if style != _style[0]:
         _style = style, style and pickle.loads(style)
@@ -188,7 +190,7 @@ def tone_job(path, edit, auto, target, cfg, cam, style=None):
 
 def mix_job(path, edit, auto, target, cfg, cam):
     """Auto của Color Mixer cho một ảnh: cùng phép tính với nút Auto trong Develop."""
-    smartdn.use(cfg)
+    photocache.use(cfg)
     rgb = base_auto(core.load_rgb(path, 900), auto, target, cfg, cam, edit)
     return colormatch.auto_balance(before_color(rgb, develop.effective(edit)), edit)
 
@@ -213,7 +215,7 @@ def export_scale(w, h, crop, cfg_or_long_edge):
 def _export_image(job, side=None):
     """Dựng ảnh xuất. side: bản xem trước, giới hạn cạnh dài. -> (rgb, exif, icc, thiết lập, (rộng, cao) của file thật)."""
     cfg = job["config"]
-    smartdn.use(cfg)
+    photocache.use(cfg)
     es = exporter.settings(job.get("export"), cfg.get("output"))
     crop = job.get("crop")
     if side:
@@ -241,7 +243,7 @@ def _export_image(job, side=None):
     hold = [rgb]
     del rgb
     out = render_stages(hold, job.get("edit"), auto, job.get("target"), cfg, crop, nr_scale=pre, px_scale=view, seed=seed_of(job["src"]),
-                        logo=job.get("logo", True), cam=job.get("cam"), compose=job.get("compose"), own=True)["out"]
+                        logo=job.get("logo", True), cam=job.get("cam"), compose=job.get("compose"), own=True, path=job["src"])["out"]
     if f > 1 and view == 1:     # phóng to (chỉ khi bỏ "Không phóng to")
         oh, ow = out.shape[:2]
         out = cv2.resize(out, (round(ow * f), round(oh * f)), interpolation=cv2.INTER_CUBIC)

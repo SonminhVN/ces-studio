@@ -98,7 +98,6 @@ class DevPreview(QWidget):
         self.view_crop = (0.0, 0.0, 1.0, 1.0)
         self.clip_img = None
         self.mask_img = None
-        self.show_overlay = False
         self.show_area = False        # tab Retouch: phủ vùng da
         self.overlay_mode = "auto"    # auto | always | never (hiện ghim công cụ)
         # dữ liệu công cụ (tab Edit đưa vào, sửa trực tiếp)
@@ -849,7 +848,7 @@ class DevPreview(QWidget):
                                    (v1 - v0) * r.height()), self.sharp_clip)
             else:
                 p.drawImage(r, self.clip_img)
-        if self.mask_img is not None and (self.show_area or (self.show_overlay and self.tool == "mask")):
+        if self.mask_img is not None and (self.show_area or self.tool == "mask"):
             p.drawImage(r, self.mask_img)
         p.setRenderHint(QPainter.Antialiasing, True)
         pins = self.show_pins and self.overlay_mode != "never"

@@ -23,7 +23,8 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QScrollArea, QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from autoedit import LITE, sysmem
-from autoedit.engine import ai_tone, colorlut, core, cropping, denoise, develop as dv, devlocal as dl, fastjpeg, flicker, region, smartdn
+from autoedit.engine import (ai_tone, automask, colorlut, core, cropping, denoise, develop as dv, fastjpeg, flicker, masking, region,
+                             smartdn)
 from autoedit.library import pipeline
 from autoedit.ui.develop.preview import DevPreview
 from autoedit.ui.develop.library import DEFAULT_SYNC, GroupDialog, LibraryMixin, NAV_SIDE, _HoverList, _PresetTree
@@ -34,6 +35,7 @@ from autoedit.ui.develop.flicker_ui import FlickerMixin
 from autoedit.ui.develop.keys import KeysMixin
 from autoedit.ui.develop.lr_import import LrImportMixin
 from autoedit.ui.develop.scope import VectorScope, scope_data
+from autoedit.ui.develop.mask_ui import MaskMixin
 from autoedit.ui.develop.tools import ToolsMixin
 from autoedit.ui.common import theme
 from autoedit.ui.common.icons import icon
@@ -213,7 +215,7 @@ class Navigator(QWidget):
 
 # ================================================================== tab Develop (lớp DevelopTab)
 
-class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchMixin, FlickerMixin, QWidget):
+class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchMixin, FlickerMixin, QWidget):
     editChanged = Signal(object)      # list[Item]
     scope_key, scope_show = "scope", True      # vectorscope: khoá lưu trạng thái trong config, mặc định hiện
 
@@ -235,6 +237,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         self.sync_groups, self.copy_groups = (saved_groups(ui, k) for k in ("sync_groups", "copy_groups"))
         self.tool = None
         self.mask_sel = -1
+        self._overlay_hold = False                 # người dùng bật lại lớp phủ đỏ dù mask đã có chỉnh sửa
         self.part_sel = -1
         self.part_mode = "new"          # new | add | sub | intersect
         self.clip = (False, False)
@@ -1137,7 +1140,8 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
                 self.l_ai.setVisible(False)
             if self.tool == "crop" and self.item is not None:
                 self.set_tool(None)
-            self.mask_sel = self.part_sel = -1
+            self.mask_sel = self.part_sel = 0 if it is not None and (it.edit or {}).get("masks") else -1
+            self._overlay_hold = False
             self.preview.spot_sel = self.preview.eye_sel = -1
             self.preview.guides = []
             self.last = {}
@@ -1785,7 +1789,9 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         cache, bcache = self.base_cache, self.before_cache
         need_before = self.preview.show_before or self.preview.mode != "loupe"
         clip = self.clip
-        mask_sel = self.mask_sel if self.tool == "mask" and self.preview.show_overlay else -1
+        mask_sel = self.mask_sel if self.overlay_shown() else -1
+        regions = automask.Regions(path, edit, compute=False)      # vùng AI chưa có: MaskService tìm ở luồng nền rồi dựng lại
+        self.main.masks.fill([it])
         visualize = self.tool == "spot" and self.k_visualize.isChecked()
         quick = dragging
         same_crop = crop == self._shown_crop          # khung vừa đổi: dựng ảnh nền trước rồi mới tới vùng nét
@@ -1814,7 +1820,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
             geom = src.geom(rkey, edit, auto, target, tkey_s, cfg, cam)
             rect, s = spec
             px = 1.0 / pipeline.export_scale(it.width or 1, it.height or 1, crop, cfg)
-            out, r = region.render(geom, edit, crop, rect, s, px, pipeline.seed_of(path))
+            out, r = region.render(geom, edit, crop, rect, s, px, pipeline.seed_of(path), regions)
             res = {"sharp": to_qimage(edges(out) if visualize else out), "rect": r, "scale": s, "ver": ver, "quick": quick}
             if clip[0] or clip[1]:
                 res["clip"] = _clip_img(out, clip[0], clip[1])
@@ -1842,7 +1848,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
             sc = max(base.shape[:2]) / orig_long
             f = pipeline.export_scale(it.width or 1, it.height or 1, crop, cfg)
             st = pipeline.render_stages(base, edit, False, None, cfg, crop, nr_scale=sc, px_scale=sc / f,
-                                        seed=pipeline.seed_of(path), logo=False, base_done=True, stop=stop)
+                                        seed=pipeline.seed_of(path), logo=False, base_done=True, stop=stop, regions=regions)
             if st is None:
                 return {"stopped": True}
             out = st["out"]
@@ -1861,7 +1867,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
             if mask_sel >= 0:
                 masks = edit.get("masks") or []
                 if mask_sel < len(masks):
-                    m = dl.mask_raster(masks[mask_sel], st["geom"])
+                    m = masking.raster(masks[mask_sel], st["geom"], regions)
                     if crop:
                         m = cropping.apply_crop(m[..., None], crop)[..., 0]
                     res["mask"] = _alpha_img(m, (255, 40, 40), 120)

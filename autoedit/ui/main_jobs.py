@@ -67,6 +67,7 @@ class JobsMixin:
                 ("mix", self._quick_busy("mix"), "Color Mixer Auto đang chạy", "Color Mixer Auto xong", True),
                 ("flk", self.flicker.busy(), "Đang dò nháy đèn", "Đã dò nháy đèn", True),
                 ("sdn", self.sdn.busy(), self.sdn.verb(), "Smart Denoise xong", True),
+                ("msk", self.masks.busy(), "AI đang tìm chủ thể", "Đã tìm chủ thể", True),
                 ("cap", self.n_files("cap"), "Đang ghi caption", "Đã ghi caption", False)):
             c = self._act(key)
             if running:
@@ -103,6 +104,9 @@ class JobsMixin:
         elif key == "sdn":
             n, stopped = self.sdn.cancel()
             self.log(f"Huỷ Smart Denoise: bỏ {n} ảnh chưa khử" + (", dừng luôn lượt xuất đang chờ" if stopped else ""))
+        elif key == "msk":
+            n, stopped = self.masks.cancel()
+            self.log(f"Huỷ tìm chủ thể: bỏ {n} ảnh" + (", dừng luôn lượt xuất đang chờ" if stopped else ""))
         elif key == "ing":
             self.stop_ingest()
             self.log("Dừng Ingest: bỏ các ảnh chưa chép")
@@ -153,6 +157,7 @@ class JobsMixin:
         """Đổi / đóng thư mục: bỏ các ảnh cũ còn xếp hàng để thư mục mới được phân tích ngay."""
         self.flicker.reset()
         self.sdn.reset()
+        self.masks.reset()
         futs = self.__dict__.setdefault("_an_futs", {})
         self._dropping = True
         try:
@@ -798,7 +803,8 @@ class JobsMixin:
         opts = opts or self.effective()
         es = exporter.settings(es, self.cfg["output"]) if es else self.export_settings()
         for svc, todo, what in ((self.flicker, self.flicker.unmeasured(items), "Dò nháy đèn"),
-                                (self.sdn, self.sdn.pending(items), "Smart Denoise")) if es["use_edit"] else ():
+                                (self.sdn, self.sdn.pending(items), "Smart Denoise"),
+                                (self.masks, self.masks.pending(items), "Tìm chủ thể (Masking)")) if es["use_edit"] else ():
             if todo:                               # đã bật (copy, sync, preset) nhưng chưa chạy: làm xong mới xuất
                 self.log(f"{what} {len(todo)} ảnh trước khi xuất")
                 self._ex_measuring = what

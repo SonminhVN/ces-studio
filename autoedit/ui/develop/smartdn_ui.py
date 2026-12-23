@@ -16,7 +16,7 @@ from concurrent.futures.process import BrokenProcessPool
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
-from autoedit.engine import develop as dv, flicker as fl, smartdn
+from autoedit.engine import develop as dv, flicker as fl, photocache, smartdn
 from autoedit.library import pipeline
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.jobs import FnSignal
@@ -38,7 +38,7 @@ def _init(prog, stop):
 
 
 def _job(path, gpu, cfg):
-    smartdn.use(cfg)
+    photocache.use(cfg)
 
     def step(x):
         _prog.value = x

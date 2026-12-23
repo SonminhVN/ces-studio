@@ -1,7 +1,7 @@
 """Smart Denoise: khử nhiễu tự động cho từng ảnh JPG, có phục hồi nét bằng AI cho ảnh ISO cao bị bết.
 
-Như Denoise của Lightroom nhưng dùng cho JPG: mỗi ảnh được đo và xử lý riêng một lần (make), kết quả lưu cạnh ảnh gốc
-(<thư mục ảnh>/.autoedit/denoise/). Thiết lập chỉ có hai số nên copy / sync / preset được cho mọi ảnh:
+Như Denoise của Lightroom nhưng dùng cho JPG: mỗi ảnh được đo và xử lý riêng một lần (make), kết quả cất trên
+đĩa (photocache.py). Thiết lập chỉ có hai số nên copy / sync / preset được cho mọi ảnh:
     sd_amt     Mức khử, 0..100: hoà ảnh gốc với bản đã khử (0 = tắt)
     sd_sharp   Phục hồi nét, 0..100: 50 = đúng như mô hình dựng, thấp = cạnh mềm như ảnh gốc, cao = gọn hơn nữa
 Kéo hai thanh không phải chạy lại AI. Ảnh gốc trên đĩa không bao giờ bị sửa.
@@ -18,17 +18,15 @@ Máy tính: onnxruntime (Windows: GPU qua DirectML), không có thì OpenCV DNN 
 from __future__ import annotations
 
 import os
-import tempfile
 import threading
-import zlib
 
 import cv2
 import numpy as np
 from PIL import Image
 
-from autoedit import disk, paths
+from autoedit import paths
 from autoedit.ai import ort
-from autoedit.engine import core, denoise, develop
+from autoedit.engine import core, denoise, develop, photocache
 from autoedit.engine import raw as rawlib
 
 MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "restore_srvgg.onnx")
@@ -180,84 +178,19 @@ def run(img, level=65, gpu=True, step=None):
     return out
 
 
-# ------------------------------------------------------------------ bản đã khử nhiễu, lưu cạnh ảnh
-_tags = {}
-CACHE = ""                     # thư mục cache trong Cài đặt; trống = cạnh ảnh
-
-
-def _names(path):
-    """(thư mục ảnh, tên gắn với đúng nội dung ảnh). Ghi caption vào JPG làm file đổi cỡ, đổi giờ nhưng phần dữ liệu ảnh
-    ở cuối file giữ nguyên, nên nhận dạng theo phần cuối file: khỏi phải khử lại."""
-    st = os.stat(path)
-    k = path, st.st_size, st.st_mtime_ns
-    name = _tags.get(k)
-    if name is None:
-        with open(path, "rb") as f:
-            f.seek(max(0, st.st_size - 65536))
-            tag = zlib.crc32(f.read() + bytes([VERSION]))
-        if len(_tags) > 20000:
-            _tags.clear()
-        name = _tags[k] = f"{os.path.basename(path)}.{tag:08x}"
-    return os.path.dirname(os.path.abspath(path)), name
-
-
-def use(cfg):
-    """Lấy thư mục cache trong Cài đặt. Tiến trình phụ gọi ở đầu mỗi việc vì người dùng có thể vừa đổi."""
-    global CACHE
-    CACHE = cfg["app"].get("cache_dir") or ""
-
-
-def store():
-    """Thư mục riêng của app bên trong thư mục cache người dùng chọn; "" nếu cất cạnh ảnh."""
-    return os.path.join(CACHE, "CES Studio Cache", "denoise") if CACHE else ""
-
-
-def roots(d):
-    """Nơi lưu cho ảnh trong thư mục d, thử lần lượt: thư mục cache đã chọn, cạnh ảnh; không ghi được (thẻ nhớ khoá, ổ mạng)
-    thì lưu tạm trong máy."""
-    key = f"{zlib.crc32(os.path.normcase(d).encode('utf-8', 'surrogatepass')):08x}"
-    return [os.path.join(p, key) for p in [store()] if p] + [
-        os.path.join(d, ".autoedit", "denoise"), os.path.join(tempfile.gettempdir(), "ces_studio_denoise", key)]
-
-
+# ------------------------------------------------------------------ bản đã khử nhiễu cất trên đĩa
 def find(path):
     """Bản đã khử của ảnh; "" = đã đo, ảnh sạch nên để nguyên; None = chưa chạy (hoặc ảnh gốc đã đổi)."""
-    try:
-        d, name = _names(path)
-    except OSError:
-        return None
-    for root in roots(d):
-        p = os.path.join(root, name)
-        if os.path.isfile(p + ".jpg"):
-            return p + ".jpg"
-        if os.path.isfile(p + ".clean"):
-            return ""
-    return None
+    p = photocache.find(path, VERSION, ".jpg", ".clean")
+    return "" if p and p.endswith(".clean") else p
 
 
 def _save(path, img):
-    d, name = _names(path)
-    ext = ".clean" if img is None else ".jpg"
-    for root in roots(d):
-        out = os.path.join(root, name + ext)
-        tmp = f"{out}.{os.getpid()}.part"
-        try:
-            os.makedirs(root, exist_ok=True)
-            if img is None:
-                open(tmp, "wb").close()
-            else:
-                Image.fromarray(img).save(tmp, format="JPEG", quality=QUALITY, subsampling=1)
-            disk.replace(tmp, out)
-        except OSError:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            continue
-        base = os.path.basename(path) + "."
-        for n in os.listdir(root):                      # bản của nội dung cũ
-            if n.startswith(base) and n != name + ext and len(n.split(".")[-2]) == 8 and n.count(".") == (name + ext).count("."):
-                os.remove(os.path.join(root, n))
-        return "" if img is None else out
-    raise OSError("không ghi được bản đã khử nhiễu (ổ đĩa đầy hoặc chỉ đọc)")
+    if img is None:
+        photocache.save(path, VERSION, ".clean", lambda tmp: open(tmp, "wb").close(), (".jpg",))
+        return ""
+    return photocache.save(path, VERSION, ".jpg", lambda tmp: Image.fromarray(img).save(
+        tmp, format="JPEG", quality=QUALITY, subsampling=1), (".clean",))
 
 
 def _eight(rgb):

@@ -39,6 +39,7 @@ from autoedit.ui.culling.big_preview import BigPreview
 from autoedit.ui.develop.develop_tab import DevelopTab
 from autoedit.ui.develop.flicker_ui import FlickerService
 from autoedit.ui.develop.menus import DevMenus
+from autoedit.ui.develop.mask_ui import MaskService
 from autoedit.ui.develop.smartdn_ui import DenoiseService
 from autoedit.ui.develop.tether import TetherMixin
 from autoedit.ui.common.hovercard import HoverCards
@@ -300,6 +301,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.tabs.addTab(self._ui_culling(), "Culling")
         self.flicker = FlickerService(self)       # dò / khử nháy đèn ở luồng nền
         self.sdn = DenoiseService(self)           # Smart Denoise: hàng đợi chạy ở tiến trình riêng
+        self.masks = MaskService(self)            # Masking: AI tìm chủ thể của từng ảnh ở luồng nền
         self.t_smart = QTimer(self)               # gộp các lần cập nhật khối Smart Denoise (Develop, Quick Develop)
         self.t_smart.setSingleShot(True)
         self.t_smart.setInterval(60)
@@ -1008,7 +1010,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         if self.catalog:
             self.catalog.dirty = True
             self.flicker.fill(items)           # copy / sync / preset bật khử nháy: đo riêng cho từng ảnh
-            self.sdn.fill(items)               # ... và khử nhiễu riêng từng ảnh
+            self.sdn.fill(items)               # ... khử nhiễu riêng từng ảnh
+            self.masks.fill(items)             # ... và tìm chủ thể riêng từng ảnh
         self.smart_kick()
         if self.show_edited:
             self.refresh_preview()
@@ -1890,7 +1893,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
 
         def make():
             out = pipeline.render(pipeline.load(path, side, edit, light=True), edit, auto, target, cfg, crop, nr_scale=sc,
-                                  px_scale=sc, seed=pipeline.seed_of(path), logo=logo, cam=cam)
+                                  px_scale=sc, seed=pipeline.seed_of(path), logo=logo, cam=cam, path=path)
             return rgb_to_qimage(out)
         return make
 
@@ -2096,6 +2099,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.save_cfg()
         self.flicker.reset()
         self.sdn.reset()
+        self.masks.reset()
         self.uploader.stop()
         self.pool.shutdown(wait=False)
         super().closeEvent(e)

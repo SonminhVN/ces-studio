@@ -12,7 +12,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from autoedit import APP_NAME, APP_VERSION, LITE, disk, sysmem
-from autoedit.engine import accel, native, raw, smartdn
+from autoedit.engine import accel, native, photocache, raw
 from autoedit.library import exporter, ftpup, naming, pipeline
 from autoedit.library.catalog import CAT_DIR, read_metas
 from autoedit.ui import prefs, splash
@@ -65,21 +65,21 @@ def _photo_dirs(main):
 
 def _cache_dirs(main):
     """Các thư mục đang chứa bản khử nhiễu: của mọi thư mục ảnh trong thư mục cache đã chọn, và cạnh ảnh đang mở."""
-    top, own = smartdn.store(), []
+    top, own = photocache.store(), []
     with contextlib.suppress(OSError):
         own = [e.path for e in os.scandir(top) if e.is_dir()] if top else []
     return own + [d for d in (os.path.join(x, CAT_DIR, "denoise") for x in _photo_dirs(main)) if os.path.isdir(d)]
 
 
 def move_cache(main, old):
-    """Đổi nơi đặt cache: mang các bản đã tính sang nơi mới, khỏi phải khử nhiễu lại. old: smartdn.store() trước khi đổi."""
-    new, pairs = smartdn.store(), []
+    """Đổi nơi đặt cache: mang các bản đã tính sang nơi mới, khỏi phải khử nhiễu lại. old: photocache.store() trước khi đổi."""
+    new, pairs = photocache.store(), []
     if new:
         with contextlib.suppress(OSError):
             pairs = [(e.path, os.path.join(new, e.name)) for e in os.scandir(old) if e.is_dir()] if old else []
     for d in _photo_dirs(main):
-        near, to = os.path.join(d, CAT_DIR, "denoise"), smartdn.roots(os.path.abspath(d))[0]
-        pairs.append((near, to) if new else (os.path.join(old, os.path.basename(smartdn.roots(os.path.abspath(d))[-1])), near))
+        near, to = os.path.join(d, CAT_DIR, "denoise"), photocache.places(os.path.abspath(d))[0]
+        pairs.append((near, to) if new else (os.path.join(old, os.path.basename(photocache.places(os.path.abspath(d))[-1])), near))
 
     def run():
         for a, b in pairs:
@@ -202,9 +202,9 @@ class PrefsMixin:
         self.uploader.retries = int(self.pref("ftp_retries"))
         ftpup.TIMEOUT[0] = int(self.pref("ftp_timeout"))
         self.memory.apply()
-        old = smartdn.store()
-        smartdn.use(self.cfg)
-        if changed is not None and old != smartdn.store():
+        old = photocache.store()
+        photocache.use(self.cfg)
+        if changed is not None and old != photocache.store():
             move_cache(self, old)
         elif new("app.cache_gb"):
             trim_cache(self)

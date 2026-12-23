@@ -1,0 +1,174 @@
+"""Vùng do AI chọn trong Masking: chủ thể (người), nền, bầu trời.
+
+Mỗi ảnh chỉ nhận diện một lần (make) trên ảnh gốc chưa chỉnh gì; vùng chủ thể được cất trên đĩa (photocache.py). Preview, ảnh
+phóng to và file xuất đều lấy đúng bản đó rồi nắn theo Lens / Transform đang đặt (Regions), nên kéo thanh không phải chạy lại AI
+và vùng chọn lúc xem với lúc xuất là một."""
+from __future__ import annotations
+
+import threading
+from collections import OrderedDict
+
+import cv2
+import numpy as np
+from PIL import Image
+
+from autoedit.ai import people, segment
+from autoedit.engine import core, devlocal, photocache
+
+KINDS = ("subject", "background", "sky")
+SIDE = 1600                    # cạnh dài của vùng cất trên đĩa
+VERSION = 1                    # đổi cách nhận diện thì tăng: các vùng đã cất được tính lại
+_GEOMETRY = ("lens_distort", "rotate")
+
+_lock, _running = threading.Lock(), threading.Lock()
+_known: OrderedDict = OrderedDict()        # (đường dẫn, mã nội dung, loại) -> vùng uint8 trên ảnh gốc
+_fitted: OrderedDict = OrderedDict()       # vùng float đã nắn, đã đổi cỡ (kéo thanh dùng lại liên tục)
+
+
+# ------------------------------------------------------------------ nhận diện
+def _source(kind):
+    """"background" là phần còn lại của "subject" nên dùng chung kết quả."""
+    return "subject" if kind == "background" else kind
+
+
+def _remember(store, key, value, most):
+    with _lock:
+        store[key] = value
+        store.move_to_end(key)
+        while len(store) > most:
+            store.popitem(last=False)
+    return value
+
+
+def find(path, kind):
+    """Vùng đã nhận diện (uint8, trên ảnh gốc) hoặc None nếu chưa chạy."""
+    kind = _source(kind)
+    try:
+        key = path, photocache.tag(path, VERSION), kind
+    except OSError:
+        return None
+    got = _known.get(key)
+    if got is None and kind == "subject":
+        file = photocache.find(path, VERSION, ".png")
+        if file:
+            try:
+                with Image.open(file) as im:
+                    got = _remember(_known, key, np.array(im.convert("L")), 12)
+            except OSError:                    # file cất bị hỏng: tính lại
+                return None
+    return got
+
+
+def make(path, kind):
+    """Nhận diện và cất lại. -> vùng uint8."""
+    kind = _source(kind)
+    with _running:                             # hai luồng cùng cần một ảnh: luồng sau dùng kết quả của luồng trước
+        got = find(path, kind)
+        if got is not None:
+            return got
+        rgb = core.load_rgb(path, SIDE, develop=True)
+        m = _subject(rgb) if kind == "subject" else _sky(rgb)
+        m = (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)
+        if kind == "subject":
+            photocache.save(path, VERSION, ".png", lambda tmp: Image.fromarray(m).save(tmp, format="PNG", compress_level=3))
+        return _remember(_known, (path, photocache.tag(path, VERSION), kind), m, 12)
+
+
+def _subject(rgb):
+    """Người (U²-Net). Bản Lite không kèm mô hình đó: GrabCut quanh khung người. Ảnh không có người: vùng nổi bật ở giữa."""
+    m = segment.subject(rgb)
+    if m is not None:
+        return m
+    if not segment.available():
+        m = people.subject_mask(rgb)
+        if m is not None:
+            return m.astype(np.float32) / 255
+    return _center_object(rgb)
+
+
+def _shrink(rgb, side=640):
+    f = min(1.0, side / max(rgb.shape[:2]))
+    return cv2.resize(rgb, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+
+
+def _center_object(rgb):
+    """Vật nổi bật quanh giữa ảnh (GrabCut)."""
+    small = _shrink(rgb)
+    h, w = small.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    ell = ((xx - w / 2) / (w * 0.32)) ** 2 + ((yy - h * 0.55) / (h * 0.4)) ** 2
+    mask = np.full((h, w), cv2.GC_BGD, np.uint8)
+    mask[ell < 1] = cv2.GC_PR_FGD
+    mask[ell < 0.15] = cv2.GC_FGD
+    img = (np.clip(small, 0, 1) * 255).astype(np.uint8)[..., ::-1].copy()
+    try:
+        cv2.grabCut(img, mask, None, np.zeros((1, 65)), np.zeros((1, 65)), 5, cv2.GC_INIT_WITH_MASK)
+    except cv2.error:                          # ảnh một màu: giữ hình bầu dục
+        pass
+    m = ((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD)).astype(np.float32)
+    return segment.guided(cv2.cvtColor(small.astype(np.float32), cv2.COLOR_RGB2GRAY), m, 4, 1e-3)
+
+
+def _sky(rgb):
+    """Bầu trời: vùng xanh trời / sáng, ít chi tiết, nối liền với mép trên ảnh."""
+    small = _shrink(rgb)
+    h, w = small.shape[:2]
+    lab = cv2.cvtColor(np.clip(small, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
+    L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
+    g = cv2.cvtColor(small.astype(np.float32), cv2.COLOR_RGB2GRAY)
+    tex = cv2.GaussianBlur(np.abs(cv2.Laplacian(g, cv2.CV_32F, ksize=3)), (0, 0), 3)
+    blue = (b < -6) & (L > 50)
+    bright = (L > 80) & (np.hypot(a, b) < 15)
+    yy = np.mgrid[0:h, 0:w][0]
+    cand = (blue | bright) & (tex < np.percentile(tex, 45) + 0.01) & (yy < h * 0.7)
+    cand = cv2.morphologyEx(cand.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab_cc = cv2.connectedComponents(cand)
+    top = set(np.unique(lab_cc[: max(2, h // 30)])) - {0}
+    # chỉ nhận vùng chạm mép trên ở phần lớn chiều ngang (trời thật thường trải rộng mép trên)
+    keep = [c for c in top if np.mean(lab_cc[: max(2, h // 30)] == c) > 0.08]
+    m = np.isin(lab_cc, keep).astype(np.float32) if keep else np.zeros((h, w), np.float32)
+    return np.clip(segment.guided(g, m, 6, 1e-3), 0, 1)
+
+
+# ------------------------------------------------------------------ dùng khi dựng ảnh
+class Regions:
+    """Các vùng AI của một ảnh, khớp với hình học đang chỉnh.
+
+    compute: chưa nhận diện thì chạy ngay (xuất file, ảnh thu nhỏ); False: báo chưa sẵn sàng, để giao diện tự xếp hàng
+    chạy nền (MaskService) mà không treo preview."""
+    def __init__(self, path, edit, compute=True):
+        self.path, self.compute = path, compute
+        self.geometry = {k: v for k, v in (edit or {}).items() if k in _GEOMETRY or k.startswith(("tr_", "up_"))}
+
+    def _find(self, kind):
+        got = find(self.path, kind)
+        return make(self.path, kind) if got is None and self.compute else got
+
+    def ready(self, kind):
+        return self._find(kind) is not None
+
+    def map(self, part, shape):
+        """Thành phần AI -> (h, w) float 0..1. part: shift (-100..100) co / nở mép, feather (0..100) làm mềm mép."""
+        kind, shift, feather = part["type"], part.get("shift", 0), part.get("feather", 0)
+        region = self._find(kind)
+        key = id(region), kind, shift, feather, shape[:2], repr(sorted(self.geometry.items()))
+        got = _fitted.get(key)
+        if got is not None:
+            return got[1]
+        m = region
+        long = max(m.shape)
+        if kind == "background":
+            m = 255 - m
+        if shift:
+            r = max(1, round(abs(shift) / 100 * long * .015))
+            ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+            m = cv2.dilate(m, ker) if shift > 0 else cv2.erode(m, ker)
+        m = m.astype(np.float32) / 255
+        if feather:
+            m = cv2.GaussianBlur(m, (0, 0), max(.5, feather / 100 * long * .02))
+        m = devlocal.apply_geometry(m, self.geometry, fill=0)
+        m = cv2.resize(m, shape[1::-1], interpolation=cv2.INTER_LINEAR)
+        m.flags.writeable = False
+        if m.size < 8e6:                                   # cỡ preview; ảnh xuất chỉ dùng một lần, không giữ cho đỡ RAM
+            _remember(_fitted, key, (region, m), 4)        # giữ cả region để id() không bị dùng lại
+        return m

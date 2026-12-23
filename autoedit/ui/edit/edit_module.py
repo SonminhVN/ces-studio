@@ -370,7 +370,7 @@ class EditModule(LayerOpsMixin, TransformMixin, SelectionPaintMixin, SelectOpsMi
             sc = max(rgb.shape[:2]) / orig_long
             f = pipeline.export_scale(it.width or 1, it.height or 1, crop, cfg)
             out = pipeline.render_stages(rgb, edit, auto, target, cfg, crop, nr_scale=sc, px_scale=sc / f,
-                                         seed=pipeline.seed_of(path), logo=False, cam=cam)["out"]
+                                         seed=pipeline.seed_of(path), logo=False, cam=cam, path=path)["out"]
             return np.ascontiguousarray(np.clip(out, 0, 1).astype(np.float32))
         self.pool.start(FnJob(self.gen, fn, self.sig, (path, key)))
 
@@ -430,7 +430,7 @@ class EditModule(LayerOpsMixin, TransformMixin, SelectionPaintMixin, SelectOpsMi
         hold = [smartdn.apply(rgb, it.path, develop.effective(edit), own=True)]     # có Smart Denoise thì dùng luôn, như bản xem trước
         del rgb
         out = pipeline.render_stages(hold, edit, auto, target, self.main.cfg, crop, nr_scale=1.0, px_scale=1.0,
-                                     seed=pipeline.seed_of(it.path), logo=False, cam=cam, own=True)["out"]
+                                     seed=pipeline.seed_of(it.path), logo=False, cam=cam, own=True, path=it.path)["out"]
         return np.ascontiguousarray(np.clip(out, 0, 1).astype(np.float32))
 
     # ============================================================ trạng thái
