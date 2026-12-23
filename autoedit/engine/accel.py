@@ -44,18 +44,19 @@ def enabled():
     return _on
 
 
-def _gpu(img):
+def takes(img):
+    """Phép lọc trên ảnh này có chạy bằng GPU không."""
     return _on and img.size >= MIN_PIXELS
 
 
 def gaussian(img, sigma):
-    if _gpu(img):
+    if takes(img):
         return cv2.GaussianBlur(cv2.UMat(img), (0, 0), sigma).get()
     return cv2.GaussianBlur(img, (0, 0), sigma)
 
 
 def sep_filter(img, k, border=cv2.BORDER_REFLECT):
-    if _gpu(img):
+    if takes(img):
         return cv2.sepFilter2D(cv2.UMat(img), -1, k, k, borderType=border).get()
     return cv2.sepFilter2D(img, -1, k, k, borderType=border)
 

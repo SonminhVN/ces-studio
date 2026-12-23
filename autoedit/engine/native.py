@@ -1,4 +1,5 @@
 """Cầu nối tới thư viện Rust (native/ -> autoedit/native/ces_core.dll): ghép lớp, tra bảng màu, thu nhỏ, đổi kiểu điểm ảnh.
+Phần chỉnh màu của Develop gọi qua engine/grade.py.
 
 Không có file thư viện, hoặc đặt CES_NO_NATIVE=1: LIB = None và nơi gọi tự dùng bản numpy (chậm hơn, cùng kết quả).
 ctypes nhả GIL trong lúc Rust chạy, nên gọi từ luồng nền không làm giao diện đứng."""
@@ -10,7 +11,7 @@ import sys
 
 import numpy as np
 
-ABI = 3
+ABI = 4
 NAME = {"win32": "ces_core.dll", "darwin": "libces_core.dylib"}.get(sys.platform, "libces_core.so")
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "native", NAME)
 BLEND_IDS = {k: i for i, k in enumerate((
@@ -44,13 +45,23 @@ def _declare(lib):
     for name, args in {"ces_over": (p, s, p, s, p, s, n, n, f, i), "ces_adjust_lut": (p, s, p, s, n, n, f, p, p, p),
                        "ces_to_u8": (p, s, p, s, n, n), "ces_premul": (p, s, p, s, n, n), "ces_shrink": (p, s, n, n, n, p, s),
                        "ces_brush": (p, s, p, s, p, s, n, n, f, f, f, f, i), "ces_heads": (C.c_char_p, n, p, n, n),
-                       "ces_embedded": (C.c_char_p, n, C.c_uint32, p, n, p), "ces_area": (p, s, n, n, p, s, n, n), "ces_head_size": ()}.items():
+                       "ces_embedded": (C.c_char_p, n, C.c_uint32, p, n, p), "ces_area": (p, s, n, n, p, s, n, n), "ces_head_size": (), "ces_threads": (n,), "ces_params_size": (),
+                       "ces_dev": (p, s, p, s, p, s, p, s, n, n, p, i), "ces_dev_dark": (p, s, p, s, n, n, p),
+                       "ces_dev_lum": (p, s, p, s, p, s, n, n, p, i, f), "ces_dev_crisp": (p, s, p, s, p, s, p, s, n, n, f, f, f, f),
+                       "ces_smooth": (p, s, p, s, p, s, n, n, n), "ces_nr_shrink": (p, s, p, s, p, f, p, s, n, n),
+                       "ces_dev_vignette": (p, s, p, p, n, n, f, f, f, f, f, i)}.items():
         fn = getattr(lib, name)
-        fn.argtypes, fn.restype = args, {"ces_over": i, "ces_embedded": n, "ces_head_size": n}.get(name)
+        fn.argtypes, fn.restype = args, {"ces_over": i, "ces_embedded": n, "ces_head_size": n, "ces_params_size": n}.get(name)
     return lib.ces_head_size() == HEAD.itemsize
 
 
 LIB = _load()
+
+
+def threads(n):
+    """Số nhân Rust được dùng trong tiến trình này (0 = tất cả)."""
+    if LIB is not None:
+        LIB.ces_threads(n)
 
 
 def heads(paths, threads=12):
@@ -149,6 +160,23 @@ def area(src, w, h):
     out = np.empty((h, w, 3), np.float32)
     LIB.ces_area(*_ps(src), src.shape[1], src.shape[0], *_ps(out), w, h)
     return out
+
+
+def smooth(img, step):
+    """Một kênh float32 làm mượt bằng nhân B3 giãn cách `step` -> (chi tiết, bản mượt). None nếu không làm được."""
+    if LIB is None or img.dtype != np.float32 or img.ndim != 2 or img.strides[1] != 4:
+        return None
+    out, detail = np.empty(img.shape, np.float32), np.empty(img.shape, np.float32)
+    LIB.ces_smooth(*_ps(img), *_ps(out), *_ps(detail), img.shape[1], img.shape[0], step)
+    return detail, out
+
+
+def nr_shrink(d, q, lut, keep, out):
+    """out += hệ số d đã co theo ngưỡng lut[q] (khử nhiễu). -> False nếu không làm được."""
+    if LIB is None or d.strides[1] != 4 or out.strides[1] != 4 or lut.size != 64:
+        return False
+    LIB.ces_nr_shrink(*_ps(d), *_ps(q), lut.ctypes.data, keep, *_ps(out), d.shape[1], d.shape[0])
+    return True
 
 
 def brush(orig, buf, acc, color, op, kind):

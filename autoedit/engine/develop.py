@@ -17,7 +17,7 @@ import unicodedata
 import cv2
 import numpy as np
 
-from autoedit.engine import accel, colorlut, denoise
+from autoedit.engine import accel, colorlut, denoise, grade, native
 from autoedit.engine import raw as rawlib
 from autoedit.engine.core import linear_to_srgb, lut16, srgb_to_linear      # noqa: F401  (dùng chung, các module khác gọi dv.*)
 
@@ -474,15 +474,18 @@ def calibration_matrix(s):
     return M / np.maximum(M.sum(axis=1, keepdims=True), 1e-6)    # giữ trắng
 
 
+# profile: (tương phản, độ rực, ấm, đẩy riêng xanh lá / xanh trời)
+LOOKS = {"vivid": (0.18, 0.28, 0.0, 0.0), "landscape": (0.10, 0.12, 0.0, 0.22), "portrait": (-0.06, -0.05, 0.08, 0.0),
+         "neutral": (-0.16, -0.14, 0.0, 0.0), "flat": (-0.38, -0.12, 0.0, 0.0)}
+
+
 def _profile_look(rgb, name, amt):
     """Profile kiểu LrC: "nền" màu ban đầu trước mọi thanh kéo. amt: 0..2 (Amount 0..200%)."""
     if name in ("color", "mono") or amt == 0:
         return rgb
     if name.startswith("lut:"):
         return colorlut.look(rgb, name, amt)
-    con, sat, warm, green_blue = {"vivid": (0.18, 0.28, 0.0, 0.0), "landscape": (0.10, 0.12, 0.0, 0.22),
-                                  "portrait": (-0.06, -0.05, 0.08, 0.0), "neutral": (-0.16, -0.14, 0.0, 0.0),
-                                  "flat": (-0.38, -0.12, 0.0, 0.0)}.get(name, (0, 0, 0, 0))
+    con, sat, warm, green_blue = LOOKS.get(name, (0, 0, 0, 0))
     con, sat, warm, green_blue = con * amt, sat * amt, warm * amt, green_blue * amt
     x = np.clip(rgb, 0, 1)
     if con:
@@ -503,7 +506,7 @@ def _profile_look(rgb, name, amt):
 
 
 # ------------------------------------------------------------------ xử lý chính
-_GRADE = [k for k in DEFAULTS if k.startswith("cg_") and k.endswith(("_s", "_l"))]
+GRADE = [k for k in DEFAULTS if k.startswith("cg_") and k.endswith(("_s", "_l"))]
 
 
 def _once(memo, key, make):
@@ -530,6 +533,7 @@ def use_threads(n):
     global _threads, _crew
     if n != _threads:
         _threads, old, _crew = n, _crew, ThreadPoolExecutor(n, "dai") if n > 1 else None
+        native.threads(n)
         if old:
             old.shutdown(wait=False)
 
@@ -560,17 +564,27 @@ def apply_global(rgb, s, nr_scale=1.0, view=None, memo=None, own=False):
     rows = bands(h, w)
     ev, pull = get(s, "exposure"), max(0.0, -get(s, "highlights") / 100.0) if hdr else 0.0
     own = own and memo is None and rgb.dtype == np.float32 and rgb.flags.writeable and rgb.flags.c_contiguous
-    lab = _once(memo, (ev, pull), lambda: _light(rgb, s, hdr, pull, long, rows, view, memo, rgb if own else None))
-    if memo is not None:
-        lab = lab.copy()
-    _tone(lab, s, long, rows, lambda f: _once(memo, (ev, pull, get(s, "contrast") / 100.0), f))
     nrc, nrl = get(s, "nr_color") / 100.0, get(s, "nr_lum") / 100.0
     nr = nrc > 0 or nrl > 0
-    colour = _colour(s, keep_lab=nr)
+    p = grade.params(s, pull) if grade.ready() and grade.usable(rgb) else None
+    lut = str(get(s, "profile")).startswith("lut:") and get(s, "profile_amount")
+    if p and memo is None and not lut and p.dehaze <= 0 and not any(get(s, k) for k in ("highlights", "shadows", "texture", "clarity")):
+        lab = grade.run(grade.ALL_LAB if nr else grade.ALL, rgb, rgb if own else np.empty_like(rgb), p)      # một lượt là xong
+    else:
+        lab = _once(memo, (ev, pull), lambda: _light(rgb, s, hdr, pull, long, rows, view, memo, rgb if own else None, None if lut else p))
+        kept = lab
+        if memo is not None and p is None:
+            lab = lab.copy()
+        L = _tone(lab, s, long, rows, lambda f: _once(memo, (ev, pull, get(s, "contrast") / 100.0), f), p)
+        if p:
+            lab = grade.run(grade.COLOUR_LAB if nr else grade.COLOUR, kept, np.empty_like(kept) if memo is not None else kept, p, lum=L)
+            del L
+        else:
+            colour = _colour(s, keep_lab=nr)
 
-    def paint(y0, y1):
-        lab[y0:y1] = colour(lab[y0:y1])
-    each(rows, paint)
+            def paint(y0, y1):
+                lab[y0:y1] = colour(lab[y0:y1])
+            each(rows, paint)
     if not nr:
         return lab                               # đã là RGB
     # 9) Khử nhiễu (module denoise): nhiễu màu (Detail / Smoothness) rồi nhiễu hạt (Detail / Contrast)
@@ -586,8 +600,9 @@ def apply_global(rgb, s, nr_scale=1.0, view=None, memo=None, own=False):
     return lab
 
 
-def _light(rgb, s, hdr, pull, long, rows, view, memo, out):
-    """Bước 1: WB + Exposure + Dehaze (không gian tuyến tính) và profile -> ảnh Lab. out: nơi ghi, None = mảng mới."""
+def _light(rgb, s, hdr, pull, long, rows, view, memo, out, p):
+    """Bước 1: WB + Exposure + Dehaze (không gian tuyến tính) và profile -> ảnh Lab. out: nơi ghi, None = mảng mới.
+    p: thông số cho Rust, None = tính bằng numpy."""
     temp, tint, ev, dh = get(s, "temp"), get(s, "tint"), get(s, "exposure"), get(s, "dehaze") / 100.0
     calm = calibration_matrix(s)
     name, amount = get(s, "profile"), get(s, "profile_amount") / 100.0
@@ -599,27 +614,33 @@ def _light(rgb, s, hdr, pull, long, rows, view, memo, out):
 
     def to_lab(x):
         return cv2.cvtColor(np.clip(_profile_look(x, name, amount), 0, 1), cv2.COLOR_RGB2Lab)
+    if p and dh <= 0:
+        return grade.run(grade.LIGHT, rgb, out, p)
     if not (temp or tint or ev or dh or calm is not None or pull):
         def plain(y0, y1):
             out[y0:y1] = to_lab(rgb[y0:y1].astype(np.float32, copy=False))
         each(rows, plain)
         return out
     gains = wb_gains(temp, tint) * (2.0 ** ev)
-    whole = None if memo is None else _once(memo, "lin", lambda: linear(rgb))
+    whole = None if memo is None or p else _once(memo, "lin", lambda: linear(rgb))
 
     def lit(y0, y1):
         return (linear(rgb[y0:y1]) if whole is None else whole[y0:y1]) * gains
     if dh > 0:
-        dark = np.empty(rgb.shape[:2], np.float32)
+        dark = grade.darkest(rgb, p) if p else np.empty(rgb.shape[:2], np.float32)
 
         def least(y0, y1):
             lin = lit(y0, y1)
             dark[y0:y1] = np.minimum(np.minimum(lin[..., 0], lin[..., 1]), lin[..., 2])
-        each(rows, least)
+        if not p:
+            each(rows, least)
         dark = blur(dark, long * 0.02)
         ref = lut_apply(view.ref[::2, ::2], _LIN) if view else None      # mức sáng nền tính trên cả ảnh (bản nhỏ), không phải riêng vùng này
         ref = (linear(rgb[::6, ::6]) if ref is None else ref if calm is None else cv2.transform(ref, calm)) * gains
         A = max(float(np.percentile(ref.max(axis=2), 99.5)), 0.3)
+        if p:
+            p.air = A
+            return grade.run(grade.LIGHT, rgb, out, p, dark=dark)
 
     def full(y0, y1):
         lin = lit(y0, y1)
@@ -635,10 +656,19 @@ def _light(rgb, s, hdr, pull, long, rows, view, memo, out):
     return out
 
 
-def _tone(lab, s, long, rows, once):
-    """Bước 2, 3 trên kênh sáng của lab (ghi đè): Contrast, Highlights, Shadows, Whites, Blacks, Texture, Clarity."""
+def _tone(lab, s, long, rows, once, p=None):
+    """Bước 2, 3 trên kênh sáng của lab (ghi đè): Contrast, Highlights, Shadows, Whites, Blacks, Texture, Clarity.
+    p: thông số cho Rust; khi đó lab giữ nguyên, trả về kênh sáng mới (0..1)."""
     c, hl, sh, wh, bl, tex, cla = (get(s, k) / 100.0 for k in ("contrast", "highlights", "shadows", "whites", "blacks", "texture", "clarity"))
     L = np.empty(lab.shape[:2], np.float32)
+    if p:
+        grade.lum(grade.SPLIT, L, p, src=lab)
+        grade.lum(grade.LEVELS, L, p, soft=once(lambda: guided(L, long * 0.015, 0.02)) if hl or sh else None)
+        if tex:
+            grade.lum(grade.TEXTURE, L, soft=blur(L, max(0.8, long * 0.0012)), k=tex)
+        if cla:
+            grade.lum(grade.CLARITY, L, soft=blur(L, long * 0.012), k=cla)
+        return L
 
     def contrast(y0, y1):
         x = lab[y0:y1, :, 0] / 100.0
@@ -694,8 +724,8 @@ def _colour(s, keep_lab=False):
     need_hsv = any(hue_v) or any(sat_v) or any(lum_v) or (bw and any(bw_v))
     vib, sat = get(s, "vibrance") / 100.0, get(s, "saturation") / 100.0
     st = 0.0 if bw else get(s, "cal_shadow_tint") / 100.0
-    grade = any(get(s, k) for k in _GRADE)
-    in_lab = keep_lab or any(lum_v) or vib or sat or bw or grade or st
+    grading = any(get(s, k) for k in GRADE)
+    in_lab = keep_lab or any(lum_v) or vib or sat or bw or grading or st
     cx = HUE_CENTERS + [360]
 
     def run(lab):
@@ -750,7 +780,7 @@ def _colour(s, keep_lab=False):
             lab[..., 2] = 0
 
         # 8) Color grading (shadows / midtones / highlights / global)
-        if grade:
+        if grading:
             x = np.clip(lab[..., 0] / 100.0 - get(s, "cg_balance") / 100.0 * 0.3, 0, 1)
             p = 1 + (50 - get(s, "cg_blend")) / 50.0
             ws, wh_ = (1 - x) ** 2, x ** 2
@@ -814,7 +844,9 @@ def apply_output(rgb, s, px_scale=1.0, seed=0, view=None, own=False):
     rows = bands(h, w)
     if amt:
         _sharpen(rgb, s, amt, px_scale, view, rows)
-    vignette = _vignette(s, vig, view, h, w) if vig else None
+    vignette = _vignette(rgb, s, vig, view) if vig else None
+    if vig and vignette is None:                 # Rust đã làm xong trên cả ảnh
+        vig = 0
     if gr:
         rng = np.random.default_rng(seed)
         size = 1 + get(s, "grain_size") / 100.0 * 3 * max(px_scale, 0.3)
@@ -843,10 +875,14 @@ def apply_output(rgb, s, px_scale=1.0, seed=0, view=None, own=False):
 def _sharpen(rgb, s, amt, px_scale, view, rows):
     """Sharpening trên kênh sáng, ghi đè lên rgb."""
     L = np.empty(rgb.shape[:2], np.float32)
+    fast = grade.ready() and grade.usable(rgb)
 
     def light(y0, y1):
         L[y0:y1] = cv2.cvtColor(np.clip(rgb[y0:y1], 0, 1), cv2.COLOR_RGB2Lab)[..., 0]
-    each(rows, light)
+    if fast:
+        grade.lum(grade.LIGHTNESS, L, src=rgb)
+    else:
+        each(rows, light)
     soft = accel.gaussian(L, max(0.4, get(s, "sharp_radius") * px_scale))
     det = get(s, "sharp_detail") / 100.0
     lim = 2.0 + 30.0 * det              # Detail thấp: chặn quầng sáng (halo) ở cạnh mạnh
@@ -854,6 +890,8 @@ def _sharpen(rgb, s, amt, px_scale, view, rows):
     if m > 0:
         g = edge_strength(L)
         thr = view.thr if view else np.percentile(g[::4, ::4], 30 + m * 65)
+    if fast:
+        return grade.crisp(rgb, L, soft, g if m > 0 else None, amt, lim, 0.6 + 0.8 * det, float(thr) if m > 0 else 0.0)
 
     def crisp(y0, y1):
         hp = L[y0:y1] - soft[y0:y1]
@@ -866,24 +904,27 @@ def _sharpen(rgb, s, amt, px_scale, view, rows):
     each(rows, crisp)
 
 
-def _vignette(s, vig, view, h, w):
-    """-> hàm(dải ảnh, hàng đầu của dải) làm tối / sáng góc."""
-    ox, oy, (W, H) = (view.off[0], view.off[1], view.size) if view else (0, 0, (w, h))
-    xx = (np.arange(w, dtype=np.float32) + ox)[None]
+def _vignette(rgb, s, vig, view):
+    """Tối / sáng góc. Có Rust: ghi đè luôn lên rgb, trả về None. Không có: -> hàm(dải ảnh, hàng đầu của dải)."""
+    h, w = rgb.shape[:2]
+    (ox, oy), (W, H) = (view.off, view.size) if view else ((0, 0), (w, h))
     rnd = get(s, "vig_round") / 100.0
     pw = 2.0 + max(0.0, -rnd) * 4.0              # âm: gần hình chữ nhật bo góc
     mid, fe = get(s, "vig_mid") / 100.0, max(get(s, "vig_feather") / 100.0, 0.05)
     start = 0.15 + mid * 0.6
     style, hlp = get(s, "vig_style"), get(s, "vig_highlights") / 100.0
 
+    def axis(n, off, size):
+        """Phần của một chiều trong khoảng cách tới tâm ảnh, đã lấy mũ pw."""
+        d = np.abs(np.arange(n, dtype=np.float32) + off - size / 2)
+        d = d / (size / 2) if rnd <= 0 else (1 - rnd) * d / (size / 2) + rnd * d / (min(W, H) / 2)     # dương: dần thành hình tròn
+        return np.ascontiguousarray(d ** pw, np.float32)
+    nx, ny = axis(w, ox, W), axis(h, oy, H)
+    if grade.ready() and grade.usable(rgb):
+        return grade.vignette(rgb, nx, ny, pw, start - fe * 0.5, start + fe * 0.6, vig, hlp, {"paint": 1, "color": 2}.get(style, 0))
+
     def run(rgb, y0):
-        yy = (np.arange(y0, y0 + len(rgb), dtype=np.float32) + oy)[:, None]
-        nx, ny = np.abs(xx - W / 2) / (W / 2), np.abs(yy - H / 2) / (H / 2)
-        if rnd > 0:                              # tròn hơn: pha dần sang chuẩn hoá theo cạnh ngắn (hình tròn)
-            mn = min(W, H) / 2
-            nx = (1 - rnd) * nx + rnd * np.abs(xx - W / 2) / mn
-            ny = (1 - rnd) * ny + rnd * np.abs(yy - H / 2) / mn
-        r = (nx ** pw + ny ** pw) ** (1 / pw) / (2 ** (1 / pw))
+        r = ((nx + ny[y0:y0 + len(rgb), None]) / 2) ** (1 / pw)
         mask = smoothstep(start - fe * 0.5, start + fe * 0.6, r)[..., None]
         if vig > 0:
             return rgb + (1 - rgb) * vig * 0.75 * mask

@@ -21,7 +21,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from autoedit.engine import accel
+from autoedit.engine import accel, native
 
 _B3 = np.array([1, 4, 6, 4, 1], np.float32) / 16.0
 _LEVEL_W = (1.0, 1.0, 0.85, 0.7, 0.55, 0.45)      # trọng số ngưỡng mặc định theo thang (mịn -> thô)
@@ -30,15 +30,26 @@ _NBINS = 8
 
 def _smooth(img, j):
     """Làm mượt à trous cấp j (nhân B3 giãn 2^j)."""
+    return _split(img, j)[1]
+
+
+def _split(img, j):
+    """-> (chi tiết thang j, phần mượt còn lại)."""
+    got = None if accel.takes(img) else native.smooth(img, 2 ** j)
+    if got:
+        return got
     k = np.zeros(4 * 2 ** j + 1, np.float32)
     k[::2 ** j] = _B3
-    return accel.sep_filter(img, k)
+    soft = accel.sep_filter(img, k)
+    return img - soft, soft
 
 
 def _shrink_rows(d, g, sig, scale, keep, out):
     """out += d đã co (sigma tra theo g), làm từng dải cho đỡ RAM."""
     h, w = d.shape
     lut = g.sigma_lut(sig, scale)
+    if native.nr_shrink(d, g.q, lut, keep, out):
+        return
     n = max(32, (1 << 20) // w)
     for y in range(0, h, n):
         a, b = max(0, y - 1), min(h, y + n + 1)            # thêm một hàng mỗi bên cho trung bình 3x3
@@ -81,10 +92,11 @@ class _Guide:
         flat = np.flatnonzero(mask.ravel())
         if flat.size > nsample:
             flat = flat[np.random.default_rng(0).choice(flat.size, nsample, replace=False)]
-        self.idx = flat
         edges = np.linspace(lo, hi, _NBINS + 1)
         self.centers = ((edges[:-1] + edges[1:]) / 2).astype(np.float32)
-        self.bins = np.clip(np.digitize(guide.ravel()[flat], edges) - 1, 0, _NBINS - 1)
+        bins = np.clip(np.digitize(guide.ravel()[flat], edges) - 1, 0, _NBINS - 1)
+        self.idx = flat[np.argsort(bins, kind="stable")]                    # mẫu cùng ô sáng nằm liền nhau: khỏi lọc lại ở từng thang
+        self.ends = np.cumsum(np.bincount(bins, minlength=_NBINS))
         self.q = np.empty(guide.shape, np.uint8)
         n = max(32, (1 << 20) // guide.shape[1])
         for y in range(0, guide.shape[0], n):
@@ -95,8 +107,7 @@ class _Guide:
         """sigma nhiễu tại tâm từng ô sáng (MAD của hệ số trên vùng phẳng)."""
         c = np.abs(coef.ravel()[self.idx])
         sig = np.full(_NBINS, np.nan, np.float32)
-        for i in range(_NBINS):
-            v = c[self.bins == i]
+        for i, v in enumerate(np.split(c, self.ends[:-1])):
             if v.size >= 200:
                 sig[i] = 1.4826 * np.median(v)
         ok = ~np.isnan(sig)
@@ -116,9 +127,8 @@ class _Guide:
 def _decompose(img, levels, start=0):
     det, cur = [], img
     for j in range(start, start + levels):
-        nxt = _smooth(cur, j)
-        det.append(cur - nxt)
-        cur = nxt
+        d, cur = _split(cur, j)
+        det.append(d)
     return det, cur
 
 
@@ -130,8 +140,7 @@ class _Levels:
 
     def __iter__(self):
         for j in range(self.n):
-            nxt = _smooth(self.base, j)
-            d, self.base = self.base - nxt, nxt
+            d, self.base = _split(self.base, j)
             yield d
 
 

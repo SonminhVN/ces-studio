@@ -1,15 +1,18 @@
-//! Phần tính nặng của CES Studio: ghép lớp, tra bảng màu, thu nhỏ, đổi kiểu điểm ảnh; đọc nhanh đầu file ảnh (head.rs).
+//! Phần tính nặng của CES Studio: chỉnh màu Develop (dev.rs), khử nhiễu (nr.rs), ghép lớp, tra bảng màu, thu nhỏ, đổi kiểu điểm ảnh; đọc nhanh
+//! đầu file ảnh (head.rs).
 //! Mọi hàm nhận con trỏ + bước dòng (byte) của mảng numpy, chạy song song nhiều nhân và cho cùng kết quả với bản numpy
 //! trong autoedit/design/compose.py (bản đó vẫn dùng khi máy không có thư viện này). Ảnh: RGBA float32 đã nhân alpha.
 mod area;
 mod blend;
+mod dev;
 mod head;
+mod nr;
 
 use rayon::prelude::*;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
 /// Tăng mỗi khi đổi chữ ký hàm: native.py so số này trước khi dùng.
-const ABI: i32 = 3;
+const ABI: i32 = 4;
 
 #[no_mangle]
 pub extern "C" fn ces_abi() -> i32 {
@@ -76,11 +79,26 @@ fn rows<F: Fn(usize) + Sync>(w: usize, h: usize, f: F) {
             f(y)
         }
     };
-    if w * h < 20_000 {
+    spread(w, h, part);
+}
+
+/// Số nhân được dùng (0 = tất cả): tiến trình xuất ảnh chạy song song nhau nên mỗi tiến trình chỉ lấy một phần.
+static USE: AtomicUsize = AtomicUsize::new(0);
+
+#[no_mangle]
+pub extern "C" fn ces_threads(n: usize) {
+    USE.store(n, Ordering::Relaxed);
+}
+
+/// Chia h dòng cho các nhân khi vùng đủ lớn: part(dòng đầu, dòng cuối).
+fn spread<F: Fn(usize, usize) + Sync>(w: usize, h: usize, part: F) {
+    let most = USE.load(Ordering::Relaxed);
+    if w * h < 20_000 || most == 1 {
         return part(0, h);
     }
     let pool = pool();
-    let n = (h / (pool.current_num_threads() * 3)).max(1).max(4000 / w.max(1));
+    let all = pool.current_num_threads();
+    let n = if most == 0 || most >= all { (h / (all * 3)).max(1).max(4000 / w.max(1)) } else { h.div_ceil(most) };
     pool.install(|| (0..h.div_ceil(n)).into_par_iter().for_each(|i| part(i * n, ((i + 1) * n).min(h))));
 }
 
