@@ -13,8 +13,10 @@ import cv2
 import numpy as np
 
 from autoedit.engine import autocrop, colorprofile, core, develop, devlocal, flicker, retouch, smartdn
+from autoedit.engine import raw as rawlib
 
 LOW = 900              # cạnh dài ảnh nhỏ dùng để tính thống kê và mask
+U16 = 65535 / rawlib.TOP                # bản uint16 chứa giá trị 0..TOP: ảnh RAW còn vùng sáng lớn hơn 1
 _BROAD = ("clarity", "dehaze", "highlights", "shadows")
 
 
@@ -37,7 +39,11 @@ class View:
 def _float(a):
     if a.dtype == np.uint8:
         return a.astype(np.float32) * (1 / 255.0)
-    return a.astype(np.float32) * (1 / 65535.0)
+    return a.astype(np.float32) * (1 / U16)
+
+
+def _u16(a):
+    return (np.clip(a, 0, rawlib.TOP) * U16 + .5).astype(np.uint16)
 
 
 def _pre_edit(edit):
@@ -64,7 +70,7 @@ class _Mix:
 
 
 class Source:
-    """Ảnh cỡ gốc của tấm đang xem (uint8), bản đã Smart Denoise của nó, và vài bản đã qua phần "trước chỉnh màu"
+    """Ảnh cỡ gốc của tấm đang xem (uint8; RAW: uint16), bản đã Smart Denoise của nó, và vài bản đã qua phần "trước chỉnh màu"
     (uint16). Dùng được từ nhiều luồng."""
     def __init__(self):
         self._raw = self._clean = None
@@ -76,7 +82,8 @@ class Source:
             if self._raw is None or self._raw[0] != key:
                 self._raw = self._clean = None
                 self._pre.clear()
-                self._raw = (key, np.asarray(core.fast_load(key[0])))
+                p = key[0]
+                self._raw = (key, _u16(rawlib.develop(p)) if rawlib.is_raw(p) else core.load_u8(p))
             return self._raw[1]
 
     def clean(self, file, shape):
@@ -84,10 +91,14 @@ class Source:
         with self._lock:
             if self._clean is None or self._clean[0] != file:
                 try:
-                    a = np.asarray(core.fast_load(file))
+                    a = core.load_u8(file)
                 except OSError:
                     a = None
-                self._clean = (file, a if a is not None and a.shape == shape else None)
+                a = a if a is not None and a.shape == shape else None
+                raw = self._raw[1] if self._raw else None
+                if a is not None and raw is not None and raw.dtype == np.uint16:      # RAW: cùng kiểu, giữ vùng sáng lớn hơn 1
+                    a = np.where(raw > U16, raw, _u16(_float(a)))
+                self._clean = (file, a)
             return self._clean[1]
 
     @staticmethod
@@ -132,7 +143,7 @@ class Source:
             else:
                 rgb = pipeline.base_auto(_float(raw), auto, target, cfg, cam, edit)
                 rgb = pipeline.before_color(rgb, edit)
-                img = (np.clip(rgb, 0, 1) * 65535 + .5).astype(np.uint16)
+                img = _u16(rgb)
             s = min(1.0, LOW / max(img.shape[:2]))
             low = _float(cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA))
             if k is None and cam is not None:

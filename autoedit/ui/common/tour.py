@@ -134,6 +134,7 @@ class Tour(QWidget):
                 pass
             from PySide6.QtWidgets import QApplication
             QApplication.processEvents()
+            self.setFocus()                      # bước chuẩn bị có thể đổi tab và kéo focus đi: Esc, mũi tên phải còn chạy
         self.l_title.setText(st["title"])
         self.l_text.setText(st["text"])
         self.b_learn.setVisible(bool(st.get("learn")) and self.on_learn is not None)

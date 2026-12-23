@@ -245,12 +245,22 @@ class ToolsMixin:
     # ------------------------------------------------------------ Target Adjustment
     def _tat_mode(self, mode):
         self._tat_target = mode
+        for b, fn in self.tat_btns:
+            self._quiet(b, lambda b=b, fn=fn: b.setChecked(fn() == mode))
         if mode:
-            other = self.b_tat_mix if mode == "curve" else self.b_tat_curve
-            self._quiet(other, lambda: other.setChecked(False))
             self.set_tool("tat")
+            self._tat_say()
         elif self.tool == "tat":
             self.set_tool(None)
+
+    def _tat_say(self, keys=()):
+        """Dòng chữ trên ảnh: đang chỉnh gì, và khi kéo thì màu nào đang đổi bao nhiêu."""
+        mode = self._tat_target or "curve"
+        name = {"mix_hue": "Hue", "mix_sat": "Saturation", "mix_lum": "Luminance", "mix_bw": "B&W Mix"}.get(mode, "Tone Curve")
+        e = (self.item.edit if self.item else None) or {}
+        now = ["%s %+d" % (dv.COLOR_LABELS.get(k.split("_", 1)[1], k.split("_", 1)[1].capitalize()), dv.get(e, k)) for k in keys]
+        self.preview.label = f"{name}:  {'   '.join(now)}" if now else f"{name}: kéo lên / xuống trên ảnh để chỉnh"
+        self.preview.update()
 
     def _tat_drag(self, u, v, delta, dragging):
         out = self.last.get("out")
@@ -258,7 +268,8 @@ class ToolsMixin:
             return
         if self._tat is None:
             h, w = out.shape[:2]
-            px = out[min(h - 1, max(0, int(v * h))), min(w - 1, max(0, int(u * w)))]
+            x, y, r = int(u * w), int(v * h), max(2, w // 400)      # trung bình một vùng nhỏ: một điểm ảnh lẻ dễ dính nhiễu
+            px = out[max(0, min(h - 1, y) - r):max(0, y) + r + 1, max(0, min(w - 1, x) - r):max(0, x) + r + 1].reshape(-1, 3).mean(0)
             mode = self._tat_target or "curve"
             e = self.item.edit or {}
             if mode == "curve":
@@ -273,11 +284,13 @@ class ToolsMixin:
                 j = min(max(int(np.searchsorted(cs, hue, side="right") - 1), 0), 7)
                 t = (hue - cs[j]) / max(cs[j + 1] - cs[j], 1e-6)
                 pf = mode.split("_", 1)[1]
-                keys = [(f"{pf}_{dv.COLORS8[j]}", 1 - t), (f"{pf}_{dv.COLORS8[(j + 1) % 8]}", t)]
+                keys = [(k, g) for k, g in ((f"{pf}_{dv.COLORS8[j]}", 1 - t), (f"{pf}_{dv.COLORS8[(j + 1) % 8]}", t)) if g > 0.05]
             self._tat = {"keys": keys, "start": {k: float(dv.get(e, k)) for k, _w in keys}}
-        for k, wgt in self._tat["keys"]:
+        keys = self._tat["keys"]
+        for n, (k, wgt) in enumerate(keys, 1):
             val = float(np.clip(round(self._tat["start"][k] + delta * 0.5 * wgt), -100, 100))
-            self.set_value(k, val, dragging)
+            self.set_value(k, val, dragging or n < len(keys))        # cả lượt kéo chỉ một bước trong History
+        self._tat_say([k for k, _g in keys] if dragging else ())
         if not dragging:
             self._tat = None
 
@@ -306,7 +319,7 @@ class ToolsMixin:
         if tool != "wb":
             self._quiet(self.b_pick, lambda: self.b_pick.setChecked(False))
         if tool != "tat":
-            for b in (self.b_tat_curve, self.b_tat_mix):
+            for b, _fn in self.tat_btns:
                 self._quiet(b, lambda b=b: b.setChecked(False))
         show = tool in ("crop", "spot", "redeye", "mask", "guided")
         for wdg in (self.l_overlay, self.c_overlay, self.b_done):

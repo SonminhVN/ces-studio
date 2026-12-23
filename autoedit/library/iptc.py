@@ -16,6 +16,8 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
+from autoedit.engine import raw
+
 NS = {"rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#", "dc": "http://purl.org/dc/elements/1.1/",
       "photoshop": "http://ns.adobe.com/photoshop/1.0/", "x": "adobe:ns:meta/",
       "Iptc4xmpCore": "http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/", "xmp": "http://ns.adobe.com/xap/1.0/",
@@ -284,7 +286,23 @@ def read_head(path):
             out += h + f.read(struct.unpack(">H", h[2:])[0] - 2)
 
 
+def sidecar(path):
+    """File .xmp cạnh ảnh RAW (cách Lightroom, Photo Mechanic dùng): caption của RAW nằm ở đây, file RAW không bị ghi."""
+    base = os.path.splitext(path)[0]
+    return next((base + e for e in (".xmp", ".XMP") if os.path.isfile(base + e)), base + ".xmp")
+
+
+def _read_sidecar(path):
+    try:
+        with open(sidecar(path), "rb") as f:
+            return f.read()
+    except OSError:
+        return b""
+
+
 def read(path):
+    if raw.is_raw(path):
+        return _xmp_read(_read_sidecar(path))
     try:
         return parse(read_head(path))
     except (OSError, ValueError, struct.error, IndexError):
@@ -323,11 +341,18 @@ def embed(data, fields):
 
 
 def write_file(path, fields, tries=6):
-    """Ghi vào file gốc: dựng file mới bên cạnh, đọc lại kiểm tra, rồi mới thay file cũ. -> (dung lượng, giờ sửa)"""
-    with open(path, "rb") as f:
-        data = f.read()
-    out = embed(data, fields)
-    got = parse(out)
+    """Ghi vào file gốc: dựng file mới bên cạnh, đọc lại kiểm tra, rồi mới thay file cũ. -> (dung lượng, giờ sửa)
+    Ảnh RAW: ghi vào file .xmp bên cạnh."""
+    photo, side = path, raw.is_raw(path)
+    if side:
+        data, path = _read_sidecar(path), sidecar(path)
+        out = _xmp_update(data, {k: str(v or "").strip() for k, v in fields.items() if k in FIELDS})
+        got = _xmp_read(out)
+    else:
+        with open(path, "rb") as f:
+            data = f.read()
+        out = embed(data, fields)
+        got = parse(out)
     if any(bool(got.get(k)) != bool(str(v or "").strip()) for k, v in fields.items() if k in FIELDS and k != "keywords"):
         raise ValueError("ghi thử caption không đọc lại được")
     if out != data:
@@ -352,7 +377,7 @@ def write_file(path, fields, tries=6):
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
-    st = os.stat(path)
+    st = os.stat(photo)
     return st.st_size, st.st_mtime
 
 

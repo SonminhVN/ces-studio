@@ -1,0 +1,74 @@
+# Nhật ký thay đổi
+
+Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
+
+## 1.2.0 (23/12/2026)
+
+### Mới
+
+- **Ảnh RAW**: mở được RAW của Canon, Nikon, Sony, Fujifilm, Panasonic, OM System / Olympus, Pentax, Leica, Hasselblad, DNG và nhiều hãng khác, theo danh sách của thư viện LibRaw. Chưa thử được bằng file thật của từng máy: gặp file không mở được thì báo ở [Issues](https://github.com/SonminhVN/ces-studio/issues).
+  - Lưới, xem trước và AI dùng JPG nhúng sẵn trong file RAW nên nhẹ như ảnh JPG. Develop, Edit, Retouch và Export giải mã RAW thật, 16 bit, cứu được vùng sáng.
+  - File RAW không bao giờ bị ghi. Caption lưu ra file `.xmp` cạnh ảnh.
+  - Chụp RAW + JPG thì app gộp thành một ảnh; chọn hiện RAW, JPG hoặc cả hai trong Cài đặt Live Ingest.
+- **CES Studio Lite**: bản chạy thẳng từ USB, không cần cài. Có Culling, Develop, Export; cài đặt nằm cạnh file chạy.
+- **Giao diện Culling mới**: giữ nguyên bố cục, vẽ lại nút, thanh kéo, tab, ô tích và ô ảnh.
+- **Color Mixer**: mỗi mục Hue, Saturation, Luminance có nút kéo trên ảnh riêng, thay cho nút Auto của từng mục. Bấm nút, đặt chuột lên một màu trong ảnh rồi kéo lên hoặc xuống. Nút Auto chung vẫn còn.
+
+### Nhanh hơn
+
+- **Tab Edit** hết giật: phần ghép lớp viết lại bằng Rust. Trên máy đo, mỗi khung hình khi kéo lớp giảm từ 415 xuống 29 ms, tô cọ từ 932 xuống 14 ms, kéo thanh của lớp chỉnh màu từ 425 xuống 73 ms.
+- **Mở thư mục**: đọc thông tin nhiều ảnh cùng lúc bằng Rust. 2.000 ảnh hiện đủ sau khoảng 1,5 giây, trước là gần 6 giây.
+- **Phân tích ảnh**: mỗi file chỉ đọc một lần, giải mã và thu nhỏ nhanh hơn.
+- **Chuyển ảnh** trong Culling và Develop bớt khựng: việc đổi định dạng ảnh rời khỏi luồng giao diện.
+- **Chép từ thẻ nhớ** chép ba file cùng lúc.
+
+### Thay đổi
+
+- Bỏ file ảnh mẫu `ref_mau.jpg` khỏi bộ cài. Màu mặc định của Auto màu nằm trong app dưới dạng số đo, kết quả giữ nguyên. Ảnh mẫu riêng bạn đã chọn vẫn dùng được.
+
+### Sửa lỗi
+
+- Tab Edit: xuất PSD và các lệnh dùng ảnh cỡ gốc giờ có cả Smart Denoise như bản xem trước.
+- Hướng dẫn nhanh mở từ tab khác: phím Esc và mũi tên có lúc không ăn.
+- Chạy trên Linux: xuất ảnh và phân tích có thể đứng im khi app vừa mở. Bản Windows không bị.
+
+## 1.1.0 (23/12/2026)
+
+### Mới
+
+- **Xoá ảnh bị loại** bằng nút hoặc phím Delete, app hỏi trước rồi chuyển vào Thùng rác.
+- **Khung crop gợi ý** màu vàng luôn hiện trên ảnh ở mọi chế độ.
+- **Vectorscope** ngay dưới histogram của Develop, thu gọn hoặc ẩn được.
+- **Quick Sync** có cửa sổ chọn mục cần chép, chép từ ảnh chọn trước sang ảnh chọn sau.
+- **Color Mixer**: nút Auto và Reset riêng cho Hue, Saturation, Luminance.
+- **Màn hình khởi động** hiện mỗi lần một câu nói của danh nhân và nạp sẵn các phần của app.
+- App mở ra đầy màn hình, F11 ẩn cả thanh Windows; hỏi lại trước khi thoát.
+
+### Thay đổi
+
+- Tên chính thức: **CES Studio**, Ban điều hành Thể thao Nhân văn CES. Bộ cài tự chuyển cài đặt từ tên cũ.
+- **AI Auto Tone** đo toàn khung trước, khuôn mặt sau; ảnh trong nhà giữ histogram lệch nhẹ sang trái.
+- Auto của Color Mixer không đổi cân bằng trắng nữa.
+- Chế độ Thủ công làm mờ các ô chỉ dành cho Auto.
+- Panel ở cột trái Culling luôn hiện đủ dòng khi thu hẹp.
+
+## 1.0.1 (23/12/2026)
+
+### Mới
+
+- **Smart Denoise** cho ảnh ISO cao: AI khử nhiễu rồi phục hồi nét, có hai thanh kéo, copy / sync được cho cả loạt.
+- **Smart Deflicker**: tự dò và khử nháy đèn LED.
+- **Tab Export**: xem trước đúng file sẽ xuất, thêm WebP, AVIF, 16 bit, nhiều preset một lượt, retouch khi xuất.
+- **Learn**: học từng công cụ trên ảnh demo. Rê chuột để yên trên công cụ thì hiện thẻ mô tả.
+- **Preset Lightroom**: đọc `.xmp`, `.lrtemplate`, `.dng`, `.zip`; kèm 24 preset thể thao giấy phép mở, mục Get more để cài thêm.
+- Bỏ dùng crop gợi ý ở từng ảnh. GPU tự bật khi nhanh hơn CPU.
+
+### Sửa lỗi
+
+- Mở thư mục khoảng 2.000 ảnh không còn treo.
+- Crop đồng bộ hai chiều giữa Culling và Develop.
+- Develop: chỉnh và phóng to mượt hơn.
+
+## 1.0 (22/12/2026)
+
+Bản đầu tiên có đủ năm tab: Culling, Develop, Edit, Retouch, Export. Gồm Live Ingest, lọc ảnh bằng AI, chỉnh màu kiểu Lightroom Classic, ghép thiết kế và mở PSD kiểu Photoshop, watermark, gửi FTP, ghép HDR và panorama, trợ lý AI, file cài đặt cho Windows.

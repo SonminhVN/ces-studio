@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from PySide6.QtCore import QPersistentModelIndex, QPoint, QThreadPool, QTimer, QUrl, QVariantAnimation
 from PySide6.QtGui import QDesktopServices
 
-from autoedit.engine import develop
+from autoedit.engine import develop, raw
 from autoedit.library import copier, iptc
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.common.widgets import ItemRole
@@ -32,7 +32,7 @@ class PhotoOpsMixin:
             yield
             return
         big = getattr(self, "big", None)
-        views = [self.view, self.develop_tab.film, self.edit_module.film] + ([big.film] if big is not None else [])
+        views = [v for v in (self.view, self.develop_tab.film, self.edit_module.film, big and big.film) if v is not None]
         if self.retouch_tab.tab:
             views.append(self.retouch_tab.tab.film)
         marks = [m for m in map(self._anchor, views) if m]
@@ -145,7 +145,7 @@ class PhotoOpsMixin:
 
     def copy_items(self, items, folder, existing="both", open_after=False):
         """Chép file gốc của items sang folder (chạy nền, tiến trình ở góc trên trái)."""
-        guard = self._copy_guard()
+        guard, cat = self._copy_guard(), self.catalog
         prefix = self.live_cfg().get("export_prefix", True)
 
         def each(it):
@@ -153,10 +153,13 @@ class PhotoOpsMixin:
             if prefix and os.sep in it.name:                # CamA/DSC_1.jpg -> CamA_DSC_1.jpg, như khi xuất
                 name = it.name.split(os.sep)[0] + "_" + name
             data = None
-            if it.extra.get("iptc_local"):                  # caption chưa ghi được vào file gốc: ghi vào bản sao
+            if it.extra.get("iptc_local") and not raw.is_raw(it.path):      # caption chưa ghi được vào file gốc: ghi vào bản sao
                 with open(it.path, "rb") as f:
                     data = iptc.embed(f.read(), it.extra.get("iptc") or {})
-            return copier.copy(it.path, folder, name, existing, guard, data)
+            res = self._copy_mates(cat, it.path, copier.copy(it.path, folder, name, existing, guard, data), guard, existing)
+            if res[0] and it.extra.get("iptc_local") and raw.is_raw(it.path):
+                iptc.write_file(res[1], it.extra.get("iptc") or {})        # caption của RAW: file .xmp cạnh bản sao
+            return res
 
         def finish(res):
             n = sum(1 for r in res if isinstance(r, tuple) and r[0])
@@ -168,17 +171,25 @@ class PhotoOpsMixin:
                 QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
         self._run_files("cp", list(items), each, finish)
 
+    @staticmethod
+    def _copy_mates(cat, src, res, guard, existing="both"):
+        """Chép tiếp file đi kèm (RAW / JPG đang ẩn, .xmp), đặt cùng tên với bản sao vừa chép."""
+        for p in cat.mates(src) if res[0] else ():
+            name = os.path.splitext(os.path.basename(res[1]))[0] + os.path.splitext(p)[1]
+            copier.copy(p, os.path.dirname(res[1]), name, existing, guard)
+        return res
+
     def copy_new(self, paths):
         """Live Ingest: chép thêm một bản ảnh vừa nhận sang thư mục đã chọn (giữ thư mục con của từng máy)."""
         lc = self.live_cfg()
         folder = (lc.get("copy_to") or "").strip()
         if not lc.get("copy_on") or not folder or not self.catalog or not paths:
             return
-        root, guard = self.catalog.folder, self._copy_guard()
+        cat, root, guard = self.catalog, self.catalog.folder, self._copy_guard()
 
         def each(p):
             sub = os.path.dirname(os.path.relpath(p, root))
-            return copier.copy(p, os.path.join(folder, sub) if sub else folder, before=guard)
+            return self._copy_mates(cat, p, copier.copy(p, os.path.join(folder, sub) if sub else folder, before=guard), guard)
         self._run_files("cp", list(paths), each,
                         lambda res: self.log(f"Live Ingest: chép {sum(isinstance(r, tuple) and r[0] for r in res)} ảnh mới sang {folder}"))
 

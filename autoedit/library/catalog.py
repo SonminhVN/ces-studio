@@ -7,21 +7,26 @@ Lưu ở <thư mục ảnh>/.autoedit/:
 Catalog bản cũ (phân tích nằm trong catalog.json) vẫn đọc được."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from PIL import Image
 
+from autoedit.engine import native, raw
 from autoedit.paths import read_json
 
-EXTS = (".jpg", ".jpeg")
+JPG = (".jpg", ".jpeg")
+EXTS = JPG + raw.EXTS
 CAT_DIR = ".autoedit"
 ANALYSIS_EVERY = 20.0      # s: khoảng cách tối thiểu giữa 2 lần ghi analysis.json khi đang phân tích hàng loạt
 _COMPACT = (",", ":")
+READERS = 12               # số file đọc EXIF cùng lúc (ổ mạng: phần lớn thời gian là chờ)
 
 COLORS = {0: None, 1: "#e53935", 2: "#fdd835", 3: "#43a047", 4: "#1e88e5", 5: "#8e24aa"}
 COLOR_NAMES = {0: "Không", 1: "Đỏ", 2: "Vàng", 3: "Xanh lá", 4: "Xanh dương", 5: "Tím"}
@@ -75,7 +80,13 @@ def read_meta(path):
     luồng đọc không giành lượt chạy Python (GIL) của giao diện."""
     meta = {"capture": 0.0, "camera": "", "width": 0, "height": 0}
     try:
-        with _head(path) as f, _PARSE, Image.open(f) as im:
+        with contextlib.ExitStack() as on:
+            if raw.is_raw(path):
+                im = raw.Header(path)
+            else:
+                f = on.enter_context(_head(path))
+                on.enter_context(_PARSE)
+                im = on.enter_context(Image.open(f))
             w, h = im.size
             ex = im.getexif()
             orient = ex.get(0x0112, 1)
@@ -112,9 +123,47 @@ def read_meta_st(path):
     return {**read_meta(path), "_st": (st.st_size, st.st_mtime)}
 
 
+def _from_head(h):
+    """Kết quả native.heads của một JPG -> đúng như read_meta_st."""
+    w, k = int(h["w"]), int(h["h"])
+    make, model = native.text(h["make"]).strip(), native.text(h["model"]).strip()
+    t = 0.0
+    try:
+        t = datetime.strptime(native.text(h["date"]).strip()[:19], "%Y:%m:%d %H:%M:%S").timestamp()
+        ss = native.text(h["subsec"]).strip()
+        t += float("0." + ss) if ss.isdigit() else 0
+    except (ValueError, OSError, OverflowError):       # không có giờ chụp, hoặc giờ ghi sai
+        t = 0.0
+    return {"capture": t or float(h["mtime"]), "camera": model if model.startswith(make) else f"{make} {model}".strip(),
+            "width": k if h["orient"] in (5, 6, 7, 8) else w, "height": w if h["orient"] in (5, 6, 7, 8) else k,
+            "_st": (int(h["size"]), float(h["mtime"]))}
+
+
+def read_metas(paths, threads=READERS):
+    """read_meta_st cho nhiều ảnh cùng lúc, đúng thứ tự: JPG đọc bằng Rust ở nhiều luồng, không giữ GIL; RAW và file lạ
+    đọc bằng Python ở `threads` luồng."""
+    jpg = [k for k, p in enumerate(paths) if not raw.is_raw(p)]
+    heads = native.heads([paths[k] for k in jpg], READERS)
+    out = [None] * len(paths)
+    if heads is not None:
+        for k, h in zip(jpg, heads):
+            if h["state"] == 1:
+                out[k] = _from_head(h)
+    rest = [k for k, m in enumerate(out) if m is None]
+    if len(rest) < 3:
+        for k in rest:
+            out[k] = read_meta_st(paths[k])
+    else:
+        with ThreadPoolExecutor(min(threads, len(rest)), thread_name_prefix="exif") as ex:
+            for k, m in zip(rest, ex.map(read_meta_st, [paths[k] for k in rest])):
+                out[k] = m
+    return out
+
+
 class Catalog:
-    def __init__(self, folder: str):
+    def __init__(self, folder: str, pairs="raw"):
         self.folder = folder
+        self.pairs = pairs                        # chụp RAW + JPG thì hiện: "raw" / "jpg" / "both"
         self.items: list[Item] = []
         self.by_path: dict[str, Item] = {}
         self.dirty = False
@@ -126,6 +175,7 @@ class Catalog:
         self._lock = threading.Lock()
         self._writer = None
         self.error = None                         # lỗi của lần ghi nền gần nhất
+        self.replaced: list[Item] = []            # JPG vừa có file RAW cùng tên thay chỗ: nơi gọi add() gỡ khỏi lưới
         self.ignored: set[str] = set()            # ảnh đã "bỏ khỏi danh sách" (file vẫn còn): không nạp lại khi quét
         self.load()
 
@@ -136,7 +186,6 @@ class Catalog:
             data = read_json(self.file)
         except Exception:
             return
-        self.ignored = set(data.get("ignored", []))
         amap = {}
         if os.path.exists(self.afile):
             try:
@@ -144,10 +193,15 @@ class Catalog:
             except Exception:  # noqa: BLE001  (file phân tích hỏng: phân tích lại khi cần)
                 amap = {}
         known = set(Item.__dataclass_fields__)
+        root = ""                                  # thư mục cũ, khi catalog được mở ở chỗ khác
         have = set(self.scan())                    # liệt kê một lần thay cho hỏi từng file (ổ mạng chậm)
         for d in data.get("items", []):
             if d.get("analysis") is None and d.get("path") in amap:
                 d["analysis"] = amap[d["path"]]
+            here = os.path.join(self.folder, str(d.get("name", "")).replace("\\", os.sep))
+            if here != d.get("path") and here in have:         # thư mục đã chuyển chỗ, hoặc USB đổi ký tự ổ
+                old, d["path"] = d["path"], here
+                root = root or (old[:-len(d["name"])] if old.endswith(d["name"]) else "")
             d = {k: v for k, v in d.items() if k in known}
             it = Item(**d)
             if it.path in have or os.path.exists(it.path):
@@ -158,6 +212,7 @@ class Catalog:
                 self.items.append(it)
                 self.by_path[it.path] = it
                 self._seq = max(self._seq, it.seq)
+        self.ignored = {os.path.join(self.folder, p[len(root):]) if root and p.startswith(root) else p for p in data.get("ignored", [])}
 
     def save(self, background=False):
         """Ghi catalog. background=True (tự lưu định kỳ): chụp lại trạng thái ở luồng gọi, tuần tự hoá + ghi file ở
@@ -217,8 +272,48 @@ class Catalog:
         if self._writer is not None:
             self._writer.join()
 
+    def _pair(self, d, names):
+        """Máy chụp RAW + JPG: các tên (trong cùng thư mục) cần ẩn để mỗi tấm chỉ hiện một lần. Ảnh đã có trong
+        catalog được giữ; riêng JPG chưa đụng tới thì nhường chỗ cho file RAW vừa chép vào."""
+        if self.pairs == "both":
+            return set()
+        stems, hide = {}, set()
+        for n in names:
+            s, e = os.path.splitext(n.lower())
+            stems.setdefault(s, ([], []))[e in JPG].append(n)
+        for raws, jpgs in stems.values():
+            if not raws or not jpgs:
+                continue
+            old_r, old_j = ([i for n in g if (i := self.by_path.get(os.path.join(d, n))) is not None] for g in (raws, jpgs))
+            if old_j and not old_r and (self.pairs == "jpg" or any(map(touched, old_j))):
+                hide.update(raws)
+            elif old_r or self.pairs == "raw":
+                hide.update(jpgs)
+            else:
+                hide.update(raws)
+        return hide
+
+    def mates(self, path):
+        """File đi kèm cùng tên với ảnh: tấm RAW / JPG đang ẩn và .xmp của RAW. Chép hay xoá ảnh thì chúng đi cùng."""
+        base = os.path.splitext(path)[0]
+        d, stem = os.path.split(base)
+        jpgs, raws, xmps = [], [], []
+        with contextlib.suppress(OSError):
+            for e in os.scandir(d):
+                s, x = os.path.splitext(e.name.lower())
+                if s != stem.lower() or e.path == path or e.path in self.by_path or e.path in self.ignored:
+                    continue
+                for ends, out in ((JPG, jpgs), (raw.EXTS, raws), ((".xmp",), xmps)):
+                    if x in ends:
+                        out.append(e.path)
+        if self.pairs == "both":
+            jpgs = raws = []
+        if raw.is_raw(path):
+            return jpgs + xmps
+        return raws + xmps if raws else []             # .xmp cạnh JPG lẻ không phải của app: không đụng tới
+
     def scan(self, exclude_dirs=(), recursive=True, changed=None):
-        """Liệt kê file JPG trong thư mục, trả về các đường dẫn chưa có trong catalog.
+        """Liệt kê ảnh (JPG, RAW) trong thư mục, trả về các đường dẫn chưa có trong catalog.
         recursive=False: bỏ qua thư mục con. changed (list): nhận thêm ảnh ĐÃ có trong catalog nhưng file vừa bị
         chép đè (dung lượng / giờ sửa khác) — vd máy ảnh reset số đếm, FTP ghi đè cùng tên."""
         ex = [os.path.abspath(d) for d in exclude_dirs if d]
@@ -230,18 +325,19 @@ class Catalog:
                 entries = list(os.scandir(d))
             except OSError:
                 continue
+            hide = self._pair(d, [e.name for e in entries if e.name.lower().endswith(EXTS) and not e.name.startswith(".")])
             for e in entries:
                 n = e.name
                 if n.startswith("."):
                     continue
                 try:
                     if e.is_dir():
-                        if recursive and not any(os.path.abspath(e.path).startswith(x) for x in ex):
+                        if recursive and n != "_XUAT" and not any(os.path.abspath(e.path).startswith(x) for x in ex):
                             stack.append(e.path)
                         continue
                 except OSError:
                     continue
-                if not n.lower().endswith(EXTS):
+                if not n.lower().endswith(EXTS) or n in hide and e.path not in self.by_path:
                     continue
                 p = e.path
                 it = self.by_path.get(p)
@@ -283,6 +379,9 @@ class Catalog:
     def add(self, path, meta=None):
         meta = dict(meta or read_meta(path))
         size, mtime = meta.pop("_st", None) or (lambda st: (st.st_size, st.st_mtime))(os.stat(path))
+        if raw.is_raw(path) and self.pairs == "raw":          # RAW của tấm JPG đã có: JPG lui vào sau
+            base = os.path.splitext(path)[0].lower()
+            self.replaced += [i for i in self.items if i.path.lower().endswith(JPG) and os.path.splitext(i.path)[0].lower() == base]
         self._seq += 1
         it = Item(path=path, name=os.path.relpath(path, self.folder), size=size, mtime=mtime,
                   seq=self._seq, **meta)
@@ -290,6 +389,11 @@ class Catalog:
         self.by_path[path] = it
         self.dirty = True
         return it
+
+
+def touched(it):
+    """Ảnh đã được người dùng xử lý (chấm, chỉnh, xuất...)."""
+    return bool(it.edit or it.rating or it.tag or it.color or it.reject or it.crop or it.export_path or it.ftp or it.extra.get("compose"))
 
 
 def _write(path, text):

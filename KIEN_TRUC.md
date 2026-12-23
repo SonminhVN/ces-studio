@@ -5,9 +5,10 @@ Tài liệu dành cho người bảo trì hoặc nhận bàn giao code. Hướng
 ## 1. Tổng quan
 
 - Ngôn ngữ: Python 3.11+ (đang dùng 3.13). Giao diện: PySide6 (Qt 6). Xử lý ảnh: numpy, OpenCV, Pillow.
-- Mọi mô hình AI (`.onnx`, `.tflite`) chạy bằng `cv2.dnn`; riêng Smart Denoise ưu tiên `onnxruntime` (Windows: DirectML), thiếu thì cũng về `cv2.dnn`. Danh sách thư viện: `requirements.txt` (thêm `anthropic` cho Trợ lý AI; thiếu thư viện này app vẫn chạy).
+- Mọi mô hình AI (`.onnx`, `.tflite`) chạy bằng `cv2.dnn`; riêng Smart Denoise ưu tiên `onnxruntime` (Windows: DirectML), thiếu thì cũng về `cv2.dnn`. Danh sách thư viện: `requirements.txt` (thêm `anthropic` cho Trợ lý AI, `rawpy` để đọc RAW; thiếu hai thư viện này app vẫn chạy).
+- Vài việc nặng viết bằng Rust trong `native/` (mục *Phần Rust*). Thiếu thư viện đó thì mọi việc quay về Python, kết quả như nhau, chỉ chậm hơn.
 - Tên app ở `autoedit/__init__.py`: `APP_NAME` = "CES Studio", `APP_SUB` = "Ban điều hành Thể thao Nhân văn CES" (dòng nhỏ trên tên ở logo chữ góc trên trái). Thư mục cài, tên exe và khoá registry đều là `CES Studio`. Tên cũ "AutoPhotoDesk" (tới 1.0.1) chỉ còn trong phần chuyển dữ liệu: `core._upgrade()` và hai bộ cài.
-- Chỉ làm việc với **JPG**. Ảnh gốc không bao giờ bị sửa: mọi chỉnh sửa lưu thành dữ liệu (JSON / `.apd`) rồi dựng lại khi xem hoặc xuất.
+- Đọc **JPG và RAW**, xuất JPG / PNG / TIFF / WebP / AVIF. Ảnh gốc không bao giờ bị sửa: mọi chỉnh sửa lưu thành dữ liệu (JSON / `.apd`) rồi dựng lại khi xem hoặc xuất.
 - Hai cách chạy:
   - Giao diện: `python run_gui.py` (hoặc `Chay_Giao_Dien.bat`).
   - Dòng lệnh, không giao diện: `python -m autoedit.app ...` (hoặc `Chay_Lien_Tuc.bat`).
@@ -16,11 +17,14 @@ Tài liệu dành cho người bảo trì hoặc nhận bàn giao code. Hướng
 
 ```
 autoedit/
+  portable.py       bản CES Studio Lite: tab bị lược, file tạm và cài đặt nằm cạnh app
   paths.py          mọi đường dẫn cố định: APP_ROOT, CONFIG_PATH, MODELS_DIR, ASSETS_DIR, model(), asset()
   app.py            chạy dòng lệnh (theo dõi thư mục, xử lý hàng loạt bằng ProcessPoolExecutor)
   engine/           xử lý ảnh thuần, KHÔNG import Qt (dùng được ở tiến trình phụ và dòng lệnh)
-    core.py           cấu hình mặc định (DEFAULT_CONFIG, load_config), đọc / ghi JPG, sRGB <-> linear, auto màu, logo
+    core.py           cấu hình mặc định (DEFAULT_CONFIG, load_config), đọc / ghi ảnh (load_image, load_u8 giải mã nhanh cỡ nhỏ), sRGB <-> linear, auto màu, logo
     fastjpeg.py       đọc nhanh thumbnail / preview nhúng trong JPG
+    raw.py            ảnh RAW: JPG nhúng để xem (preview, header), giải mã 16 bit bằng LibRaw để chỉnh (develop)
+    native.py         cầu nối tới thư viện Rust (ghép lớp, cọ, thu ảnh, đọc đầu file)
     develop.py        thiết lập Develop kiểu Lightroom (DEFAULTS, nhóm thanh) + áp lên ảnh
     devlocal.py       ống kính, Transform / Upright, Spot, mắt đỏ, mask cục bộ
     denoise.py        đo nhiễu, khử nhiễu thường
@@ -189,6 +193,25 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
   - `es["watermark"] == "auto"` là logo CES (cách gắn cũ, `core.apply_logo` trong `render`).
   - Giao diện: `ui/export/watermark_dialog.py` (`WatermarkEditor`).
 
+### Ảnh RAW (`engine/raw.py`)
+
+- Lưới, xem trước, lọc và AI dùng **JPG máy ảnh nhúng sẵn** (`header`, `preview`): nhẹ như ảnh JPG. Develop, Retouch, Edit và lúc xuất mới giải mã RAW thật (`develop`: 16 bit, trả về ảnh float có thể vượt 1.0 ở vùng sáng để thanh Highlights kéo lại được).
+- `_match` đo đường cong màu từ JPG nhúng để ảnh RAW mở ra giống màu máy ảnh; không có JPG nhúng thì dùng `_plain_look`.
+- File RAW không bao giờ bị ghi. Caption nằm ở `.xmp` cùng tên (`iptc.sidecar`).
+- RAW + JPG cùng tên là một tấm: `Catalog._pair` ẩn bớt một file theo `cfg["app"]["live"]["raw_jpg"]`; `Catalog.mates(path)` trả về file đi kèm để chép / xoá cùng.
+
+### Phần Rust (`native/`, `engine/native.py`)
+
+- `blend.rs`, `lib.rs`: ghép lớp, chỉnh màu theo bảng, cọ, thu nhỏ cho canvas tab Edit. `area.rs`: thu ảnh kiểu INTER_AREA. `head.rs`: đọc giờ chụp, máy, cỡ ảnh, vị trí JPG nhúng của hàng nghìn file cùng lúc.
+- Build: `python tools/build_native.py` (cần cargo). Thư viện nằm ở `autoedit/native/`, không đưa vào git; GitHub Actions build lại mỗi lần phát hành.
+- Đổi chữ ký hàm hoặc cấu trúc `Head` thì tăng `ABI` ở **cả** `lib.rs` lẫn `engine/native.py`: thư viện cũ sẽ bị bỏ qua thay vì đọc sai bộ nhớ.
+- Chạy với `CES_NO_NATIVE=1` để thử đường Python. Hai đường phải cho cùng kết quả (`tools/kiem_tra_nhanh.py` có so).
+
+### Bản Lite (`autoedit/portable.py`, `tools/dong_goi_lite.py`)
+
+- `autoedit.LITE` bật bằng `assets/lite.txt` (spec tạo khi đóng gói với `CES_LITE=1`) hoặc biến môi trường `CES_LITE=1`. Tab Edit và Retouch thay bằng `OffTab`.
+- Mọi thứ app ghi đều nằm trong thư mục của nó. GitHub Actions chạy thử từ file zip rồi so thư mục cài đặt và registry của máy để chắc không để lại gì.
+
 ### Copy / Sync / Preset Develop
 - Hộp chọn: `ui/develop/copy_dialog.py` (`GroupDialog`), bố cục 4 cột lấy từ `develop.COPY_LAYOUT`.
 - Mục lá là tên nhóm `GROUPS` hoặc mục con `COPY_ITEMS` (exposure, sharpen, hsl...). `develop.item_keys` / `merge` / `subset` nhận cả hai loại.
@@ -314,7 +337,7 @@ def my_action(self):
 - Lớp chứa pixel của riêng một ảnh có `Layer.auto` = `"retouch"` (nét sửa) hoặc `"photo_px"` (bản pixel của ảnh); `compose.drop_photo_pixels` bỏ chúng khi đem thiết kế sang ảnh khác.
 
 ### Giao diện tối
-- Culling và Develop dùng `theme.dev_css("#objectName")`, stylesheet kiểu Lightroom. Ảnh mũi tên và dấu tích lấy từ `assets/ui`.
+- Develop dùng `theme.dev_css("#objectName")`, stylesheet kiểu Lightroom. Culling dùng `theme.flat_css(...)`: cùng nền đó, phủ thêm nút phẳng, thanh kéo tròn, ô tích và công tắc xanh. Ảnh mũi tên và dấu tích lấy từ `assets/ui`.
 - Edit dùng `PS_CSS` trong `ui/edit/controls.py`, kiểu Photoshop: nền `#323232`, màu nhấn `#1473e6`, nút bo tròn. Nút biểu tượng dùng `IconButton` (tự vẽ, không qua stylesheet), nhóm chọn một dùng `IconGroup`, đầu panel dùng `PanelHead`, dòng trạng thái dùng `TextLine`.
 - Biểu tượng được vẽ bằng QPainter: `theme.icon(kind, size, color, hover_color)`. Muốn thêm biểu tượng thì thêm một dòng vào `SHAPES` trong `ui/common/icons.py` (chuỗi nét trên lưới 20 × 20), hoặc một nhánh trong `_draw` nếu hình phức tạp. `icon()` tự nhớ kết quả.
 - Giữ cho tab Edit nhẹ:
@@ -378,7 +401,7 @@ Nên chạy thêm:
   - **exe**: cạnh script có `CES Studio.exe` hoặc `dist\CES Studio\`.
   - **source**: tìm hoặc cài Python 3.10–3.13, tạo `.venv` trong thư mục cài, `pip install -r requirements.txt`, chạy `tools/kiem_tra_nhanh.py --no-gui`.
 - Cài vào `%LOCALAPPDATA%\CES Studio`, ghi `install_info.json`, đăng ký `HKCU\...\Uninstall\CES Studio`.
-- Danh sách dữ liệu người dùng không bị ghi đè khi cài lại (`$UserData`: config.json, presets, logo, ref, splash_logo.png) phải **giống nhau ở cả hai script**.
+- Danh sách dữ liệu người dùng không bị ghi đè khi cài lại (`$UserData`: config.json, presets, logo, splash_logo.png) phải **giống nhau ở cả hai script**.
 - Đổi phiên bản: `python tools/doi_phien_ban.py sua` (bản sửa lỗi, tăng số cuối) hoặc `tinh-nang` (thêm tính năng, tăng số giữa). Lệnh sửa cả `APP_VERSION`, `$AppVersion` và dòng đầu sách hướng dẫn.
 - File `.ps1` lưu UTF-8 **có BOM** (PowerShell 5.1 mới đọc đúng tiếng Việt); file `.bat` chỉ dùng chữ không dấu.
 

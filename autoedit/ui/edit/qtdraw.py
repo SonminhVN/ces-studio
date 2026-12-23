@@ -7,6 +7,8 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 
+from autoedit.engine import native
+
 
 def rgba_to_qimage(a):
     a = np.ascontiguousarray(a)
@@ -17,9 +19,17 @@ def rgba_to_qimage(a):
 
 def premul_to_qimage(p):
     """premul float32 (h, w, 4) -> QImage (premultiplied)."""
-    u8 = np.ascontiguousarray(np.clip(p * 255 + 0.5, 0, 255).astype(np.uint8))
-    h, w = u8.shape[:2]
-    return QImage(u8.data, w, h, w * 4, QImage.Format_RGBA8888_Premultiplied).copy()
+    q = QImage(p.shape[1], p.shape[0], QImage.Format_RGBA8888_Premultiplied)
+    paste_premul(q, p, 0, 0)
+    return q
+
+
+def paste_premul(q, p, x, y):
+    """Ghi ảnh premul float32 vào QImage (Format_RGBA8888_Premultiplied) tại (x, y)."""
+    h, w = p.shape[:2]
+    px = np.frombuffer(q.bits(), np.uint8).reshape(q.height(), q.bytesPerLine() // 4, 4)[y:y + h, x:x + w]
+    if native.to_u8(p, px) is None:
+        px[:] = np.clip(p * 255 + 0.5, 0, 255).astype(np.uint8)
 
 
 def qimage_to_rgba(q):

@@ -10,6 +10,8 @@ from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
+from autoedit.ui.common import theme
+from autoedit.ui.common.icons import icon
 from autoedit.library import iptc
 
 ENTER = (Qt.Key_Return, Qt.Key_Enter)
@@ -40,12 +42,12 @@ class CaptionBar(QWidget):
         self.dirty = False
         self.setObjectName("captionBar")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setStyleSheet("#captionBar{background:#282828}"
-                           "#captionBar QPlainTextEdit{background:#1e1e1e;color:#dcdcdc;border:1px solid #3a3a3a;"
-                           "border-radius:4px;padding:1px 3px}#captionBar QPlainTextEdit:focus{border-color:#4a90d9}")
+        self.setStyleSheet("#captionBar{background:#242424}"
+                           f"#captionBar QPlainTextEdit{{background:{theme.WELL};color:#e4e4e4;border:1px solid #3a3a3a;"
+                           f"border-radius:6px;padding:1px 5px}}#captionBar QPlainTextEdit:focus{{border-color:{theme.ACCENT}}}")
         h = QHBoxLayout(self)
-        h.setContentsMargins(6, 4, 6, 4)
-        h.setSpacing(6)
+        h.setContentsMargins(8, 6, 8, 6)
+        h.setSpacing(8)
         self.edit = QPlainTextEdit()
         self.edit.setTabChangesFocus(True)
         self.edit.setFixedHeight(42)
@@ -55,7 +57,7 @@ class CaptionBar(QWidget):
         self.edit.textChanged.connect(self._typed)
         self.edit.installEventFilter(self)
         h.addWidget(self.edit, 1)
-        b = QPushButton("Thông tin (I)")
+        b = QPushButton(icon("info", 16, "#d0d0d0"), "Thông tin (I)")
         b.setToolTip("Tiêu đề, từ khoá, người chụp, bản quyền, địa điểm, mẫu điền sẵn; áp cho nhiều ảnh (I)")
         b.setFocusPolicy(Qt.NoFocus)
         b.clicked.connect(main.edit_caption)
@@ -163,7 +165,7 @@ class CaptionDialog(QDialog):
         self.w["keywords"].setToolTip("Cách nhau bằng dấu phẩy")
         lay.addLayout(f)
         note = QLabel("Biến thay theo từng ảnh: " + " · ".join(f"{k} {t}" for k, t in iptc.VARS)
-                      + ".\nLưu thẳng vào file JPG gốc (chuẩn IPTC và XMP), không nén lại ảnh.")
+                      + ".\nLưu thẳng vào file JPG gốc (chuẩn IPTC và XMP), không nén lại ảnh. Ảnh RAW: lưu vào file .xmp bên cạnh.")
         note.setWordWrap(True)
         note.setStyleSheet("color:#8a8a8a")
         lay.addWidget(note)

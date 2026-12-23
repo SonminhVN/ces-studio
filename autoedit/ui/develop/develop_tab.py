@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
                                QScrollArea, QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
+from autoedit import LITE
 from autoedit.engine import ai_tone, autocrop, colorlut, core, denoise, develop as dv, devlocal as dl, fastjpeg, flicker, region, smartdn
 from autoedit.library import pipeline
 from autoedit.ui.develop.preview import DevPreview
@@ -35,6 +36,7 @@ from autoedit.ui.develop.lr_import import LrImportMixin
 from autoedit.ui.develop.scope import VectorScope, scope_data
 from autoedit.ui.develop.tools import ToolsMixin
 from autoedit.ui.common import theme
+from autoedit.ui.common.icons import icon
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.widgets import (ColorWheel, CurveWidget, DEV_CSS, GRADIENTS, HistogramWidget, Panel,
                                          PanelGroup, ParamCurveWidget, SliderRow, Switch, cap_label, fit_stack,
@@ -85,7 +87,7 @@ def get_base(cache, path, side, auto, target, tkey_s, cfg, cam, edit=None):
     else:                        # đang kéo thanh khử nháy / khử nhiễu: tính tiếp từ bản chưa khử, khỏi giải mã lại JPG
         def plain(p, n):
             return get_base(cache, p, n, False, None, "", cfg, None)
-        rgb = plain(path, side) if any(fk) else core.load_rgb(path, side)
+        rgb = plain(path, side) if any(fk) else core.load_rgb(path, side, develop=True)
         if fk[1]:
             rgb = smartdn.apply(rgb, path, dv.effective(edit), load=plain)
         base = pipeline.base_auto(rgb, auto, target, cfg, cam, edit)
@@ -238,6 +240,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         self.last = {}                  # ảnh nhỏ của lần dựng gần nhất (lấy mẫu WB, spot, TAT, dải màu...)
         self._tat = None
         self._tat_target = None
+        self.tat_btns = []
         self._brush = None
         self._hover_gen = 0
         self.pool = QThreadPool()
@@ -569,7 +572,8 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         pl.setSpacing(0)
         pl.addWidget(self.drawer)
         self.panels = PanelGroup()
-        pl.addWidget(ai_panel(self))
+        if not LITE:
+            pl.addWidget(ai_panel(self))
         for fn in (self._basic, self._tone_curve, self._mixer, self._grading, self._detail, self._lens,
                    self._transform, self._effects, self._calibration):
             pl.addWidget(fn())
@@ -692,11 +696,13 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
             widget.blockSignals(False)
 
     def _tat_button(self, tip, mode_fn):
+        """Nút kéo trên ảnh. mode_fn cho biết đang chỉnh gì: "curve", "mix_hue", "mix_sat", "mix_lum", "mix_bw"."""
         b = QToolButton()
-        b.setText("◎")
+        b.setIcon(icon("tat", 16))
         b.setCheckable(True)
         b.setToolTip(tip)
         b.toggled.connect(lambda on: self._tat_mode(mode_fn() if on else None))
+        self.tat_btns.append((b, mode_fn))
         return b
 
     # ------------------------------------------------------------ Basic
@@ -722,16 +728,16 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         self.c_profile.activated.connect(lambda _i: self.set_value("profile", self.c_profile.currentData()))
         f.addWidget(self.c_profile, 0, 1)
         lab = cap_label("Auto màu")
-        lab.setToolTip("Tự khớp màu / sáng theo ảnh mẫu (ref) hoặc preset màu đã đo")
+        lab.setToolTip("Tự khớp màu / sáng theo màu mặc định của app hoặc preset màu đã đo")
         f.addWidget(lab, 1, 0)
         ah = QHBoxLayout()
         self.b_auto = QPushButton("Bật")
         self.b_auto.setCheckable(True)
-        self.b_auto.setToolTip("Bật/tắt tự chỉnh màu & sáng theo ảnh mẫu / preset màu cho ảnh này")
+        self.b_auto.setToolTip("Bật/tắt tự chỉnh màu & sáng theo đích màu cho ảnh này")
         self.b_auto.clicked.connect(self._toggle_auto)
         self.b_auto.toggled.connect(lambda on: self.b_auto.setText("Bật" if on else "Tắt"))
         self.color_list = QComboBox()
-        self.color_list.setToolTip("Đích của Auto màu: ảnh mẫu (ref) hoặc preset màu đã đo")
+        self.color_list.setToolTip("Đích của Auto màu: màu mặc định của app hoặc preset màu đã đo")
         self.color_list.activated.connect(lambda i: self.main.c_preset.setCurrentIndex(i))
         ah.addWidget(self.b_auto)
         ah.addWidget(self.color_list, 1)
@@ -757,7 +763,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         self._row(p, "temp", "Temp", -100, 100, groove=grad(*GRADIENTS["temp"]))
         self._row(p, "tint", "Tint", -100, 100, groove=grad(*GRADIENTS["tint"]))
         p.caption("Tone")
-        at = self.b_ai_tone = QPushButton("✨  AI Auto Tone")
+        at = self.b_ai_tone = QPushButton(icon("spark", 16, "#bcd8ff"), "AI Auto Tone")
         at.setObjectName("smartDenoise")
         at.setToolTip("1 click (Ctrl+U): AI đo sáng toàn khung rồi tới khuôn mặt, dự đoán độ sáng theo phong cách CES\n"
                       "và phong cách riêng bạn đã dạy, rồi tự đặt Exposure / Contrast / Highlights / Shadows / Whites /\n"
@@ -864,8 +870,9 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
                                    "và độ đậm vừa phải, không cần ảnh mẫu. Chỉ đổi các thanh Color Mixer, cân bằng trắng giữ nguyên")
         self.b_mix_auto.clicked.connect(lambda: self.auto_mixer())
         top.addWidget(self.b_mix_auto)
-        self.b_tat_mix = self._tat_button("Target Adjustment: kéo lên/xuống trên một màu của ảnh để chỉnh màu đó",
-                                          lambda: "mix_" + self._mix_target())
+        self.b_tat_mix = self._tat_button("Kéo trên ảnh: bấm nút, đặt chuột lên một màu trong ảnh rồi kéo lên / xuống",
+                                          lambda: "mix_bw" if self.mix_stack.currentIndex() == 2 else "mix_sat")
+        self.b_tat_mix.hide()                      # tab HSL: mỗi mục có nút riêng
         top.addWidget(self.b_tat_mix)
         p.add_layout(top)
         self._build_match_box(p)
@@ -879,7 +886,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
                                  self._hsl_tab)
         hv.addWidget(self.seg_hsl)
         self.hsl_stack = QStackedWidget()
-        self.b_hsl_auto = {}
+        self.b_hsl_tat = {}
         for tab in ("hue", "sat", "lum", "all"):
             page = QWidget()
             v = QVBoxLayout(page)
@@ -1131,7 +1138,8 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
             self.preview.spot_sel = self.preview.eye_sel = -1
             self.preview.guides = []
             self.last = {}
-            self.ai.item_changed()
+            if self.ai is not None:
+                self.ai.item_changed()
             if it is not None and self._shown_path != it.path:
                 self._start_placeholder(it)
         self.item = it
@@ -1244,9 +1252,10 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         auto = self.k_autosync.isChecked()
         quick = multi and not auto
         self.b_sync.setText("Auto Sync" if (multi and auto) else ("Quick Sync" if quick else "Sync"))
-        self.b_sync.setProperty("quick", quick)
-        self.b_sync.style().unpolish(self.b_sync)
-        self.b_sync.style().polish(self.b_sync)
+        if self.b_sync.property("quick") != quick:         # nạp lại kiểu tốn thời gian: chỉ làm khi đổi trạng thái
+            self.b_sync.setProperty("quick", quick)
+            self.b_sync.style().unpolish(self.b_sync)
+            self.b_sync.style().polish(self.b_sync)
         names = self._recent_sources()
         if quick:
             tip = f"Quick Sync (Ctrl+Alt+S): chép từ ảnh chọn trước ({self.main.picked_first(self.main.selected_items()).name})\n" \
@@ -1384,38 +1393,35 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
             self.curve.set_channel(k)
 
     def _mix_mode(self, k):
+        if self.tool == "tat" and self._tat_target != "curve":
+            self.set_tool(None)
         self.mix_stack.setCurrentIndex({"hsl": 0, "color": 1, "bwmix": 2}[k])
+        self.b_tat_mix.setVisible(k != "hsl")
 
     def _hsl_head(self, tab, pf):
-        """Đầu mỗi mục Hue / Saturation / Luminance: tên mục, nút Auto và Reset của riêng mục đó."""
+        """Đầu mỗi mục Hue / Saturation / Luminance: nút kéo trên ảnh, tên mục, nút Reset của riêng mục đó."""
         name = HSL_NAMES[pf]
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 4, 0)
+        what = {"hue": "sắc của màu đó đổi dần sang màu bên cạnh", "sat": "màu đó đậm lên hoặc nhạt đi",
+                "lum": "màu đó sáng lên hoặc tối đi"}[pf]
+        b = self.b_hsl_tat[tab, pf] = self._tat_button(
+            f"Kéo {name} trên ảnh: bấm nút, đặt chuột lên một màu trong ảnh rồi kéo lên / xuống,\n{what}. "
+            f"Bấm lại nút hoặc Esc để thôi", lambda: "mix_" + pf)
+        row.addWidget(b)
         row.addWidget(cap_label(name))
         row.addStretch(1)
-        what = {"hue": "đưa da, cỏ, trời về đúng sắc tự nhiên", "sat": "màu quá gắt thì dịu bớt, màu nhạt thì đậm lên",
-                "lum": "màu quá tối thì sáng lên, màu quá chói thì trầm xuống"}[pf]
-        for text, tip, fn in (("Auto", f"Auto {name}: {what}.\nChỉ đổi các thanh {name}", self.auto_mixer),
-                              ("Reset", f"Đưa các thanh {name} về 0", self.reset_mixer)):
-            b = QPushButton(text)
-            b.setToolTip(tip)
-            b.setStyleSheet("padding:1px 9px")
-            b.clicked.connect(lambda _=False, fn=fn: fn((pf,)))
-            row.addWidget(b)
-            if text == "Auto":
-                self.b_hsl_auto[tab, pf] = b
+        b = QPushButton("Reset")
+        b.setToolTip(f"Đưa các thanh {name} về 0")
+        b.setStyleSheet("padding:1px 9px")
+        b.clicked.connect(lambda: self.reset_mixer((pf,)))
+        row.addWidget(b)
         return row
 
     def _hsl_tab(self, k):
         self.hsl_stack.setCurrentIndex({"hue": 0, "sat": 1, "lum": 2, "all": 3}[k])
-
-    def _mix_target(self):
-        i = self.mix_stack.currentIndex()
-        if i == 2:
-            return "bw"
-        if i == 0:
-            return {0: "hue", 1: "sat", 2: "lum"}.get(self.hsl_stack.currentIndex(), "sat")
-        return "sat"
+        if self.tool == "tat" and k != "all" and self._tat_target != "curve":
+            self._tat_mode("mix_" + k)             # đang kéo trên ảnh mà đổi mục: kéo tiếp theo mục mới
 
     def _chip_color(self):
         return dv.COLORS8[max(0, self.color_chips.checkedId())]
@@ -1880,7 +1886,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
                 bkey = (path, side, json.dumps(crop), json.dumps(geo, sort_keys=True))
                 bimg = bcache.get(bkey)
                 if bimg is None:
-                    raw = base if self.before_from_base else core.load_rgb(path, side)
+                    raw = base if self.before_from_base else core.load_rgb(path, side, develop=True)
                     bimg = to_qimage(pipeline.render_stages(raw, geo, False, None, cfg, crop, logo=False,
                                                             base_done=True)["out"])
                     if len(bcache) > 4:
@@ -1894,6 +1900,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         self.pool.start(FnJob(self.gen, fn, self.rsig, path))
 
     # điểm nối cho tab Retouch (kế thừa DevelopTab)
+    ai = None                             # Trợ lý AI (ai_panel), bản Lite không có
     draft = None                          # tab Retouch: rt_* đang đặt thử cho lần xuất, None = dùng bình thường
     before_from_base = False
 

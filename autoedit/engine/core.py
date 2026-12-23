@@ -4,6 +4,7 @@ Mọi phép tính màu làm trên ảnh float32 [0..1] sRGB, phép đo độ sá
 """
 from __future__ import annotations
 
+import io
 import json
 import math
 import os
@@ -12,6 +13,9 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
+
+from autoedit import paths
+from autoedit.engine import native, raw
 
 STATS_SIZE = 900          # cạnh dài khi đo thống kê (cho nhanh)
 LUT_BINS = 1024
@@ -46,7 +50,7 @@ DEFAULT_CONFIG = {
     "watermarks": {},        # watermark của người dùng (Watermark Editor) {tên: spec, xem engine/watermark.py}
     # Live Ingest: thư mục con (tabs / merge_time / merge_name / merge_ingest / top), ảnh bị chép đè (update / skip),
     # thêm tên thư mục con khi xuất, preset Develop áp cho ảnh mới khi nhập, AI Auto Tone cho ảnh mới (Quick Develop)
-    "live": {"subdirs": "merge_time", "dup": "update", "export_prefix": True, "preset": "", "preset_on": True, "ai_tone": False,
+    "live": {"subdirs": "merge_time", "raw_jpg": "raw", "dup": "update", "export_prefix": True, "preset": "", "preset_on": True, "ai_tone": False,
              "copy_on": False, "copy_to": ""},     # copy_*: chép thêm một bản ảnh mới sang thư mục khác
     # Trợ lý AI (Claude) trong Develop: api_key trống = dùng ant auth login / ANTHROPIC_API_KEY
     "ai": {"api_key": "", "model": "claude-opus-5-5", "effort": "medium", "auto_apply": True},
@@ -59,7 +63,7 @@ DEFAULT_CONFIG = {
              # + nội dung, False = loạt chụp chỉ theo giờ; giữ dup_keep / keep_per_burst ảnh tốt nhất mỗi nhóm
              "dup_enabled": True, "dup_sensitivity": "medium", "dup_window": 0.7, "dup_keep": 1,
              "group_off": True, "stack": True},
-    "app": {"incoming": "", "output": "", "ref": "ref/ref_mau.jpg", "preset": "", "mode": "partial",
+    "app": {"incoming": "", "output": "", "ref": "", "preset": "", "mode": "partial",
             "auto_crop": True, "auto_color": False, "auto_logo": True, "export_on_tag": False,
             "auto_ftp": False, "workers": 0, "thumb_size": 180,
             "tours_on": True, "tours_seen": []},          # hướng dẫn trực quan cho người mới (đã xem module nào)
@@ -81,6 +85,7 @@ def deep_merge(base: dict, over: dict) -> dict:
 
 
 _RENAMED = {"Logo CLB góc dưới phải": "Logo CES góc dưới phải"}     # watermark có sẵn đã đổi tên
+DEFAULT_TARGET = os.path.join(paths.ASSETS_DIR, "mau_mac_dinh.json")
 _APP_DIRS = ("logo", "ref", "presets", "_internal")
 
 
@@ -102,10 +107,14 @@ def _upgrade(v, base):
 
 
 def load_config(path: str | None) -> dict:
+    if path and not os.path.exists(path):          # bản Lite mới giải nén: chưa có cài đặt riêng, lấy file mẫu đi kèm
+        path = os.path.join(os.path.dirname(path), "config_mau.json")
     if path and os.path.exists(path):
         base = os.path.dirname(os.path.abspath(path))
         with open(path, encoding="utf-8") as f:
             cfg = deep_merge(DEFAULT_CONFIG, _upgrade(json.load(f), base))
+        if os.path.basename((cfg["app"].get("ref") or "").replace("\\", "/")) == "ref_mau.jpg":
+            cfg["app"]["ref"] = ""          # ảnh mẫu đi kèm bản cũ: nay là số đo trong app, kết quả như nhau
         for sec, k in (("logo", "path"), ("logo", "path_dark"), ("app", "ref")):
             v = cfg[sec].get(k)   # đường dẫn tương đối -> tính theo thư mục chứa config
             if v and not os.path.isabs(v):
@@ -131,21 +140,25 @@ def is_truncated(path: str) -> bool:
     return b"\xff\xd9" not in tail
 
 
-def load_image(path: str):
-    """Đọc ảnh, xoay đúng chiều theo EXIF. Trả về (rgb float32, exif bytes, icc)."""
+def load_image(path: str, headroom=False):
+    """Đọc ảnh, xoay đúng chiều theo EXIF. Trả về (rgb float32, exif bytes, icc).
+    RAW: giải mã thật; headroom=True giữ cả phần vùng sáng lớn hơn 1 (pipeline tự xử lý)."""
+    if raw.is_raw(path):
+        ex = raw.Header(path).getexif()
+        ex[0x0112] = 1
+        rgb = raw.develop(path)
+        return (rgb if headroom else np.minimum(rgb, 1)), ex.tobytes(), None
     im = Image.open(path)
     icc = im.info.get("icc_profile")
-    im = ImageOps.exif_transpose(im)
     exif = None
     try:
-        ex = im.getexif()
+        ex = im.getexif() if "exif" in im.info else None
         if ex:
             ex[0x0112] = 1  # orientation đã áp dụng
             exif = ex.tobytes()
     except Exception:
         exif = None
-    rgb = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
-    return rgb, exif, icc
+    return to_float(load_u8(path)), exif, icc
 
 
 def save_image(path: str, rgb: np.ndarray, quality=95, exif=None, icc=None):
@@ -162,19 +175,63 @@ def save_image(path: str, rgb: np.ndarray, quality=95, exif=None, icc=None):
 
 
 def fast_load(path, max_side=None):
-    """Đọc JPG nhanh: giải mã thu nhỏ ngay trong bộ giải mã (DCT scaling) như Photo Mechanic. Trả về ảnh PIL RGB."""
-    im = Image.open(path)
+    """Đọc JPG nhanh: giải mã thu nhỏ ngay trong bộ giải mã (DCT scaling) như Photo Mechanic. Trả về ảnh PIL RGB.
+    RAW: dùng JPG máy ảnh nhúng trong file."""
+    if raw.is_raw(path):
+        return raw.preview(path, max_side) if max_side else raw.full_view(path)
+    return ImageOps.exif_transpose(open_small(path, max_side)).convert("RGB")
+
+
+_TURN = {2: lambda a: cv2.flip(a, 1), 3: lambda a: cv2.rotate(a, cv2.ROTATE_180), 4: lambda a: cv2.flip(a, 0), 5: cv2.transpose,
+         6: lambda a: cv2.rotate(a, cv2.ROTATE_90_CLOCKWISE), 7: lambda a: cv2.flip(cv2.transpose(a), -1),
+         8: lambda a: cv2.rotate(a, cv2.ROTATE_90_COUNTERCLOCKWISE)}
+_REDUCED = {1: 0, 2: cv2.IMREAD_REDUCED_GRAYSCALE_2, 4: cv2.IMREAD_REDUCED_GRAYSCALE_4, 8: cv2.IMREAD_REDUCED_GRAYSCALE_8}
+
+
+def load_u8(path, max_side=None, data=None):
+    """Như np.asarray(fast_load(...)): từng điểm ảnh giống hệt nhưng nhanh hơn 2-3 lần, vì giải mã thẳng vào mảng thay vì
+    chép qua lại trong Pillow. data: nội dung file nếu đã đọc sẵn."""
+    if raw.is_raw(path):
+        return np.asarray(fast_load(path, max_side))
+    if data is None:
+        with open(path, "rb") as f:
+            data = f.read()
+    im = Image.open(io.BytesIO(data))
+    full = im.size[0]
+    im = open_small(im, max_side)
+    k = next((k for k in _REDUCED if -(-full // k) == im.size[0]), 0)
+    if k and im.format in ("JPEG", "MPO") and im.mode in ("RGB", "L") and b"\xff\xd9" in data[-1024:]:      # file cắt dở: để Pillow
+        a = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR_RGB | cv2.IMREAD_IGNORE_ORIENTATION | _REDUCED[k])
+        if a is not None and a.shape[1::-1] == im.size:
+            turn = _TURN.get(im.getexif().get(0x0112, 1))
+            return turn(a) if turn else a
+    return np.asarray(ImageOps.exif_transpose(im).convert("RGB"))
+
+
+def open_small(file, max_side):
+    """Mở ảnh, đặt sẵn cỡ giải mã nhỏ nhất đủ cho max_side (chưa giải mã; .size là cỡ sẽ ra)."""
+    im = file if isinstance(file, Image.Image) else Image.open(file)
     if max_side and im.format in ("JPEG", "MPO"):
         w, h = im.size
         s = max_side / max(w, h)
         if s < 1:
             im.draft("RGB", (max(1, int(w * s)), max(1, int(h * s))))
-    return ImageOps.exif_transpose(im).convert("RGB")
+    return im
 
 
-def load_rgb(path, side):
-    """Ảnh float32 0..1, cạnh dài tối đa `side`."""
-    return resize_long(np.asarray(fast_load(path, side), np.float32) / 255.0, side)
+def load_rgb(path, side, develop=False):
+    """Ảnh float32 0..1, cạnh dài tối đa `side`. develop: ảnh RAW thì giải mã thật thay vì lấy JPG nhúng (có thể > 1)."""
+    if develop and raw.is_raw(path):
+        return raw.develop(path, side)
+    return to_float(load_u8(path, side), side)
+
+
+def to_float(u8, side=1 << 30):
+    """Ảnh RGB uint8 -> float32 0..1, cạnh dài tối đa `side`. Bằng Rust: một lượt, không qua bản float cỡ gốc."""
+    h, w = u8.shape[:2]
+    s = min(1.0, side / max(h, w))
+    out = native.area(u8, round(w * s), round(h * s))
+    return resize_long(np.asarray(u8, np.float32) / 255.0, side) if out is None else out
 
 
 def resize_long(rgb: np.ndarray, long_edge: int) -> np.ndarray:
@@ -408,13 +465,14 @@ def target_from_rgb(rgb, config: dict, source=None) -> dict:
 
 
 def build_target(ref_path: str | None, config: dict) -> dict:
-    """Thông số đích lấy từ ảnh mẫu (hoặc mặc định)."""
-    fb = config["fallback_target"]
+    """Thông số đích: đo từ ảnh ref_path nếu có, không thì dùng màu mặc định của app (số đo sẵn, không cần file ảnh)."""
     if ref_path and os.path.exists(ref_path):
         rgb, _, _ = load_image(ref_path)
         return target_from_rgb(rgb, config, os.path.basename(ref_path))
-    return {"source": None, "L_percentiles": fb.get("L_percentiles"), "neutral_ab": fb["neutral_ab"],
-            "chroma_median": fb.get("chroma_median"), "face_L": fb["face_L"], "face_found_in_ref": False}
+    with open(DEFAULT_TARGET, encoding="utf-8") as f:
+        t = json.load(f)
+    t["neutral_ab"] = _clamp_ab(t["neutral_ab"], config["white_balance"].get("ref_max_tint", 6.0))
+    return t
 
 
 # ---------------------------------------------------------------- các bước chỉnh

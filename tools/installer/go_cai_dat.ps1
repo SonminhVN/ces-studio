@@ -1,7 +1,7 @@
 ﻿# Gỡ CES Studio 1 click. Gọi qua Go_Cai_Dat.bat hoặc Settings → Apps → CES Studio → Uninstall.
 #
 # Hỏi có giữ lại cài đặt không:
-#   * Giữ (mặc định): xoá chương trình, giữ config.json (FTP, cài đặt), presets\, logo\, ref\, splash_logo.png
+#   * Giữ (mặc định): xoá chương trình, giữ config.json (FTP, cài đặt), presets\, logo\, splash_logo.png
 #     trong thư mục cài, để lần cài sau dùng lại.
 #   * Không giữ: xoá sạch thư mục cài.
 # Luôn xoá shortcut Desktop / Start Menu và mục trong Settings → Apps.
@@ -19,7 +19,7 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 
 $AppName = "CES Studio"
 $RegKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CES Studio"
-$UserData = @("config.json", "presets", "logo", "ref", "splash_logo.png")
+$UserData = @("config.json", "presets", "logo", "splash_logo.png")
 
 Add-Type -AssemblyName System.Windows.Forms
 $Owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false }   # hộp thoại luôn nổi trên cùng

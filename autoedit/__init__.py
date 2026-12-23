@@ -8,10 +8,18 @@ Các gói con:
     ui/       giao diện PySide6 (cửa sổ chính + 5 tab Culling / Develop / Edit / Retouch / Export)
     app.py    chạy dòng lệnh (không giao diện)
     paths.py  mọi đường dẫn cố định (config, mô hình, assets)
+    portable.py  bản Lite chạy từ USB: bỏ tab Edit / Retouch, file tạm và cài đặt nằm cạnh app
 """
+import os as _os
+
 APP_NAME = "CES Studio"          # tên hiển thị (cửa sổ, splash, file cài đặt); đổi thì chạy lại tools/installer/ve_hinh.py
-APP_VERSION = "1.1.0"            # phiên bản; đổi bằng tools/doi_phien_ban.py (sửa lỗi: số cuối, thêm tính năng: số giữa)
+APP_VERSION = "1.2.0"            # phiên bản; đổi bằng tools/doi_phien_ban.py (sửa lỗi: số cuối, thêm tính năng: số giữa)
 APP_SUB = "Ban điều hành Thể thao Nhân văn CES"   # dòng chữ nhỏ phía trên tên app ở góc trên trái (logo chữ 2 dòng)
+
+# bản Lite chạy từ USB (xem portable.py); CES_LITE=0 / 1 để thử
+LITE = _os.environ.get("CES_LITE", str(int(_os.path.isfile(_os.path.join(_os.path.dirname(__file__), "assets", "lite.txt"))))) == "1"
+if LITE:
+    APP_NAME += " Lite"
 
 try:
     # Ảnh JPG bị thiếu đoạn cuối (thẻ nhớ lỗi, chép dở) vẫn mở được như Lightroom: phần thiếu thành xám,

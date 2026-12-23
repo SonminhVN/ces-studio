@@ -273,8 +273,8 @@ class EditModule(LayerOpsMixin, TransformMixin, SelectionPaintMixin, SelectOpsMi
         w, h = it.width, it.height
         if not w or not h:
             try:
-                from PIL import Image
-                with Image.open(it.path) as im:
+                from autoedit.engine import raw
+                with raw.header(it.path) as im:
                     w, h = im.size
             except Exception:  # noqa: BLE001
                 w, h = 3000, 2000
@@ -425,7 +425,8 @@ class EditModule(LayerOpsMixin, TransformMixin, SelectionPaintMixin, SelectOpsMi
     def _full_photo(self, it):
         """Ảnh chính ở độ phân giải gốc (cho xuất PSD / rasterize)."""
         auto, target, cam, crop, edit, _ = self._photo_params(it)
-        rgb, _exif, _icc = core.load_image(it.path)
+        rgb, _exif, _icc = core.load_image(it.path, headroom=True)
+        rgb = smartdn.apply(rgb, it.path, develop.effective(edit))       # như bản xem trước: có Smart Denoise thì dùng luôn
         out = pipeline.render_stages(rgb, edit, auto, target, self.main.cfg, crop, nr_scale=1.0, px_scale=1.0,
                                      seed=pipeline.seed_of(it.path), logo=False, cam=cam)["out"]
         return np.ascontiguousarray(np.clip(out, 0, 1).astype(np.float32))

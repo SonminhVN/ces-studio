@@ -91,7 +91,7 @@ def _nets():
 def _u8(rgb):
     if rgb.dtype == np.uint8:
         return rgb
-    return (np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)
+    return cv2.convertScaleAbs(np.maximum(rgb, 0), alpha=255)
 
 
 def detect(rgb, side=DET_SIDE, min_score=0.6):

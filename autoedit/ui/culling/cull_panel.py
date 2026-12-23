@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout
                                QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
 from autoedit.library import cull
+from autoedit.ui.common import theme
+from autoedit.ui.common.icons import icon
 
 SENS = [("low", "Thấp — tách nhóm ngay khi khung hình đổi một chút"), ("medium", "Vừa (khuyên dùng)"),
         ("high", "Cao — chỉ tách khi máy lia hẳn sang cảnh khác")]
@@ -54,8 +56,11 @@ class ScoreHist(QWidget):
 
     def paintEvent(self, _e):
         p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        p.fillRect(0, 0, w, h, QColor("#1f1f1f"))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(theme.WELL))
+        p.drawRoundedRect(QRectF(0, 0, w, h), 5, 5)
         mx = max(self.counts) or 1
         bw = w / BINS
         for i, n in enumerate(self.counts):
@@ -63,34 +68,25 @@ class ScoreHist(QWidget):
                 continue
             bh = max(2.0, (h - 4) * n / mx)
             low = (i + 0.5) / BINS * 100 < self.thr
-            col = QColor("#e05555" if low and self.active else "#7a7a7a" if low else "#8fb35a")
-            p.fillRect(QRectF(i * bw + 1, h - bh, bw - 2, bh), col)
-        x = self.thr / 100 * w
-        p.setPen(QColor("#f0f0f0" if self.active else "#777"))
-        p.drawLine(int(x), 0, int(x), h)
+            p.setBrush(QColor("#666666" if not self.active else "#e0605c" if low else "#5b96d8"))
+            p.drawRoundedRect(QRectF(i * bw + 1, h - bh, bw - 2, bh), 1, 1)
+        x = min(max(self.thr / 100 * w, 1.5), w - 1.5)
+        p.setBrush(QColor("#f2f2f2" if self.active else "#808080"))       # vạch ngưỡng có núm: nhìn là biết kéo được
+        p.drawRect(QRectF(x - .75, 0, 1.5, h))
+        p.drawEllipse(QRectF(min(max(x - 3.5, 0), w - 7), h / 2 - 3.5, 7, 7))
         p.end()
 
 
 CP_CSS = """
-#cullPanel { background:#282828; }
+#cullPanel { background:#242424; }
 #cullPanel QLabel#cpCount { color:#8a8a8a; font-size:10px; }
 #cullPanel QLabel#cpHint { color:#8a8a8a; font-size:10px; }
-#cullPanel QPushButton#cpHead { border:none; border-bottom:1px solid #343434; border-radius:0px; background:transparent;
-    color:#b4b4b4; font-weight:bold; text-align:left; padding:6px 2px 4px 2px; min-height:14px; }
-#cullPanel QPushButton#cpHead:hover { color:#ffffff; background:transparent; }
-#cullPanel QPushButton#pmAction { background:transparent; color:#cdcdcd; border:none; border-radius:3px;
-    text-align:left; padding:4px 8px; min-height:14px; }
-#cullPanel QPushButton#pmAction:hover { background:#373737; color:#ffffff; }
-#cullPanel QSpinBox { max-width:58px; }
+#cullPanel QSpinBox { max-width:46px; }
 #cullPanel QDoubleSpinBox { min-width:78px; max-width:84px; }
-#cullRun { background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #303030, stop:1 #292929);
-    border-top:1px solid #171717; }
-#cullRun QLabel { color:#c8c8c8; }
-#cullRun QLabel#cpTotal { color:#c8c8c8; }
-#cullRun QPushButton#cpRun { font-weight:bold; padding:3px 10px; }
-#cullRun QPushButton#cpFlat { padding:3px 7px; }
-#cullRun QPushButton#cpDel { padding:3px 7px; }
-#cullRun QPushButton#cpDel:enabled { color:#ff8f8f; }
+#cullRun { background:#242424; border-top:1px solid #323232; }
+#cullRun QPushButton#cpFlat { padding:3px 6px; }
+#cullRun QPushButton#cpDel { padding:3px 8px; }
+#cullRun QPushButton#cpDel:enabled { color:#ff9a96; }
 """
 
 CRIT = [  # key, on_key, thr_key, nhãn, mặc định, tooltip
@@ -105,7 +101,7 @@ CRIT = [  # key, on_key, thr_key, nhãn, mặc định, tooltip
 
 
 class _Section(QWidget):
-    """Mục con thu gọn được, như "Saved Preset ◀" trong Quick Develop của LrC."""
+    """Mục con thu gọn được."""
     toggled = Signal(bool)
 
     def __init__(self, title, expanded=True):
@@ -113,18 +109,17 @@ class _Section(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        self.head = QPushButton()
+        self.head = QPushButton(title.replace("&", "&&"))
         self.head.setObjectName("cpHead")
         self.head.setCursor(Qt.PointingHandCursor)
         self.head.setFlat(True)
         self.head.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.title = title
         self.head.clicked.connect(lambda: self.set_expanded(not self.expanded))
         lay.addWidget(self.head)
         self.body = QWidget()
         self.bl = QVBoxLayout(self.body)
-        self.bl.setContentsMargins(4, 0, 2, 6)
-        self.bl.setSpacing(3)
+        self.bl.setContentsMargins(8, 2, 4, 6)
+        self.bl.setSpacing(5)
         lay.addWidget(self.body)
         self.expanded = None
         self.set_expanded(expanded)
@@ -135,7 +130,7 @@ class _Section(QWidget):
             return
         self.expanded = on
         self.body.setVisible(on)
-        self.head.setText(("▾  " if on else "▸  ") + self.title.replace("&", "&&"))
+        self.head.setIcon(icon("chev_d" if on else "chev_r", 14, "#8a8a8a"))
         self.toggled.emit(on)
 
 
@@ -151,7 +146,7 @@ class CullPanel(QWidget):
         self._loading = False
         self._sig = None
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 2, 6, 6)
+        lay.setContentsMargins(0, 2, 6, 6)
         lay.setSpacing(2)
         app = main.cfg.get("app", {})
         sec_state = app.get("cull_sections", {})
@@ -183,7 +178,7 @@ class CullPanel(QWidget):
             top.addWidget(k, 1)
             top.addWidget(n)
             bot = QHBoxLayout()
-            bot.setContentsMargins(18, 0, 0, 2)
+            bot.setContentsMargins(22, 0, 0, 2)
             bot.addWidget(hist, 1)
             bot.addWidget(spin)
             s1.bl.addLayout(top)
@@ -198,7 +193,7 @@ class CullPanel(QWidget):
         self.k_emo.setToolTip("Miệng há to (hét, ăn mừng, cười to): mắt khép lúc đó là cảm xúc, không coi là chớp mắt.")
         s1.bl.addWidget(self.k_eyes)
         e2 = QHBoxLayout()
-        e2.setContentsMargins(18, 0, 0, 0)
+        e2.setContentsMargins(22, 0, 0, 0)
         e2.addWidget(self.k_emo)
         s1.bl.addLayout(e2)
         from autoedit.ai import faceai
@@ -294,8 +289,8 @@ class CullPanel(QWidget):
         rb.setAttribute(Qt.WA_StyledBackground, True)
         rb.setStyleSheet(CP_CSS)
         rl = QVBoxLayout(rb)
-        rl.setContentsMargins(8, 5, 8, 6)
-        rl.setSpacing(4)
+        rl.setContentsMargins(8, 8, 6, 10)
+        rl.setSpacing(6)
         self.total = QLabel()
         self.total.setObjectName("cpTotal")
         self.total.setWordWrap(True)
@@ -306,8 +301,8 @@ class CullPanel(QWidget):
         self.c_scope.addItem("Tất cả ảnh", "all")
         self.c_scope.addItem("Ảnh đang chọn", "sel")
         self.c_scope.setToolTip("Phạm vi lọc")
-        self.b_run = QPushButton("🧹 Chạy lọc")
-        self.b_run.setObjectName("cpRun")
+        self.b_run = QPushButton(icon("filter", 16, "#ffffff"), "Chạy lọc")
+        self.b_run.setObjectName("primary")
         self.b_run.setCursor(Qt.PointingHandCursor)
         self.b_run.setToolTip("Đánh dấu loại / giữ theo các tiêu chí trên. Ảnh loại thủ công (X) và ảnh đã Tag "
                               "không bị đổi.")
@@ -320,14 +315,14 @@ class CullPanel(QWidget):
         hb.addWidget(self.b_run, 1)
         hb.addWidget(self.b_clear)
         rl.addLayout(hb)
-        self.b_del = QPushButton()
+        self.b_del = QPushButton(icon("trash", 16, "#ff9a96"), "")
         self.b_del.setObjectName("cpDel")
         self.b_del.setToolTip("Xoá mọi ảnh bị loại, cả ảnh lọc tự động lẫn ảnh bạn bấm X. App hỏi trước: chuyển vào Thùng rác "
                               "hoặc chỉ bỏ khỏi danh sách. Phím Delete.")
         self.b_del.clicked.connect(self.main.delete_rejected)
         self.set_rejected(0)
         rl.addWidget(self.b_del)
-        b = QPushButton("📁 Chép ảnh đạt sang thư mục...")
+        b = QPushButton(icon("copy_to", 16, "#d0d0d0"), "Chép ảnh đạt sang thư mục...")
         b.setObjectName("cpFlat")
         b.setToolTip("Chép file gốc của các ảnh không bị loại sang thư mục khác (đổi được nhóm ảnh trong hộp thoại)")
         b.clicked.connect(lambda: self.main.copy_dialog("good"))
@@ -454,7 +449,7 @@ class CullPanel(QWidget):
     # ------------------------------------------------------------ số đếm
     def set_rejected(self, n):
         """Số ảnh đang bị loại trong thư mục (tự động + bấm X) -> chữ trên nút xoá."""
-        self.b_del.setText(f"🗑 Xoá {n} ảnh bị loại...  (Delete)" if n else "🗑 Chưa có ảnh bị loại")
+        self.b_del.setText(f"Xoá {n} ảnh bị loại...  (Delete)" if n else "Chưa có ảnh bị loại")
         self.b_del.setEnabled(n > 0)
 
     def _analyses(self):

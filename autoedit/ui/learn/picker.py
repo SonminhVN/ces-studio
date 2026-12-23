@@ -1,12 +1,13 @@
 """Hộp "Bạn muốn học mô-đun nào?"."""
 from __future__ import annotations
 
-
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
-KEYS = ("import", "develop", "edit", "retouch", "export")
+from autoedit import LITE
+
+KEYS = ("import", "develop", "export") if LITE else ("import", "develop", "edit", "retouch", "export")
 CSS = """
 QDialog { background:#232529; }
 QLabel { color:#c9cfd8; font-size:12.5px; }

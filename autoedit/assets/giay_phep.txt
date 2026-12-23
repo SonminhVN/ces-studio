@@ -6,6 +6,10 @@ PySide6 (Qt for Python), The Qt Company: LGPLv3. https://www.qt.io/licensing
 OpenCV: Apache License 2.0. https://opencv.org/license
 NumPy: BSD 3-Clause. https://numpy.org/doc/stable/license.html
 ONNX Runtime, Microsoft: MIT. https://github.com/microsoft/onnxruntime
+LibRaw (đọc ảnh RAW), LibRaw LLC: LGPL 2.1 hoặc CDDL 1.0. https://www.libraw.org
+  Thư viện nằm thành file riêng trong thư mục cài đặt, bạn có quyền thay bằng bản khác.
+rawpy (cầu nối LibRaw với Python), Maik Riechert: MIT. https://github.com/letmaik/rawpy
+Rayon, Crossbeam, Either (phần ghép lớp viết bằng Rust): MIT hoặc Apache 2.0. https://github.com/rayon-rs/rayon
 Pillow: MIT-CMU. https://github.com/python-pillow/Pillow/blob/main/LICENSE
 anthropic (Trợ lý AI): MIT. https://github.com/anthropics/anthropic-sdk-python
 Python: PSF License. https://docs.python.org/3/license.html

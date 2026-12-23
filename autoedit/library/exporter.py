@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image, features
 
 from autoedit.engine import icc as iccs
+from autoedit.engine import raw
 
 EXPORT_DEFAULTS = {
     # Export Location
@@ -157,7 +158,7 @@ def photo_info(path):
     """-> (ngày 'YYYYMMDD', giờ 'HHMMSS', máy ảnh, rộng, cao); thiếu giờ chụp trong EXIF thì lấy giờ sửa file."""
     cam, w, h = "", 0, 0
     try:
-        with Image.open(path) as im:
+        with raw.header(path) as im:
             ex = im.getexif()
             w, h = im.size[::-1] if ex.get(0x0112, 1) >= 5 else im.size
             cam = str(ex.get(0x0110) or "").strip(" \0")

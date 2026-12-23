@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QLabel, QLineEdit, QListView, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
                                QPushButton, QSlider, QSplitter, QTabBar, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from autoedit import APP_NAME, paths
+from autoedit import APP_NAME, LITE, paths, portable
 from autoedit.engine import colorprofile as cp
 from autoedit.engine import accel, core, develop, fastjpeg, smartdn
 from autoedit.library import cull, ftpup, pipeline
@@ -32,11 +32,10 @@ from autoedit.ui.develop.develop_tab import DevelopTab
 from autoedit.ui.develop.flicker_ui import FlickerService
 from autoedit.ui.develop.smartdn_ui import DenoiseService
 from autoedit.ui.common.hovercard import HoverCards
+from autoedit.ui.common.icons import icon
 from autoedit.ui.folder_io import FolderMixin
 from autoedit.ui.common.jobs import FnJob, FnSignal
-from autoedit.ui.retouch.retouch_tab import RetouchPage
 from autoedit.ui.export.export_tab import ExportPage
-from autoedit.ui.edit.edit_module import EditModule
 from autoedit.ui.main_jobs import JobsMixin
 from autoedit.ui.culling.quick_develop import QuickDevelop
 from autoedit.ui.common.shell import ActionButton, IngestDialog, ModuleHeader, PMPanel, PM_CSS, PanelColumn, RatingColorFilter
@@ -63,8 +62,16 @@ class Bridge(QObject):
 def save_config(cfg):
     tmp = CONFIG_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+        json.dump(portable.to_disk(cfg), f, ensure_ascii=False, indent=2)
     os.replace(tmp, CONFIG_PATH)
+
+
+# lệnh -> biểu tượng trên nút ở cột trái
+ACT_ICONS = {
+    "open": "folder", "ingest": "ingest", "live": "live", "live_dir": "folder", "live_set": "tune",
+    "copyto": "copy_to", "caption": "pencil", "export": "export", "export_prev": "export", "del_rej": "trash",
+    "export_tag": "flag_on", "ftp_up": "cloud_up", "ftp_set": "tune", "cull": "filter", "eyes": "eye",
+    "preset": "palette", "camcal": "camera", "settings": "gear"}
 
 
 # ================================================================== cửa sổ chính
@@ -78,6 +85,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.resize(1500, 920)
         self.cfg = core.load_config(CONFIG_PATH)
+        if LITE:
+            portable.follow(self.cfg)
         if not self.cfg["cull"].get("dup_v2"):
             # ảnh trùng bản 2: chỉ gom ảnh chụp liên tiếp cách nhau <= 0,7 s (bản cũ 5 s gom nhầm khác pha bóng)
             self.cfg["cull"].update(dup_window=min(float(self.cfg["cull"].get("dup_window", 0.7)), 0.7), dup_v2=True)
@@ -162,7 +171,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
     def _build_ui(self):
         self._ui_actions()
         self.header = ModuleHeader([("Culling", "G"), ("Develop", "D"), ("Edit", "Ctrl+Alt+3"),
-                                    ("Retouch", "Ctrl+Alt+4"), ("Export", "Ctrl+Alt+5")])
+                                    ("Retouch", "Ctrl+Alt+4"), ("Export", "Ctrl+Alt+5")], self.TABS)
         self._ui_modules()
         central = QWidget()
         vl = QVBoxLayout(central)
@@ -173,8 +182,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.setCentralWidget(central)
         self.l_status = QLabel("")
         self.statusBar().addWidget(self.l_status, 1)
-        self.statusBar().setStyleSheet("QStatusBar{background:#1b1b1b;color:#9a9a9a;border-top:1px solid #111}"
-                                       "QStatusBar QLabel{color:#9a9a9a}")
+        self.statusBar().setStyleSheet("QStatusBar{background:#1a1a1a;color:#a2a2a2;border-top:1px solid #0e0e0e}"
+                                       "QStatusBar::item{border:none} QStatusBar QLabel{color:#a2a2a2;padding-left:6px}")
         self._build_menus()
 
     def _ui_actions(self):
@@ -183,6 +192,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
 
         def act(key, text, fn, shortcut=None, checkable=False, tip=""):
             ac = QAction(text, self)
+            if key in ACT_ICONS:
+                ac.setIcon(icon(ACT_ICONS[key], 16, "#a8a8a8"))
+                ac.setIconVisibleInMenu(False)
             if shortcut:
                 ac.setShortcut(QKeySequence(shortcut))
                 ac.setShortcutContext(Qt.WindowShortcut)
@@ -195,47 +207,52 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             self.addAction(ac)
             return ac
 
-        act("open", "📂  Mở thư mục làm việc...", self.choose_folder, "Ctrl+O")
-        act("ingest", "⤓  Ingest (chép từ thẻ nhớ)...", self.open_ingest, "Ctrl+G",
+        act("open", "Mở thư mục làm việc...", self.choose_folder, "Ctrl+O")
+        act("ingest", "Ingest (chép từ thẻ nhớ)...", self.open_ingest, "Ctrl+G",
             tip="Chép ảnh từ thẻ nhớ vào thư mục làm việc, ảnh hiện ngay khi đang chép")
-        self.act_live = act("live", "●  Live Ingest", self.toggle_live, "Ctrl+Alt+G", checkable=True,
+        self.act_live = act("live", "Live Ingest", self.toggle_live, "Ctrl+Alt+G", checkable=True,
                             tip="Theo dõi thư mục làm việc, ảnh mới (từ máy ảnh/FTP/thẻ) tự vào hàng chờ")
-        act("live_dir", "📂  Chọn thư mục Live Ingest...", self.choose_live_folder,
+        act("live_dir", "Chọn thư mục Live Ingest...", self.choose_live_folder,
             tip="Chọn thư mục để theo dõi ảnh mới (vd thư mục máy chủ FTP nhận ảnh từ máy ảnh)")
-        act("live_set", "⚙  Cài đặt Live Ingest...", self.live_settings,
+        act("live_set", "Cài đặt Live Ingest...", self.live_settings,
             tip="Thư mục con (nhiều máy ảnh), ảnh trùng tên, preset áp khi nhập")
         act("close", "Đóng thư mục", self.close_folder, "Ctrl+W")
-        act("copyto", "📁  Chép ảnh sang thư mục...", lambda: self.copy_dialog(), "Ctrl+Y",
+        act("copyto", "Chép ảnh sang thư mục...", lambda: self.copy_dialog(), "Ctrl+Y",
             tip="Chép file gốc của ảnh đang chọn / ảnh đạt sau khi lọc / ảnh đã Tag sang thư mục khác")
-        act("caption", "✎  Caption và thông tin ảnh...\tI", self.edit_caption,
+        act("caption", "Caption và thông tin ảnh...\tI", self.edit_caption,
             tip="Sửa caption, tiêu đề, từ khoá, bản quyền... cho một hoặc nhiều ảnh")
-        act("export", "⇪  Xuất... (tab Export)\tCtrl+Alt+Shift+E", lambda: self.open_export())
-        act("export_prev", "⇪  Xuất ngay theo thiết lập lần trước\tCtrl+Shift+E", self.export_previous)
-        act("del_rej", "🗑  Xoá ảnh bị loại...\tDelete", self.delete_rejected,
+        act("export", "Xuất... (tab Export)\tCtrl+Alt+Shift+E", lambda: self.open_export())
+        act("export_prev", "Xuất ngay theo thiết lập lần trước\tCtrl+Shift+E", self.export_previous)
+        act("del_rej", "Xoá ảnh bị loại...\tDelete", self.delete_rejected,
             tip="Xoá các ảnh bị loại (cờ ✕) khỏi danh sách hoặc chuyển vào Thùng rác")
-        act("export_tag", "⇪  Xuất tất cả ảnh đã Tag", self.export_tagged, "Ctrl+Alt+X")
-        act("ftp_up", "⇧  FTP: upload ảnh đang chọn\tCtrl+U", lambda: self.upload_items(self.selected_items()))
+        act("export_tag", "Xuất tất cả ảnh đã Tag", self.export_tagged, "Ctrl+Alt+X")
+        act("ftp_up", "FTP: upload ảnh đang chọn\tCtrl+U", lambda: self.upload_items(self.selected_items()))
         act("ftp_set", "Cài đặt FTP...", self.ftp_settings)
-        act("cull", "🧹  Lọc hỗ trợ (mặt, độ nét, mắt, ảnh lặp)", self.show_cull_panel, "Ctrl+Alt+C",
+        act("cull", "Lọc hỗ trợ (mặt, độ nét, mắt, ảnh lặp)", self.show_cull_panel, "Ctrl+Alt+C",
             tip="Mở panel Lọc hỗ trợ ở cột trái")
-        self.act_eyes = act("eyes", "👁  Xét mắt nhắm (AI)", self.set_eyes_check, checkable=True,
+        self.act_eyes = act("eyes", "Xét mắt nhắm (AI)", self.set_eyes_check, checkable=True,
                             tip="Bật: trong nhóm ảnh lặp, tấm nét ngang nhau thì tấm chớp mắt xếp sau (độ nét vẫn ưu "
                                 "tiên trước). Tắt cho cảnh cảm xúc: chỉ cần ảnh nét. Áp dụng ở lần lọc tiếp theo.")
         self.act_eyes.blockSignals(True)
         self.act_eyes.setChecked(bool(self.cfg["cull"].get("eyes_check", True)))
         self.act_eyes.blockSignals(False)
-        act("preset", "🎨  Preset màu...", lambda: PresetDialog(self).exec())
+        act("preset", "Preset màu...", lambda: PresetDialog(self).exec())
         act("lr_import", "Nhập preset Lightroom...", lambda: self.develop_tab.import_lr_files(),
             tip="File .xmp, .lrtemplate, .zip, .dng, hoặc ảnh đã xuất từ Lightroom")
         act("lr_read", "Áp thiết lập Lightroom có sẵn trong ảnh", lambda: self.develop_tab.read_lr_settings(),
             tip="Đọc chỉnh màu Lightroom lưu trong ảnh (hoặc file .xmp cạnh ảnh) cho các ảnh đang chọn")
-        act("camcal", "📷  Hiệu chỉnh màu theo máy...", lambda: CameraDialog(self).exec())
-        act("settings", "⚙  Cài đặt...", self.settings)
+        act("camcal", "Hiệu chỉnh màu theo máy...", lambda: CameraDialog(self).exec())
+        act("settings", "Cài đặt...", self.settings)
         act("fullscreen", "Toàn màn hình (ẩn cả thanh Windows)", self.toggle_window_fs, "F11")
         act("quit", "Thoát", self.close, "Ctrl+Q")
 
     def _ui_modules(self):
-        """Năm tab: Culling, Develop, Edit, Retouch, Export."""
+        """Năm tab: Culling, Develop, Edit, Retouch, Export. Bản Lite để trống chỗ của Edit và Retouch."""
+        if LITE:
+            EditModule = RetouchPage = portable.OffTab
+        else:
+            from autoedit.ui.edit.edit_module import EditModule
+            from autoedit.ui.retouch.retouch_tab import RetouchPage
         self.tabs = QTabWidget()
         self.tabs.tabBar().hide()
         self.tabs.setDocumentMode(True)
@@ -251,7 +268,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.develop_tab.attach(self.proxy, self.view.selectionModel())
         self.develop_tab.editChanged.connect(self.on_edit_changed)
         self.tabs.addTab(self.develop_tab, "Develop")
-        self.edit_module = EditModule(self)      # module Edit: ghép thiết kế / PSD kiểu Photoshop
+        self.edit_module = EditModule(self)       # module Edit: ghép thiết kế / PSD kiểu Photoshop
         self.edit_module.attach(self.proxy, self.view.selectionModel())
         self.tabs.addTab(self.edit_module, "Edit")
         self.retouch_tab = RetouchPage(self)
@@ -265,7 +282,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.header.help.connect(lambda: self.start_tour())
 
     def _ui_culling(self):
-        """Trang Culling (giao diện tối kiểu Library của Lightroom Classic)."""
+        """Trang Culling: cột trái, thanh lọc, lưới ảnh, ô preview."""
         page = QWidget()
         page.setObjectName("cullingPage")
         page.setAttribute(Qt.WA_StyledBackground, True)
@@ -281,9 +298,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.sess_tabs.setObjectName("sessTabs")
         self.sess_tabs.setDocumentMode(True)
         self.sess_tabs.setExpanding(False)
-        self.sess_tabs.setStyleSheet("QTabBar#sessTabs::tab{background:#2a2a2a;color:#a8a8a8;padding:4px 14px;"
-                                     "border:1px solid #1a1a1a;border-bottom:none}"
-                                     "QTabBar#sessTabs::tab:selected{background:#3c3c3c;color:#f0f0f0}")
+        self.sess_tabs.setDrawBase(False)
         self.sess_tabs.currentChanged.connect(self._sess_tab_changed)
         self.sess_tabs.hide()
         gw = QWidget()
@@ -309,7 +324,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         outer.addWidget(left)
         outer.addWidget(centre)
         outer.setStretchFactor(1, 1)
-        outer.setSizes([295, 1300])
+        outer.setSizes([302, 1300])
         pgl = QVBoxLayout(page)
         pgl.setContentsMargins(0, 0, 0, 0)
         pgl.addWidget(outer)
@@ -317,7 +332,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
 
     def _ui_left(self):
         """Cột trái: nút Learn, Thao tác nhanh, Lọc hỗ trợ, Quick Develop, Tác vụ."""
-        left = self.left_col = PanelColumn("#pmQuick,#quickDev{background:#282828}")
+        left = self.left_col = PanelColumn("#pmQuick,#quickDev{background:#242424}")
         lp = self.cfg["app"].get("left_panels", {})
 
         def lpanel(key, title, body, dflt=True):
@@ -341,14 +356,12 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.quick_dev = QuickDevelop(self)
         self.lp_qd = lpanel("qd", "Quick Develop", self.quick_dev, False)
         self.lp_tasks = lpanel("tasks", "Tác vụ", tasks)
-        left.setMinimumWidth(285)
+        left.setMinimumWidth(298)
 
-        self.b_learn = QPushButton("🎓  Learn: học dùng từng công cụ")
+        self.b_learn = QPushButton(icon("learn", 18, "#7fb2f0", "#a9cdf8"), "Learn: học dùng từng công cụ")
         self.b_learn.setObjectName("learnBtn")
         self.b_learn.setToolTip("Bài học từng thanh công cụ trên ảnh demo: nhập ảnh, hậu kỳ, edit, retouch, xuất ảnh.\n"
                                 "Ảnh và thiết lập của bạn được giữ nguyên.")
-        self.b_learn.setStyleSheet("QPushButton#learnBtn{background:#2f4f7a;color:#e8f0ff;border:1px solid #4b74ad;border-radius:5px;"
-                                   "padding:7px;margin:6px 6px 4px 6px;font-weight:600} QPushButton#learnBtn:hover{background:#3a5e90}")
         self.b_learn.setCursor(Qt.PointingHandCursor)
         self.b_learn.clicked.connect(lambda: self.start_learn())
         lcol = QWidget()
@@ -374,8 +387,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.quick_secs = {}
 
         def qsection(key, title, dflt=True):
-            """Mục con thu gọn được (▾ / ▸) trong Thao tác nhanh, như các mục của panel LrC."""
-            head = QPushButton()
+            """Mục con thu gọn được trong Thao tác nhanh, như các mục của panel LrC."""
+            head = QPushButton(title.replace("&", "&&"))
             head.setObjectName("pmSecHead")
             head.setCursor(Qt.PointingHandCursor)
             head.setFlat(True)
@@ -388,7 +401,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
 
             def setx(on, save=True):
                 box.setVisible(on)
-                head.setText(("▾  " if on else "▸  ") + title.replace("&", "&&"))
+                head.setIcon(icon("chev_d" if on else "chev_r", 14, "#8a8a8a"))
                 head.setProperty("open", on)
                 if save:
                     self.cfg["app"].setdefault("quick_sections", {})[key] = bool(on)
@@ -402,12 +415,12 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             b = ActionButton(self.acts[key])
             lay.addWidget(b)
             return b
-        sl_in = qsection("import", "NHẬP ẢNH")
+        sl_in = qsection("import", "Nhập ảnh")
         for k in ("open", "ingest", "live", "live_dir", "live_set"):
             qbtn(k, sl_in)
         pw = QWidget()
         ph = QHBoxLayout(pw)
-        ph.setContentsMargins(8, 2, 6, 2)
+        ph.setContentsMargins(14, 3, 10, 3)
         ph.addWidget(QLabel("Preset khi nhập:"))
         self.c_ingest_preset = QComboBox()
         self.c_ingest_preset.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)   # tên dài không nới rộng cột
@@ -416,14 +429,14 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.c_ingest_preset.activated.connect(lambda _i: self.set_ingest_preset(self.c_ingest_preset.currentData()))
         ph.addWidget(self.c_ingest_preset, 1)
         sl_in.addWidget(pw)
-        sl_out = qsection("export", "XUẤT & GỬI")
+        sl_out = qsection("export", "Xuất & gửi")
         for k in ("export", "export_tag", "copyto", "ftp_up", "ftp_set"):
             qbtn(k, sl_out)
-        sl_mode = qsection("mode", "CHẾ ĐỘ XỬ LÝ")
+        sl_mode = qsection("mode", "Chế độ xử lý")
         mode_w = QWidget()
         mf = QVBoxLayout(mode_w)
-        mf.setContentsMargins(8, 2, 6, 2)
-        mf.setSpacing(2)
+        mf.setContentsMargins(14, 2, 10, 4)
+        mf.setSpacing(5)
         self.c_mode = QComboBox()
         for k, v in MODES:
             self.c_mode.addItem(v, k)
@@ -439,6 +452,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.mode_boxes = ((self.k_crop, "auto_crop"), (self.k_color, "auto_color"), (self.k_logo, "auto_logo"),
                            (self.k_ontag, "export_on_tag"), (self.k_ftp, "auto_ftp"))
         for k, key in self.mode_boxes:
+            k.setObjectName("switch")
             k.setChecked(bool(a.get(key)))
             k.toggled.connect(self.on_options_changed)
             mf.addWidget(k)
@@ -449,7 +463,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         cf.setSpacing(2)
         cf.addWidget(QLabel("Auto màu theo:"))
         self.c_preset = QComboBox()
-        self.c_preset.setToolTip("Đích màu cho Auto màu: ảnh mẫu (ref) hoặc một preset màu đã đo")
+        self.c_preset.setToolTip("Đích màu cho Auto màu: màu mặc định của app, hoặc một preset màu bạn đã đo")
         self.c_preset.currentIndexChanged.connect(self.on_preset_combo)
         cf.addWidget(self.c_preset)
         self.k_cam = QCheckBox("Bù màu theo máy")
@@ -461,7 +475,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.l_color.setWordWrap(True)
         self.l_color.setObjectName("pmMuted")
         cf.addWidget(self.l_color)
-        sl_set = qsection("settings", "CÀI ĐẶT")
+        sl_set = qsection("settings", "Cài đặt")
         qbtn("settings", sl_set)
         ql.addStretch(1)
         self.reload_preset_combo()
@@ -500,15 +514,17 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         fb.setObjectName("pmChrome")
         fb.setAttribute(Qt.WA_StyledBackground, True)
         fl = QHBoxLayout(fb)
-        fl.setContentsMargins(6, 3, 6, 3)
+        fl.setContentsMargins(8, 5, 8, 5)
         fl.setSpacing(6)
         self.sl_size = QSlider(Qt.Horizontal)
         self.sl_size.setRange(100, 320)
         self.sl_size.setValue(int(self.cfg["app"].get("thumb_size", 180)))
-        self.sl_size.setFixedWidth(130)
+        self.sl_size.setFixedWidth(110)
         self.sl_size.setToolTip("Cỡ ô ảnh (Ctrl+= / Ctrl+-)")
         self.sl_size.valueChanged.connect(self.on_thumb_size)
-        fl.addWidget(QLabel("🔍"))
+        lab = QLabel()
+        lab.setPixmap(icon("grid", 14, "#9a9a9a").pixmap(14, 14))
+        fl.addWidget(lab)
         fl.addWidget(self.sl_size)
         self.c_sort = QComboBox()
         for k, v in SORTS:
@@ -521,11 +537,15 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.c_show = QComboBox()
         for k, v in SHOW:
             self.c_show.addItem(v, k)
+        self.c_show.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)     # mục dài không nới rộng thanh
+        self.c_show.setMinimumContentsLength(12)
+        self.c_show.view().setMinimumWidth(self.c_show.view().sizeHintForColumn(0) + 24)
         self.c_show.currentIndexChanged.connect(lambda: self._grid_filter(show=self.c_show.currentData()))
         fl.addWidget(self.c_show)
         self.e_search = QLineEdit()
         self.e_search.setPlaceholderText("Tìm tên, caption...")
-        self.e_search.setMaximumWidth(160)
+        self.e_search.setMaximumWidth(170)
+        self.e_search.addAction(icon("search", 14, "#8e8e8e"), QLineEdit.LeadingPosition)
         self.e_search.textChanged.connect(lambda t: self.proxy.set_filter(text=t.strip()))
         fl.addWidget(self.e_search)
         fl.addStretch(1)
@@ -581,8 +601,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         pbar.setObjectName("pmChrome")
         pbar.setAttribute(Qt.WA_StyledBackground, True)
         pl = QHBoxLayout(pbar)
-        pl.setContentsMargins(4, 3, 4, 3)
-        self.b_crop = QPushButton("✂ Crop (C)")
+        pl.setContentsMargins(8, 5, 8, 5)
+        pl.setSpacing(4)
+        self.b_crop = QPushButton(icon("crop", 16, "#d0d0d0"), "Crop (C)")
         self.b_crop.setCheckable(True)
         self.b_crop.clicked.connect(self.toggle_crop)
         pl.addWidget(self.b_crop)
@@ -599,19 +620,19 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         b.clicked.connect(self.clear_crop)
         pl.addWidget(b)
         pl.addStretch(1)
-        self.b_edit = QPushButton("Xem bản chỉnh (E)")
+        self.b_edit = QPushButton(icon("eye", 16, "#d0d0d0"), "Xem bản chỉnh (E)")
         self.b_edit.setCheckable(True)
         self.b_edit.toggled.connect(self.toggle_edited)
         pl.addWidget(self.b_edit)
-        self.b_pop = QPushButton("⇱ Tách ra")
+        self.b_pop = QPushButton(icon("popout", 16, "#d0d0d0"), "Tách ra")
         self.b_pop.setToolTip("Tách ô preview thành cửa sổ riêng (kéo sang màn hình thứ 2) / gắn lại")
         self.b_pop.clicked.connect(self.pop_preview)
         pl.addWidget(self.b_pop)
-        b = QPushButton("» Thu gọn")
+        b = QPushButton(icon("side", 16, "#d0d0d0"), "Thu gọn")
         b.setToolTip("Ẩn ô preview (P). Bấm nút Preview trên thanh lọc để hiện lại")
         b.clicked.connect(lambda: self.act_pane.setChecked(False))
         pl.addWidget(b)
-        b = QPushButton("⛶ Xem lớn")
+        b = QPushButton(icon("expand", 16, "#d0d0d0"), "Xem lớn")
         b.setToolTip("Mở cửa sổ xem ảnh lớn (Space)")
         b.clicked.connect(self.toggle_big_preview)
         pl.addWidget(b)
@@ -719,8 +740,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         m = mb.addMenu("&View")
         item(m, "Culling\tG", lambda: self.tabs.setCurrentIndex(0))
         item(m, "Develop\tD", lambda: self.tabs.setCurrentIndex(1))
-        item(m, "Edit\tCtrl+Alt+3", lambda: self.tabs.setCurrentIndex(2))
-        item(m, "Retouch\tCtrl+Alt+4", lambda: self.tabs.setCurrentIndex(3))
+        if not LITE:
+            item(m, "Edit\tCtrl+Alt+3", lambda: self.tabs.setCurrentIndex(2))
+            item(m, "Retouch\tCtrl+Alt+4", lambda: self.tabs.setCurrentIndex(3))
         item(m, "Export\tCtrl+Alt+5", lambda: self.tabs.setCurrentIndex(4))
         m.addSeparator()
         self.act_pane = item(m, "Ô preview bên phải", self.set_preview_pane, "P", checkable=True,
@@ -784,7 +806,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         sc("Z", lambda: rt().toggle_zoom() if self.in_retouch() else et.toggle_zoom() if self.in_edit() else self.toggle_zoom())
         sc("D", lambda: self.tabs.setCurrentWidget(self.develop_tab))
         sc("G", lambda: self.tabs.setCurrentWidget(self.culling_page))
-        for i in range(5):   # như LrC: Ctrl+Alt+1..5 = Culling / Develop / Edit / Retouch / Export
+        for i in self.TABS:   # như LrC: Ctrl+Alt+1..5 = Culling / Develop / Edit / Retouch / Export
             sc(f"Ctrl+Alt+{i + 1}", lambda i=i: self.tabs.setCurrentIndex(i))
         sc("\\", lambda: (rt() if self.in_retouch() else et).b_before.toggle() if self.in_edit() or self.in_retouch() else None)
         sc("W", lambda: et.b_pick.toggle() if self.in_edit() else None)
@@ -805,7 +827,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         sc("Ctrl+H", lambda: self.photo_merge("hdr") if (self.in_culling() or self.in_edit()) else None)
         sc("Ctrl+M", lambda: self.photo_merge("pano") if (self.in_culling() or self.in_edit()) else None)
         sc("Ctrl+Shift+K", lambda: self.unstack() if self.in_culling() else None)
-        sc("Ctrl+E", self.open_in_edit)          # như LrC "Edit in Photoshop": mở ảnh ở module Edit
+        if not LITE:
+            sc("Ctrl+E", self.open_in_edit)      # như LrC "Edit in Photoshop": mở ảnh ở module Edit
         sc("Ctrl+U", lambda: et.auto_tone() if self.in_edit() else self.upload_items(self.selected_items()))
         sc("Ctrl+A", self.view.selectAll)
         if host is self:
@@ -844,7 +867,12 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             self.delete_rejected()
 
     def save_cfg(self):
-        save_config(self.cfg)
+        try:
+            save_config(self.cfg)
+        except OSError as e:                       # USB khoá ghi, ổ đầy: app vẫn chạy tiếp
+            if not self.__dict__.get("_cfg_bad") and hasattr(self, "log_box"):
+                self._cfg_bad = True
+                self.log(f"Không ghi được cài đặt ({e}). Thay đổi trong cài đặt sẽ mất khi thoát app.")
 
     def ai_style(self):
         """Bộ nhớ phong cách AI Auto Tone học từ thao tác của người dùng (presets/ai_style.json)."""
@@ -874,6 +902,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             k.setEnabled(key not in lock)
             k.setChecked(bool(lock.get(key, self.cfg["app"].get(key))))
             k.blockSignals(False)
+        if not self.isVisible():
+            return                      # lúc khởi động: chưa cần báo, và chữ báo sẽ đè lên dòng trạng thái
         if full:
             self.statusBar().showMessage("Full Auto: ảnh mới tự lọc và crop. Logo, màu (nếu tích) áp khi bạn bấm Xuất", 5000)
         elif manual:
@@ -1106,7 +1136,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             name = self.cfg["app"].get("preset") or ""
             ref = self.cfg["app"].get("ref") or ""
             self.log("Đích màu: " + (f"preset '{name}'" if name and self.target.get("version") else
-                                      f"ảnh mẫu {os.path.basename(ref) if ref else '(mặc định)'}"))
+                                      f"ảnh mẫu {os.path.basename(ref)}" if ref else "mặc định"))
         return self.target
 
     # ------------------------------------------------------------ preset màu / hiệu chỉnh máy
@@ -1114,9 +1144,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         cur = self.cfg["app"].get("preset") or ""
         self.c_preset.blockSignals(True)
         self.c_preset.clear()
-        self.c_preset.addItem("Ảnh mẫu (ref)", "")
+        self.c_preset.addItem("Mặc định", "")
         for n in cp.list_presets(self.preset_dir):
-            self.c_preset.addItem("🎨 " + n, n)
+            self.c_preset.addItem(n, n)
         i = self.c_preset.findData(cur)
         self.c_preset.setCurrentIndex(max(0, i))
         self.c_preset.blockSignals(False)
@@ -1131,7 +1161,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         if (self.cfg["app"].get("preset") or "") != name:
             self.cfg["app"]["preset"] = name
             self.save_cfg()
-            self.log("Auto màu theo " + (f"preset '{name}'" if name else "ảnh mẫu (ref)"))
+            self.log("Auto màu theo " + (f"preset '{name}'" if name else "màu mặc định"))
         self.target = None
         self.reload_preset_combo()
         self.color_changed()
@@ -1273,6 +1303,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
 
     # ------------------------------------------------------------ hướng dẫn trực quan cho người mới
     TOUR_NAMES = ("culling", "develop", "edit", "retouch", "export")
+    TABS = (0, 1, 4) if LITE else (0, 1, 2, 3, 4)      # các tab bản này có
 
     learn = None                               # buổi học đang mở (ui/learn/session.Session)
 
@@ -1346,7 +1377,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         else:
             self.ingest_timer.stop()
             self.log("Live Ingest: TẮT")
-        self.act_live.setText("●  Live Ingest (đang chạy)" if on else "●  Live Ingest")
+        self.act_live.setText("Live Ingest (đang chạy)" if on else "Live Ingest")
 
     # ------------------------------------------------------------ Live Ingest: thư mục, cài đặt, tab phiên
     def auto_gpu(self):
@@ -1359,7 +1390,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             a.update(gpu=False, gpu_test="lỗi")
             accel.configure(False)
             self.save_cfg()
-            self.log("GPU: lần đo trước bị ngắt giữa chừng, giữ chạy bằng CPU (bật lại trong ⚙ Cài đặt)")
+            self.log("GPU: lần đo trước bị ngắt giữa chừng, giữ chạy bằng CPU (bật lại trong Cài đặt)")
             return
         if a.get("gpu_test") == "lỗi":
             return
@@ -1435,6 +1466,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         v = d.values()
         folder, preset = v.pop("folder"), v.pop("preset")
         self.live_cfg().update(v)
+        if self.catalog:
+            self.catalog.pairs = v["raw_jpg"]
         self.set_ingest_preset(preset)
         if folder and (not self.catalog or os.path.abspath(folder) != os.path.abspath(self.catalog.folder)):
             self.open_folder(folder)
@@ -1656,7 +1689,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.float_win.lay.addWidget(self.preview_pane)
         self.preview_pane.show()
         self.float_win.show()
-        self.b_pop.setText("⇲ Gắn lại")
+        self.b_pop.setText("Gắn lại")
+        self.b_pop.setIcon(icon("dock", 16, "#d0d0d0"))
         if not self.act_pane.isChecked():
             self.act_pane.setChecked(True)
 
@@ -1664,7 +1698,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.preview_pane.setParent(None)
         self.split.insertWidget(1, self.preview_pane)
         self.preview_pane.setVisible(self.act_pane.isChecked())
-        self.b_pop.setText("⇱ Tách ra")
+        self.b_pop.setText("Tách ra")
+        self.b_pop.setIcon(icon("popout", 16, "#d0d0d0"))
         self.split.setSizes([900, 560])
 
     def set_auto_advance(self, on):
@@ -1827,7 +1862,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             cam = self.cam_of(it)
 
             def make():
-                out = pipeline.render(pipeline.load(path, side, edit), edit, auto, target, cfg, crop, nr_scale=sc,
+                out = pipeline.render(pipeline.load(path, side, edit, light=True), edit, auto, target, cfg, crop, nr_scale=sc,
                                       px_scale=sc, seed=pipeline.seed_of(path), logo=logo, cam=cam)
                 return rgb_to_qimage(out), None
             self.preview.set_message("Đang tạo bản xem trước đã chỉnh...")

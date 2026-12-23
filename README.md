@@ -1,27 +1,116 @@
 # CES Studio
 
-Phần mềm Windows để lọc, chỉnh màu, khử nhiễu, ghép thiết kế, retouch và xuất ảnh sự kiện từ file **JPG**. Làm cho Ban điều hành Thể thao Nhân văn CES, dùng cá nhân.
+Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao trong một cửa sổ: nhận ảnh, lọc ảnh, chỉnh màu, khử nhiễu, ghép thiết kế, retouch, xuất và gửi FTP. Đọc ảnh **JPG và RAW**. Làm cho Ban điều hành Thể thao Nhân văn CES, dùng cá nhân.
 
-| Tab | Làm gì |
+[**Tải bản mới nhất**](https://github.com/SonminhVN/ces-studio/releases/latest) · [Nhật ký thay đổi](CHANGELOG.md) · [Sách hướng dẫn](HUONG_DAN.md)
+
+## Chọn bản nào
+
+| | Bản đầy đủ | CES Studio Lite |
+|---|---|---|
+| File | `CES_Studio_Setup_<phiên bản>.exe` | `CES_Studio_Lite_<phiên bản>_Portable.zip` |
+| Cách dùng | Nhấp đúp để cài, không cần quyền Admin | Giải nén vào USB hoặc ổ bất kỳ rồi chạy `CES Studio Lite.exe` |
+| Tab | Culling, Develop, Edit, Retouch, Export | Culling, Develop, Export |
+| Nơi lưu cài đặt | Thư mục cài trên máy | Cạnh file chạy, đi theo USB |
+
+Cần Windows 10 hoặc 11, 64 bit. File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**. Cài đè bản mới lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
+
+Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling để học trên ảnh demo. Rê chuột lên một công cụ rồi để yên để xem nó làm gì.
+
+## Tính năng
+
+### Culling: nhận ảnh và lọc ảnh
+
+- **Mở thư mục** hàng nghìn ảnh: thông tin ảnh đọc bằng Rust, hình nhỏ và xem trước lấy từ JPG máy ảnh nhúng sẵn trong file, nên lật ảnh không phải chờ giải mã.
+- **Ingest** chép ảnh từ thẻ vào máy, chép thêm bản thứ hai, chia thư mục theo ngày, bỏ qua ảnh đã chép.
+- **Live Ingest** theo dõi thư mục nhận ảnh lúc đang chụp. Nhiều máy ảnh thì gộp theo giờ chụp hoặc mỗi máy một tab. Ảnh mới tự nhận preset hoặc AI Auto Tone, ảnh đang xem không bị nhảy.
+- **Đánh dấu** bằng phím: Tag, Loại, 0–5 sao, nhãn màu, tự sang ảnh kế. Lọc lưới theo mọi dấu đó.
+- **AI lọc ảnh**: đo nét của chủ thể và khuôn mặt, nhận mắt nhắm, cháy sáng, ảnh trùng trong một loạt bấm máy, rồi xếp ảnh trùng thành stack với tấm tốt nhất nằm trên. Chỉ lọc theo tiêu chí bạn tích.
+- **Ba chế độ**: Thủ công, Auto 1 phần, Full Auto. Crop gợi ý hiện khung vàng, ảnh nào không ưng thì bỏ.
+- **Quick Develop**: preset, AI Auto Tone, Auto của Color Mixer, Smart Denoise, Smart Deflicker cho cả loạt đang chọn.
+- **Caption** chuẩn IPTC / XMP ghi vào file JPG hoặc ra `.xmp` cạnh ảnh RAW.
+- **Photo Merge**: HDR, panorama, HDR panorama.
+
+### Develop: chỉnh màu
+
+- Đủ các panel quen thuộc: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration. Histogram và vectorscope xem song song.
+- **AI Auto Tone** nhận ra loại cảnh, đo sáng toàn khung rồi khuôn mặt, và học dần theo cách bạn chỉnh.
+- **Smart Denoise**: một nút khử nhiễu ảnh ISO cao rồi phục hồi nét, có hai thanh để chỉnh mạnh nhẹ.
+- **Smart Deflicker**: dò và khử sọc, lệch màu do đèn LED nháy.
+- **Mask**: cọ, chuyển sắc, chủ thể, bầu trời, dải màu, dải sáng. Heal, Clone, Red Eye, Crop có gợi ý.
+- **Copy / Paste / Sync / Quick Sync** với cửa sổ chọn mục cần chép.
+- **Preset**: đọc preset Lightroom (`.xmp`, `.lrtemplate`, `.dng`, `.zip`) kể cả bảng màu trong Profile; kèm 24 preset thể thao giấy phép mở.
+- **Đồng nhất màu nhiều máy ảnh**: đo ảnh mẫu, bù màu riêng cho từng đời máy.
+- **Trợ lý AI (Claude)**: gõ yêu cầu bằng lời để chỉnh các thanh. Cần khoá API của bạn.
+
+### Edit: ghép thiết kế
+
+- Mở **PSD** giữ nguyên lớp, chữ, mask, hiệu ứng; đưa ảnh vào khung thi đấu, bảng tên; áp một thiết kế cho cả loạt; xuất lại PSD.
+- Lớp chỉnh màu, 27 kiểu hoà trộn, mask, Blend If, hơn 50 bộ lọc, Camera Raw Filter, Liquify.
+- Sửa ảnh: Spot Healing, Patch, Content-Aware Fill / Move, Clone, Dodge, Burn.
+- **Tách người** bằng AI để người đè lên chữ.
+- Gần 350 lệnh, phím tắt như Photoshop và đổi được. Ghép lớp chạy bằng Rust.
+
+### Retouch
+
+- Xoá mụn và khuyết điểm, Dodge & Burn làm đều da, nhấn khối khuôn mặt. Chạy cho một ảnh hoặc cả loạt lúc xuất.
+
+### Export
+
+- JPEG, WebP, AVIF, PNG, TIFF 8 / 16 bit; sRGB, Adobe RGB, Display P3; giới hạn dung lượng; mẫu đặt tên.
+- Xem trước đúng file sẽ xuất, xuất nhiều preset một lượt.
+- **Watermark Editor**: logo và chữ bản quyền. Gửi thẳng **FTP / FTPS**, đứt mạng thì tự gửi lại.
+
+### Ảnh RAW
+
+- Đọc bằng LibRaw: Canon (CR2, CR3), Nikon (NEF), Sony (ARW), Fujifilm (RAF), Panasonic (RW2), Olympus / OM System (ORF), Pentax (PEF), DNG và nhiều loại khác.
+- Lưới và xem trước dùng JPG nhúng cho nhẹ; chỉnh và xuất dùng dữ liệu RAW thật, 16 bit.
+- File RAW gốc không bao giờ bị ghi.
+
+## Phím hay dùng
+
+| Phím | Việc |
 |---|---|
-| **Culling** | Mở thư mục hoặc nhận ảnh trực tiếp khi đang chụp, Tag, chấm sao, lọc ảnh mờ và nhắm mắt bằng AI, chỉnh nhanh cả loạt |
-| **Develop** | Chỉnh sáng, màu, crop, mask; đọc preset Lightroom; Smart Denoise (AI khử nhiễu và phục hồi nét cho JPG); Smart Deflicker (khử nháy đèn LED) |
-| **Edit** | Ghép thiết kế theo lớp, mở file PSD, xoá vật thừa |
-| **Retouch** | Làm sạch da, Dodge & Burn, nhấn khối khuôn mặt |
-| **Export** | Xuất JPEG, WebP, AVIF, PNG, TIFF, nhiều preset một lượt, watermark, gửi FTP |
+| G / D, Ctrl+Alt+1 … 5 | Đổi tab |
+| Space | Xem ảnh lớn |
+| T, X, 0–5 | Tag, Loại, chấm sao |
+| Delete | Xoá ảnh đã bị loại (có hỏi) |
+| R | Crop |
+| Ctrl+U | AI Auto Tone |
+| Ctrl+Shift+C / V | Copy / Paste thiết lập |
+| Ctrl+Alt+S | Quick Sync |
+| Ctrl+Shift+E | Xuất ngay theo thiết lập lần trước |
+| F1 | Sách hướng dẫn |
 
-## Cài đặt
+## Dùng thử và báo lỗi
 
-Vào mục **Releases**, tải `CES_Studio_Setup_<phiên bản>.exe` rồi nhấp đúp. Không cần quyền Admin. File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**.
+Gặp lỗi hoặc có góp ý, mở một mục mới ở [Issues](https://github.com/SonminhVN/ces-studio/issues) và ghi giúp: phiên bản app (menu **Help → Giới thiệu**), đang ở tab nào, bấm gì thì bị, kèm ảnh chụp màn hình. Mục Issues ai cũng xem được, nên đừng gửi `config.json` (có mật khẩu FTP) hay ảnh bạn không muốn công khai.
 
-Mới dùng lần đầu: bấm **🎓 Learn** ở đầu cột trái tab Culling để học trên ảnh demo. Rê chuột lên một công cụ rồi để yên để xem nó làm gì. Hướng dẫn đầy đủ: [HUONG_DAN.md](HUONG_DAN.md).
+## Riêng tư
 
-## Chạy từ mã nguồn
+Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi FTP, dùng trợ lý AI, hoặc tải preset ở mục Get more. Mật khẩu FTP và khoá API lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
 
-Cần Python 3.11 – 3.13.
+## Phiên bản
+
+| Bản | Điểm chính |
+|---|---|
+| **1.2.0** | Ảnh RAW, bản Lite chạy từ USB, giao diện Culling mới, tab Edit và mở thư mục nhanh hơn nhờ Rust |
+| **1.1.0** | Vectorscope, xoá ảnh loại, Quick Sync chọn mục, AI Auto Tone đo toàn khung, tên CES Studio |
+| **1.0.1** | Smart Denoise, Smart Deflicker, tab Export, Learn, preset Lightroom |
+| **1.0** | Bản đầu tiên: Culling, Develop, Edit, Retouch, Export |
+
+Chi tiết từng bản: [CHANGELOG.md](CHANGELOG.md).
+
+## Dành cho người sửa mã nguồn
+
+Cần Python 3.11 – 3.13. Rust không bắt buộc: thiếu thì app dùng bản numpy, chậm hơn.
 
 ```bash
 pip install -r requirements.txt
+```
+
+```bash
+python tools/build_native.py
 ```
 
 ```bash
@@ -36,21 +125,22 @@ python tools/kiem_tra_nhanh.py
 
 Cấu trúc mã nguồn: [KIEN_TRUC.md](KIEN_TRUC.md).
 
-## Ra bản mới
+### Ra bản mới
 
-1. Đổi số phiên bản. Sửa lỗi thì tăng số cuối (1.1.0 → 1.1.1):
+1. Ghi thay đổi vào đầu [CHANGELOG.md](CHANGELOG.md). Phần của phiên bản mới nhất trở thành ghi chú ở mục Releases.
+2. Đổi số phiên bản. Sửa lỗi thì tăng số cuối (1.2.0 → 1.2.1):
 
    ```bash
    python tools/doi_phien_ban.py sua
    ```
 
-   Có tính năng mới thì tăng số giữa (1.1.1 → 1.2.0):
+   Có tính năng mới thì tăng số giữa (1.2.1 → 1.3.0):
 
    ```bash
    python tools/doi_phien_ban.py tinh-nang
    ```
 
-2. Đẩy lên nhánh `main`. GitHub Actions tự đóng gói, chạy thử trên Windows, tạo file cài đặt và đăng ở mục Releases. Có thể chạy tay ở **Actions → Build installer → Run workflow**.
+3. Đẩy lên nhánh `main`. GitHub Actions tự đóng gói cả hai bản, chạy thử trên Windows, tạo file cài đặt và đăng ở mục Releases. Có thể chạy tay ở **Actions → Build installer → Run workflow**.
 
 Đóng gói trên máy của bạn thì nhấp đúp `Dong_Goi_EXE.bat`.
 

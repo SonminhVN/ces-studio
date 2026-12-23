@@ -60,7 +60,7 @@
   "app": {
     "incoming": "",
     "output": "",
-    "ref": "ref/ref_mau.jpg",
+    "ref": "",
     "mode": "partial",
     "auto_crop": true,
     "auto_color": false,

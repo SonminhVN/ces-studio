@@ -1,4 +1,4 @@
-# CES Studio 1.1.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.2.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -10,13 +10,24 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 
 ## Có gì mới trong bản này
 
+Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mục Releases trên GitHub.
+
+**1.2.0**
+- **Ảnh RAW** (xem mục *Ảnh RAW*): mở, lọc, chỉnh và xuất RAW của mọi hãng máy phổ biến. Lướt ảnh dùng JPG nhúng nên nhẹ; Develop, Edit, Retouch và Export dùng dữ liệu RAW thật.
+- **CES Studio Lite** (xem mục *CES Studio Lite: chạy từ USB*): bản giải nén là dùng, có Culling, Develop, Export.
+- **Giao diện Culling mới**: bố cục giữ nguyên; nút, thanh kéo, tab, ô tích và ô ảnh được vẽ lại, nền xám trung tính để nhìn màu ảnh không bị lệch.
+- **Tab Edit hết giật**: phần ghép lớp viết lại bằng Rust. Số đo ở mục *Độ mượt giao diện*.
+- **Mở thư mục, phân tích và chuyển ảnh nhanh hơn**: thông tin nhiều ảnh được đọc cùng lúc, mỗi file chỉ đọc một lần khi phân tích.
+- **Màu mặc định không cần file ảnh mẫu**: bộ cài không còn `ref_mau.jpg`. Auto màu dùng bộ số đo có sẵn trong app, kết quả như cũ. Ảnh mẫu riêng bạn đã chọn vẫn dùng được.
+- **Color Mixer có nút kéo trên ảnh ở từng mục** Hue, Saturation, Luminance: bấm nút, đặt chuột lên một màu trong ảnh rồi kéo lên hoặc xuống, app tự chỉnh đúng thanh của màu đó.
+
 **1.1.0**
 - **Xoá ảnh bị loại bằng nút hoặc phím Delete** (Culling): nút **Xoá n ảnh bị loại** ở panel *Lọc hỗ trợ* và nút thùng rác trên thanh lọc. App hỏi trước, rồi chuyển vào Thùng rác. Phím này chỉ xoá ảnh đang bị đánh dấu loại, không đụng tới ảnh khác.
 - **Khung crop gợi ý màu vàng luôn hiện trên ảnh**, ở mọi chế độ, không cần bấm Crop.
 - **Chế độ Thủ công**: các ô chỉ dành cho Auto 1 phần và Full Auto xám đi, không tích được. Đổi chế độ thì lựa chọn cũ trở lại.
 - **Cột trái Culling**: các panel xếp từ trên xuống. Panel đang mở luôn hiện đủ các dòng, thiếu chỗ thì cuộn cả cột.
 - **AI Auto Tone đo toàn khung trước, rồi mới tới khuôn mặt**: ảnh có mặt sáng không còn làm cả khung bị tối. **Ảnh trong nhà** được giữ biểu đồ sáng lệch nhẹ sang trái, chừa vùng sáng nhất. Áp preset **Nhà thi đấu** là app coi ảnh chụp trong nhà ngay; không áp thì app tự nhận.
-- **Auto của Color Mixer chỉ đổi Color Mixer**, giữ nguyên cân bằng trắng (Temp / Tint). Hue, Saturation và Luminance có nút **Auto** và **Reset** riêng.
+- **Auto của Color Mixer chỉ đổi Color Mixer**, giữ nguyên cân bằng trắng (Temp / Tint). Mỗi mục Hue, Saturation, Luminance có nút **Reset** riêng.
 - **Vectorscope** ngay dưới histogram của Develop: xem ảnh ám màu gì, da có đúng màu không. Thu gọn, phóng to hoặc ẩn được (xem mục *Histogram*).
 - **Quick Sync** (Develop) hiện cửa sổ chọn mục cần chép, và chép từ ảnh **chọn trước** sang ảnh **chọn sau**, không theo thứ tự sắp xếp.
 - **Mở app là đầy màn hình**. **F11** ẩn cả thanh Windows, app nhớ cho lần sau. **Thoát** thì app hỏi lại, và báo nếu còn ảnh đang chép, đang xuất hoặc chờ gửi FTP.
@@ -146,7 +157,7 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 
 **Auto Tone (Develop) viết lại**: mỗi ảnh tự tính riêng Exposure, Contrast, Highlights, Shadows, Whites, Blacks và Vibrance theo biểu đồ sáng của chính nó, ưu tiên vùng giữa ảnh (chủ thể). Ảnh khác nhau cho số khác nhau, kết quả gần với Auto của Lightroom Classic trên ảnh mẫu của CES. Phím Ctrl+U như cũ.
 
-**Color Mixer → nút AUTO**: tự chỉnh từng dải màu (Hue, Saturation và một chút Luminance) của ảnh đang xem về màu tự nhiên (da, trời, cỏ), giảm dải màu quá rực. Muốn chỉnh riêng một mục thì bấm **Auto** cạnh tên Hue, Saturation hoặc Luminance; **Reset** cạnh đó đưa riêng mục ấy về 0. Không cần ảnh mẫu. Cân bằng trắng (Temp / Tint) giữ nguyên; muốn chỉnh tự động thì dùng Ctrl+Shift+U. Ctrl+Z để hoàn tác.
+**Color Mixer → nút AUTO**: tự chỉnh từng dải màu (Hue, Saturation và một chút Luminance) của ảnh đang xem về màu tự nhiên (da, trời, cỏ), giảm dải màu quá rực. **Reset** cạnh tên Hue, Saturation hoặc Luminance đưa riêng mục ấy về 0. Không cần ảnh mẫu. Cân bằng trắng (Temp / Tint) giữ nguyên; muốn chỉnh tự động thì dùng Ctrl+Shift+U. Ctrl+Z để hoàn tác.
 
 **Live Ingest**
 - Ngay dưới nút Live Ingest có **📂 Chọn thư mục Live Ingest...** và **⚙ Cài đặt Live Ingest...**
@@ -232,7 +243,7 @@ Bấm **Space** ở lưới (hoặc nhấp đúp vào ảnh) để mở; **Space
 - **Lọc nhanh**: Tag, Loại, 0–5 sao, nhãn màu. Tích **"Tự sang ảnh kế sau khi Tag / Loại / chấm sao"** (cũng có trong menu Image) để lọc liên tục: mỗi lần bấm phím là ảnh tự chuyển sang tấm kế.
 - **Auto cho ảnh này** (preset auto riêng từng ảnh, áp cho mọi ảnh đang chọn):
   - **Auto màu / sáng**, **Auto crop**, **Gắn logo**: Theo chế độ / Bật / Tắt.
-  - **Đích màu**: theo đích chung, ảnh mẫu (ref), hoặc một preset màu bất kỳ. Ví dụ ảnh chụp trong nhà dùng preset "Futsal", ảnh ngoài trời dùng preset khác.
+  - **Đích màu**: theo đích chung, màu mặc định, hoặc một preset màu bất kỳ. Ví dụ ảnh chụp trong nhà dùng preset "Futsal", ảnh ngoài trời dùng preset khác.
   - **Preset chỉnh tay**: các preset đã lưu ở tab Develop, nhấp đúp để áp.
   - **Về theo chế độ**: bỏ hết tuỳ chọn riêng.
 
@@ -281,7 +292,7 @@ Caption lưu **vào file JPG gốc** theo chuẩn IPTC và XMP, nên Photo Mecha
 3. Xong, bộ cài hỏi có mở app ngay không. Mỗi lần chạy app sẽ hiện màn hình khởi động có logo CES.
 4. Đặt logo xuất ảnh vào `logo\logo.png` trong thư mục cài (PNG nền trong suốt; nhiều logo thì ghép sẵn thành 1 file).
 
-**Cập nhật bản mới**: giải nén bản mới rồi nhấp đúp `Cai_Dat.bat` lần nữa. Bộ cài tự đóng app nếu đang mở (có hỏi trước). Cài đặt và FTP (`config.json`), preset, logo, ảnh mẫu `ref\` được **giữ nguyên**.
+**Cập nhật bản mới**: giải nén bản mới rồi nhấp đúp `Cai_Dat.bat` lần nữa. Bộ cài tự đóng app nếu đang mở (có hỏi trước). Cài đặt và FTP (`config.json`), preset, logo được **giữ nguyên**.
 
 **Gỡ cài đặt (1 click)**: vào **Settings → Apps → CES Studio → Uninstall**, hoặc nhấp đúp **`Go_Cai_Dat.bat`** (trong thư mục cài hoặc thư mục giải nén). Bộ gỡ hỏi:
 - **Có**: giữ lại cài đặt, FTP, preset và logo để lần cài sau dùng tiếp;
@@ -315,7 +326,7 @@ Làm **một lần** trên một máy Windows có Python:
   4. **Cài đặt**.
   5. **Hoàn tất**: tick "Mở app ngay".
 - Có shortcut trong Start Menu (và Desktop nếu chọn). App có mục trong **Settings → Apps**, kèm biểu tượng, phiên bản và nhà phát hành.
-- **Cập nhật**: chạy file Setup bản mới. Trình cài tự đóng app đang mở (có hỏi trước) và giữ nguyên `config.json` (cài đặt, FTP), preset, logo, ảnh mẫu. Bản 1.0.1 trở về trước nằm ở thư mục `AutoPhotoDesk`: trình cài chuyển sang `CES Studio` rồi dọn thư mục, shortcut và mục Settings cũ.
+- **Cập nhật**: chạy file Setup bản mới. Trình cài tự đóng app đang mở (có hỏi trước) và giữ nguyên `config.json` (cài đặt, FTP), preset, logo. Bản 1.0.1 trở về trước nằm ở thư mục `AutoPhotoDesk`: trình cài chuyển sang `CES Studio` rồi dọn thư mục, shortcut và mục Settings cũ.
 - **Gỡ**: Settings → Apps → CES Studio → Uninstall. Trình gỡ hỏi giữ lại cài đặt hay xoá sạch. Ảnh và dữ liệu `.autoedit` trong các thư mục ảnh không bị đụng tới.
 - Cài / gỡ im lặng cho người quản trị:
   - `CES_Studio_Setup_<phiên bản>.exe /S` cài không hỏi;
@@ -324,7 +335,7 @@ Làm **một lần** trên một máy Windows có Python:
 Ghi chú:
 - **Đổi logo màn hình khởi động**: đặt file `splash_logo.png` (PNG nền trong suốt) cạnh `CES Studio.exe` (hoặc cạnh `run_gui.py`). Logo đóng kèm: `autoedit/assets/club_logo.png`. Biểu tượng app: `autoedit/assets/app.ico` (đổi xong thì đóng gói lại).
 - File `.exe` tự đóng gói chưa có chữ ký số nên lần đầu Windows SmartScreen có thể hỏi: bấm **More info → Run anyway**. Một số phần mềm diệt virus báo nhầm với app đóng gói bằng PyInstaller; nếu bị chặn, thêm thư mục app vào danh sách loại trừ.
-- `config.json`, `ref\`, `logo\`, `presets\` nằm cạnh file exe, sửa trực tiếp được.
+- `config.json`, `logo\`, `presets\` nằm cạnh file exe, sửa trực tiếp được.
 
 ## Chế độ Learn
 
@@ -465,8 +476,8 @@ Mọi panel đều mở/đóng được bằng cách nhấp vào tiêu đề. Ch
 | Panel | Nội dung |
 |---|---|
 | **Basic** | Xử lý Màu / Đen trắng (V), **Profile** (Màu, Sống động, Phong cảnh, Chân dung, Trung tính, Phẳng, Đơn sắc) + Amount. **Auto màu** bật/tắt và chọn đích (ảnh mẫu / preset màu đã đo). Cân bằng trắng gồm ống hút (W), danh sách As Shot / Auto / Trời mây / Bóng râm / Đèn sợi đốt / Huỳnh quang / Flash, và Temp, Tint. Tone có nút **Auto** (Ctrl+U) và Exposure, Contrast, Highlights, Shadows, Whites, Blacks. Presence gồm Texture, Clarity, Dehaze, Vibrance, Saturation |
-| **Tone Curve** | **Parametric**: đường cong theo 4 vùng, kéo trong ô để chỉnh vùng dưới con trỏ, 3 tay nắm chia vùng. **Point**: kênh RGB / Đỏ / Lục / Lam. Nút ◎ là **Target Adjustment**: kéo lên/xuống ngay trên ảnh để chỉnh vùng tông ở đó |
-| **Color Mixer** | **Khớp màu theo ảnh mẫu** (xem mục riêng bên dưới). **HSL**: Hue / Saturation / Luminance / Tất cả cho 8 màu. **Color**: chọn một màu rồi chỉnh H/S/L của màu đó. **B&W**: mix 8 màu, có nút Auto. Nút ◎ để kéo trên ảnh chỉnh đúng màu dưới con trỏ |
+| **Tone Curve** | **Parametric**: đường cong theo 4 vùng, kéo trong ô để chỉnh vùng dưới con trỏ, 3 tay nắm chia vùng. **Point**: kênh RGB / Đỏ / Lục / Lam. Nút tròn có hai mũi tên lên xuống là **Target Adjustment**: kéo lên/xuống ngay trên ảnh để chỉnh vùng tông ở đó |
+| **Color Mixer** | **Khớp màu theo ảnh mẫu** (xem mục riêng bên dưới). **HSL**: Hue / Saturation / Luminance / Tất cả cho 8 màu. **Color**: chọn một màu rồi chỉnh H/S/L của màu đó. **B&W**: mix 8 màu, có nút Auto. Cạnh tên mỗi mục Hue / Saturation / Luminance có nút tròn **kéo trên ảnh**: bấm nút, đặt chuột lên một màu trong ảnh rồi kéo lên hoặc xuống, app tự chỉnh đúng các thanh của màu đó |
 | **Color Grading** | **3 vùng** (3 vòng màu Shadows / Midtones / Highlights + độ sáng), hoặc từng vùng riêng và Global với vòng màu lớn + Hue / Saturation / Luminance. Thêm Blending, Balance |
 | **Detail** | Sharpening: Amount, Radius, Detail, Masking. **Smart Denoise** và **Smart Deflicker** (xem hai mục riêng bên dưới). Noise Reduction (thủ công): **Nhiễu hạt** (Detail, Contrast) · **Nhiễu màu** (Detail, Smoothness) · nút **Auto** |
 | **Lens Corrections** | **Profile**: Remove Chromatic Aberration. **Manual**: Distortion, Defringe (Tím / Xanh lá), Vignetting (Amount, Midpoint), Constrain Crop |
@@ -869,7 +880,7 @@ Chế độ **Full Auto** luôn dùng các lựa chọn này cho ảnh mới và
 
 ## Preset màu và Bù màu theo máy (đồng nhất màu nhiều máy)
 
-Mục con **Màu** trong panel **Lọc hỗ trợ** có **Auto màu theo:** [Ảnh mẫu (ref) / các preset], ô **Bù màu theo máy**, nút **🎨 Preset màu...** và **📷 Hiệu chỉnh màu theo máy...** (cũng có ở menu Tools).
+Mục con **Màu** trong panel **Lọc hỗ trợ** có **Auto màu theo:** [Mặc định / các preset], ô **Bù màu theo máy**, nút **🎨 Preset màu...** và **📷 Hiệu chỉnh màu theo máy...** (cũng có ở menu Tools).
 
 Ảnh đi qua các bước theo thứ tự:
 **ảnh gốc → bù màu theo máy (ma trận riêng từng đời máy) → Auto màu theo preset (đo từng ảnh, kéo về đích) → chỉnh tay ở tab Develop → crop → logo**.
@@ -909,7 +920,7 @@ Ma trận **giữ nguyên màu xám**, tức là không chứa cân bằng trắ
 
 ## Chỉnh màu / sáng (giống bản trước)
 
-Phần mềm khử ám màu dựa vào các vùng trắng thật (kéo màu về trung thực), đồng bộ độ sáng và tương phản theo **ảnh mẫu**, căn sáng mặt về đúng mức của mẫu, và đồng bộ nhẹ độ bão hoà giữa các hãng máy. Ảnh mẫu mặc định nằm ở `ref/ref_mau.jpg`, đổi trong Cài đặt.
+Phần mềm khử ám màu dựa vào các vùng trắng thật (kéo màu về trung thực), đồng bộ độ sáng và tương phản theo **màu mặc định** của ban (một bộ số đo có sẵn trong app), căn sáng mặt về đúng mức đó, và đồng bộ nhẹ độ bão hoà giữa các hãng máy. Muốn dùng màu khác thì tạo preset màu từ ảnh bạn ưng.
 
 ## FTP
 
@@ -920,9 +931,9 @@ Bấm **FTP...** để nhập máy chủ, cổng, tài khoản, mật khẩu, th
 
 ## Cài đặt (⚙)
 
-- **Chung**: thư mục xuất, ảnh mẫu, logo (vị trí, cỡ, lề), chất lượng JPG, cạnh dài tối đa, số tiến trình xử lý.
+- **Chung**: thư mục xuất, logo (vị trí, cỡ, lề), chất lượng JPG, cạnh dài tối đa, số tiến trình xử lý.
   Mẹo: đặt cạnh dài tối đa **2048–3000px** khi đăng thư viện web; xuất sẽ nhanh hơn nhiều so với để nguyên 24MP (khoảng 1.3 giây/ảnh trên máy 4 nhân).
-- **Chỉnh màu**: mức giống ảnh mẫu, mức khử ám, mức căn sáng mặt, đồng bộ bão hoà, khớp dải màu / màu da / vùng màu chuẩn.
+- **Chỉnh màu**: mức giống màu mẫu, mức khử ám, mức căn sáng mặt, đồng bộ bão hoà, khớp dải màu / màu da / vùng màu chuẩn.
 - **Auto crop & lọc**: tỉ lệ auto crop, diện tích giữ tối thiểu, ngưỡng độ nét, mức cháy sáng tối đa, có loại ảnh không có mặt hay không, khoảng cách loạt chụp, số ảnh giữ lại mỗi loạt.
 
 Phần mềm lưu trạng thái lọc (tag, sao, crop, đã xuất, đã upload) tại `<thư mục Incoming>/.autoedit/catalog.json`. Tắt phần mềm rồi mở lại vẫn còn nguyên.
@@ -930,9 +941,9 @@ Phần mềm lưu trạng thái lọc (tag, sao, crop, đã xuất, đã upload)
 ## Chạy không cần giao diện (dòng lệnh)
 
 ```
-python -m autoedit.app -i "D:\Anh_goc" -o "D:\Anh_xuat" -r ref\ref_mau.jpg --auto-crop --cull --watch
+python -m autoedit.app -i "D:\Anh_goc" -o "D:\Anh_xuat" --auto-crop --cull --watch
 ```
-Thêm `--preset "Tên preset"` để dùng preset màu. Nếu đã hiệu chỉnh máy trong giao diện, bản dòng lệnh cũng tự bù màu theo máy (đọc từ `presets/cameras.json`).
+Thêm `--preset "Tên preset"` để dùng preset màu, hoặc `-r <ảnh>` để lấy một ảnh làm mẫu. Nếu đã hiệu chỉnh máy trong giao diện, bản dòng lệnh cũng tự bù màu theo máy (đọc từ `presets/cameras.json`).
 Lọc thêm khi dùng dòng lệnh: `--loc-lap` (gộp ảnh lặp, giữ ảnh tốt nhất), `--loai-khong-mat` (loại ảnh không có mặt), `--mat-net 40` (loại ảnh mặt nét dưới 40), `--chu-the-net 30` (ngưỡng chủ thể mờ; `0` = tắt). Ở chế độ `--watch`, ảnh lặp chỉ được gộp trong cùng một đợt ảnh mới vào.
 `--watch` để chạy liên tục, `--auto-crop` để tự crop, `--cull` để bỏ qua ảnh mờ hoặc cháy sáng. File `Chay_Lien_Tuc.bat` dùng lệnh này.
 
@@ -1056,6 +1067,30 @@ Mỗi bộ nằm thành nhóm riêng trong panel Presets. Mở lại **Get more.
 - Thiết lập được nhớ cho lần sau, kể cả khi xuất nhanh bằng Ctrl+Shift+E và khi tự xuất, và lưu được trong preset xuất.
 - Ảnh không có khuôn mặt đủ lớn thì giữ nguyên. Xuất sẽ lâu hơn vì phải tìm khuôn mặt ở từng ảnh.
 
+## Ảnh RAW
+
+App đọc RAW của các hãng phổ biến: Canon (CR2, CR3), Nikon (NEF, NRW), Sony (ARW), Fujifilm (RAF), Panasonic (RW2), OM System / Olympus (ORF), Pentax (PEF), Leica, Hasselblad, Phase One, DNG và nhiều loại khác. Máy quá mới thì có thể phải chờ bản cập nhật của thư viện LibRaw.
+
+- **Lướt ảnh nhẹ như JPG**: lưới, xem trước, xem lớn và AI lọc ảnh dùng JPG đầy đủ mà máy ảnh nhúng sẵn trong file RAW, không phải giải mã.
+- **Chỉnh trên dữ liệu thật**: Develop, Edit, Retouch và Export giải mã RAW 16 bit. Ảnh ban đầu được khớp với màu JPG của máy, nên lúc chuyển từ Culling sang Develop màu không nhảy. Vùng sáng vượt mức trắng vẫn còn trong dữ liệu: kéo **Highlights** hoặc **Exposure** xuống là hiện lại.
+- **File gốc không bao giờ bị ghi.** Caption lưu ra file `.xmp` cạnh ảnh, Lightroom và Photo Mechanic đọc được. Sao, cờ, chỉnh màu nằm trong `.autoedit` như ảnh JPG.
+- **Chụp RAW + JPG**: hai file cùng tên được coi là một tấm. ⚙ Cài đặt Live Ingest → **RAW + JPG** để chọn dùng RAW, dùng JPG, hoặc hiện cả hai.
+- **Xuất**: luôn ra JPEG, WebP, AVIF, PNG hoặc TIFF. TIFF 16 bit giữ được nhiều sắc độ nhất.
+
+## CES Studio Lite: chạy từ USB
+
+Bản nhẹ để cắm vào máy nào cũng dùng được ngay, không cài và không cần quyền Admin.
+
+1. Tải `CES_Studio_Lite_<phiên bản>_Portable.zip` ở mục Releases, giải nén cả thư mục vào USB (nên dùng USB 3.0 trở lên).
+2. Nhấp đúp `CES Studio Lite.exe`.
+3. Thoát app rồi mới rút USB.
+
+- **Có**: Culling, Develop, Export, FTP, ảnh RAW, Smart Denoise, Smart Deflicker, preset. **Không có**: Edit, Retouch, Trợ lý AI.
+- Ảnh đã làm ở bản đầy đủ mở ra vẫn giữ sao, cờ và chỉnh màu. Ảnh có thiết kế từ tab Edit vẫn xuất đúng.
+- Cài đặt, preset và file tạm nằm trong thư mục của app trên USB. Mật khẩu FTP không được ghi lại, trừ khi bạn tích **Nhớ mật khẩu trong USB**.
+- **Cập nhật**: giải nén bản mới đè lên thư mục cũ, cài đặt và preset được giữ.
+- USB chậm thì lần mở đầu lâu hơn bản cài trên máy.
+
 ## Ảnh bị lỗi file (thẻ nhớ / chép dở)
 
 - Ảnh JPG **bị thiếu đoạn cuối** (thẻ nhớ lỗi, rút thẻ khi đang chép...) vẫn mở, phân tích và xuất được như Lightroom, phần thiếu ở đáy ảnh thành xám. Nhật ký ghi một dòng **Cảnh báo** cho ảnh đó; nên chép lại từ thẻ nếu còn.
@@ -1095,18 +1130,19 @@ Mỗi bộ nằm thành nhóm riêng trong panel Presets. Mở lại **Get more.
   - Giờ phần trạng thái (sao, cờ, chỉnh màu...) ghi trong khoảng 3 ms. Phần phân tích ảnh (lớn) tách ra file `analysis.json`, chỉ ghi khi có ảnh vừa phân tích xong, ở luồng nền.
 - **Tab Edit**:
   - Thời gian giao diện phản hồi, đo trên máy thử với 21 lớp (trước → sau): rê chuột trên ảnh 12,5 → 0,5 ms, đổi công cụ 16 → 8 ms, chọn lớp khác 15 → 10 ms. Lần khựng khoảng 0,3 giây khi ảnh gốc vừa nạp xong đã được chuyển sang luồng nền.
+  - Phần ghép lớp chạy bằng Rust. Thời gian dựng mỗi khung hình trên một máy ảo chậm (trước → sau): kéo lớp 415 → 29 ms, tô cọ 932 → 14 ms, dựng cả thiết kế 431 → 75 ms, kéo thanh của lớp chỉnh màu 425 → 73 ms; khi phóng 100 %: kéo lớp 1755 → 273 ms. Máy thường nhanh hơn máy ảo này nhiều lần.
   - Phần nằm dưới lớp đang chọn chỉ dựng một lần rồi dùng lại. Đo trên máy thử với 3 lớp chỉnh màu, thời gian dựng mỗi khung hình: kéo lớp từ khoảng 100 ms còn 4 ms, vẽ cọ từ khoảng 100 ms còn 12 ms, kéo thanh trượt của lớp chỉnh màu trên cùng từ khoảng 115 ms còn 45 ms.
   - Thiết kế tự lưu ở luồng nền, không ghi file giữa lúc bạn đang vẽ nên không còn khựng khoảng 0,25 giây như trước.
   - Làm mờ bán kính lớn nhanh hơn nhiều: bước tính Gaussian Blur 90 px trên ảnh xem trước giảm từ 0,8 giây còn khoảng 0,01 giây (đo trên máy thử).
 
 ## Giới hạn cần biết
 
-- Chỉ nhận ảnh **JPG**.
+- Nhận ảnh **JPG** và **RAW**. RAW mới thử bằng file DNG tự tạo, chưa thử với file từ máy ảnh thật; gặp file không mở được thì gửi lại tên máy và đuôi file.
 - Mặt bị che nhiều, quá nhỏ (dưới ~10 px ở ảnh phân tích) hoặc quay hẳn ra sau có thể không nhận ra. Khi đó auto crop dựa vào vùng nổi bật và crop nhẹ tay hơn.
 - Thang nét đo trên chi tiết cạnh: ảnh ISO rất cao (nhiễu hạt nhiều) có thể được chấm nét hơn thực tế; ảnh chủ thể mềm có chủ ý (soft focus, khói, sương) có thể bị chấm mờ. Nên xem cột đỏ trên biểu đồ trước khi chạy lọc.
 - **Mắt nhắm**: AI so rất tốt giữa các tấm trong cùng nhóm ảnh lặp. Còn chấm từng ảnh riêng lẻ thì chưa chắc (mắt người châu Á khi cười / nhìn xuống có độ mở thấp tự nhiên), nên tiêu chí loại theo ngưỡng mặc định tắt. Mặt cúi đầu hoặc quay ngang không được chấm mắt.
 - Vùng đã cháy trắng thì không khôi phục được chi tiết.
-- Tab Develop làm việc trên **JPG** nên không có profile ống kính tự động như ảnh RAW: méo hình và tối góc còn lại cần chỉnh tay ở Lens Corrections → Manual.
+- Tab Develop không có profile ống kính tự động: méo hình và tối góc còn lại cần chỉnh tay ở Lens Corrections → Manual.
 - **Upright**, **Chủ thể** và **Bầu trời** dùng thuật toán tự động. Ảnh ít đường thẳng rõ, hoặc trời và tường cùng màu, có thể cho kết quả chưa đúng: khi đó dùng Guided, hoặc Thêm/Trừ bằng Brush.
 - Chưa có Virtual Copy (bản sao ảo). Muốn giữ nhiều phiên bản, dùng Snapshots.
 - Module Edit đọc PSD rất sát Photoshop: lớp pixel, chữ, smart object, hình, màu đặc, nhóm, mask, clipping, blend mode, và các hiệu ứng thường gặp. Các phần sau còn hạn chế:
@@ -1122,7 +1158,7 @@ Mỗi bộ nằm thành nhóm riêng trong panel Presets. Mở lại **Get more.
 - "Tách người" dùng mô hình U²-Net (chạy trên máy, không cần mạng) kết hợp nhận diện từng người. Người và quần áo tách tốt. Tóc bay rối, chỗ hai người chồng lên nhau, hoặc vật cầm tay (bóng, cờ) có thể cần sửa bằng cọ trong module hoặc Brush trên mask. Mỗi ảnh tốn thêm khoảng 2–5 giây khi phân tích / khi xuất với "Tự tách lại".
 - Chỉ tách được **người**. Đồ vật hoặc con vật thì chọn bằng công cụ chọn rồi Ctrl+J.
 - Không có "Prompt to edit" kiểu AI tạo sinh (vẽ thêm / xoá vật thể) vì cần mô hình rất nặng. Trợ lý AI (Claude) chỉ chỉnh các thanh màu / sáng của Develop.
-- **Smart Denoise** cho ảnh ISO cao dùng mô hình AI nhỏ, chạy trên máy, không cần mạng. Tăng tốc bằng card đồ hoạ (DirectML) chưa thử được trên card thật trong lúc phát triển: app tự so với CPU, sai khác hoặc chậm hơn thì dùng CPU. Chưa hỗ trợ ảnh **RAW**.
+- **Smart Denoise** cho ảnh ISO cao dùng mô hình AI nhỏ, chạy trên máy, không cần mạng. Tăng tốc bằng card đồ hoạ (DirectML) chưa thử được trên card thật trong lúc phát triển: app tự so với CPU, sai khác hoặc chậm hơn thì dùng CPU.
 - **GPU (OpenCL)**: chưa thử được trên card đồ hoạ thật trong lúc phát triển. App tự đo và tự bật nếu GPU nhanh hơn. Nếu driver làm app tắt đột ngột lúc đo, lần sau app giữ CPU và không đo lại. Gặp lỗi hiển thị thì tắt trong ⚙ Cài đặt.
 - **Ảnh trùng theo giờ chụp** cần EXIF có phần lẻ giây (SubSecTime) để phân biệt ảnh trong cùng 1 giây. Ảnh đã qua Google Photos / Zalo / Facebook thường mất phần này, khi đó ảnh cùng giây vẫn được so nội dung.
 - **Photo Merge**: panorama cần các ảnh chồng nhau khoảng 20–40 %. Ảnh quá ít chi tiết (trời trơn, tường trắng) có thể không ghép được; app báo lý do.

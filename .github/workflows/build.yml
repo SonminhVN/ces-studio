@@ -16,7 +16,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       PYTHONUTF8: "1"
     defaults:
@@ -33,6 +33,9 @@ jobs:
       - name: Cài thư viện
         run: python -m pip install --disable-pip-version-check -r requirements.txt pyinstaller
 
+      - name: Biên dịch phần Rust
+        run: python tools/build_native.py --bat-buoc
+
       - name: Kiểm tra mã nguồn
         env:
           QT_QPA_PLATFORM: offscreen
@@ -44,7 +47,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $out = "dist\CES Studio"
           Copy-Item config.json, HUONG_DAN.md $out
-          Copy-Item ref, logo -Destination $out -Recurse
+          Copy-Item logo -Destination $out -Recurse
           New-Item -ItemType Directory -Force "$out\presets" | Out-Null
 
       - name: Chạy thử bản đóng gói (chép ra thư mục tên có dấu)
@@ -56,6 +59,27 @@ jobs:
           if (-not $p.WaitForExit(420000)) { $p.Kill($true); throw "App không tự thoát sau 7 phút" }
           Get-Content $env:APD_SMOKE_TEST -Encoding utf8
           if (-not (Select-String -Path $env:APD_SMOKE_TEST -Pattern "SMOKE OK" -Quiet)) { exit 1 }
+
+      - name: Đóng gói bản Lite (chạy từ USB)
+        run: |
+          python tools/dong_goi_lite.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Chạy thử bản Lite từ file zip, không được để lại gì trên máy
+        run: |
+          function Traces { @(Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA, "HKCU:\Software" -ErrorAction SilentlyContinue | Where-Object Name -Match "CES.?Studio|AutoPhoto" | ForEach-Object { "$($_.PSPath)" }) }
+          $before = Traces
+          $dir = Join-Path $env:RUNNER_TEMP "Ổ USB thử"
+          Expand-Archive (Get-Item "dist\CES_Studio_Lite_*_Portable.zip").FullName $dir
+          $app = "$dir\CES Studio Lite"
+          $env:APD_SMOKE_TEST = Join-Path $env:RUNNER_TEMP "smoke_lite.txt"
+          $p = Start-Process "$app\CES Studio Lite.exe" -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill($true); throw "Bản Lite không tự thoát sau 7 phút" }
+          Get-Content $env:APD_SMOKE_TEST -Encoding utf8
+          if (-not (Select-String -Path $env:APD_SMOKE_TEST -Pattern "SMOKE OK" -Quiet)) { exit 1 }
+          $new = @(Traces | Where-Object { $_ -notin $before })
+          if ($new) { throw "Bản Lite ghi ra ngoài USB: $new" }
+          Get-ChildItem $app | Select-Object Name, Length
 
       - name: Tạo file cài đặt
         run: |
@@ -120,7 +144,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: CES_Studio_Setup
-          path: dist/CES_Studio_Setup_*.exe
+          path: |
+            dist/CES_Studio_Setup_*.exe
+            dist/CES_Studio_Lite_*_Portable.zip
           compression-level: 0
 
       - name: Đăng ở Releases
@@ -128,8 +154,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          $f = "dist\CES_Studio_Setup_$env:VER.exe"
+          $f = "dist\CES_Studio_Setup_$env:VER.exe", "dist\CES_Studio_Lite_${env:VER}_Portable.zip"
+          python tools/ghi_chu_ban.py $env:VER notes.md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           gh release view "v$env:VER" *> $null
-          if ($LASTEXITCODE -eq 0) { gh release upload "v$env:VER" $f --clobber }
-          else { gh release create "v$env:VER" $f --target $env:GITHUB_SHA --title "CES Studio $env:VER" --notes "Tải file Setup bên dưới rồi nhấp đúp để cài. Có gì mới: xem đầu file HUONG_DAN.md." }
+          if ($LASTEXITCODE -eq 0) { gh release upload "v$env:VER" $f --clobber; gh release edit "v$env:VER" --notes-file notes.md }
+          else { gh release create "v$env:VER" $f --target $env:GITHUB_SHA --title "CES Studio $env:VER" --notes-file notes.md }
           exit $LASTEXITCODE

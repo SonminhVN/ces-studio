@@ -74,9 +74,9 @@ def chapters(m):
              "learn": "Thanh Activity (góc trên trái"},
         ]},
         {"title": "Đưa ảnh vào app", "steps": [
-            {"title": "Mục NHẬP ẢNH", "target": lambda: quick_box(m, "import"), "prepare": lambda: quick(m, "import"), "hands": False,
+            {"title": "Mục Nhập ảnh", "target": lambda: quick_box(m, "import"), "prepare": lambda: quick(m, "import"), "hands": False,
              "text": "Có ba cách đưa ảnh vào, tuỳ lúc chụp xong hay đang chụp.", "learn": "Ingest (chép ảnh từ thẻ nhớ)", "items": [
-                 ("Mở thư mục", "Mở thư mục JPG đã có trên máy (<b>Ctrl+O</b>). App nhớ cờ, sao, chỉnh màu của từng thư mục, lần sau mở lại còn nguyên.",
+                 ("Mở thư mục", "Mở thư mục ảnh (JPG, RAW) đã có trên máy (<b>Ctrl+O</b>). App nhớ cờ, sao, chỉnh màu của từng thư mục, lần sau mở lại còn nguyên.",
                   lambda: btn("open")),
                  ("Ingest", "Chép từ thẻ nhớ vào máy (<b>Ctrl+G</b>). Ảnh hiện dần trong lúc chép. Có thể chép thêm một bản sang ổ khác để sao lưu, "
                             "chia thư mục theo ngày.", lambda: btn("ingest")),
@@ -182,7 +182,7 @@ def chapters(m):
                  ("Ba chế độ", "<b>Thủ công</b>: bạn quyết hết. <b>Auto 1 phần</b>: chỉ những ô bạn bật bên dưới. "
                                "<b>Full Auto</b>: tự lọc và áp crop, màu, logo cho ảnh mới, rồi chờ bạn duyệt và xuất. Ô nào không dùng ở chế độ đang chọn thì xám đi.", lambda: m.c_mode),
                  ("Auto crop", "Dùng khung gợi ý cho mọi ảnh chưa crop tay.", lambda: m.k_crop),
-                 ("Auto màu", "Kéo màu, sáng về ảnh mẫu hoặc preset màu đã chọn. Mặc định tắt.", lambda: m.k_color),
+                 ("Auto màu", "Kéo màu, sáng về màu mặc định của app hoặc preset màu bạn chọn. Mặc định tắt.", lambda: m.k_color),
                  ("Gắn logo", "Tự gắn logo CES khi xuất. Chỉnh vị trí, cỡ logo trong Cài đặt.", lambda: m.k_logo),
                  ("Xuất ngay khi Tag", "Bấm T là ảnh được xuất luôn. Hợp khi cần đăng ngay trong trận.", lambda: m.k_ontag),
                  ("Tự gửi FTP", "Xuất xong là gửi lên máy chủ đã khai báo.", lambda: m.k_ftp)]},

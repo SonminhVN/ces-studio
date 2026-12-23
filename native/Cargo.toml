@@ -1,0 +1,19 @@
+[package]
+name = "ces_core"
+version = "1.0.0"
+edition = "2021"
+description = "Phần tính nặng của CES Studio (ghép lớp, đổi kiểu điểm ảnh), gọi từ Python qua ctypes"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rayon = "1.10"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

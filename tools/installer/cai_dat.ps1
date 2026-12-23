@@ -7,7 +7,7 @@
 #               tạo môi trường .venv riêng trong thư mục app và cài thư viện (requirements.txt).
 # Cài vào %LOCALAPPDATA%\CES Studio, tạo shortcut Desktop + Start Menu, đăng ký trong
 # Settings → Apps (gỡ được từ đó hoặc bằng Go_Cai_Dat.bat).
-# Cài đè bản mới GIỮ NGUYÊN config.json (FTP, cài đặt), presets\, logo\, ref\, splash_logo.png.
+# Cài đè bản mới GIỮ NGUYÊN config.json (FTP, cài đặt), presets\, logo\, splash_logo.png.
 #
 # Tham số: -Quiet (không hỏi, không mở app khi xong), -Mode auto|exe|source, -Dir <thư mục cài>.
 param(
@@ -24,14 +24,14 @@ $env:PYTHONIOENCODING = "utf-8"          # Python in tiếng Việt ra ống d�
 $env:PYTHONUTF8 = "1"
 
 $AppName = "CES Studio"
-$AppVersion = "1.1.0"                    # giữ khớp APP_VERSION trong autoedit/__init__.py
+$AppVersion = "1.2.0"                    # giữ khớp APP_VERSION trong autoedit/__init__.py
 $Publisher = "Ban điều hành Thể thao Nhân văn CES"
 $RegKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CES Studio"
 $OldName = "AutoPhotoDesk"               # tên nội bộ của bản 1.0.1 trở về trước
 $OldKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\" + $OldName
 $PyVersions = @("3.12", "3.13", "3.11", "3.10")      # thứ tự ưu tiên
 $PyInstallerUrl = "https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe"
-$UserData = @("config.json", "presets", "logo", "ref", "splash_logo.png")   # không ghi đè khi cài lại
+$UserData = @("config.json", "presets", "logo", "splash_logo.png")   # không ghi đè khi cài lại
 
 $Src = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 if (-not $Dir) { $Dir = Join-Path $env:LOCALAPPDATA $AppName }

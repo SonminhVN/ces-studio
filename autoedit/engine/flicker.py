@@ -21,6 +21,7 @@ import numpy as np
 
 from autoedit.engine import core
 from autoedit.engine import flickermap as fmap
+from autoedit.engine import raw as rawlib
 from autoedit.engine.flickermap import LOG, LUM, overlap, shift
 
 NAME = "Smart Deflicker"    # tên hiện trong app
@@ -46,9 +47,8 @@ PROM, TOP = 3.0, 1.3        # đỉnh phổ nổi hơn xung quanh; chênh sáng 
 # ------------------------------------------------------------------ đo một ảnh
 def shot_info(path):
     """Thông số chụp cần để biết hai ảnh có cùng phơi sáng không."""
-    from PIL import Image
     try:
-        with Image.open(path) as im:
+        with rawlib.header(path) as im:
             ex = im.getexif().get_ifd(0x8769)
         num = lambda k: float(ex[k]) if ex.get(k) else None       # noqa: E731
         iso = ex.get(0x8827)
@@ -65,7 +65,7 @@ _TO_SRGB = core.linear_to_srgb(np.linspace(0, 1, 65536, dtype=np.float32))
 
 def measure(path):
     """Số đo dùng cho dò nháy (khoảng 0,4 MB mỗi ảnh)."""
-    return {**measure_array(np.asarray(core.fast_load(path, SIDE))), "shot": shot_info(path)}
+    return {**measure_array(core.load_u8(path, SIDE)), "shot": shot_info(path)}
 
 
 def measure_array(rgb):

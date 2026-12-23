@@ -1458,6 +1458,28 @@ def run(key, rgb, a, v):
     return ADJUSTMENTS[key][1](rgb, a, {**defaults(key), **(v or {})})
 
 
+LUT_ADJUST = ("brightness", "levels", "curves", "exposure", "light")       # mỗi kênh chỉ phụ thuộc chính nó: tra bảng được
+_RAMP = None
+_LUTS: dict = {}
+
+
+def adjust_luts(adj):
+    """3 bảng 65536 mức (R, G, B) cho kết quả đúng như apply_adjust, hoặc None nếu loại này không tra bảng được."""
+    global _RAMP
+    key = adj.get("type")
+    if key not in LUT_ADJUST:
+        return None
+    k = (key, repr(sorted((adj.get("params") or {}).items())))
+    if k not in _LUTS:
+        if _RAMP is None:
+            _RAMP = np.repeat((np.arange(65536, dtype=np.float32) / 65535).reshape(256, 256, 1), 3, -1)
+        out = apply_adjust(_RAMP, adj)
+        if len(_LUTS) >= 16:
+            _LUTS.pop(next(iter(_LUTS)))
+        _LUTS[k] = tuple(np.ascontiguousarray(out[..., i]).reshape(-1) for i in range(3))
+    return _LUTS[k]
+
+
 def apply_adjust(rgb, adj, scale=1.0):
     """Lớp chỉnh màu {"type", "params"} lên ảnh rgb (không premul)."""
     key = adj.get("type")

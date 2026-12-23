@@ -29,6 +29,7 @@ from PIL import Image
 
 from autoedit import paths
 from autoedit.engine import core, denoise, develop
+from autoedit.engine import raw as rawlib
 
 MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "restore_srvgg.onnx")
 TILE, PAD = 288, 20                 # cạnh ô đầu vào và lề chồng (trên ảnh đã thu nhỏ 1/2)
@@ -265,7 +266,7 @@ def make(path, gpu=True, step=None):
     got = find(path)
     if got is not None:
         return got
-    raw = np.asarray(core.fast_load(path))
+    raw = (core.load_image(path)[0] * 255 + .5).astype(np.uint8) if rawlib.is_raw(path) else core.load_u8(path)
     lum, col = denoise.estimate_array(raw)
     if lum < CLEAN:
         return _save(path, None)
@@ -325,4 +326,5 @@ def apply(rgb, path, edit, compute=False, gpu=True, load=None):
         clean = cv2.resize(clean, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_AREA)
     with Image.open(got) as im:
         f = long / max(im.size)
-    return mix(rgb, clean, a, develop.get(edit, "sd_sharp") / 100, f)
+    out = mix(rgb, clean, a, develop.get(edit, "sd_sharp") / 100, f)
+    return out + a * np.maximum(rgb - 1, 0) if rawlib.over(rgb) else out      # RAW: giữ phần vùng sáng lớn hơn 1

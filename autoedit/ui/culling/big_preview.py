@@ -10,7 +10,6 @@ import os
 from datetime import datetime
 
 import numpy as np
-from PIL import Image
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QFrame,
@@ -18,19 +17,20 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QSplitter, QToolButton, QVBoxLayout, QWidget)
 
 from autoedit.engine import develop as dv
+from autoedit.engine import raw
 from autoedit.library.catalog import COLORS, COLOR_NAMES
 from autoedit.ui.develop.widgets import HistogramWidget
 from autoedit.ui.culling.quick_develop import QuickDevelop
+from autoedit.ui.common.icons import icon
 from autoedit.ui.common.shell import PM_CSS, PMPanel
 from autoedit.ui.common.widgets import film_strip
 
 BIG_CSS = PM_CSS + """
-#bigTools { background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #313131, stop:1 #2a2a2a);
-    border-bottom:1px solid #161616; }
-#bigTools QToolButton { background:transparent; color:#cfcfcf; border:1px solid transparent; border-radius:4px;
-    padding:3px 8px; font-size:13px; }
-#bigTools QToolButton:hover { background:#3a3a3a; color:#ffffff; }
-#bigTools QToolButton:checked { background:#555555; border:1px solid #6a6a6a; color:#ffffff; }
+#bigTools { background:#242424; border-bottom:1px solid #161616; }
+#bigTools QToolButton { background:transparent; color:#d4d4d4; border:1px solid transparent; border-radius:6px;
+    padding:3px 8px; font-size:12px; }
+#bigTools QToolButton:hover { background:#393939; color:#ffffff; }
+#bigTools QToolButton:checked { background:#393939; color:#ffffff; }
 #bigInfo { color:#c8c8c8; font-size:11px; padding:4px; }
 #cullBtn { min-width:26px; padding:3px 4px; }
 """
@@ -46,7 +46,7 @@ def exif_details(path):
         return _EXIF_CACHE[path]
     d = {}
     try:
-        with Image.open(path) as im:
+        with raw.header(path) as im:
             ex = im.getexif()
             sub = ex.get_ifd(0x8769)
             d["make"] = str(ex.get(0x010F, "")).strip("\x00 ")
@@ -137,8 +137,10 @@ class BigPreview(QWidget):
         smooth.apply_all(self)
 
     # ------------------------------------------------------------ dựng giao diện
-    def _tool(self, text, tip, fn, checkable=False):
+    def _tool(self, kind, text, tip, fn, checkable=False):
         b = QToolButton()
+        b.setIcon(icon(kind, 16, "#c8c8c8"))
+        b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon if text else Qt.ToolButtonIconOnly)
         b.setText(text)
         b.setToolTip(tip)
         b.setCheckable(checkable)
@@ -158,25 +160,25 @@ class BigPreview(QWidget):
         self.tl = QHBoxLayout(bar)
         self.tl.setContentsMargins(6, 3, 6, 3)
         self.tl.setSpacing(2)
-        self._tool("◀", "Ảnh trước (←)", lambda: m.move_current(-1))
-        self._tool("▶", "Ảnh sau (→)", lambda: m.move_current(1))
+        self._tool("chev_l", "", "Ảnh trước (←)", lambda: m.move_current(-1))
+        self._tool("chev_r", "", "Ảnh sau (→)", lambda: m.move_current(1))
         self.tl.addSpacing(10)
-        self.t_tag = self._tool("✔ Tag", "Tag / bỏ Tag (T)", lambda: m.toggle_tag_selected())
-        self.t_rej = self._tool("✖ Loại", "Loại / bỏ loại (X)", lambda: m.toggle_reject_selected())
+        self.t_tag = self._tool("flag", "Tag", "Tag / bỏ Tag (T)", lambda: m.toggle_tag_selected())
+        self.t_rej = self._tool("reject", "Loại", "Loại / bỏ loại (X)", lambda: m.toggle_reject_selected())
         self.tl.addSpacing(10)
-        self._tool("✂ Crop", "Crop thủ công (C)", lambda: m.toggle_crop())
-        self._tool("◐ Bản chỉnh", "Xem bản đã chỉnh: auto + chỉnh tay + crop + logo (E)",
+        self._tool("crop", "Crop", "Crop thủ công (C)", lambda: m.toggle_crop())
+        self._tool("eye", "Bản chỉnh", "Xem bản đã chỉnh: auto + chỉnh tay + crop + logo (E)",
                    lambda: m.b_edit.toggle())
-        self._tool("🔍 Zoom 100%", "Zoom 100% kiểm tra nét (Z, hoặc nhấp đúp vào ảnh)",
+        self._tool("search", "Zoom 100%", "Zoom 100% kiểm tra nét (Z, hoặc nhấp đúp vào ảnh)",
                    lambda: m.toggle_zoom())
         self.tl.addSpacing(10)
-        self._tool("⇪ Xuất", "Xuất các ảnh đang chọn (Ctrl+E)",
+        self._tool("export", "Xuất", "Xuất các ảnh đang chọn (Ctrl+E)",
                    lambda: m.export_items(m.selected_items(), force=True))
-        self._tool("⇧ FTP", "Upload FTP ảnh đang chọn (Ctrl+U)", lambda: m.upload_items(m.selected_items()))
+        self._tool("cloud_up", "FTP", "Upload FTP ảnh đang chọn (Ctrl+U)", lambda: m.upload_items(m.selected_items()))
         self.tl.addStretch(1)
-        self.t_film = self._tool("▭ Filmstrip", "Ẩn/hiện filmstrip", lambda on: self.film_wrap.setVisible(on), True)
-        self.t_panel = self._tool("▯ Panel", "Ẩn/hiện cột panel bên phải", lambda on: self.side.setVisible(on), True)
-        self._tool("✕ Đóng (Space)", "Đóng cửa sổ xem lớn (Space / Esc)", self.close)
+        self.t_film = self._tool("film", "Filmstrip", "Ẩn/hiện filmstrip", lambda on: self.film_wrap.setVisible(on), True)
+        self.t_panel = self._tool("side", "Panel", "Ẩn/hiện cột panel bên phải", lambda on: self.side.setVisible(on), True)
+        self._tool("close", "Đóng (Space)", "Đóng cửa sổ xem lớn (Space / Esc)", self.close)
         lay.addWidget(bar)
 
         split = QSplitter(Qt.Horizontal)
@@ -245,10 +247,10 @@ class BigPreview(QWidget):
         g = QGridLayout(w)
         g.setContentsMargins(6, 6, 6, 6)
         g.setSpacing(3)
-        self.b_tag = QPushButton("✔ Tag  (T)")
+        self.b_tag = QPushButton(icon("flag_on", 16, "#d0d0d0"), "Tag  (T)")
         self.b_tag.setCheckable(True)
         self.b_tag.clicked.connect(lambda: (m.toggle_tag_selected(), self.refresh_state()))
-        self.b_rej = QPushButton("✖ Loại  (X)")
+        self.b_rej = QPushButton(icon("reject", 16, "#d0d0d0"), "Loại  (X)")
         self.b_rej.setCheckable(True)
         self.b_rej.clicked.connect(lambda: (m.toggle_reject_selected(), self.refresh_state()))
         g.addWidget(self.b_tag, 0, 0, 1, 3)
@@ -324,11 +326,11 @@ class BigPreview(QWidget):
         h.addWidget(b)
         v.addLayout(h)
         h = QHBoxLayout()
-        self.b_view = QPushButton("◐ Xem bản chỉnh (E)")
+        self.b_view = QPushButton(icon("eye", 16, "#d0d0d0"), "Xem bản chỉnh (E)")
         self.b_view.setCheckable(True)
         self.b_view.clicked.connect(lambda on: self.main.b_edit.setChecked(on))
         h.addWidget(self.b_view)
-        b = QPushButton("⇪ Xuất ảnh")
+        b = QPushButton(icon("export", 16, "#d0d0d0"), "Xuất ảnh")
         b.clicked.connect(lambda: self.main.export_items(self.main.selected_items(), force=True))
         h.addWidget(b)
         v.addLayout(h)
@@ -340,7 +342,7 @@ class BigPreview(QWidget):
         g = QGridLayout(w)
         g.setContentsMargins(6, 6, 6, 6)
         g.setSpacing(3)
-        self.b_crop = QPushButton("✂ Crop (C)")
+        self.b_crop = QPushButton(icon("crop", 16, "#d0d0d0"), "Crop (C)")
         self.b_crop.setCheckable(True)
         self.b_crop.clicked.connect(lambda: m.toggle_crop())
         self.c_aspect = QComboBox()
@@ -480,8 +482,10 @@ class BigPreview(QWidget):
             return
         self.b_tag.setChecked(it.tag)
         self.b_rej.setChecked(it.rejected)
-        self.t_tag.setText("✔ Đã Tag" if it.tag else "✔ Tag")
-        self.t_rej.setText("✖ Đã loại" if it.rejected else "✖ Loại")
+        self.t_tag.setText("Đã Tag" if it.tag else "Tag")
+        self.t_tag.setIcon(icon("flag_on" if it.tag else "flag", 16, "#ffffff" if it.tag else "#c8c8c8"))
+        self.t_rej.setText("Đã loại" if it.rejected else "Loại")
+        self.t_rej.setIcon(icon("reject", 16, "#ff8a86" if it.rejected else "#c8c8c8"))
         b = self.stars.button(it.rating)
         if b:
             b.setChecked(True)

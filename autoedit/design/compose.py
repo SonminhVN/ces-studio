@@ -24,6 +24,7 @@ import numpy as np
 from autoedit.design import filters as flt
 from autoedit.design import psd as psdlib
 from autoedit.design import psd_adjust
+from autoedit.engine import native
 
 BLENDS = ["normal", "dissolve", None, "darken", "multiply", "color_burn", "linear_burn", "darker_color", None,
           "lighten", "screen", "color_dodge", "linear_dodge", "lighter_color", None, "overlay", "soft_light",
@@ -328,13 +329,15 @@ def composite(dst, src, x0, y0, mode="normal", opacity=1.0, mask=None):
     if ax1 <= ax0 or ay1 <= ay0:
         return
     s = src[ay0 - y0:ay1 - y0, ax0 - x0:ax1 - x0]
+    d = dst[ay0:ay1, ax0:ax1]
+    if mode != "dissolve" and native.over(d, s, opacity, None if mask is None else mask[ay0 - y0:ay1 - y0, ax0 - x0:ax1 - x0], mode):
+        return
     k = opacity
     if mask is not None:
         mk = mask[ay0 - y0:ay1 - y0, ax0 - x0:ax1 - x0][..., None] * k
         s = s * mk
     elif k < 1:
         s = s * k
-    d = dst[ay0:ay1, ax0:ax1]
     sa = s[..., 3:4]
     if mode == "dissolve":
         rnd = np.random.default_rng(7).random(sa.shape, dtype=np.float32)
@@ -355,6 +358,9 @@ def composite(dst, src, x0, y0, mode="normal", opacity=1.0, mask=None):
 
 
 def premul(rgba_u8):
+    out = native.premul(rgba_u8)
+    if out is not None:
+        return out
     a = rgba_u8[..., 3:4].astype(np.float32) / 255.0
     out = np.empty(rgba_u8.shape[:2] + (4,), np.float32)
     out[..., :3] = rgba_u8[..., :3].astype(np.float32) / 255.0 * a
@@ -377,19 +383,36 @@ _PM = {}
 _PHOTO_PM = None
 
 
-def _src_box(A, x0, y0, x1, y1, sw, sh):
-    """Vùng ảnh nguồn (kèm lề 2 px) phủ lên khung đích [x0, x1) × [y0, y1) với ma trận A (nguồn -> đích)."""
+def _shrink(src_u8, n):
+    """premul float của ảnh nguồn, nhỏ đi n lần (trung bình ô n × n; phần ô thò ra ngoài ảnh là trong suốt)."""
+    if n == 1:
+        return premul(src_u8)
+    out = native.shrink(src_u8, n)
+    if out is None:
+        h, w = src_u8.shape[:2]
+        pm = cv2.cvtColor(src_u8, cv2.COLOR_RGBA2mRGBA)
+        if h % n or w % n:
+            pm = cv2.copyMakeBorder(pm, 0, -h % n, 0, -w % n, cv2.BORDER_CONSTANT)
+        out = cv2.resize(pm, (pm.shape[1] // n, pm.shape[0] // n), interpolation=cv2.INTER_AREA).astype(np.float32) * (1 / 255.0)
+    return out
+
+
+def _src_box(A, x0, y0, x1, y1, sw, sh, n=1):
+    """Vùng ảnh nguồn (kèm lề 2 px sau khi thu nhỏ n lần, mép trái / trên là bội của n) phủ lên khung đích
+    [x0, x1) × [y0, y1) với ma trận A (nguồn -> đích)."""
     I = mat_inv(A)
     c = [(I[0] * x + I[1] * y + I[2], I[3] * x + I[4] * y + I[5]) for x in (x0, x1) for y in (y0, y1)]
     xs, ys = [q[0] for q in c], [q[1] for q in c]
-    bx0, by0 = max(0, int(math.floor(min(xs))) - 2), max(0, int(math.floor(min(ys))) - 2)
-    bx1, by1 = min(sw, int(math.ceil(max(xs))) + 2), min(sh, int(math.ceil(max(ys))) + 2)
+    bx0, by0 = max(0, int(math.floor(min(xs) / n)) - 2) * n, max(0, int(math.floor(min(ys) / n)) - 2) * n
+    bx1, by1 = min(sw, (int(math.ceil(max(xs) / n)) + 2) * n), min(sh, (int(math.ceil(max(ys) / n)) + 2) * n)
     return (bx0, by0, bx1, by1) if bx1 > bx0 and by1 > by0 else None
 
 
-def _place(src_u8, M, scale, W, H, key=None, src_premul=None, off=(0, 0)):
+def _place(src_u8, M, scale, W, H, key=None, src_premul=None, off=(0, 0), keep=True):
     """Biến đổi ảnh nguồn lên canvas (W, H) theo M (src -> doc) * scale; canvas bắt đầu tại `off`
-    (toạ độ đã nhân scale — dựng riêng vùng đang xem). -> (premultiplied float32 (h, w, 4), x0, y0) hoặc None."""
+    (toạ độ đã nhân scale — dựng riêng vùng đang xem). -> (premultiplied float32 (h, w, 4), x0, y0) hoặc None.
+    keep=False: không nhớ kết quả (vá một vùng nhỏ, không dùng lại). Lưới lấy mẫu không phụ thuộc vùng dựng, nên vá khớp với
+    phần xung quanh."""
     sh, sw = src_u8.shape[:2] if src_u8 is not None else src_premul.shape[:2]
     A = [m * scale for m in M]
     A[2] -= off[0]
@@ -401,34 +424,30 @@ def _place(src_u8, M, scale, W, H, key=None, src_premul=None, off=(0, 0)):
     if x1 <= x0 or y1 <= y0:
         return None
     ck = None
-    if key is not None:
+    if key is not None and keep:
         ck = (key, tuple(round(v, 6) for v in A), W, H)
         hit = _CACHE.get(ck)
         if hit is not None:
             return hit
-    pkey = key
-    if src_u8 is not None:
-        b = _src_box(A, x0, y0, x1, y1, sw, sh)
-        if b is None:
-            return None
-        bx0, by0, bx1, by1 = b
-        if (bx1 - bx0) * (by1 - by0) < 0.6 * sw * sh:
-            src_u8, pkey = np.ascontiguousarray(src_u8[by0:by1, bx0:bx1]), None
-            A = [A[0], A[1], A[0] * bx0 + A[1] * by0 + A[2], A[3], A[4], A[3] * bx0 + A[4] * by0 + A[5]]
-            sh, sw = src_u8.shape[:2]
-    sx0, sy0 = math.hypot(A[0], A[3]), math.hypot(A[1], A[4])
-    if src_premul is None and max(sx0, sy0) < 0.5:
-        # thu nhỏ mạnh (xem trên màn hình): nhân alpha + giảm cỡ ngay trên uint8 cho nhanh, rồi mới đổi float
-        pre = max(sx0, sy0) * 1.5
-        nw, nh = max(1, int(round(sw * pre))), max(1, int(round(sh * pre)))
-        pm = cv2.cvtColor(src_u8, cv2.COLOR_RGBA2mRGBA)
-        src = cv2.resize(pm, (nw, nh), interpolation=cv2.INTER_AREA).astype(np.float32) * (1 / 255.0)
-        A = [A[0] * sw / nw, A[1] * sh / nh, A[2], A[3] * sw / nw, A[4] * sh / nh, A[5]]
-        sw, sh = nw, nh
-    elif src_premul is not None:
-        src = src_premul
-    else:
-        src = _premul_cached(src_u8, pkey)
+    src = src_premul
+    if src is None:
+        # thu nhỏ mạnh (xem trên màn hình): lấy trung bình ô n × n trước, n là luỹ thừa của 2 như mipmap của ảnh chính
+        big, n = max(math.hypot(A[0], A[3]), math.hypot(A[1], A[4])), 1
+        while 0 < big * n <= 0.5 and n < 64:
+            n *= 2
+        src = _premul_get(src_u8, key, n)
+        if src is None:
+            b = _src_box(A, x0, y0, x1, y1, sw, sh, n)
+            if b is None:
+                return None
+            bx0, by0, bx1, by1 = b
+            if (bx1 - bx0) * (by1 - by0) < 0.6 * sw * sh:
+                src = _shrink(src_u8[by0:by1, bx0:bx1], n)
+                A = [A[0], A[1], A[0] * bx0 + A[1] * by0 + A[2], A[3], A[4], A[3] * bx0 + A[4] * by0 + A[5]]
+            else:
+                src = _premul_cached(src_u8, key, n)
+        A = [A[0] * n, A[1] * n, A[2], A[3] * n, A[4] * n, A[5]]
+        sh, sw = src.shape[:2]
     # dịch chuyển nguyên, không co giãn: cắt thẳng
     if abs(A[0] - 1) < 1e-9 and abs(A[4] - 1) < 1e-9 and abs(A[1]) < 1e-9 and abs(A[3]) < 1e-9 and \
             abs(A[2] - round(A[2])) < 1e-6 and abs(A[5] - round(A[5])) < 1e-6:
@@ -458,17 +477,23 @@ def _place(src_u8, M, scale, W, H, key=None, src_premul=None, off=(0, 0)):
     return res
 
 
-def _premul_cached(src_u8, key):
-    """premul float của ảnh nguồn — giữ lại vài bản để kéo / xoay lớp không phải tính lại."""
+def _premul_get(src_u8, key, n):
+    k = (key, id(src_u8), n)
+    if key is None or k not in _PM:
+        return None
+    _PM[k] = _PM.pop(k)
+    return _PM[k]
+
+
+def _premul_cached(src_u8, key, n=1):
+    """premul float của ảnh nguồn (nhỏ đi n lần) — giữ lại vài bản để kéo / xoay lớp không phải tính lại."""
+    pm = _premul_get(src_u8, key, n)
+    if pm is not None:
+        return pm
+    pm = _shrink(src_u8, n)
     if key is None:
-        return premul(src_u8)
-    k = (key, id(src_u8))
-    hit = _PM.get(k)
-    if hit is not None:
-        _PM[k] = _PM.pop(k)
-        return hit
-    pm = premul(src_u8)
-    _PM[k] = pm
+        return pm
+    _PM[(key, id(src_u8), n)] = pm
     while len(_PM) > 1 and sum(v.nbytes for v in _PM.values()) > _CACHE_LIMIT:
         _PM.pop(next(iter(_PM)))
     return pm
@@ -778,13 +803,14 @@ def _apply_overlays(content, alpha, effects, x0, y0, scale=1.0, off=(0, 0)):
 
 # ====================================================================== dựng
 class RenderContext:
-    def __init__(self, scale=1.0, photo=None, photo_k=1.0, skip=None, off=(0, 0), full=None):
+    def __init__(self, scale=1.0, photo=None, photo_k=1.0, skip=None, off=(0, 0), full=None, keep=True):
         self.scale = scale
         self.off = off                # gốc canvas (toạ độ tài liệu * scale) khi chỉ dựng 1 vùng
         self.full = full              # (W, H) của cả tài liệu ở tỉ lệ scale
         self.photo = photo            # ảnh chính RGB float 0..1 (cỡ = photo_size * photo_k) hoặc premul RGBA
         self.photo_k = photo_k
         self.skip = skip or set()     # id lớp không vẽ (đang kéo / ẩn tạm)
+        self.keep = keep              # False: chỉ vá một vùng nhỏ, đừng nhớ kết quả
 
 
 COLOR_ADJ = (   # key, nhãn, min, max
@@ -923,7 +949,7 @@ def _layer_content(L, doc, ctx, W, H):
         pm = photo_premul(ctx.photo, f)
         k = ctx.photo_k * pm.shape[1] / ctx.photo.shape[1]
         M = [L.M[0] / k, L.M[1] / k, L.M[2], L.M[3] / k, L.M[4] / k, L.M[5]]
-        r = _place(None, M, s, W, H, key=("photo", id(ctx.photo), f), src_premul=pm, off=ctx.off)
+        r = _place(None, M, s, W, H, key=("photo", id(ctx.photo), f), src_premul=pm, off=ctx.off, keep=ctx.keep)
         return _in_box(r, L, ctx)
     if L.kind == "fill":
         if L.gradient:
@@ -934,7 +960,7 @@ def _layer_content(L, doc, ctx, W, H):
         return (img, 0, 0)
     if L.src is None or L.kind == "adjust" or (L.kind == "pixel" and _is_empty(L)):
         return None
-    return _place(L.src, L.M, s, W, H, key=("L", L.id, L.version, id(L.src)), off=ctx.off)
+    return _place(L.src, L.M, s, W, H, key=("L", L.id, L.version, id(L.src)), off=ctx.off, keep=ctx.keep)
 
 
 _NONEMPTY: dict = {}     # (id lớp, id ảnh nguồn) -> đã có nét vẽ (không cần kiểm lại)
@@ -990,7 +1016,16 @@ def fingerprint(layers):
                   fingerprint(L.children) if L.is_group else None) for L in layers)
 
 
-def render(doc, scale=1.0, photo=None, photo_k=1.0, skip=None, layers=None, bg=None, view=None, onto=None):
+def fx_reach(L):
+    """Hiệu ứng của lớp (và các lớp con) có thể đổi điểm ảnh cách xa chỗ vừa sửa bao nhiêu px tài liệu."""
+    r = 0.0
+    for e in L.effects or ():
+        if e.get("enabled", True):
+            r = max(r, 3 + 1.7 * sum(abs(float(e.get(k) or 0)) for k in ("distance", "size", "soften")))
+    return r + max((fx_reach(c) for c in L.children), default=0.0) if L.is_group else r
+
+
+def render(doc, scale=1.0, photo=None, photo_k=1.0, skip=None, layers=None, bg=None, view=None, onto=None, keep=True):
     """Dựng tài liệu -> ảnh premultiplied float32 (H, W, 4) ở tỉ lệ `scale`.
     view=(x, y, w, h) (toạ độ đã nhân scale): chỉ dựng vùng đó (khung nhìn khi phóng to).
     onto: kết quả đã dựng của các lớp bên dưới (cùng tỉ lệ, cùng vùng) -> dựng tiếp `layers` lên bản sao của nó."""
@@ -1003,7 +1038,7 @@ def render(doc, scale=1.0, photo=None, photo_k=1.0, skip=None, layers=None, bg=N
     if bg is not None:
         canvas[..., :3] = np.array(bg[:3], np.float32) / 255.0
         canvas[..., 3] = 1
-    ctx = RenderContext(scale, photo, photo_k, skip, off, full)
+    ctx = RenderContext(scale, photo, photo_k, skip, off, full, keep)
     render_list(canvas, doc.layers if layers is None else layers, doc, ctx)
     return canvas
 
@@ -1040,6 +1075,11 @@ def draw_adjust(canvas, L, ctx, x0=0, y0=0):
         return
     h, w = canvas.shape[:2]
     m = _mask_f(L, ctx.scale, x0 + ctx.off[0], y0 + ctx.off[1], w, h)
+    if native.LIB is not None and L.blend in ("normal", "pass", "dissolve") and not blend_if_active(L.blend_if) and \
+            (L.channels is None or all(L.channels)):
+        luts = flt.adjust_luts(L.adjust)
+        if luts and native.adjust_lut(canvas, luts, L.opacity * L.fill, m):
+            return
     ys = slice(0, h)
     xs = slice(0, w)
     if m is not None:                      # chỉ tính trong vùng mask còn tác dụng

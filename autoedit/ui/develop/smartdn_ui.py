@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QTool
 
 from autoedit.engine import develop as dv, flicker as fl, smartdn
 from autoedit.library import pipeline
+from autoedit.ui.common.icons import icon
 from autoedit.ui.common.jobs import FnSignal
 from autoedit.ui.develop.widgets import SliderRow
 
@@ -247,7 +248,7 @@ class DenoiseService(QObject):
         return ("✓ Đã khử nhiễu và phục hồi nét.", "#7fc08a") if got else ("Ảnh sạch nhiễu, để nguyên.", "#9a9a9a")
 
 
-BTN_CSS = ("QPushButton#smartDenoise{background:#2f4f7a;color:#e8f0ff;border:1px solid #4b74ad;border-radius:4px;padding:5px;"
+BTN_CSS = ("QPushButton#smartDenoise{background:#2f4f7a;color:#e8f0ff;border:1px solid #4b74ad;border-radius:6px;padding:5px;"
            "font-weight:600} QPushButton#smartDenoise:hover{background:#3a5e90}"
            "QPushButton#smartDenoise:checked{background:#2e6b4a;border-color:#54a37a}"
            "QPushButton#smartDenoise:checked:hover{background:#377d57}")
@@ -263,7 +264,7 @@ class SmartBox(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 2, 0, 2)
         lay.setSpacing(3)
-        self.b_dn = QPushButton("✨  Smart Denoise")
+        self.b_dn = QPushButton(icon("spark", 16, "#bcd8ff"), "Smart Denoise")
         self.b_dn.setObjectName("smartDenoise")
         self.b_dn.setCheckable(True)
         self.b_dn.setStyleSheet(BTN_CSS)
@@ -373,7 +374,7 @@ class SmartBox(QWidget):
                 r.set_value(dv.get(e, k))
         on = dv.get(e, "sd_amt") > 0
         n = f"  ·  {len(items)} ảnh" if len(items) > 1 else ""
-        self.b_dn.setText("✨  Smart Denoise" + n)
+        self.b_dn.setText("Smart Denoise" + n)
         self.b_dn.setChecked(on)
         self.rows["sd_sharp"].setEnabled(on)
         self.k_fl.setChecked(dv.get(e, "flicker_amt") > 0)

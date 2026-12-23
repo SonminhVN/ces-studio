@@ -7,7 +7,23 @@ import os
 import shutil
 import threading
 
-_LOCK = threading.Lock()              # hai luồng cùng chép vào một thư mục: không chọn trùng tên
+_LOCK = threading.Condition()         # nhiều luồng cùng chép vào một thư mục: không chọn trùng tên
+_BUSY = set()                         # file đích đang được ghi: ảnh khác cùng tên đợi ghi xong rồi mới so
+
+
+def _key(path):
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _reserve(out, mine):
+    """Giữ chỗ tên out cho luồng này. -> False nếu luồng khác đang ghi đúng tên đó."""
+    k = _key(out)
+    with _LOCK:
+        if k in _BUSY and k not in mine:
+            return False
+        _BUSY.add(k)
+        mine.add(k)
+        return True
 
 
 def inside(path, folder):
@@ -22,12 +38,18 @@ def copy(src, folder, name=None, existing="both", before=None, data=None):
     · "skip": bỏ qua · "overwrite": thay file cũ.
     data: nội dung cần ghi nếu khác file gốc (vd đã thêm caption).
     before(đích): gọi ngay trước khi file xuất hiện ở thư mục đích."""
+    first = os.path.join(folder, name or os.path.basename(src))
+    base, ext = os.path.splitext(first)
+    mine = {_key(first)}
     with _LOCK:
+        _LOCK.wait_for(lambda: not mine & _BUSY)
+        _BUSY.update(mine)
+    try:
         os.makedirs(folder, exist_ok=True)
-        base, ext = os.path.splitext(os.path.join(folder, name or os.path.basename(src)))
-        out, k = base + ext, 0
-        while os.path.exists(out) and existing != "overwrite":
-            if existing == "skip" or (existing == "both" and (os.path.getsize(src) if data is None else len(data)) == os.path.getsize(out)):
+        out, k = first, 0
+        while existing != "overwrite" and (os.path.exists(out) or not _reserve(out, mine)):
+            if existing == "skip" or (existing == "both" and os.path.exists(out)
+                                      and (os.path.getsize(src) if data is None else len(data)) == os.path.getsize(out)):
                 return False, out
             k += 1
             out = f"{base}_{k}{ext}"
@@ -49,3 +71,7 @@ def copy(src, folder, name=None, existing="both", before=None, data=None):
                 os.remove(tmp)
             raise
         return True, out
+    finally:
+        with _LOCK:
+            _BUSY.difference_update(mine)
+            _LOCK.notify_all()

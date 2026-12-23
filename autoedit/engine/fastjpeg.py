@@ -12,6 +12,8 @@ import struct
 
 from PIL import Image, ImageOps
 
+from autoedit.engine import core, native, raw
+
 HEAD = 256 * 1024
 _TRANSPOSE = {2: Image.FLIP_LEFT_RIGHT, 3: Image.ROTATE_180, 4: Image.FLIP_TOP_BOTTOM, 5: Image.TRANSPOSE,
               6: Image.ROTATE_270, 7: Image.TRANSVERSE, 8: Image.ROTATE_90}
@@ -108,43 +110,93 @@ def _strip_bars(im):
     return im
 
 
+def _middle(im, w, h):
+    """Phần giữa của thumbnail theo tỉ lệ ảnh gốc: bỏ viền đen máy ảnh thêm cho đủ khung 4:3."""
+    k = min(im.width / w, im.height / h)
+    x, y = round((im.width - w * k) / 2), round((im.height - h * k) / 2)
+    return im.crop((x, y, im.width - x, im.height - y)) if max(x, y) > 1 else im
+
+
+def _turn(im, orient):
+    t = _TRANSPOSE.get(orient)
+    return im.transpose(t) if t is not None else im
+
+
+def _camera_view(path, kind, side):
+    """Ảnh xem trước máy ảnh nhúng trong JPG, còn đúng khung hình của ảnh gốc: (ảnh chưa giải mã, mã xoay) hoặc None.
+    Ảnh đã cắt bằng phần mềm khác có khi vẫn giữ ảnh xem trước cũ: tỉ lệ khung khác nhau thì không dùng."""
+    got = native.embedded(path, kind)
+    if not got:
+        return None
+    data, orient, (w, h) = got
+    im = Image.open(io.BytesIO(data))
+    if max(im.size) < side or not h or abs(im.width / im.height / (w / h) - 1) > .02:
+        return None
+    return im, orient
+
+
+def sharp_thumb(path, side):
+    """Thumbnail nét cạnh dài khoảng `side`: thu nhỏ từ ảnh xem trước máy ảnh nhúng trong JPG (vài ms), không có thì từ ảnh gốc."""
+    im = None
+    if native.LIB is not None and not raw.is_raw(path):
+        try:
+            got = _camera_view(path, native.SMALL, side)
+            if got:
+                got[0].draft("RGB", (side, side))
+                im = _turn(got[0].convert("RGB"), got[1])
+        except Exception:  # noqa: BLE001  (ảnh nhúng hỏng: dùng ảnh gốc)
+            im = None
+    if im is None:
+        im = core.fast_load(path, side)
+    im.thumbnail((side, side))
+    return im
+
+
 def embedded_thumb(path, min_side=120):
     """Thumbnail EXIF đã xoay đúng chiều, hoặc None."""
+    if raw.is_raw(path):
+        return None                      # ảnh nhúng của RAW lớn, thu nhỏ ngay khi giải mã: xem core.fast_load
     try:
-        orient, data = exif_info(read_head(path))
+        size = None
+        if native.LIB is not None:
+            data, orient, size = native.embedded(path, native.THUMB) or (None, 1, None)
+        else:
+            orient, data = exif_info(read_head(path))
         if not data:
             return None
         im = Image.open(io.BytesIO(data))
         im.load()
         if max(im.size) < min_side:
             return None
-        im = _strip_bars(im.convert("RGB"))
-        t = _TRANSPOSE.get(orient)
-        return im.transpose(t) if t is not None else im
+        im = im.convert("RGB")
+        return _turn(_middle(im, *size) if size and all(size) else _strip_bars(im), orient)
     except Exception:  # noqa: BLE001
         return None
 
 
 def embedded_preview(path, min_side=1000):
-    """Ảnh xem trước MPF nhúng (khung thứ 2 của file MPO/JPG) đã xoay đúng chiều, hoặc None."""
+    """Ảnh xem trước MPF nhúng (khung thứ 2 của file MPO/JPG) đã xoay đúng chiều, hoặc None. RAW: JPG nhúng thu nhỏ."""
     try:
+        if raw.is_raw(path):
+            return raw.preview(path, max(min_side, 1100))
+        if native.LIB is not None:
+            got = _camera_view(path, native.LARGE, min_side)
+            return got and _turn(got[0].convert("RGB"), got[1])
         im = Image.open(path)
-        if getattr(im, "n_frames", 1) < 2:
+        if not any("Large Thumbnail" in e["Attribute"]["MPType"] for e in (getattr(im, "mpinfo", None) or {}).get(0xB002, ())[1:2]):
             return None
-        orient = im.getexif().get(0x0112, 1)
+        orient, ratio = im.getexif().get(0x0112, 1), im.width / im.height
         im.seek(1)
-        if max(im.size) < min_side:
+        if max(im.size) < min_side or abs(im.width / im.height / ratio - 1) > .02:
             return None
-        im = im.convert("RGB")
-        t = _TRANSPOSE.get(orient)
-        return im.transpose(t) if t is not None else im
+        return _turn(im.convert("RGB"), orient)
     except Exception:  # noqa: BLE001
         return None
 
 
 def full_size(path):
     """Kích thước ảnh đã xoay (không giải mã)."""
-    with Image.open(path) as im:
+    with raw.header(path) as im:
         w, h = im.size
         if im.getexif().get(0x0112, 1) in (5, 6, 7, 8):
             w, h = h, w

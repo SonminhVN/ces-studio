@@ -15,7 +15,7 @@ from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIcon, QLinearGradien
                            QPixmap, QRadialGradient)
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
-from autoedit import APP_NAME, APP_SUB, APP_VERSION, paths
+from autoedit import APP_NAME, APP_SUB, APP_VERSION, LITE, paths
 from autoedit.ui.common import quotes
 
 ASSETS = paths.ASSETS_DIR
@@ -246,7 +246,7 @@ def run():
     w.setWindowIcon(app_icon())
     w.cfg["app"]["quotes_seen"] = sp.quotes_seen
     w.save_cfg()
-    sp.step("Đang chuẩn bị Retouch và Export…", 0.82)
+    sp.step("Đang chuẩn bị Export…" if LITE else "Đang chuẩn bị Retouch và Export…", 0.82)
     w.retouch_tab.ensure()                     # hai tab này bình thường chỉ dựng khi mở lần đầu
     w.export_tab.ensure()
     sp.glide("Sẵn sàng", 1.0, lambda: sp.read_done())
@@ -266,18 +266,18 @@ def _smoke(w, out):
     from concurrent.futures import ProcessPoolExecutor
     try:
         from autoedit.ai import faceai, people, segment
-        from autoedit.engine import ai_scene, smartdn
-        for i in range(w.tabs.count()):
+        from autoedit.engine import ai_scene, native, raw, smartdn
+        for i in w.TABS:
             w.tabs.setCurrentIndex(i)
             w.repaint()
         with ProcessPoolExecutor(1, mp_context=mp.get_context("spawn")) as ex:
             dev = ex.submit(smartdn.device).result(300)
         ai_scene._load()
-        nets = {"mặt": faceai._detector(), "mắt": all(faceai._nets()), "người": people._get_net(), "tách người": segment._get_net(),
-                "cảnh": ai_scene._net}
+        nets = {"mặt": faceai._detector(), "mắt": all(faceai._nets()), "người": people._get_net(), "tách người": LITE or segment._get_net(),
+                "cảnh": ai_scene._net, "phần Rust": native.LIB, "ảnh RAW": raw.available()}
         bad = [k for k, n in nets.items() if n is None or n is False]
         good = not bad
-        text = f"SMOKE {'OK' if good else 'LOI'} tab: {w.tabs.count()}, Smart Denoise: {dev}, mô hình lỗi: {bad or 'không'}"
+        text = f"SMOKE {'OK' if good else 'LOI'} tab: {len(w.TABS)}, Smart Denoise: {dev}, mô hình lỗi: {bad or 'không'}"
     except Exception:   # noqa: BLE001
         good, text = False, "SMOKE LOI\n" + traceback.format_exc()
     print(text, flush=True)

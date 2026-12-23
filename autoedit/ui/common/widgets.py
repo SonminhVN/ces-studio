@@ -5,6 +5,7 @@ import os
 from collections import OrderedDict
 from datetime import datetime
 
+import cv2
 import numpy as np
 from PySide6.QtCore import (QAbstractListModel, QEasingCurve, QModelIndex, QObject, QPointF, QRectF, QRunnable, QSize,
                             QVariantAnimation,
@@ -16,22 +17,28 @@ from autoedit.library import cull
 from autoedit.engine import develop, fastjpeg, flicker
 from autoedit.library.catalog import COLORS, Item
 from autoedit.engine.core import fast_load
+from autoedit.ui.common import theme
+from autoedit.ui.common.icons import icon
 
 THUMB_LOAD = 256
 ItemRole = Qt.UserRole + 1
 
 
+def u8_to_qimage(a):
+    """Mảng uint8 RGB -> QImage đúng định dạng của màn hình (32 bit). Gọi ở luồng nền thì QPixmap.fromImage ở
+    luồng giao diện không còn phải đổi định dạng (ảnh 2560 px: 73 ms -> 0,01 ms trên máy đo)."""
+    b = cv2.cvtColor(a, cv2.COLOR_RGB2BGRA)
+    h, w = b.shape[:2]
+    return QImage(b.data, w, h, w * 4, QImage.Format_RGB32).copy()
+
+
 def pil_to_qimage(im):
-    im = im.convert("RGB")
-    data = im.tobytes("raw", "RGB")
-    return QImage(data, im.width, im.height, im.width * 3, QImage.Format_RGB888).copy()
+    return u8_to_qimage(np.asarray(im.convert("RGB")))
 
 
 def rgb_to_qimage(rgb):
     """Mảng float 0..1 (h, w, 3) -> QImage."""
-    a = np.ascontiguousarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8))
-    h, w = a.shape[:2]
-    return QImage(a.data, w, h, w * 3, QImage.Format_RGB888).copy()
+    return u8_to_qimage((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8))
 
 
 # ------------------------------------------------------------------ nạp ảnh nền
@@ -60,8 +67,8 @@ class LoadTask(QRunnable):
 
 
 class ThumbCache(QObject):
-    """Thumbnail kiểu Photo Mechanic: hiện ngay ảnh EXIF nhúng (vài ms), rồi mới giải mã bản nét hơn
-    (DCT thu nhỏ) nếu ô hiển thị lớn hơn ảnh nhúng."""
+    """Thumbnail kiểu Photo Mechanic: hiện ngay ảnh EXIF nhúng (vài ms), rồi mới lấy bản nét hơn
+    (ảnh xem trước nhúng, hoặc DCT thu nhỏ từ ảnh gốc) nếu ô hiển thị lớn hơn ảnh nhúng."""
     ready = Signal(str)
 
     def __init__(self, limit=3000):
@@ -102,7 +109,7 @@ class ThumbCache(QObject):
             self.cache.move_to_end(path)
             if path not in self.hq and path not in self.loading and self._need_hq(pm):
                 self.loading.add(path)
-                self.pool.start(LoadTask("hq|" + path, path, THUMB_LOAD, self.sig))
+                self.pool.start(LoadTask("hq|" + path, path, None, self.sig, fn=lambda p=path: self._sharp(p)))
             return pm
         if path not in self.loading and path not in self.failed:
             self.loading.add(path)
@@ -113,9 +120,11 @@ class ThumbCache(QObject):
         im = fastjpeg.embedded_thumb(path)
         if im is not None:
             return pil_to_qimage(im), "embedded"
-        im = fast_load(path, THUMB_LOAD)
-        im.thumbnail((THUMB_LOAD, THUMB_LOAD))
-        return pil_to_qimage(im), "hq"
+        return self._sharp(path)
+
+    @staticmethod
+    def _sharp(path):
+        return pil_to_qimage(fastjpeg.sharp_thumb(path, THUMB_LOAD)), "hq"
 
     def invalidate(self, path):
         self.cache.pop(path, None)
@@ -321,8 +330,6 @@ class ThumbDelegate(QStyledItemDelegate):
         self.f_badge = QFont()
         self.f_badge.setPointSize(7)
         self.f_badge.setBold(True)
-        self.f_num = QFont(self.f_name)
-        self.f_num.setPointSize(17)
 
     def sizeHint(self, option, index):
         if self.style == "film":
@@ -464,8 +471,8 @@ class ThumbDelegate(QStyledItemDelegate):
         return b
 
     def _paint_grid(self, p: QPainter, option, index, it):
-        """Ô lưới tối kiểu Library của Lightroom Classic (Expanded Cells): số thứ tự mờ lớn + tên file + giờ
-        chụp / độ nét ở dải trên; ảnh giữa ô; cờ (nhấp để Tag), sao, nhãn màu ở dải dưới."""
+        """Ô lưới: dải trên (tên, huy hiệu trạng thái, giờ chụp, độ nét, số thứ tự), ảnh ở giữa, dải dưới (cờ bấm để Tag, sao,
+        dấu đã chỉnh / đã crop, nhãn màu). Đang chọn: viền màu nhấn, nền vẫn xám trung tính để không lệch mắt khi xem màu."""
         r = QRectF(option.rect.adjusted(2, 2, -2, -2))
         selected = bool(option.state & QStyle.State_Selected)
         hover = bool(option.state & QStyle.State_MouseOver)
@@ -473,40 +480,29 @@ class ThumbDelegate(QStyledItemDelegate):
         p.save()
         p.setRenderHint(QPainter.Antialiasing, True)
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
-        bg = QColor("#7c7c7c" if (selected and focus) else "#636363" if selected else
-                    "#454545" if hover else "#3a3a3a")
-        p.setPen(QPen(QColor("#151515"), 1))
-        p.setBrush(bg)
-        p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 3, 3)
-        # vát sáng mảnh phía trên như LrC
-        p.setPen(QPen(QColor(255, 255, 255, 30 if selected else 16), 1))
-        p.drawLine(QPointF(r.left() + 3, r.top() + 1.5), QPointF(r.right() - 3, r.top() + 1.5))
-        ink = QColor("#111111") if selected else QColor("#d6d6d6")
-        sub = QColor("#2a2a2a") if selected else QColor("#8e8e8e")
-        # ---- dải trên: số thứ tự lớn mờ + tên + giờ / nét
-        top = QRectF(r.left() + 6, r.top() + 3, r.width() - 12, self.G_TOP - 4)
-        p.setFont(self.f_num)
-        p.setPen(QColor(0, 0, 0, 70) if selected else QColor(255, 255, 255, 34))
-        num = str(index.row() + 1)
-        nw = p.fontMetrics().horizontalAdvance(num) + 6
-        p.drawText(QRectF(top.left(), top.top(), nw + 2, top.height()), Qt.AlignLeft | Qt.AlignVCenter, num)
-        tx = top.left() + nw
+        p.setPen(QPen(QColor(theme.ACCENT if focus else "#5b86b8"), 2) if selected else Qt.NoPen)
+        p.setBrush(QColor("#383838" if selected else "#2f2f2f" if hover else "#262626"))
+        p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 7, 7)
+        ink, sub = QColor("#ffffff" if selected else "#e2e2e2"), QColor("#b0b0b0" if selected else "#8c8c8c")
+        # ---- dải trên
+        top = QRectF(r.left() + 10, r.top() + 5, r.width() - 19, self.G_TOP - 6)
+        tx = top.left()
         badges = self._status_badges(it)
         p.setFont(self.f_badge)
         fm = p.fontMetrics()
         bx = top.right()
         self._stack_hit.pop(it.path, None)
         for text, col, *kind in reversed(badges):
-            w = fm.horizontalAdvance(text) + 8
+            w = fm.horizontalAdvance(text) + 9
             if bx - w < tx + 40:
                 break
-            br = QRectF(bx - w, top.top() + 2, w, 13)
+            br = QRectF(bx - w, top.top() + 1, w, 14)
             if kind:
                 self._stack_hit[it.path] = br.adjusted(-3, -3, 3, 3)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(col))
-            p.drawRoundedRect(br, 3, 3)
-            p.setPen(QColor("#f2f2f2"))
+            p.drawRoundedRect(br, 4, 4)
+            p.setPen(QColor("#ffffff"))
             p.drawText(br, Qt.AlignCenter, text)
             bx -= w + 3
         p.setFont(self.f_name)
@@ -516,14 +512,18 @@ class ThumbDelegate(QStyledItemDelegate):
                    fm.elidedText(os.path.basename(it.name), Qt.ElideMiddle, int(bx - tx - 2)))
         p.setFont(self.f_small)
         fm = p.fontMetrics()
+        num = str(index.row() + 1)
+        nw = fm.horizontalAdvance(num) + 8
         t = datetime.fromtimestamp(it.capture).strftime("%d/%m %H:%M:%S") if it.capture else ""
         a = it.analysis or {}
         if "subj_sharp" in a:
             fs = a.get("face_sharp")
-            t += f"  ·  nét {a['subj_sharp']:.0f}" + (f"/{fs:.0f}" if fs is not None else "")
+            t += f"   nét {a['subj_sharp']:.0f}" + (f"/{fs:.0f}" if fs is not None else "")
         p.setPen(sub)
-        p.drawText(QRectF(tx, top.top() + 15, top.right() - tx, 14), Qt.AlignLeft | Qt.AlignVCenter,
-                   fm.elidedText(t, Qt.ElideRight, int(top.right() - tx)))
+        line = QRectF(tx, top.top() + 15, top.width() - nw, 14)
+        p.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(t, Qt.ElideRight, int(line.width())))
+        p.setPen(QColor("#9a9a9a" if selected else "#666666"))
+        p.drawText(QRectF(top.right() - nw, line.top(), nw, 14), Qt.AlignRight | Qt.AlignVCenter, num)
         # ---- ảnh
         area = QRectF(r.left() + 10, r.top() + self.G_TOP, r.width() - 20, r.height() - self.G_TOP - self.G_BOT - 2)
         pm = self.thumbs.get(it.path)
@@ -545,18 +545,16 @@ class ThumbDelegate(QStyledItemDelegate):
                 p.setPen(QPen(QColor(255, 255, 255, 200), 1, Qt.DashLine))
                 p.drawRect(QRectF(tr.left() + crop[0] * tr.width(), tr.top() + crop[1] * tr.height(),
                                   crop[2] * tr.width(), crop[3] * tr.height()))
-            if it.rejected:
-                p.setPen(QPen(QColor(230, 80, 80, 200), 1.6))
-                p.drawLine(tr.topLeft(), tr.bottomRight())
-                p.drawLine(tr.topRight(), tr.bottomLeft())
+            if it.rejected:                       # ảnh đã mờ đi: thêm viền đỏ
+                p.setPen(QPen(QColor(224, 96, 92, 210), 1.4))
+                p.drawRect(tr)
         else:
-            p.fillRect(area.adjusted(14, 10, -14, -10), QColor("#333333"))
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#2e2e2e" if not selected else "#424242"))
+            p.drawRoundedRect(area.adjusted(14, 10, -14, -10), 4, 4)
         # ---- dải dưới: cờ | sao | dấu đã chỉnh, nhãn màu
         tg = QRectF(self.tag_rect(option.rect.adjusted(3, 3, -3, -3)))
-        dim = QColor(0, 0, 0, 90) if selected else QColor(255, 255, 255, 60)
-        flag = QColor("#f4f4f4") if it.tag else (QColor("#e05050") if it.rejected else dim)
-        if selected and it.tag:
-            flag = QColor("#111111")
+        flag = QColor("#ffffff" if it.tag else "#e0605c" if it.rejected else "#6e6e6e")
         p.setPen(QPen(flag, 1.3))
         p.drawLine(QPointF(tg.left() + 3.5, tg.top() + 2), QPointF(tg.left() + 3.5, tg.bottom() - 1))
         fp = QPainterPath(QPointF(tg.left() + 3.5, tg.top() + 2.5))
@@ -568,7 +566,7 @@ class ThumbDelegate(QStyledItemDelegate):
         p.setBrush(flag if (it.tag or it.rejected) else Qt.NoBrush)
         p.drawPath(fp)
         if it.rejected and not it.tag:
-            p.setPen(QPen(QColor("#1a1a1a") if selected else QColor("#2a2a2a"), 1.2))
+            p.setPen(QPen(QColor("#2a2a2a"), 1.2))
             p.drawLine(QPointF(tg.left() + 6, tg.top() + 4), QPointF(tg.left() + 10, tg.top() + 8))
             p.drawLine(QPointF(tg.left() + 10, tg.top() + 4), QPointF(tg.left() + 6, tg.top() + 8))
         bot = QRectF(r.left(), r.bottom() - self.G_BOT, r.width(), self.G_BOT - 2)
@@ -579,17 +577,14 @@ class ThumbDelegate(QStyledItemDelegate):
         xr = r.right() - 8
         col = COLORS.get(it.color)
         if col:
-            p.setPen(QPen(QColor(0, 0, 0, 140), 0.8))
+            p.setPen(Qt.NoPen)
             p.setBrush(QColor(col))
-            p.drawRoundedRect(QRectF(xr - 14, bot.center().y() - 4.5, 14, 9), 2, 2)
-            xr -= 20
-        p.setFont(self.f_badge)
-        p.setPen(ink)
-        if it.edit and develop.is_edited(it.edit):
-            p.drawText(QRectF(xr - 12, bot.top(), 12, bot.height()), Qt.AlignCenter, "±")
-            xr -= 14
-        if it.crop:
-            p.drawText(QRectF(xr - 12, bot.top(), 12, bot.height()), Qt.AlignCenter, "✂")
+            p.drawEllipse(QPointF(xr - 5, bot.center().y()), 4.6, 4.6)
+            xr -= 16
+        for on, kind in ((it.edit and develop.is_edited(it.edit), "tune"), (it.crop, "crop")):
+            if on:
+                icon(kind, 13, "#c4c4c4").paint(p, int(xr) - 13, int(bot.center().y()) - 6, 13, 13)
+                xr -= 18
         p.restore()
 
     def paint(self, p: QPainter, option, index):

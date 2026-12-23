@@ -56,6 +56,97 @@ def _imports():
     return f"{n} module"
 
 
+@step("Phần Rust (ghép lớp ở tab Edit)")
+def _native():
+    import numpy as np
+    from autoedit.design import compose as cp
+    from autoedit.engine import native
+    if native.LIB is None:
+        assert not os.environ.get("CI"), "đóng gói trên GitHub phải có " + native.NAME
+        return "chưa biên dịch, dùng bản numpy (python tools/build_native.py)"
+    rng = np.random.default_rng(1)
+    a, b = (cp.premul((rng.random((90, 130, 4)) * 255).astype(np.uint8)) for _ in range(2))
+    lib, worst = native.LIB, 0.0
+    for m in native.BLEND_IDS:
+        x, y = a.copy(), a.copy()
+        cp.composite(x, b, 0, 0, m, 0.8)
+        native.LIB = None
+        cp.composite(y, b, 0, 0, m, 0.8)
+        native.LIB = lib
+        worst = max(worst, float(np.quantile(np.abs(x - y), 0.999)))
+    assert worst < 1e-4, worst
+    return f"{len(native.BLEND_IDS)} kiểu hoà trộn khớp bản numpy"
+
+
+def tiny_dng(path, w=600, h=400):
+    """File DNG nhỏ nhất đọc được: mẫu Bayer 16 bit của một ảnh chuyển sáng dần, không có JPG nhúng."""
+    import struct
+    import numpy as np
+    y, x = np.mgrid[0:h, 0:w]
+    px = (600 + 9000 * x / w + 2000 * (y > h // 2)).astype("<u2").tobytes()
+    m = [3.1339, -1.6169, -.4906, -.9788, 1.9161, .0335, .0719, -.2290, 1.4052]
+    tags = [(254, 4, [0]), (256, 4, [w]), (257, 4, [h]), (258, 3, [16]), (259, 3, [1]), (262, 3, [32803]), (271, 2, b"CES\0"),
+            (272, 2, b"Test\0"), (273, 4, [0]), (274, 3, [6]), (277, 3, [1]), (278, 4, [h]), (279, 4, [len(px)]), (33421, 3, [2, 2]),
+            (33422, 1, bytes([0, 1, 1, 2])), (50706, 1, bytes([1, 4, 0, 0])), (50708, 2, b"CES Test\0"), (50714, 3, [512]),
+            (50717, 3, [16383]), (50721, 10, m), (50728, 5, [1, 1, 1])]
+    data, more, at = b"", b"", 8 + 2 + 12 * len(tags) + 4
+    for tag, typ, v in tags:
+        if tag == 273:
+            v = [4096]
+        d = v if isinstance(v, bytes) else b"".join(struct.pack("<ii" if typ in (5, 10) else "<H" if typ == 3 else "<I", *(
+            (round(k * 10000), 10000) if typ in (5, 10) else (k,))) for k in v)
+        n = len(d) // {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 10: 8}[typ]
+        if len(d) > 4:
+            d, more = struct.pack("<I", at + len(more)), more + d + b"\0" * (len(d) % 2)
+        data += struct.pack("<HHI", tag, typ, n) + d.ljust(4, b"\0")
+    with open(path, "wb") as f:
+        f.write((b"II*\0\x08\0\0\0" + struct.pack("<H", len(tags)) + data + b"\0\0\0\0" + more).ljust(4096, b"\0") + px)
+
+
+@step("Đọc JPG bằng Rust")
+def _reader():
+    import cv2
+    import numpy as np
+    from PIL import Image
+    from autoedit.engine import core, native
+    from autoedit.library import catalog
+    rng = np.random.default_rng(3)
+    with tempfile.TemporaryDirectory() as d:
+        ps = []
+        for i, turn in enumerate((1, 6, 3)):
+            ex = Image.Exif()
+            ex[0x110], ex[0x112], ex[306] = "CES Test", turn, "2025:01:02 03:04:05"
+            ps.append(os.path.join(d, f"Ảnh thử {i}.jpg"))
+            Image.fromarray(cv2.resize(rng.integers(0, 255, (12, 18, 3), np.uint8), (900, 600))).save(ps[-1], exif=ex, quality=92)
+        assert catalog.read_metas(ps) == [catalog.read_meta_st(p) for p in ps], "thông tin ảnh khác Pillow"
+        for p in ps:
+            assert np.array_equal(core.load_u8(p), np.asarray(core.fast_load(p, None).convert("RGB"))), "điểm ảnh khác nhau"
+    if native.LIB is None:
+        return "chưa biên dịch, dùng Pillow"
+    a = rng.integers(0, 255, (601, 907, 3), np.uint8)
+    worst = float(np.abs(native.area(a, 333, 211) - cv2.resize(a.astype(np.float32) / 255, (333, 211), interpolation=cv2.INTER_AREA)).max())
+    assert worst < 1e-4, worst
+    return f"giống Pillow / OpenCV (lệch {worst:.1e})"
+
+
+@step("Ảnh RAW (LibRaw)")
+def _raw():
+    import rawpy
+    from autoedit.engine import core
+    from autoedit.library.catalog import read_meta
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "Ảnh thử.DNG")
+        tiny_dng(p)
+        meta = read_meta(p)
+        rgb, exif, _icc = core.load_image(p)
+        small = core.fast_load(p, 300)
+    assert (meta["width"], meta["height"], meta["camera"]) == (400, 600, "CES Test"), meta
+    assert rgb.shape == (600, 400, 3) and small.size == (200, 300) and exif, (rgb.shape, small.size)
+    top, bottom = rgb[:60].mean(), rgb[-60:].mean()
+    assert bottom > top + .1, (top, bottom)
+    return "LibRaw " + ".".join(map(str, rawpy.libraw_version))
+
+
 @step("Phiên bản ghi khớp nhau")
 def _version():
     from autoedit import APP_VERSION

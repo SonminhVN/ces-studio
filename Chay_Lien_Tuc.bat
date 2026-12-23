@@ -6,5 +6,5 @@ set INPUT=D:\Anh_goc
 set OUTPUT=D:\Anh_xuat
 if not exist .venv ( python -m venv .venv )
 .venv\Scripts\python -c "import cv2, PIL, numpy" 2>nul || .venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m autoedit.app -i "%INPUT%" -o "%OUTPUT%" -r ref\ref_mau.jpg --auto-crop --cull --watch
+.venv\Scripts\python -m autoedit.app -i "%INPUT%" -o "%OUTPUT%" --auto-crop --cull --watch
 pause

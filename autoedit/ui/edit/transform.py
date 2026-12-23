@@ -88,7 +88,7 @@ class TransformMixin:
         vx, vy = -s * h0 * sh * flip, c * h0 * sh * flip
         F = [ux, vx, cx - 0.5 * ux - 0.5 * vx, uy, vy, cy - 0.5 * uy - 0.5 * vy]
         sess.set(cp.mat_mul(F, cp.mat_inv(F0)))
-        self.canvas.request(fast=True)
+        self.canvas.request(fast=True, dirty=sess.dirty)
 
     def tf_commit(self):
         sess = self.canvas.tf
@@ -127,7 +127,7 @@ class TransformMixin:
         if sess is not None:
             sess.set(cp.mat_mul([1, 0, dx, 0, 1, dy], sess.A))
             self.tf_feedback(sess)
-            self.canvas.request(fast=True)
+            self.canvas.request(fast=True, dirty=sess.dirty)
             return
         Ls = self._movable()
         if Ls:

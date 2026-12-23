@@ -2,6 +2,7 @@
 phần chuyên sâu để ở "Tìm hiểu thêm" (mở đúng mục trong HUONG_DAN.md)."""
 from __future__ import annotations
 
+from autoedit import LITE
 
 NAMES = {"culling": "Culling", "develop": "Develop", "edit": "Edit", "retouch": "Retouch", "export": "Export"}
 
@@ -36,6 +37,10 @@ def culling(m):
                  "Hướng dẫn này giới thiệu nhanh các công cụ chính (khoảng 1 phút). Bấm <b>Tiếp</b> hoặc phím →, "
                  "<b>Esc</b> để bỏ qua.",
          "learn": "Quy trình làm việc"},
+        {"target": lambda: m.header, "title": "3 tab",
+         "text": "<b>Culling</b> lọc ảnh · <b>Develop</b> chỉnh màu · <b>Export</b> xuất ảnh.<br>Chuyển nhanh: phím <b>G</b> / <b>D</b>, "
+                 "<b>Ctrl+Alt+5</b>. Bản Lite chạy từ USB nên không có Edit và Retouch.",
+         "learn": "Giao diện Culling (tối"} if LITE else
         {"target": lambda: m.header, "title": "5 tab",
          "text": "<b>Culling</b> lọc ảnh · <b>Develop</b> chỉnh màu · <b>Edit</b> ghép thiết kế (PSD) · "
                  "<b>Retouch</b> da mặt · <b>Export</b> xuất ảnh.<br>Chuyển nhanh: phím <b>G</b> / <b>D</b> hoặc <b>Ctrl+Alt+1…5</b>.",
@@ -59,11 +64,11 @@ def culling(m):
                  "bấm <b>Chạy lọc</b>: ảnh không đạt được đánh dấu loại (vẫn xem lại được).",
          "learn": "Panel Lọc hỗ trợ (Assisted Culling) ở cột trái"},
         {"target": lambda: m.lp_qd, "prepare": lambda: _expand(m.lp_qd), "title": "Quick Develop",
-         "text": "Chỉnh nhanh nhiều ảnh mà không vào Develop: <b>✨ AI Auto</b> tự cân bằng sáng, <b>Color Mixer Auto</b> tự cân màu, preset, cân bằng "
+         "text": "Chỉnh nhanh nhiều ảnh mà không vào Develop: <b>AI Auto</b> tự cân bằng sáng, <b>Color Mixer Auto</b> tự cân màu, preset, cân bằng "
                  "trắng. Tích <b>Tự áp preset</b> hoặc <b>Tự AI Auto Tone</b> để ảnh Live Ingest được chỉnh ngay khi vào.",
          "learn": "AI Auto Tone (Develop → Basic, Ctrl+U)"},
         {"target": lambda: m.quick_dev.smart, "prepare": lambda: _expand(m.lp_qd), "title": "Khử nhiễu cả loạt",
-         "text": "Chọn các ảnh ISO cao rồi bấm <b>✨ Smart Denoise</b>: AI khử nhiễu và bù nét lại cho từng ảnh, ánh sáng giữ nguyên. "
+         "text": "Chọn các ảnh ISO cao rồi bấm <b>Smart Denoise</b>: AI khử nhiễu và bù nét lại cho từng ảnh, ánh sáng giữ nguyên. "
                  "Kéo thanh ở tấm đầu, cả loạt nhận theo. Tích <b>Smart Deflicker</b> nếu ảnh bị nháy đèn LED.",
          "learn": "Smart Denoise"},
         {"target": lambda: _qbox(m, "export"), "prepare": lambda: _qsec(m, "export"), "title": "Xuất & gửi",
@@ -109,7 +114,7 @@ def develop(m):
                  "Whites, Blacks. Nhấp đúp tên thanh để về 0.",
          "learn": "Các panel chỉnh"},
         {"target": lambda: dt.b_ai_tone.parentWidget(), "prepare": lambda: _expand(basic()),
-         "title": "✨ AI Auto Tone",
+         "title": "AI Auto Tone",
          "text": "1 click (<b>Ctrl+U</b>): AI đo sáng toàn khung, rồi tới khuôn mặt, và tự đặt các thanh sáng tối theo "
                  "phong cách CES. <b>Kéo lại thanh theo ý bạn</b>: AI ghi nhớ và lần sau làm giống bạn hơn "
                  "(nút <b>⋯</b> để xem phong cách đã học).",
@@ -120,7 +125,7 @@ def develop(m):
          "learn": "Khớp màu theo ảnh mẫu (Color Mixer)"},
         {"target": lambda: _panel(dt.panels, "Detail"), "prepare": lambda: _expand(_panel(dt.panels, "Detail")),
          "title": "Detail: nét, nhiễu, nháy đèn",
-         "text": "<b>✨ Smart Denoise</b>: một nút làm hai việc, AI khử nhiễu rồi bù nét lại, chỉnh bằng hai thanh ngay dưới. "
+         "text": "<b>Smart Denoise</b>: một nút làm hai việc, AI khử nhiễu rồi bù nét lại, chỉnh bằng hai thanh ngay dưới. "
                  "<b>Smart Deflicker</b>: tích để khử sọc và lệch sáng do đèn LED. Copy, Sync được sang cả loạt.",
          "learn": "Smart Denoise"},
         {"target": lambda: _panel(dt.panels, "Trợ lý AI"), "title": "Trợ lý AI (Claude)",

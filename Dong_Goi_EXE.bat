@@ -6,6 +6,7 @@ REM  Can: Windows 10/11 64-bit + Python 3.10 - 3.13 (python.org, tick "Add to PA
 REM  Ket qua:
 REM    dist\CES_Studio_Setup_<phien ban>.exe   <- gui 1 file nay cho moi nguoi
 REM    dist\CES Studio\                           <- ban chay thang, khong can cai
+REM    dist\CES_Studio_Lite_<phien ban>_Portable.zip   <- ban Lite chay tu USB, khong cai
 REM  File cai dat duoc tao bang NSIS 3 (mien phi). Chua co thi script tu cai qua winget.
 REM ================================================================
 cd /d "%~dp0"
@@ -19,11 +20,11 @@ if not exist .venv-build (
 )
 echo [1/4] Dang cai thu vien (lan dau mat vai phut)...
 .venv-build\Scripts\python -m pip install --disable-pip-version-check -q -r requirements.txt pyinstaller || goto :err
+.venv-build\Scripts\python tools\build_native.py || goto :err
 echo [2/4] Dang dong goi app (2-5 phut)...
 .venv-build\Scripts\pyinstaller --noconfirm --clean CES_Studio.spec || goto :err
 set "OUT=dist\CES Studio"
 if not exist "%OUT%\config.json" copy /Y config.json "%OUT%\" >nul
-xcopy /E /I /Y /Q ref "%OUT%\ref" >nul
 xcopy /E /I /Y /Q logo "%OUT%\logo" >nul
 if exist presets xcopy /E /I /Y /Q presets "%OUT%\presets" >nul
 copy /Y HUONG_DAN.md "%OUT%\" >nul
@@ -50,6 +51,9 @@ echo FILE CAI DAT: dist\CES_Studio_Setup_%VER%.exe
 echo   Gui 1 file nay cho moi nguoi: nhap dup - Tiep - Cai dat - Xong.
 echo   Go cai dat: Settings - Apps - CES Studio - Uninstall.
 echo Ban chay thang (khong cai): %OUT%\CES Studio.exe
+echo.
+echo Dang dong goi them ban Lite chay tu USB (2-5 phut)...
+.venv-build\Scripts\python tools\dong_goi_lite.py || goto :err
 pause
 exit /b 0
 

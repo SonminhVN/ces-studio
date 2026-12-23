@@ -1,7 +1,7 @@
 """Chạy hàng loạt hoặc theo dõi thư mục (watch) để xử lý ảnh liên tục.
 
 Ví dụ:
-  python -m autoedit.app --input "D:/Anh_goc" --output "D:/Anh_xuat" --ref ref/ref_mau.jpg --logo logo.png
+  python -m autoedit.app --input "D:/Anh_goc" --output "D:/Anh_xuat" --logo logo.png
   python -m autoedit.app --input in --output out --watch          # chạy liên tục, ảnh mới vào là xử lý
 """
 from __future__ import annotations
@@ -16,11 +16,11 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from autoedit import paths
 from autoedit.engine import colorprofile as cp
-from autoedit.engine import core
+from autoedit.engine import core, raw
 from autoedit.library import pipeline
 from autoedit.library.catalog import read_meta
 
-EXTS = (".jpg", ".jpeg", ".JPG", ".JPEG")
+EXTS = (".jpg", ".jpeg") + raw.EXTS
 
 _W_TARGET = None
 _W_CONFIG = None
@@ -72,7 +72,7 @@ def list_images(in_dir, out_dir):
             continue
         dirs[:] = [d for d in dirs if not os.path.abspath(os.path.join(root, d)).startswith(out_abs)]
         for f in sorted(files):
-            if f.endswith(EXTS) and not f.startswith("."):
+            if f.lower().endswith(EXTS) and not f.startswith("."):
                 yield os.path.join(root, f)
 
 
@@ -86,7 +86,7 @@ class Runner:
         name = config["app"].get("preset") or ""
         pr = cp.load_preset(preset_dir, name) if name else None
         if name and not pr:
-            self.log(f"Không tìm thấy preset '{name}' trong {preset_dir}, dùng ảnh mẫu.")
+            self.log(f"Không tìm thấy preset '{name}' trong {preset_dir}, dùng màu mặc định.")
         self.cams = cp.load_cameras(preset_dir) if config.get("camera_calib", {}).get("enabled", True) else None
         if self.cams and self.cams["cameras"]:
             self.log(f"Bù màu theo máy: chuẩn {self.cams['reference']}, {len(self.cams['cameras'])} máy đã hiệu chỉnh")
@@ -95,7 +95,7 @@ class Runner:
             self.target = pr
             ref = None
         else:
-            self.log("Đang đọc ảnh mẫu..." if ref else "Không có ảnh mẫu: dùng thông số mặc định.")
+            self.log("Đang đọc ảnh mẫu..." if ref else "Auto màu theo màu mặc định.")
             self.target = core.build_target(ref, config)
         if ref:
             t = self.target
@@ -221,7 +221,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Chỉnh ảnh tự động: sáng, màu, mặt, logo")
     ap.add_argument("--input", "-i", required=True, help="Thư mục ảnh gốc (JPG)")
     ap.add_argument("--output", "-o", required=True, help="Thư mục xuất")
-    ap.add_argument("--ref", "-r", help="Ảnh mẫu đạt chuẩn")
+    ap.add_argument("--ref", "-r", help="Ảnh mẫu đạt chuẩn (không ghi: màu mặc định của app)")
     ap.add_argument("--logo", "-l", help="Logo PNG nền trong suốt")
     ap.add_argument("--config", "-c", default=paths.CONFIG_PATH)
     ap.add_argument("--watch", "-w", action="store_true", help="Chạy liên tục, tự xử lý ảnh mới")

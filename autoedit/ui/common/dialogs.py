@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
+from autoedit import LITE
 from autoedit.engine import colorprofile as cp
 from autoedit.library import ftpup
 
@@ -58,7 +59,8 @@ class SettingsDialog(QDialog):
         self.e_out = QLineEdit(c["app"]["output"])
         f.addRow("Thư mục xuất", _path_row(self.e_out, "dir", self))
         self.e_ref = QLineEdit(c["app"]["ref"])
-        f.addRow("Ảnh mẫu (ref)", _path_row(self.e_ref, "Ảnh (*.jpg *.jpeg *.png)", self))
+        if c["app"]["ref"]:                 # người dùng từng tự chọn ảnh mẫu riêng: cho xem và xoá. Cách mới: Preset màu
+            f.addRow("Ảnh mẫu riêng", _path_row(self.e_ref, "Ảnh (*.jpg *.jpeg *.png)", self))
         self.e_logo = QLineEdit(c["logo"]["path"])
         f.addRow("Logo PNG", _path_row(self.e_logo, "PNG (*.png)", self))
         self.e_logo2 = QLineEdit(c["logo"].get("path_dark", ""))
@@ -109,12 +111,12 @@ class SettingsDialog(QDialog):
         g = QWidget()
         f = QFormLayout(g)
         self.s_tone = dspin(c["tone_match"]["strength"] * 100, 0, 100, 5)
-        f.addRow("Mức giống ảnh mẫu - độ sáng (%)", self.s_tone)
+        f.addRow("Mức theo đích màu - độ sáng (%)", self.s_tone)
         self.s_wb = dspin(c["white_balance"]["strength"] * 100, 0, 100, 5)
         f.addRow("Mức khử ám màu (%)", self.s_wb)
         self.s_face = dspin(c["face"]["strength"] * 100, 0, 100, 5)
         f.addRow("Mức căn sáng mặt (%)", self.s_face)
-        self.k_sat = QCheckBox("Đồng bộ độ bão hoà theo ảnh mẫu")
+        self.k_sat = QCheckBox("Đồng bộ độ bão hoà theo đích màu")
         self.k_sat.setChecked(c["saturation_match"]["enabled"])
         f.addRow(self.k_sat)
         hm = {**cp.HUE_DEFAULTS, **(c.get("hue_match") or {})}
@@ -139,7 +141,7 @@ class SettingsDialog(QDialog):
         self.s_area = dspin(c["autocrop"]["min_area"] * 100, 30, 100, 5)
         f.addRow("Giữ tối thiểu (% diện tích)", self.s_area)
         note = QLabel("<small>Các lựa chọn lọc ảnh (không có mặt, mặt mờ, chủ thể mờ, ảnh lặp) nằm trong menu "
-                      "Tools → Lọc ảnh (hoặc nút 🧹 trên thanh công cụ).</small>")
+                      "Tools → Lọc ảnh (hoặc nút Chạy lọc ở cột trái).</small>")
         note.setWordWrap(True)
         f.addRow(note)
         tabs.addTab(g, "Auto crop")
@@ -208,7 +210,13 @@ class FtpDialog(QDialog):
         f.addRow("Thư mục trên server", self.rdir)
         f.addRow(self.tls)
         f.addRow(self.pasv)
-        note = QLabel("Lưu ý: mật khẩu được lưu dạng chữ thường trong config.json trên máy này.")
+        self.keep = QCheckBox("Nhớ mật khẩu trong USB")
+        self.keep.setChecked(bool(fc.get("keep")))
+        if LITE:
+            f.addRow(self.keep)
+        note = QLabel("Không tích: mật khẩu chỉ dùng tới khi thoát app. Tích: mật khẩu nằm dạng chữ thường trong config.json, ai cầm USB "
+                      "cũng đọc được." if LITE else "Lưu ý: mật khẩu được lưu dạng chữ thường trong config.json trên máy này.")
+        note.setWordWrap(True)
         note.setStyleSheet("color:#999")
         f.addRow(note)
         self.status = QLabel("")
@@ -223,7 +231,8 @@ class FtpDialog(QDialog):
     def value(self):
         return {"host": self.host.text().strip(), "port": self.port.value(), "user": self.user.text(),
                 "password": self.pw.text(), "remote_dir": self.rdir.text().strip() or "/",
-                "tls": self.tls.isChecked(), "passive": self.pasv.isChecked(), "timeout": 30}
+                "tls": self.tls.isChecked(), "passive": self.pasv.isChecked(), "timeout": 30,
+                **({"keep": self.keep.isChecked()} if LITE else {})}
 
     def test(self):
         self.status.setText("Đang kết nối...")

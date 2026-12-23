@@ -56,6 +56,7 @@ class _Slider(QSlider):
     màu xám sáng chỉ lên rãnh; sáng hơn khi rê chuột, trắng khi đang kéo."""
     reset = Signal()
     PAD = 6
+    flat = False              # kiểu của tab Culling: núm tròn, phần đã kéo tô màu nhấn
 
     def __init__(self, *a):
         super().__init__(*a)
@@ -159,6 +160,16 @@ class _Slider(QSlider):
         # con trượt tam giác (đỉnh chạm rãnh)
         x = self._x(self.value())
         down = self.isSliderDown()
+        if self.flat:
+            cy = h / 2
+            p.setBrush(QColor("#474747" if en else "#333333"))
+            p.drawRoundedRect(QRectF(x0, cy - 1.5, x1 - x0, 3), 1.5, 1.5)
+            if en:
+                p.setBrush(QColor(theme.ACCENT))
+                p.drawRoundedRect(QRectF(x0, cy - 1.5, x - x0, 3), 1.5, 1.5)
+            p.setBrush(QColor("#5a5a5a" if not en else "#ffffff" if down or self._hover else "#ededed"))
+            p.drawEllipse(QPointF(x, cy), 5.5, 5.5)
+            return
         col = QColor("#ffffff" if down else "#e6e6e6" if self._hover else "#b4b4b4")
         if not en:
             col = QColor("#5a5a5a")

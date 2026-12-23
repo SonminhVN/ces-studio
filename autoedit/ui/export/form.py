@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QPushButton, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget)
 
+from autoedit import LITE
 from autoedit.engine import retouch, watermark as wm
 from autoedit.library import exporter
 
@@ -277,6 +278,8 @@ class ExportForm(QWidget):
         self.b_rt = QPushButton("Cài đặt...")
         self.b_rt.setToolTip("Sang tab Retouch với ảnh đầu tiên trong nhóm xuất để xem trước và chỉnh, xác nhận xong quay lại đây")
         self.b_rt.clicked.connect(self.retouch_setup)
+        if LITE:
+            self.b_rt.hide()                         # bản Lite không có tab Retouch: dùng mức đang đặt
         s.row("", self.k_rt, self.b_rt, stretch_last=False)
         self.k_rt_tools = {g: QCheckBox(name.replace("&", "&&")) for g, name, _ks in retouch.TOOLS}
         s.row("Công cụ:", *self.k_rt_tools.values(), stretch_last=False)

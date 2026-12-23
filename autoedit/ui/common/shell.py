@@ -5,65 +5,80 @@ from __future__ import annotations
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtCore import QObject, QPointF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
                                QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from autoedit.library import copier
-from autoedit.library.catalog import COLORS, read_meta
+from autoedit.library.catalog import COLORS, EXTS, read_meta
 from autoedit.ui.common import theme
+from autoedit.ui.common.icons import icon
 
-# ------------------------------------------------------------------ giao diện tối kiểu Lightroom Classic (Library)
+COPIES = 3          # Ingest: số ảnh chép cùng lúc
 
-LIB_EXTRA = """
-#cullingPage { background:#1f1f1f; }
-#cullingPage QWidget#pmChrome { background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #313131, stop:1 #2a2a2a);
-    color:#c9c9c9; border-bottom:1px solid #161616; }
-#cullingPage QWidget#pmPreviewPane { background:#1e1e1e; }
-#cullingPage QLabel { color:#c4c4c4; background:transparent; }
-#pmPanelTitle { background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #343434, stop:1 #2c2c2c); color:#d4d4d4;
-    border-top:1px solid #3c3c3c; border-bottom:1px solid #171717; padding:5px 8px; font-size:12px; }
-#pmPanelTitle:hover { color:#ffffff; }
-#pmPanelBody { background:#282828; color:#c8c8c8; }
-#pmPanelBody QLabel { color:#c4c4c4; }
-#pmQuick { background:#282828; }
-#pmQuick QPushButton#pmAction { background:transparent; color:#cdcdcd; border:none; border-radius:3px;
-    text-align:left; padding:4px 10px; min-height:14px; }
-#pmQuick QPushButton#pmAction:hover { background:#373737; color:#ffffff; }
-#pmQuick QPushButton#pmAction:checked { background:#4c4c4c; color:#ffffff; font-weight:bold; }
-#cullingPage QPushButton#pmSecHead { background:transparent; border:none; border-top:1px solid #343434;
-    border-radius:0px; color:#a2a2a2; font-weight:bold; text-align:left; padding:6px 6px 3px 6px; min-height:14px; }
-#cullingPage QPushButton#pmSecHead:hover { color:#eeeeee; background:transparent; }
-#pmSection { color:#a2a2a2; font-weight:bold; padding:6px 6px 2px 6px; border-top:1px solid #343434; }
-#pmTasks QPlainTextEdit { background:#202020; color:#a8a8a8; border:none; font-size:11px; }
-#pmTasks QProgressBar { background:#1c1c1c; border:1px solid #141414; border-radius:3px; text-align:center;
-    color:#dcdcdc; font-size:10px; }
-#pmTasks QProgressBar::chunk { background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #727272, stop:1 #5c5c5c);
-    border-radius:2px; }
-#cullingPage QListView#pmGrid { background:#262626; border:none; }
-#cullingPage QSplitter::handle { background:#121212; }
-#pmInfo { color:#bdbdbd; background:#232323; padding:5px 8px; border-top:1px solid #161616; }
-#cullingPage QLabel#pmMuted { color:#8a8a8a; font-size:10px; }
-#cullingPage QAbstractSpinBox { padding-right:3px; }
-#cullingPage QAbstractSpinBox::up-button, #cullingPage QAbstractSpinBox::down-button { width:0px; border:none; }
+# ------------------------------------------------------------------ giao diện tab Culling
+
+LIB_EXTRA = f"""
+#cullingPage QWidget#pmChrome {{ background:#242424; color:#cfcfcf; border-bottom:1px solid #161616; }}
+#cullingPage QWidget#pmPreviewPane {{ background:#1a1a1a; }}
+#cullingPage QLabel {{ color:#cacaca; background:transparent; }}
+#cullingPage QLabel#pmPanelTitle {{ background:#2b2b2b; color:#ececec; border-top:1px solid #161616; border-bottom:1px solid #161616;
+    padding:7px 8px 7px 26px; font-size:12px; font-weight:600; }}
+#cullingPage QLabel#pmPanelTitle[plain="true"] {{ padding-left:10px; }}
+#cullingPage QLabel#pmPanelTitle:hover {{ background:#323232; color:#ffffff; }}
+#cullingPage #pmPanelBody, #cullingPage #pmQuick {{ background:#242424; }}
+#cullingPage QPushButton#pmAction {{ background:transparent; color:#d4d4d4; border:none; border-radius:6px; text-align:left;
+    padding:4px 8px; margin:0 6px; min-height:16px; }}
+#cullingPage QPushButton#pmAction:hover {{ background:{theme.CTL}; color:#ffffff; }}
+#cullingPage QPushButton#pmAction:pressed {{ background:#2e2e2e; }}
+#cullingPage QPushButton#pmAction:checked {{ background:#25405f; color:#dcebff; font-weight:600; }}
+#cullingPage QPushButton#pmAction:checked:hover {{ background:#2c4d73; }}
+#cullingPage QPushButton#pmSecHead, #cullingPage QPushButton#cpHead {{ background:transparent; border:none; border-radius:0;
+    color:#9c9c9c; font-weight:600; text-align:left; padding:8px 4px 4px 6px; min-height:14px; }}
+#cullingPage QPushButton#pmSecHead:hover, #cullingPage QPushButton#cpHead:hover {{ color:#ffffff; background:transparent; }}
+#cullingPage QPushButton#learnBtn {{ background:transparent; border:1px solid #3e3e3e; color:#d8d8d8; margin:7px 8px; padding:5px; }}
+#cullingPage QPushButton#learnBtn:hover {{ background:{theme.CTL}; border-color:{theme.CTL}; color:#ffffff; }}
+#pmTasks QPlainTextEdit {{ background:{theme.WELL}; color:#a8a8a8; border:none; border-radius:6px; font-size:11px; }}
+#pmTasks QProgressBar {{ background:{theme.WELL}; border:none; border-radius:4px; text-align:center; color:#dcdcdc; font-size:10px; }}
+#pmTasks QProgressBar::chunk {{ background:#34506f; border-radius:4px; }}
+#cullingPage QListView#pmGrid {{ background:#1a1a1a; border:none; }}
+#cullingPage QLabel#pmInfo {{ color:#b4b4b4; background:#242424; padding:6px 10px; border-top:1px solid #161616; }}
+#cullingPage QLabel#pmMuted {{ color:#8e8e8e; font-size:10px; }}
+#cullingPage QAbstractSpinBox::up-button, #cullingPage QAbstractSpinBox::down-button {{ width:0px; border:none; }}
+#cullingPage QFrame#chips {{ background:{theme.WELL}; border-radius:7px; }}
+#cullingPage #chips QToolButton {{ background:transparent; color:#9a9a9a; border:none; border-radius:5px; padding:0 3px; }}
+#cullingPage #chips QToolButton:hover {{ color:#ffffff; background:#303030; }}
+#cullingPage #chips QToolButton:checked {{ background:{theme.ACCENT}; color:#ffffff; font-weight:600; }}
+#cullingPage QTabBar#sessTabs {{ background:#242424; }}
+#cullingPage QTabBar#sessTabs::tab {{ background:transparent; color:#a2a2a2; padding:6px 14px; border:none;
+    border-bottom:2px solid transparent; }}
+#cullingPage QTabBar#sessTabs::tab:hover {{ color:#ffffff; }}
+#cullingPage QTabBar#sessTabs::tab:selected {{ color:#ffffff; border-bottom-color:{theme.ACCENT}; }}
 """
 
-PM_CSS = theme.dev_css("#cullingPage") + LIB_EXTRA      # tên cũ giữ lại cho mã cũ / bigpreview
+PM_CSS = theme.flat_css("#cullingPage") + LIB_EXTRA      # dùng cả cho cửa sổ xem lớn và cửa sổ preview tách rời
 
-HEADER_CSS = """
-#lrHeader { background:#1b1b1b; border-bottom:1px solid #000; }
-#lrBrand { color:#bdbdbd; font-size:15px; }
-#lrBrandSub { color:#7a7a7a; font-size:10px; }
-#actText { color:#cfcfcf; font-size:11px; }
-#actMore { color:#8a8a8a; font-size:10px; }
-QProgressBar#actBar { background:#3a3a3a; border:none; border-radius:1px; }
-QProgressBar#actBar::chunk { background:#a8a8a8; border-radius:1px; }
-QProgressBar#actBar[done="true"]::chunk { background:#6fa86f; }
-QToolButton#actCancel { color:#8a8a8a; background:transparent; border:none; font-size:11px; padding:0 2px; }
-QToolButton#actCancel:hover { color:#f0f0f0; }
+HEADER_CSS = f"""
+#lrHeader {{ background:#1a1a1a; border-bottom:1px solid #0e0e0e; }}
+#lrBrand {{ color:#c8c8c8; font-size:15px; }}
+#lrBrandSub {{ color:#7e7e7e; font-size:10px; }}
+#lrHeader QToolButton#module {{ background:transparent; border:none; border-radius:0; border-top:2px solid transparent;
+    border-bottom:2px solid transparent; color:#969696; font-size:15px; padding:0 14px; }}
+#lrHeader QToolButton#module:hover {{ color:#ffffff; }}
+#lrHeader QToolButton#module:checked {{ color:#ffffff; border-bottom-color:{theme.ACCENT}; background:transparent; }}
+#lrHeader QToolButton#help {{ background:#303030; color:#d0d0d0; border:none; border-radius:12px; font-weight:600; font-size:13px; }}
+#lrHeader QToolButton#help:hover {{ background:{theme.ACCENT}; color:#ffffff; }}
+#actText {{ color:#cfcfcf; font-size:11px; }}
+#actMore {{ color:#8a8a8a; font-size:10px; }}
+QProgressBar#actBar {{ background:#3a3a3a; border:none; border-radius:1px; }}
+QProgressBar#actBar::chunk {{ background:{theme.ACCENT}; border-radius:1px; }}
+QProgressBar#actBar[done="true"]::chunk {{ background:#5fa56a; }}
+QToolButton#actCancel {{ color:#8a8a8a; background:transparent; border:none; font-size:11px; padding:0 2px; }}
+QToolButton#actCancel:hover {{ color:#f0f0f0; }}
 """
 
 
@@ -199,14 +214,16 @@ class ModuleHeader(QWidget):
     clicked = Signal(int)
     help = Signal()              # nút ?: hướng dẫn nhanh của module đang mở
 
-    def __init__(self, modules):
+    def __init__(self, modules, shown=None):
+        """modules: (tên, phím) theo đúng thứ tự tab; shown: chỉ số các tab bản app này có."""
         super().__init__()
         self.setObjectName("lrHeader")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(HEADER_CSS)
         self.setFixedHeight(54)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 4, 18, 4)
+        lay.setContentsMargins(18, 0, 18, 0)
+        lay.setSpacing(0)
         from autoedit import APP_NAME, APP_SUB
         bw = QWidget()                        # logo chữ 2 dòng nối nhau (kiểu cũ): "Ban điều hành Thể thao Nhân văn CES" / "CES Studio"
         brand = QVBoxLayout(bw)
@@ -221,41 +238,45 @@ class ModuleHeader(QWidget):
         self.activity = ActivityView(bw)
         lay.addWidget(self.activity)
         lay.addStretch(1)
-        self.btns = []
-        for i, (name, key) in enumerate(modules):
+        self.btns = {}
+        shown = tuple(shown or range(len(modules)))
+        for i in shown:
+            name, key = modules[i]
             b = QToolButton()
+            b.setObjectName("module")
+            b.setCheckable(True)
+            b.setFixedHeight(53)                # gạch chân của tab đang mở nằm sát mép dưới thanh
             b.setText(name)
             b.setToolTip(f"{name} ({key})")
             b.setCursor(Qt.PointingHandCursor)
-            b.clicked.connect(lambda _=False, i=i: self.clicked.emit(i))
-            self.btns.append(b)
+            b.clicked.connect(lambda _=False, i=i: (self.set_active(self.active), self.clicked.emit(i)))
+            self.btns[i] = b
             lay.addWidget(b)
-            if i < len(modules) - 1:
-                sep = QLabel("|")
-                sep.setStyleSheet("color:#555; font-size:16px; padding:0 4px")
-                lay.addWidget(sep)
-        lay.addSpacing(10)
+        lay.addSpacing(14)
         self.b_help = QToolButton()
         self.b_help.setText("?")
         self.b_help.setCursor(Qt.PointingHandCursor)
         self.b_help.setToolTip("Hướng dẫn nhanh cho module đang mở (F1: sách hướng dẫn)")
         self.b_help.setFixedSize(24, 24)
-        self.b_help.setStyleSheet("QToolButton{background:#2f3a4a;color:#bcd2f0;border:1px solid #4b6a94;"
-                                  "border-radius:12px;font-weight:700;font-size:13px}"
-                                  "QToolButton:hover{background:#3a4c66;color:#ffffff}")
+        self.b_help.setObjectName("help")
         self.b_help.clicked.connect(self.help.emit)
         lay.addWidget(self.b_help)
         self.set_active(0)
 
     def set_active(self, idx):
-        for i, b in enumerate(self.btns):
-            col = "#ececec" if i == idx else "#808080"
-            b.setStyleSheet(f"QToolButton{{background:transparent;border:none;color:{col};font-size:17px;"
-                            f"padding:2px 6px;}} QToolButton:hover{{color:#ffffff;}}")
+        self.active = idx
+        for i, b in self.btns.items():
+            b.setChecked(i == idx)
 
 
 class _PanelTitle(QLabel):
     clicked = Signal()
+    chev = ""                     # "chev_d" / "chev_r": panel thu gọn được
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.chev:
+            icon(self.chev, 14, "#a8a8a8").paint(QPainter(self), 8, (self.height() - 14) // 2, 14, 14)
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
@@ -263,8 +284,7 @@ class _PanelTitle(QLabel):
 
 
 class PMPanel(QWidget):
-    """Panel kiểu Photo Mechanic: thanh tiêu đề xám + thân trắng. collapsible=True: nhấp tiêu đề để thu gọn /
-    mở ra như panel của Lightroom (tam giác ▾ / ▸)."""
+    """Panel có thanh tiêu đề. collapsible=True: nhấp tiêu đề để thu gọn / mở ra."""
     expandedChanged = Signal(bool)
 
     def __init__(self, title, body: QWidget, name="", collapsible=False, expanded=True):
@@ -278,6 +298,7 @@ class PMPanel(QWidget):
         lay.setSpacing(0)
         t = self.title = _PanelTitle(title)
         t.setObjectName("pmPanelTitle")
+        t.setProperty("plain", not collapsible)
         lay.addWidget(t)
         body.setObjectName(body.objectName() or "pmPanelBody")
         body.setAttribute(Qt.WA_StyledBackground, True)
@@ -299,7 +320,8 @@ class PMPanel(QWidget):
 
     def _label(self):
         if self.collapsible:
-            self.title.setText(("▾  " if self.expanded else "▸  ") + self.title_text)
+            self.title.chev = "chev_d" if self.expanded else "chev_r"
+            self.title.update()
 
     def set_expanded(self, on):
         on = bool(on)
@@ -360,6 +382,7 @@ class ActionButton(QPushButton):
         self.setObjectName("pmAction")
         self.setCursor(Qt.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setIconSize(QSize(16, 16))
         self.setCheckable(action.isCheckable())
         action.changed.connect(self._sync)
         if action.isCheckable():
@@ -374,6 +397,7 @@ class ActionButton(QPushButton):
         text = a.text().split("\t")[0]
         sc = a.shortcut().toString() or (a.text().split("\t")[1] if "\t" in a.text() else "")
         self.setText(text)
+        self.setIcon(a.icon())
         self.setToolTip((a.toolTip() if a.toolTip() != a.text() else text) + (f"  ({sc})" if sc else ""))
         self.setEnabled(a.isEnabled())
         if a.isCheckable():
@@ -383,38 +407,33 @@ class ActionButton(QPushButton):
 # ------------------------------------------------------------------ lọc sao / nhãn màu kiểu PM
 
 class _Chip(QToolButton):
-    def __init__(self, text="", color=None):
+    def __init__(self, text="", color=None, kind=""):
         super().__init__()
         self.setText(text)
+        if kind:
+            self.setIcon(icon(kind, 14, "#9a9a9a"))
+            self.setIconSize(QSize(14, 14))
         self.setCheckable(True)
         self.color = color
         self.setFixedHeight(20)
         self.setCursor(Qt.PointingHandCursor)
-        if color is None:
-            self.setStyleSheet("QToolButton{background:transparent;color:#9a9a9a;border:1px solid transparent;"
-                               "border-radius:3px;padding:0 4px;font-size:11px}"
-                               "QToolButton:hover{color:#ffffff;background:#383838}"
-                               "QToolButton:checked{background:#5a5a5a;color:#ffffff;border:1px solid #6e6e6e;"
-                               "font-weight:bold}")
-        else:
-            self.setFixedWidth(18)
+        if color is not None:
+            self.setFixedWidth(19)
 
     def paintEvent(self, e):
         if self.color is None:
             return super().paintEvent(e)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = self.rect().adjusted(2, 4, -2, -4)
-        p.setPen(QColor("#ffffff") if self.isChecked() else QColor("#141414"))
-        p.setBrush(QColor(self.color) if self.color != "#ffffff" else QColor("#4a4a4a"))
-        p.drawRoundedRect(r.adjusted(0, 0, -1, -1), 2, 2)
-        if self.isChecked():
-            p.setPen(QColor("white" if self.color not in ("#fdd835", "#ffffff") else "#111"))
-            f = QFont()
-            f.setBold(True)
-            f.setPointSize(8)
-            p.setFont(f)
-            p.drawText(r, Qt.AlignCenter, "✓")
+        c, none = QPointF(self.width() / 2, self.height() / 2), self.color == "#ffffff"
+        p.setPen(QPen(QColor("#8a8a8a"), 1.3) if none else Qt.NoPen)
+        p.setBrush(Qt.NoBrush if none else QColor(self.color))
+        r = 4.6 if none else 5.6 if self.underMouse() and not self.isChecked() else 5
+        p.drawEllipse(c, r, r)
+        if self.isChecked():                       # đang lọc theo màu này: vòng trắng bao quanh
+            p.setPen(QPen(QColor("#ffffff"), 1.6))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(c, 7.8, 7.8)
 
 
 class RatingColorFilter(QWidget):
@@ -423,14 +442,25 @@ class RatingColorFilter(QWidget):
 
     def __init__(self):
         super().__init__()
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(1)
+        out = QHBoxLayout(self)
+        out.setContentsMargins(0, 0, 0, 0)
+        out.setSpacing(5)
+
+        def group():
+            """Một dãy nút liền nhau trên nền lõm."""
+            f = QFrame()
+            f.setObjectName("chips")
+            h = QHBoxLayout(f)
+            h.setContentsMargins(2, 2, 2, 2)
+            h.setSpacing(1)
+            out.addWidget(f)
+            return h
         self.k_rate = QCheckBox()
         self.k_rate.setToolTip("Bật lọc theo sao")
         self.k_rate.setChecked(True)
         self.k_rate.toggled.connect(self._emit)
-        lay.addWidget(self.k_rate)
+        out.addWidget(self.k_rate)
+        lay = group()
         self.stars = []
         for i in range(6):
             c = _Chip(f"{i}★")
@@ -438,27 +468,27 @@ class RatingColorFilter(QWidget):
             c.toggled.connect(self._emit)
             self.stars.append(c)
             lay.addWidget(c)
-        lay.addSpacing(10)
+        lay = group()
         self.flags = []                   # lọc theo cờ như thanh Attribute của LrC
-        for key, text, tip in (("tag", "⚑", "Ảnh có cờ (Tag / Pick)"), ("none", "⚐", "Ảnh không cờ"),
-                               ("reject", "✕", "Ảnh bị loại (Reject)")):
-            c = _Chip(text)
+        for key, kind, tip in (("tag", "flag_on", "Ảnh có cờ (Tag / Pick)"), ("none", "flag", "Ảnh không cờ"),
+                               ("reject", "close", "Ảnh bị loại (Reject)")):
+            c = _Chip(kind=kind)
             c.key = key
             c.setToolTip(tip + " — bấm nhiều nút để chọn nhiều loại")
             c.toggled.connect(self._emit)
             self.flags.append(c)
             lay.addWidget(c)
         self.b_del = QToolButton()                 # chỉ hiện khi đang xem riêng ảnh bị loại
-        self.b_del.setText("🗑")
+        self.b_del.setIcon(icon("trash", 16, "#f08080", "#ffb0b0"))
         self.b_del.setToolTip("Xoá mọi ảnh bị loại (hỏi trước khi xoá). Phím Delete.")
         self.b_del.setVisible(False)
-        lay.addWidget(self.b_del)
-        lay.addSpacing(10)
+        out.addWidget(self.b_del)
         self.k_col = QCheckBox()
         self.k_col.setToolTip("Bật lọc theo nhãn màu")
         self.k_col.setChecked(True)
         self.k_col.toggled.connect(self._emit)
-        lay.addWidget(self.k_col)
+        out.addWidget(self.k_col)
+        lay = group()
         self.cols = []
         for k in sorted(COLORS):
             c = _Chip(color=COLORS[k] or "#ffffff")
@@ -486,6 +516,8 @@ LIVE_SUBDIRS = [("merge_time", "Gộp chung — sắp theo giờ chụp"),
                 ("merge_ingest", "Gộp chung — ảnh mới nhận luôn nằm cuối"),
                 ("tabs", "Mỗi thư mục con một tab riêng (phiên làm việc độc lập, như Photo Mechanic)"),
                 ("top", "Không theo dõi thư mục con")]
+RAW_JPG = [("raw", "Chỉ hiện RAW (JPG đi kèm được ẩn)"), ("jpg", "Chỉ hiện JPG (RAW đi kèm được ẩn)"),
+           ("both", "Hiện cả hai như hai ảnh riêng")]
 LIVE_DUP = [("update", "Cập nhật ảnh (phân tích lại, giữ chỉnh màu / cờ / sao)"),
             ("skip", "Bỏ qua, giữ ảnh cũ trong danh sách")]
 
@@ -559,6 +591,12 @@ class CopyToRow(QWidget):
         return ""
 
 
+def with_photo(files):
+    """Bỏ các file .xmp không đi cùng ảnh nào."""
+    stems = {os.path.splitext(f)[0].lower() for f in files if not f.lower().endswith(".xmp")}
+    return [f for f in files if os.path.splitext(f)[0].lower() in stems]
+
+
 class LiveIngestDialog(QDialog):
     """Cài đặt Live Ingest: thư mục theo dõi, thư mục con (vd 2 máy ảnh cùng đẩy FTP), ảnh bị chép đè cùng tên,
     tên file khi xuất, preset Develop áp ngay khi nhập."""
@@ -589,6 +627,13 @@ class LiveIngestDialog(QDialog):
             self.c_dup.addItem(t, k)
         self.c_dup.setCurrentIndex(max(0, self.c_dup.findData(lc.get("dup", "update"))))
         f.addRow("Ảnh mới cùng tên ảnh đã có\n(file bị chép đè):", self.c_dup)
+        self.c_pair = QComboBox()
+        for k, t in RAW_JPG:
+            self.c_pair.addItem(t, k)
+        self.c_pair.setCurrentIndex(max(0, self.c_pair.findData(lc.get("raw_jpg", "raw"))))
+        self.c_pair.setToolTip("Máy ghi mỗi tấm thành hai file cùng tên (RAW và JPG). File được ẩn vẫn nằm nguyên trên ổ,\n"
+                               "và đi cùng ảnh khi bạn chép hoặc xoá. Ảnh đã có trong lưới thì giữ nguyên.")
+        f.addRow("Chụp RAW + JPG:", self.c_pair)
         self.k_prefix = QCheckBox("Khi xuất, thêm tên thư mục con vào tên file (CamA/DSC_0001 → CamA_DSC_0001.jpg)")
         self.k_prefix.setToolTip("Tránh 2 máy cùng tên file ghi đè nhau trong thư mục xuất")
         self.k_prefix.setChecked(bool(lc.get("export_prefix", True)))
@@ -621,12 +666,12 @@ class LiveIngestDialog(QDialog):
     def values(self):
         on, to = self.copy_row.value()
         return {"copy_on": on, "copy_to": to, "folder": self.e_dir.text().strip(), "subdirs": self.c_sub.currentData(),
-                "dup": self.c_dup.currentData(), "export_prefix": self.k_prefix.isChecked(),
+                "raw_jpg": self.c_pair.currentData(), "dup": self.c_dup.currentData(), "export_prefix": self.k_prefix.isChecked(),
                 "preset": self.c_preset.currentData()}
 
 
 class IngestDialog(QDialog):
-    """Chép ảnh JPG từ thẻ nhớ / thư mục nguồn sang thư mục làm việc (Incoming), như Ingest của PM.
+    """Chép ảnh (JPG, RAW) từ thẻ nhớ / thư mục nguồn sang thư mục làm việc (Incoming), như Ingest của PM.
     Chép ra file .part rồi đổi tên nên Live Ingest không đọc phải ảnh dở dang."""
 
     def __init__(self, main, dest=""):
@@ -724,10 +769,11 @@ class IngestDialog(QDialog):
         self.stop = False
         for root, _, fs in os.walk(src):
             for f in sorted(fs):
-                if f.lower().endswith((".jpg", ".jpeg")) and not f.startswith("."):
+                if f.lower().endswith(EXTS + (".xmp",)) and not f.startswith("."):
                     files.append(os.path.join(root, f))
+        files = with_photo(files)
         if not files:
-            self.status.setText("Không có ảnh JPG nào trong nguồn.")
+            self.status.setText("Không có ảnh JPG hay RAW nào trong nguồn.")
             return
         self.b_go.setEnabled(False)
         self.b_close.setText("Dừng")
@@ -742,22 +788,32 @@ class IngestDialog(QDialog):
         """dests[0] = thư mục làm việc; dests[1] (nếu có) = nơi giữ bản sao. Lỗi ở một nơi không làm hỏng nơi kia."""
         n_ok = n_skip = 0
         errs = []
-        for i, f in enumerate(files, 1):
+
+        def one(f):
             if self.stop:
-                break
-            sub = ""
+                return None
+            sub, src, res = "", f, []
             if by_date:
                 sub = time.strftime("%Y-%m-%d", time.localtime(read_meta(f).get("capture") or os.path.getmtime(f)))
             for k, d in enumerate(dests):
                 try:
-                    done, _out = copier.copy(f, os.path.join(d, sub) if sub else d, existing="both" if skip else "always",
-                                             before=guard if k else None)
-                    if k == 0:
-                        n_ok += done
-                        n_skip += not done
+                    done, out = copier.copy(src, os.path.join(d, sub) if sub else d, os.path.basename(f),
+                                            existing="both" if skip else "always", before=guard if k else None)
+                    res.append(done)
+                    src = out if done else f          # bản sao thứ hai chép từ ổ đích, không đọc thẻ nhớ thêm lần nữa
                 except OSError as e:
-                    errs.append(f"{'bản sao' if k else 'ảnh'} {os.path.basename(f)}: {e}")
-            self.sig.progress.emit(i, len(files), os.path.basename(f))
+                    res.append(f"{'bản sao' if k else 'ảnh'} {os.path.basename(f)}: {e}")
+            return res
+
+        # vài ảnh cùng lúc: thẻ nhớ đọc ảnh sau trong khi ổ đích đang ghi ảnh trước
+        with ThreadPoolExecutor(COPIES, thread_name_prefix="ingest") as ex:
+            for i, (f, res) in enumerate(zip(files, ex.map(one, files)), 1):
+                if res is None:                        # đã bấm Dừng
+                    continue
+                errs += [r for r in res if isinstance(r, str)]
+                n_ok += res[0] is True
+                n_skip += res[0] is False
+                self.sig.progress.emit(i, len(files), os.path.basename(f))
         self.sig.finished.emit(n_ok, n_skip, f"{len(errs)} lỗi, gần nhất: {errs[-1]}" if errs else "")
 
     def _progress(self, i, n, name):

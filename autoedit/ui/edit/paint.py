@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from autoedit.design import compose as cp
+from autoedit.engine import native
 from autoedit.design import inpaint
 
 PAINT_TOOLS = ("brush", "pencil", "eraser", "replace", "history", "clone", "heal", "spot", "bgeraser", "blurt", "sharpt",
@@ -189,6 +190,7 @@ class Stroke:
         self.rr = int(math.ceil(self.r))
         self.last = None
         self.box = None
+        self.fresh = None                  # phần vừa đổi từ lần take_dirty() trước
         self.carry = None                  # màu cọ đang kéo theo (Smudge)
         self.pick = None                   # màu mẫu dưới tâm cọ (Background Eraser, Color Replacement)
         self._k = None
@@ -332,15 +334,18 @@ class Stroke:
     def _update(self, X0, Y0, X1, Y1):
         s = (slice(Y0, Y1), slice(X0, X1))
         a = self.acc[s] * self.op
-        o = self._orig(X0, Y0, X1, Y1)
         t = self.tool
         if self.target == "mask":
+            o = self._orig(X0, Y0, X1, Y1)
             if t in EFFECT_TOOLS and t != "replace":
                 v = self._effect(X0, Y0, X1, Y1)[..., 0]
             else:
                 v = 0.0 if t == "eraser" else self.gray
             self.buf[s] = np.clip((o + (v - o) * a) * 255 + 0.5, 0, 255).astype(np.uint8)
             return
+        if self._native(s, t):
+            return
+        o = self._orig(X0, Y0, X1, Y1)
         oa = o[..., 3]
         A = a[..., None]
         if t in ("eraser", "bgeraser"):
@@ -378,6 +383,17 @@ class Stroke:
             P = np.dstack([o[..., :3] * oa[..., None] * (1 - sa[..., None]) + src[..., :3] * A, oa + sa - oa * sa])
         self._write(s, P)
 
+    def _native(self, s, t):
+        """Cọ thường và tẩy: để thư viện Rust làm. -> False: dùng bản numpy."""
+        lock = self.L.lock_alpha
+        if t in ("eraser", "bgeraser"):
+            kind, col = (3, self.bg) if lock else (2, self.bg)
+        elif t in ("brush", "pencil") and self.o.get("mode", "normal") in ("normal", "dissolve", "pass"):
+            kind, col = int(lock), self.color
+        else:
+            return False
+        return native.brush(self.orig[s], self.buf[s], self.acc[s], col, self.op, kind)
+
     def _write(self, s, P):
         self.buf[s] = np.clip(np.dstack([unpremul(P), P[..., 3]]) * 255 + 0.5, 0, 255).astype(np.uint8)
 
@@ -403,8 +419,19 @@ class Stroke:
         if box:
             self.box = box if self.box is None else (min(box[0], self.box[0]), min(box[1], self.box[1]),
                                                      max(box[2], self.box[2]), max(box[3], self.box[3]))
+            self.fresh = box if self.fresh is None else (min(box[0], self.fresh[0]), min(box[1], self.fresh[1]),
+                                                         max(box[2], self.fresh[2]), max(box[3], self.fresh[3]))
             self._update(*box)
             self.L.touch()
+
+    def take_dirty(self):
+        """Khung (toạ độ tài liệu) vừa bị nét này đổi kể từ lần hỏi trước, hoặc None."""
+        b, self.fresh = self.fresh, None
+        if b is None or self.target == "mask":
+            return b
+        c = [apply(self.L.M, x, y) for x in (b[0], b[2]) for y in (b[1], b[3])]
+        xs, ys = [q[0] for q in c], [q[1] for q in c]
+        return min(xs), min(ys), max(xs), max(ys)
 
     # ------------------------------------------------------------ kết thúc
     def _heal(self):

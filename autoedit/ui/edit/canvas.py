@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QWidget
 
 from autoedit.design import compose as cp
 from autoedit.ui.edit.paint import PAINT_TOOLS, SAMPLE_TOOLS, apply
-from autoedit.ui.edit.qtdraw import checker_pixmap, premul_to_qimage
+from autoedit.ui.edit.qtdraw import checker_pixmap, paste_premul, premul_to_qimage
 from autoedit.ui.edit.view_ops import RW, draw_aids, draw_rulers
 
 VIEW_MARGIN = 0.25     # lề dựng thêm quanh vùng đang xem (× cỡ vùng) để cuộn nhẹ không phải dựng lại
@@ -84,6 +84,13 @@ def frame_of(Ls, doc):
     return [x1 - x0, 0, x0, 0, y1 - y0, y0] if x1 - x0 > 1e-3 and y1 - y0 > 1e-3 else None
 
 
+def join(a, b):
+    """Khung bao của hai khung (x0, y0, x1, y1); None = rỗng."""
+    if a is None or b is None:
+        return a or b
+    return min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
+
+
 class TfSession:
     """Một lần biến đổi lớp (một hoặc nhiều lớp): giữ bản gốc, áp affine A (doc -> doc) lên bản gốc mỗi lần kéo."""
 
@@ -101,8 +108,20 @@ class TfSession:
                     Ls.append(Y)
         self.items = [(X, X.clone()) for X in Ls]
         self.ids = tuple(ids)
+        self.dirty = None           # vùng tài liệu bị đổi bởi lần set() gần nhất (chỗ cũ và chỗ mới của các lớp)
 
     def set(self, A):
+        self.dirty = self._bounds()
+        self._apply(A)
+        self.dirty = join(self.dirty, self._bounds())
+
+    def _bounds(self):
+        r = None
+        for L, _ in self.items:
+            r = join(r, L.bounds(self.m.doc))
+        return r
+
+    def _apply(self, A):
         self.A = A
         for L, s in self.items:
             L.M = list(s.M)
@@ -147,6 +166,7 @@ class PsCanvas(QWidget):
         self.qimg_off = (0, 0)          # gốc ảnh đã dựng (toạ độ tài liệu * qimg_scale)
         self.qimg_view = None           # vùng đã dựng (x, y, w, h) hoặc None = cả tài liệu
         self.qimg_fast = False
+        self._shown = None
         self.tool = "move"
         self.space = False
         self.drag = None
@@ -177,6 +197,8 @@ class PsCanvas(QWidget):
         self.rtimer.setInterval(0)
         self.rtimer.timeout.connect(self._render_now)
         self._fast = False
+        self._dirty = None          # vùng tài liệu cần vá ở lần dựng tới; None = dựng cả khung
+        self.ztimer = QTimer(self, singleShot=True, interval=140, timeout=self.request)     # ngừng lăn zoom mới dựng nét
         self.show_edges = True
 
     # ------------------------------------------------------------ hiển thị
@@ -195,8 +217,12 @@ class PsCanvas(QWidget):
         rs = min(rs, math.sqrt(cap / max(1, d.w * d.h)))
         return max(0.01, rs)
 
-    def request(self, fast=False):
-        self._fast = fast if not self.rtimer.isActive() else (self._fast and fast)
+    def request(self, fast=False, dirty=None):
+        """Hẹn dựng lại. dirty = (x0, y0, x1, y1) theo toạ độ tài liệu: chỉ chỗ đó thay đổi nên chỉ cần vá chỗ đó."""
+        if self.rtimer.isActive():                       # gộp với lần hẹn đang chờ
+            fast = self._fast and fast
+            dirty = join(self._dirty, dirty) if self._dirty and dirty else None
+        self._fast, self._dirty = fast, dirty
         self.rtimer.start()
 
     def _visible_doc(self, margin=0.0):
@@ -228,12 +254,55 @@ class PsCanvas(QWidget):
         n = self._live_split(d)
         if not n:
             return cp.render(d, rs, *photo, layers=self._before(d), **kw)
+        return cp.render(d, rs, *photo, layers=d.layers[:n], onto=self._lower(d, rs, view, n), **kw)
+
+    def _lower(self, d, rs, view, n):
+        """Ảnh đã dựng của các lớp từ thứ n trở xuống (nhớ lại tới khi chúng thay đổi)."""
+        photo = (self.m.photo, self.m.photo_k)
         low = d.layers[n:]
         key = (rs, view, d.w, d.h, frozenset(self.skip or ()), id(photo[0]), photo[1], cp.fingerprint(low))
         if self._under is None or self._under[0] != key:
             # giữ cả ảnh gốc và bản sao các lớp: mảng còn được giữ thì id trong khoá không bị cấp lại cho mảng khác
-            self._under = (key, cp.render(d, rs, *photo, layers=low, **kw), photo[0], [L.clone() for L in low])
-        return cp.render(d, rs, *photo, layers=d.layers[:n], onto=self._under[1], **kw)
+            self._under = (key, cp.render(d, rs, *photo, layers=low, view=view, skip=self.skip or None), photo[0],
+                           [L.clone() for L in low])
+        return self._under[1]
+
+    def _state(self, d, rs, view):
+        """Những gì ngoài nội dung lớp quyết định khung hình: khác đi thì không vá được, phải dựng cả khung."""
+        return rs, view, d.w, d.h, id(self.m.photo), self.m.photo_k, frozenset(self.skip or ())
+
+    def _patch(self, d, box):
+        """Chỉ dựng lại vùng `box` (toạ độ tài liệu) và ghi đè lên khung đang hiện. -> False nếu phải dựng cả khung."""
+        if self.qimg is None or self.compare or self.channel is not None or self.m.qm is not None or not cp.view_safe(d):
+            return False
+        rs, view, (ox, oy) = self.qimg_scale, self.qimg_view, self.qimg_off
+        if self._shown != self._state(d, rs, view) or not any(self._plan_render(f) == (rs, view) for f in (False, True)):
+            return False
+        H, W = self.last_canvas.shape[:2]
+        live = {L.id for L in self.m.picked()} | {self.m.active_id} | set(getattr((self.drag or {}).get("sess") or self.tf, "ids", ()))
+        reach = [(cp.fx_reach(L), any(x.id in live for x, _ in d.walk([L]))) for L in d.layers]
+        far = max((r for r, on in reach if on), default=0.0)             # bóng, viền... của lớp đang sửa lan ra ngoài chỗ sửa
+        x0, y0 = max(0, int(math.floor((box[0] - far) * rs)) - ox - 2), max(0, int(math.floor((box[1] - far) * rs)) - oy - 2)
+        x1, y1 = min(W, int(math.ceil((box[2] + far) * rs)) - ox + 2), min(H, int(math.ceil((box[3] + far) * rs)) - oy + 2)
+        if x1 <= x0 or y1 <= y0:
+            return True
+        p = int(math.ceil(max((r for r, _ in reach), default=0.0) * rs))      # dựng dư ra để hiệu ứng ở mép vùng vá vẫn đúng
+        X0, Y0, X1, Y1 = max(0, x0 - p), max(0, y0 - p), min(W, x1 + p), min(H, y1 + p)
+        if (X1 - X0) * (Y1 - Y0) > 0.7 * W * H:
+            return False
+        n = self._live_split(d)
+        img = cp.render(d, rs, self.m.photo, self.m.photo_k, skip=self.skip or None, view=(ox + X0, oy + Y0, X1 - X0, Y1 - Y0),
+                        layers=d.layers[:n] if n else None, keep=False,
+                        onto=self._lower(d, rs, view, n)[Y0:Y1, X0:X1] if n else None)[y0 - Y0:y1 - Y0, x0 - X0:x1 - X0]
+        self.last_canvas[y0:y1, x0:x1] = img
+        paste_premul(self.qimg, img, x0, y0)
+        k = self.zoom / rs
+        if self.drag is not None and self.drag["kind"] == "stroke":
+            self.update(QRectF(self.ox + (ox + x0) * k, self.oy + (oy + y0) * k, (x1 - x0) * k, (y1 - y0) * k)
+                        .toAlignedRect().adjusted(-2, -2, 2, 2))
+        else:                                           # đang kéo lớp: khung, đường bắt dính cũng đổi
+            self.update()
+        return True
 
     def _live_split(self, d):
         """Số lớp (danh sách ngoài cùng, từ trên xuống) tính tới hết lớp đang chọn; 0 = không tách: dựng một mạch."""
@@ -254,6 +323,9 @@ class PsCanvas(QWidget):
             self.qimg = None
             self.update()
             return
+        box, self._dirty = self._dirty, None
+        if box is not None and self._patch(d, box):
+            return
         rs, view = self._plan_render(self._fast)
         canvas = self._render_doc(d, rs, view)
         self.last_canvas = canvas
@@ -268,17 +340,22 @@ class PsCanvas(QWidget):
         self.qimg_off = view[:2] if view else (0, 0)
         self.qimg_view = view
         self.qimg_fast = self._fast
+        self._shown = self._state(d, rs, view)
         self.update()
 
     def _ensure_view(self, fast=False):
         """Sau khi cuộn / kéo khung nhìn: dựng lại nếu phần đang thấy ra ngoài vùng đã dựng."""
+        if not self._covers():
+            self.request(fast)
+
+    def _covers(self):
+        """Ảnh đang có đủ phủ phần tài liệu đang thấy không?"""
         if self.qimg_view is None or self.doc() is None:
-            return
+            return True
         s = self.qimg_scale
         vx, vy, vw, vh = self.qimg_view
         x0, y0, x1, y1 = self._visible_doc()
-        if x0 * s < vx - 1 or y0 * s < vy - 1 or x1 * s > vx + vw + 1 or y1 * s > vy + vh + 1:
-            self.request(fast)
+        return x0 * s >= vx - 1 and y0 * s >= vy - 1 and x1 * s <= vx + vw + 1 and y1 * s <= vy + vh + 1
 
     def set_message(self, msg):
         self.message = msg
@@ -307,7 +384,9 @@ class PsCanvas(QWidget):
         self.ox, self.oy = ax - dx * z, ay - dy * z
         self.fit = False
         self.m.zoom_changed(z)
-        self.request()
+        self._ensure_view(fast=True)       # phóng / thu ngay trên ảnh đang có, dừng tay mới dựng lại cho nét
+        self.ztimer.start()
+        self.update()
 
     def zoom_step(self, k, anchor=None):
         steps = [0.02, 0.03, 0.05, 0.0667, 0.0833, 0.125, 0.1667, 0.25, 0.333, 0.5, 0.667, 1, 1.5, 2, 3, 4, 5, 6, 8,
@@ -755,7 +834,7 @@ class PsCanvas(QWidget):
                     st.to(*self.last_pt)
                 st.to(x, y)
                 self.last_pt = (x, y)
-                self.request(fast=True)
+                self.request(fast=True, dirty=st.take_dirty())
             return
         if tool == "gradient":
             self.drag = {"kind": "gradient", "a": (x, y), "b": (x, y)}
@@ -843,7 +922,7 @@ class PsCanvas(QWidget):
                 sess = dr["sess"]
                 sess.set(cp.mat_mul(A, dr["A0"]))
                 self.m.tf_feedback(sess)
-                self.request(fast=True)
+                self.request(fast=True, dirty=sess.dirty)
         elif k in ("marquee", "ellipse", "shape", "crop_new"):
             a = dr["a"]
             if self.space and "at" in dr:     # giữ Space: dời cả khung đang vẽ
@@ -919,9 +998,13 @@ class PsCanvas(QWidget):
                 if dr["axis"] is None and math.hypot(x - p0[0], y - p0[1]) * self.zoom > 5:
                     dr["axis"] = "x" if abs(x - p0[0]) >= abs(y - p0[1]) else "y"
                 x, y = (x, p0[1]) if dr["axis"] == "x" else (p0[0], y) if dr["axis"] == "y" else p0
-            dr["st"].to(x, y)
+            st = dr["st"]
+            st.to(x, y)
             self.last_pt = (x, y)
-            self.request(fast=True)
+            box = st.take_dirty()
+            if box is not None:
+                self.request(fast=True, dirty=box)
+            self._hover_update(old)
         elif k == "gradient":
             if shift:
                 a = dr["a"]

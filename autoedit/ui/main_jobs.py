@@ -589,11 +589,13 @@ class JobsMixin:
             return
         shown = {id(self.proxy.index(r, 0).data(ItemRole)) for r in range(self.proxy.rowCount())}
         hidden = sum(id(it) not in shown for it in rej)
+        mates = {it.path: self.catalog.mates(it.path) for it in rej}      # RAW + JPG, .xmp: đi cùng ảnh
+        extra = sum(map(len, mates.values()))
         m = QMessageBox(win)
         m.setWindowTitle("Xoá ảnh bị loại")
         m.setIcon(QMessageBox.Warning)
         m.setText(f"Có {len(rej)} ảnh bị loại (cờ ✕)" + (f", trong đó {hidden} ảnh đang ẩn do bộ lọc hoặc stack" if hidden else "")
-                  + ". Bạn muốn xoá thế nào?")
+                  + (f". Kèm theo là {extra} file cùng tên (RAW / JPG / .xmp)" if extra else "") + ". Bạn muốn xoá thế nào?")
         m.setInformativeText("• Chuyển vào Thùng rác: xoá file khỏi thư mục, khôi phục được từ Thùng rác.\n"
                              "• Chỉ bỏ khỏi danh sách: file vẫn còn trên ổ, chỉ không hiện trong app nữa.")
         b_trash = m.addButton("Chuyển vào Thùng rác", QMessageBox.DestructiveRole)
@@ -616,21 +618,21 @@ class JobsMixin:
                 dlg.setValue(n)
                 if dlg.wasCanceled():                      # ảnh chưa tới lượt vẫn nguyên chỗ cũ
                     break
-                r = QFile.moveToTrash(it.path)
-                ok = r[0] if isinstance(r, tuple) else bool(r)
-                if not ok and os.path.exists(it.path):
-                    try:            # ổ không có Thùng rác (ổ mạng, USB...): chuyển vào thư mục dự phòng
-                        os.makedirs(spare, exist_ok=True)
-                        shutil.move(it.path, exporter.unique_path(os.path.join(spare, os.path.basename(it.path))))
-                        fallback.append(it)
-                        ok = True
-                    except OSError:
-                        ok = False
-                (done if ok or not os.path.exists(it.path) else failed).append(it)
+                for p in [it.path] + mates[it.path]:
+                    r = QFile.moveToTrash(p)
+                    ok = r[0] if isinstance(r, tuple) else bool(r)
+                    if not ok and os.path.exists(p):
+                        try:        # ổ không có Thùng rác (ổ mạng, USB...): chuyển vào thư mục dự phòng
+                            os.makedirs(spare, exist_ok=True)
+                            shutil.move(p, exporter.unique_path(os.path.join(spare, os.path.basename(p))))
+                            fallback.append(p)
+                        except OSError:
+                            break                          # ảnh không xoá được thì file đi kèm cũng để nguyên
+                (failed if os.path.exists(it.path) else done).append(it)
             dlg.close()
             if fallback:
                 QMessageBox.information(win, "Xoá ảnh bị loại",
-                                        f"{len(fallback)} ảnh nằm trên ổ không có Thùng rác nên được chuyển vào:\n"
+                                        f"{len(fallback)} file nằm trên ổ không có Thùng rác nên được chuyển vào:\n"
                                         f"{spare}\n(khôi phục: chép ngược ra thư mục ảnh).")
         else:
             done = rej
@@ -681,9 +683,13 @@ class JobsMixin:
         if not interactive and policy == "ask":
             policy = "overwrite"            # xuất tự động (tự xuất lại ảnh đã sửa): ghi đè như trước
         plan, taken, conflicts = [], set(), []
+        same = os.path.normcase
+        originals = {same(p) for p in self.catalog.by_path} if self.catalog else set()
         for i, it in enumerate(items):
             own = it.export_path if it.export_path and os.path.isfile(it.export_path) else None
             dst = own if (own and not interactive) else self.out_path(it, es, i, len(items))
+            if dst != own and os.path.exists(dst) and (same(dst) in originals or same(dst) in map(same, self.catalog.mates(it.path))):
+                dst = exporter.unique_path(dst, taken)      # không bao giờ đè lên ảnh gốc (kể cả JPG đi kèm RAW)
             # tự xuất lại (không hỏi) được ghi đè bản xuất cũ của chính ảnh; người dùng bấm xuất thì hỏi như LrC
             clash = dst in taken or (os.path.exists(dst) and (interactive or dst != own))
             plan.append([it, dst, clash])

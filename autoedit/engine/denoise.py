@@ -251,7 +251,7 @@ def estimate_array(img, side=1600):
 
 def estimate_file(path):
     from autoedit.engine import core
-    return estimate_array(np.asarray(core.fast_load(path)))
+    return estimate_array(core.load_u8(path))
 
 
 def smart_params(lum_est, col_est):

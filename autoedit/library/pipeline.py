@@ -12,6 +12,7 @@ from PIL import Image
 
 from autoedit.engine import accel, autocrop, colorprofile, core, develop, devlocal, flicker, retouch, smartdn, watermark
 from autoedit.engine import icc as icc_lib
+from autoedit.engine import raw as rawlib
 from autoedit.library import cull, exporter, iptc
 from autoedit.ai import faceai, people
 
@@ -32,9 +33,28 @@ def worker_init():
         pass
 
 
+class _Source:
+    """Ảnh ở nhiều cỡ cho một lượt phân tích: file chỉ đọc một lần (ổ mạng), hai cỡ cùng ra một bản giải mã thì dùng chung."""
+
+    def __init__(self, path):
+        self.path, self.raw, self.u8, self.out, self.data = path, rawlib.is_raw(path), {}, {}, None
+        if not self.raw:
+            with open(path, "rb") as f:
+                self.data = f.read()
+
+    def __call__(self, side):
+        if side not in self.out:
+            size = side if self.raw else core.open_small(io.BytesIO(self.data), side).size
+            if size not in self.u8:
+                self.u8 = {size: core.load_u8(self.path, side, self.data)}
+            self.out[side] = core.to_float(self.u8[size], side)
+        return self.out[side]
+
+
 def analyze_job(path, cfg):
     t0 = time.time()
-    rgb = core.load_rgb(path, ANALYZE_SIDE)
+    src = _Source(path)
+    rgb = src(ANALYZE_SIDE)
     try:
         dets = people.detect(rgb)          # chạy mô hình người một lần, dùng chung cho crop và lọc
     except Exception:  # noqa: BLE001  (thiếu/hỏng mô hình -> crop dùng HOG, lọc không dùng người)
@@ -46,10 +66,10 @@ def analyze_job(path, cfg):
     fa = None
     if faceai.eyes_available():
         try:
-            fa = faceai.analyze(rgb, path, hires_loader=lambda: core.load_rgb(path, 4000))
+            fa = faceai.analyze(rgb, path, hires_loader=lambda: src(4000))
         except Exception:  # noqa: BLE001  (lỗi mô hình mặt -> lọc như trước, không chấm mắt)
             fa = None
-    a = cull.analyze(rgb, faces, box, pp, path, fa=fa)
+    a = cull.analyze(rgb, faces, box, pp, load=src, fa=fa)
     ok, reason = cull.verdict(a, cfg["cull"])
     return {
         "analysis": a,
@@ -116,9 +136,9 @@ def before_color(rgb, edit):
     return devlocal.apply_redeye(rgb, develop.get(edit, "redeye"))
 
 
-def load(path, side, edit):
-    """Ảnh nền cỡ nhỏ của preview, đã áp Smart Denoise nếu ảnh đã chạy xong."""
-    return smartdn.apply(core.load_rgb(path, side), path, develop.effective(edit))
+def load(path, side, edit, light=False):
+    """Ảnh nền cỡ nhỏ của preview, đã áp Smart Denoise nếu ảnh đã chạy xong. light: ảnh RAW thì lấy JPG nhúng cho nhanh."""
+    return smartdn.apply(core.load_rgb(path, side, develop=not light), path, develop.effective(edit))
 
 
 def base_auto(rgb, auto, target, cfg, cam=None, edit=None):
@@ -154,12 +174,12 @@ def _export_image(job, side=None):
     es = exporter.settings(job.get("export"), cfg.get("output"))
     crop = job.get("crop")
     if side:
-        with Image.open(job["src"]) as im:
+        with rawlib.header(job["src"]) as im:
             icc, exif, (w, h) = im.info.get("icc_profile"), None, im.size
             w, h = (h, w) if im.getexif().get(0x0112, 1) >= 5 else (w, h)
-        rgb = core.load_rgb(job["src"], min(max(w, h), round(1.3 * side / min(crop[2:]))) if crop else side)
+        rgb = core.load_rgb(job["src"], min(max(w, h), round(1.3 * side / min(crop[2:]))) if crop else side, develop=True)
     else:
-        rgb, exif, icc = core.load_image(job["src"])
+        rgb, exif, icc = core.load_image(job["src"], headroom=True)
         h, w = rgb.shape[:2]
     rgb = smartdn.apply(rgb, job["src"], develop.effective(job.get("edit")), compute=not side,
                         gpu=cfg["app"].get("ai_gpu", True))

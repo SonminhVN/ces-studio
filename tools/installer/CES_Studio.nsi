@@ -252,13 +252,14 @@ Section "${APPNAME} (bắt buộc)" SecApp
   ; dữ liệu người dùng: chỉ thêm file chưa có, không ghi đè
   SetOverwrite off
   File "${ROOT}\config.json"
-  SetOutPath "$INSTDIR\ref"
-  File /r "${ROOT}\ref\*.*"
   SetOutPath "$INSTDIR\logo"
   File /r "${ROOT}\logo\*.*"
   SetOverwrite on
   CreateDirectory "$INSTDIR\presets"
   SetOutPath "$INSTDIR"
+  ; ảnh mẫu màu của bản cũ: app không dùng nữa. Ảnh do người dùng tự thêm vào ref\ thì để yên
+  Delete "$INSTDIR\ref\ref_mau.jpg"
+  RMDir "$INSTDIR\ref"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
   FileOpen $1 "$INSTDIR\install_info.json" w

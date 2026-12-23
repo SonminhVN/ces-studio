@@ -121,6 +121,84 @@ def dev_css(root="#devRoot"):
 """
 
 
+# tab Culling: mặt phẳng, không vát, không viền đen. Màu nhấn chỉ dùng cho thứ đang bật và nút chính; xám trung tính để không
+# làm lệch mắt khi xem màu ảnh
+ACCENT = "#3584e4"
+ACCENT_HI = "#4d97f0"
+CTL, CTL_HI = "#393939", "#464646"
+WELL = "#1a1a1a"           # rãnh, ô nhập
+
+
+def flat_css(root):
+    """Lớp hiện đại phủ lên dev_css: nút phẳng, thanh kéo tròn có phần đã kéo sáng màu, ô tích xanh, công tắc gạt."""
+    return dev_css(root) + f"""
+{root} {{ background:#1c1c1c; }}
+{root} QPushButton {{ background:{CTL}; color:#e4e4e4; border:1px solid transparent; border-radius:6px; padding:3px 8px;
+  min-height:18px; }}
+{root} QPushButton:hover {{ background:{CTL_HI}; color:#ffffff; }}
+{root} QPushButton:pressed {{ background:#2e2e2e; }}
+{root} QPushButton:focus {{ border-color:{ACCENT}; }}
+{root} QPushButton:checked {{ background:{ACCENT}; color:#ffffff; border-color:transparent; }}
+{root} QPushButton:checked:hover {{ background:{ACCENT_HI}; }}
+{root} QPushButton:disabled {{ background:#2b2b2b; color:#6a6a6a; border-color:transparent; }}
+{root} QPushButton#primary {{ background:{ACCENT}; color:#ffffff; font-weight:600; }}
+{root} QPushButton#primary:hover {{ background:{ACCENT_HI}; }}
+{root} QPushButton#primary:pressed {{ background:#2a6cbd; }}
+
+{root} QComboBox {{ background:{CTL}; color:#e0e0e0; border:1px solid transparent; border-radius:6px; padding:2px 17px 2px 8px;
+  min-height:18px; }}
+{root} QComboBox:hover {{ background:{CTL_HI}; border-color:transparent; }}
+{root} QComboBox:on, {root} QComboBox:focus {{ background:{CTL}; border-color:{ACCENT}; }}
+{root} QComboBox:disabled {{ background:#2b2b2b; color:#6a6a6a; }}
+{root} QComboBox::drop-down {{ width:18px; }}
+{root} QComboBox::down-arrow {{ image:url("{_u('chev.png')}"); width:12px; height:12px; }}
+{root} QComboBox::down-arrow:hover {{ image:url("{_u('chev_hover.png')}"); }}
+{root} QComboBox QAbstractItemView {{ background:#2c2c2c; border:1px solid #3e3e3e; padding:4px;
+  selection-background-color:{ACCENT}; selection-color:#ffffff; }}
+
+{root} QLineEdit, {root} QSpinBox, {root} QDoubleSpinBox {{ background:{WELL}; color:#e4e4e4; border:1px solid #3a3a3a;
+  border-radius:6px; padding:2px 6px; min-height:16px; selection-background-color:{ACCENT}; }}
+{root} QLineEdit:hover, {root} QSpinBox:hover, {root} QDoubleSpinBox:hover {{ border-color:#555555; }}
+{root} QLineEdit:focus, {root} QSpinBox:focus, {root} QDoubleSpinBox:focus {{ border-color:{ACCENT}; }}
+{root} QLineEdit:disabled, {root} QSpinBox:disabled, {root} QDoubleSpinBox:disabled {{ color:#6a6a6a; border-color:#2e2e2e; }}
+
+{root} QCheckBox {{ color:#d2d2d2; spacing:7px; }}
+{root} QCheckBox:hover {{ color:#ffffff; }}
+{root} QCheckBox::indicator, {root} QListWidget::indicator {{ width:14px; height:14px; border:1px solid #6a6a6a; border-radius:4px;
+  background:{WELL}; }}
+{root} QCheckBox::indicator:hover {{ border-color:#a8a8a8; }}
+{root} QCheckBox::indicator:checked, {root} QListWidget::indicator:checked {{ background:{ACCENT}; border-color:{ACCENT};
+  image:url("{_u('tick.png')}"); }}
+{root} QCheckBox::indicator:checked:hover {{ background:{ACCENT_HI}; border-color:{ACCENT_HI}; }}
+{root} QCheckBox:disabled {{ color:#686868; }}
+{root} QCheckBox::indicator:disabled {{ border-color:#3e3e3e; background:#262626; }}
+{root} QCheckBox::indicator:checked:disabled {{ background:#34465c; border-color:#34465c; }}
+{root} QCheckBox#switch::indicator {{ width:26px; height:14px; border:none; background:transparent; image:url("{_u('switch_off.png')}"); }}
+{root} QCheckBox#switch::indicator:checked {{ background:transparent; image:url("{_u('switch_on.png')}"); }}
+{root} QCheckBox#switch::indicator:disabled {{ background:transparent; image:url("{_u('switch_off_dis.png')}"); }}
+{root} QCheckBox#switch::indicator:checked:disabled {{ background:transparent; image:url("{_u('switch_on_dis.png')}"); }}
+
+{root} QSlider {{ min-height:18px; background:transparent; }}
+{root} QSlider::groove:horizontal {{ height:3px; border-radius:1px; background:#474747; }}
+{root} QSlider::sub-page:horizontal {{ height:3px; border-radius:1px; background:{ACCENT}; }}
+{root} QSlider::handle:horizontal {{ width:12px; height:12px; margin:-5px 0; border-radius:6px; background:#ededed; }}
+{root} QSlider::handle:horizontal:hover {{ background:#ffffff; }}
+
+{root} QToolButton {{ border-radius:6px; }}
+{root} QToolButton:hover {{ background:{CTL}; }}
+{root} QToolButton:checked {{ background:{CTL}; color:#ffffff; border-color:transparent; }}
+{root} QToolButton:checked:hover {{ background:{CTL_HI}; }}
+{root} QListWidget::item:selected, {root} QTreeWidget::item:selected {{ background:{ACCENT}; }}
+{root} QScrollBar::handle:vertical, {root} QScrollBar::handle:horizontal {{ background:#4a4a4a; }}
+{root} QScrollBar::handle:vertical:hover, {root} QScrollBar::handle:horizontal:hover {{ background:#6a6a6a; }}
+{root} QSplitter::handle {{ background:#121212; }}
+{root} QSplitter::handle:hover {{ background:{ACCENT}; }}
+{root} QMenu {{ background:#2c2c2c; border:1px solid #3e3e3e; border-radius:6px; padding:4px; }}
+{root} QMenu::item {{ border-radius:4px; padding:5px 18px; }}
+{root} QMenu::item:selected {{ background:{ACCENT}; }}
+"""
+
+
 def triangle_pixmap(open_, size=9, color="#9a9a9a"):
     """Tam giác đầu panel: ▼ mở, ◀ đóng (vẽ mịn thay cho ký tự)."""
     pm = QPixmap(size * 2, size * 2)

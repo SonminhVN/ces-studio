@@ -12,9 +12,8 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from PIL import Image
 
-from autoedit.engine import core
+from autoedit.engine import core, raw
 
 
 class MergeError(Exception):
@@ -129,7 +128,7 @@ def crop_valid(rgb, bgr_u8=None):
 def exposure_bias(path):
     """Bù sáng EXIF (EV) của ảnh, None nếu không có."""
     try:
-        with Image.open(path) as im:
+        with raw.header(path) as im:
             v = im.getexif().get_ifd(0x8769).get(0x9204)
         return None if v is None else round(float(v), 2)
     except Exception:  # noqa: BLE001

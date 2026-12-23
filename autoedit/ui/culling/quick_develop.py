@@ -11,15 +11,15 @@ from autoedit.engine import colormatch, core, develop as dv
 from autoedit.library import pipeline
 from autoedit.engine.develop import TONE_KEYS
 from autoedit.engine.ai_tone import auto_tone
+from autoedit.ui.common.icons import icon
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.smartdn_ui import SmartBox
 
 QD_CSS = """
-#quickDev QPushButton#qdStep { min-width:24px; max-width:28px; padding:1px 0px; font-size:11px; }
+#quickDev QPushButton#qdStep { min-width:26px; max-width:30px; padding:1px 0px; min-height:16px; font-size:12px; border-radius:5px; }
 #quickDev QComboBox { min-width:90px; combobox-popup:0; }
-#quickDev { background:#282828; }
-#quickDev QToolButton#qdArrow { border:none; background:transparent; color:#9a9a9a; font-size:11px; }
-#quickDev QToolButton#qdArrow:hover { color:#ffffff; }
+#quickDev { background:#242424; }
+#quickDev QToolButton#qdArrow { border:none; background:transparent; padding:0; }
 #quickDev QLabel { color:#c4c4c4; }
 #quickDev QLabel#qdName { color:#c8c8c8; }
 #quickDev QLabel#qdSub { color:#8a8a8a; }
@@ -43,7 +43,7 @@ STEPS = {
 # cân bằng trắng: (nhãn, temp, tint) tương đối so với lúc chụp (ảnh JPG)
 WB_PRESETS = [
     ("asshot", "Như lúc chụp", 0, 0),
-    ("auto", "Auto (theo ảnh mẫu)", None, None),
+    ("auto", "Auto (theo đích màu)", None, None),
     ("cloudy", "Trời mây", 10, 2),
     ("shade", "Bóng râm", 18, 4),
     ("tungsten", "Đèn sợi đốt", -35, 0),
@@ -92,13 +92,13 @@ class QuickDevelop(QWidget):
         self.batches = {}                 # lô Auto đang tính: id -> {left, items, err, label, kind, btn}
         self.batch_id = 0
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
-        lay.setSpacing(3)
+        lay.setContentsMargins(10, 8, 8, 8)
+        lay.setSpacing(4)
 
         g = QGridLayout()
         g.setContentsMargins(0, 0, 0, 0)
         g.setHorizontalSpacing(4)
-        g.setVerticalSpacing(3)
+        g.setVerticalSpacing(5)
         r = 0
         if scope_combo:
             g.addWidget(self._name("Áp cho"), r, 0)
@@ -124,7 +124,7 @@ class QuickDevelop(QWidget):
         self.a_wb = self._arrow(g, r, lambda: self._expand("wb"))
         r += 1
         g.addWidget(self._name("Tone Control"), r, 0)
-        self.b_auto = QPushButton("✨ AI Auto")
+        self.b_auto = QPushButton(icon("spark", 16, "#8fbcf5"), "AI Auto")
         self.b_auto.setToolTip("AI Auto Tone cho từng ảnh: đo sáng toàn khung, rồi tới khuôn mặt, và tự đặt Exposure, "
                                "Contrast, Highlights, Shadows, Whites, Blacks (sửa lại được ở tab Develop)")
         self.b_auto.clicked.connect(self.auto_tone)
@@ -166,12 +166,14 @@ class QuickDevelop(QWidget):
         lay.addWidget(self.tone_box)
 
         self.smart = SmartBox(main, self.items, self._first, self._smart_write, label_w=80)
+        for row in self.smart.rows.values():
+            row.sl.flat = True
         lay.addSpacing(4)
         lay.addWidget(self.smart)
         lay.addSpacing(4)
 
         h = QHBoxLayout()
-        self.b_undo = QPushButton("↶ Hoàn tác")
+        self.b_undo = QPushButton(icon("undo", 16, "#d0d0d0"), "Hoàn tác")
         self.b_undo.setToolTip("Hoàn tác lần áp Quick Develop gần nhất")
         self.b_undo.clicked.connect(self.undo)
         self.b_undo.setEnabled(False)
@@ -249,8 +251,8 @@ class QuickDevelop(QWidget):
 
     def _apply_expand(self):
         self.wb_box.setVisible(self.wb_open)
-        self.a_wb.setText("▼" if self.wb_open else "◀")
-        self.a_tone.setText("▼" if self.tone_open else "◀")
+        for b, on in ((self.a_wb, self.wb_open), (self.a_tone, self.tone_open)):
+            b.setIcon(icon("chev_d" if on else "chev_r", 14, "#9a9a9a"))
         show = set(TONE_FULL + ["saturation"]) if self.tone_open else set(TONE_BASIC)
         for g, r in self.gap_rows:
             g.setRowMinimumHeight(r, 24 if self.tone_open else 0)
@@ -406,7 +408,7 @@ class QuickDevelop(QWidget):
         self._run("mix", self.items(), "Color Mixer Auto", manual=True)
 
     def run_tone(self, items, label="AI Auto Tone", manual=False):
-        """AI Auto Tone (nút ✨ AI Auto, hoặc ảnh mới của Live Ingest)."""
+        """AI Auto Tone (nút AI Auto, hoặc ảnh mới của Live Ingest)."""
         self._run("tone", items, label, manual)
 
     def _run(self, kind, items, label, manual):

@@ -227,17 +227,17 @@ def _faces(faces, people):
     return out
 
 
-def face_scores(rgb, faces, path=None):
-    """Điểm nét của từng mặt -> [(x, y, w, h, điểm hoặc None)]. Mặt nhỏ đo lại trên bản 3000px."""
+def face_scores(rgb, faces, load=None):
+    """Điểm nét của từng mặt -> [(x, y, w, h, điểm hoặc None)]. Mặt nhỏ đo lại trên bản 3000px (load(cạnh dài) -> rgb)."""
     H = rgb.shape[0]
     hi = None
     res = []
     for f in faces:
         img = rgb
-        if f[3] * H < FACE_MIN_PX and path:
+        if f[3] * H < FACE_MIN_PX and load:
             if hi is None:
                 try:
-                    hi = core.load_rgb(path, HIRES_SIDE)
+                    hi = load(HIRES_SIDE)
                 except Exception:  # noqa: BLE001
                     hi = rgb
             img = hi
@@ -266,13 +266,13 @@ def subject_region(people, subject):
     return (0.2, 0.2, 0.6, 0.6)
 
 
-def analyze(rgb, faces_small=None, subject=None, people=None, path=None, fa=None):
+def analyze(rgb, faces_small=None, subject=None, people=None, load=None, fa=None):
     """Trả về dict điểm số. faces_small: mặt Haar chuẩn hoá (x, y, w, h); subject: (x0, y0, x1, y1);
-    people: kết quả people.analyze_people; path: để đo mặt nhỏ trên bản giải mã lớn hơn;
+    people: kết quả people.analyze_people; load(cạnh dài) -> rgb: để đo mặt nhỏ trên bản lớn hơn;
     fa: kết quả faceai.analyze (AI: độ mở mắt, nụ cười) hoặc None."""
     small = core.resize_long(rgb, SIZE)
     faces = _faces(faces_small, people)
-    fq = face_scores(rgb, faces, path)
+    fq = face_scores(rgb, faces, load)
     judged = [f for f in fq if f[4] is not None]
     main = max(judged, key=lambda f: f[2] * f[3]) if judged else None
     subj = sharp_score(_gray(_crop(rgb, subject_region(people, subject))))

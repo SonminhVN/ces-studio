@@ -5,20 +5,17 @@ luồng nền liệt kê, đọc EXIF (nhiều file cùng lúc) rồi gửi từ
 lọc được tới đó."""
 from __future__ import annotations
 
-import itertools
 import os
 import queue
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from autoedit.library.catalog import Catalog, read_meta_st
+from autoedit.library.catalog import READERS, Catalog, read_metas
 
 CHUNK = 48             # số ảnh mỗi gói gửi về giao diện
 STEP = 200             # mỗi lần thêm vào lưới nhiều nhất chừng này ảnh (khoảng 0,1 giây)
-READERS = 12           # số file đọc EXIF cùng lúc (ổ mạng: phần lớn thời gian là chờ)
 WAIT = .35             # thư mục nhỏ đọc xong trong chừng này giây thì mở luôn một lần, không hiện dần
 
 
@@ -81,7 +78,7 @@ class FolderMixin:
             if gen != self._fgen:
                 return
             try:
-                cat = Catalog(folder)
+                cat = Catalog(folder, self.live_cfg().get("raw_jpg", "raw"))
                 new = cat.scan(exclude_dirs=[out], recursive=recursive)
             except Exception as e:  # noqa: BLE001  (ổ mạng rớt giữa chừng: báo, app vẫn chạy)
                 self._send(gen, "fail", f"Không đọc được thư mục {folder}: {e}")
@@ -105,26 +102,15 @@ class FolderMixin:
 
     def _read(self, gen, paths, kind):
         """Đọc EXIF song song, gửi từng gói theo đúng thứ tự đường dẫn."""
-        if not paths:
-            return
-        t = time.perf_counter()
-        first = [read_meta_st(p) for p in paths[:8]]
-        # ổ mạng: phần lớn là chờ, đọc nhiều file cùng lúc; ổ nhanh: 2 luồng là đủ, nhiều hơn chỉ giành lượt của giao diện
-        slow = time.perf_counter() - t > .006 * len(first)
-        with ThreadPoolExecutor(READERS if slow else 2, thread_name_prefix="exif") as ex:
-            for i in range(0, len(paths), CHUNK * 4):
-                if gen != self._fgen:
-                    return
-                part, buf = paths[i:i + CHUNK * 4], []
-                done = first if i == 0 else []
-                for p, m in zip(part, itertools.chain(done, ex.map(read_meta_st, part[len(done):]))):
-                    if m is not None:                  # None: file biến mất giữa chừng
-                        buf.append((p, m))
-                    if len(buf) >= CHUNK:
-                        self._send(gen, kind, buf)
-                        buf = []
-                if buf:
-                    self._send(gen, kind, buf)
+        threads = 2
+        for i in range(0, len(paths), CHUNK):
+            if gen != self._fgen:
+                return
+            part, t = paths[i:i + CHUNK], time.perf_counter()
+            metas = read_metas(part, threads)
+            # ổ mạng: phần lớn là chờ, đọc nhiều file cùng lúc; ổ nhanh: 2 luồng là đủ, nhiều hơn chỉ giành lượt của giao diện
+            threads = READERS if time.perf_counter() - t > .003 * len(part) else 2
+            self._send(gen, kind, [(p, m) for p, m in zip(part, metas) if m is not None])      # None: file biến mất giữa chừng
 
     def _drain(self):
         """Nhận gói ở luồng giao diện, mỗi lượt tối đa ~25 ms để chuột và cuộn vẫn mượt."""
@@ -221,6 +207,9 @@ class FolderMixin:
         if items:
             with self.hold_view():                     # không đổi ảnh đang chọn, không cuộn
                 self.model.append(items)
+            gone, cat.replaced = cat.replaced, []
+            if gone:                                   # RAW vừa tới thay chỗ tấm JPG cùng tên
+                self.remove_items(gone)
             if self.live_cfg().get("subdirs") == "tabs":
                 self.refresh_sess_tabs()
             for it in items:
@@ -229,7 +218,7 @@ class FolderMixin:
 
     def ingest(self, paths, metas=None):
         """Thêm vài ảnh ngay (kết quả ghép ảnh, ảnh Live Ingest vừa chép xong)."""
-        metas = metas or [(p, m) for p in paths if (m := read_meta_st(p)) is not None]
+        metas = metas or [(p, m) for p, m in zip(paths, read_metas(paths)) if m is not None]
         if not metas or not self.catalog:
             return []
         items = self.add_photos(metas)
@@ -266,14 +255,14 @@ class FolderMixin:
                 cands = cat.scan(exclude_dirs=[out], recursive=lc.get("subdirs") != "top", changed=changed)
             except (OSError, RuntimeError):            # ổ mạng rớt / catalog vừa đổi: đợi lần quét sau
                 return
-            chg = [(p, m) for p in changed or [] if settled("chg|" + p, p) and (m := read_meta_st(p)) is not None]
+            chg = [p for p in changed or [] if settled("chg|" + p, p)]
+            chg = [(p, m) for p, m in zip(chg, read_metas(chg)) if m is not None]
             ready = [p for p in cands if settled(p, p)]
             if chg:
                 self._send(gen, "poll", [], chg)
-            with ThreadPoolExecutor(READERS) as ex:
-                for i in range(0, len(ready), CHUNK):
-                    ms = [(p, m) for p, m in zip(ready[i:i + CHUNK], ex.map(read_meta_st, ready[i:i + CHUNK])) if m is not None]
-                    self._send(gen, "poll", ms, [])
+            for i in range(0, len(ready), CHUNK):
+                part = ready[i:i + CHUNK]
+                self._send(gen, "poll", [(p, m) for p, m in zip(part, read_metas(part)) if m is not None], [])
         self._poll_thread = threading.Thread(target=work, daemon=True, name="live-ingest")
         self._poll_thread.start()
 

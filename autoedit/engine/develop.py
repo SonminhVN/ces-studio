@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 from autoedit.engine import accel, colorlut, denoise
+from autoedit.engine import raw as rawlib
 from autoedit.engine.core import linear_to_srgb, lut16, srgb_to_linear      # noqa: F401  (dùng chung, các module khác gọi dv.*)
 
 COLORS8 = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"]
@@ -503,8 +504,9 @@ def apply_global(rgb, s, nr_scale=1.0, view=None):
     """Các điều chỉnh toàn ảnh (trước crop). nr_scale = độ phân giải hiện tại / độ phân giải gốc.
     view (region.View): rgb chỉ là một vùng của ảnh; cạnh dài và mức sáng nền lấy theo cả ảnh."""
     s = s or {}
+    hdr = rawlib.over(rgb)                       # ảnh RAW: còn dữ liệu vùng sáng ngoài khung
     if not is_edited(s):
-        return rgb
+        return np.minimum(rgb, 1) if hdr else rgb
     h, w = rgb.shape[:2]
     long = view.long if view else max(h, w)
     rgb = rgb.astype(np.float32, copy=True)
@@ -512,9 +514,10 @@ def apply_global(rgb, s, nr_scale=1.0, view=None):
     # 1) WB + Exposure + Dehaze (không gian tuyến tính)
     temp, tint, ev, dh = get(s, "temp"), get(s, "tint"), get(s, "exposure"), get(s, "dehaze") / 100.0
     calm = calibration_matrix(s)
-    if temp or tint or ev or dh or calm is not None:
+    pull = max(0.0, -get(s, "highlights") / 100.0) if hdr else 0.0
+    if temp or tint or ev or dh or calm is not None or pull:
         gains = wb_gains(temp, tint) * (2.0 ** ev)
-        lin = lut_apply(rgb, _LIN)
+        lin = rawlib.to_linear(rgb) if hdr else lut_apply(rgb, _LIN)
         if calm is not None:
             lin = cv2.transform(lin, calm)
         lin = lin * gains
@@ -530,6 +533,8 @@ def apply_global(rgb, s, nr_scale=1.0, view=None):
         elif dh < 0:
             A = 0.75
             lin = lin * (1 + dh * 0.55) - dh * 0.55 * A
+        if pull:
+            lin = rawlib.recover(lin, pull)
         rgb = linear_to_srgb(np.maximum(lin, 0))
     rgb = _profile_look(rgb, get(s, "profile"), get(s, "profile_amount") / 100.0)
 

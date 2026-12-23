@@ -12,13 +12,13 @@ from PySide6.QtCore import QThreadPool, Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QMenu, QMessageBox,
                                QPushButton, QSpinBox, QToolButton)
 
-from autoedit.engine import colormatch, core, develop as dv
+from autoedit.engine import colormatch, core, develop as dv, raw
 from autoedit.library import pipeline
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.widgets import cap_label
 
 HSL_NAMES = {"hue": "Hue", "sat": "Saturation", "lum": "Luminance"}      # ba mục của Color Mixer
-IMG_EXT = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp")
+IMG_EXT = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp") + raw.EXTS
 
 
 def _crop_rgb(rgb, crop):
@@ -133,7 +133,7 @@ class ColorMatchMixin:
     def _match_new(self, how):
         if how == "files":
             paths, _ = QFileDialog.getOpenFileNames(self, "Chọn các ảnh mẫu có màu bạn ưng ý", "",
-                                                    "Ảnh (*.jpg *.jpeg *.png *.tif *.tiff *.webp)")
+                                                    "Ảnh (" + " ".join("*" + e for e in IMG_EXT) + ")")
         elif how == "folder":
             d = QFileDialog.getExistingDirectory(self, "Chọn thư mục ảnh mẫu")
             paths = sorted(os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(IMG_EXT)) if d else []

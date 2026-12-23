@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
                                QRadioButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from autoedit.engine import colorprofile as cp
-from autoedit.engine import core
+from autoedit.engine import core, raw
 from autoedit.ui.common.widgets import rgb_to_qimage
 
 KINDS = [("color", "Màu chuẩn", QColor(255, 214, 0)),
@@ -396,7 +396,7 @@ class PresetDialog(QDialog):
         self.b_use = QPushButton("✔ Dùng preset này cho Auto màu")
         self.b_use.clicked.connect(self.use)
         right.addWidget(self.b_use)
-        b_ref = QPushButton("Dùng ảnh mẫu (ref) như cũ")
+        b_ref = QPushButton("Dùng màu mặc định")
         b_ref.clicked.connect(lambda: (self.main.set_preset(""), self.reload()))
         right.addWidget(b_ref)
         b_close = QPushButton("Đóng")
@@ -471,7 +471,7 @@ class PresetDialog(QDialog):
         self._create(it.path)
 
     def new_from_file(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Chọn ảnh có màu ưng ý", "", "Ảnh JPG (*.jpg *.jpeg *.JPG *.JPEG)")
+        p, _ = QFileDialog.getOpenFileName(self, "Chọn ảnh có màu ưng ý", "", raw.file_filter())
         if p:
             self._create(p)
 
@@ -483,7 +483,7 @@ class PresetDialog(QDialog):
         src = pr.get("source_path")
         if not src or not os.path.exists(src):
             QMessageBox.information(self, "Preset", "Không tìm thấy ảnh gốc của preset này nữa, hãy chọn lại ảnh.")
-            src, _ = QFileDialog.getOpenFileName(self, "Chọn ảnh gốc", "", "Ảnh JPG (*.jpg *.jpeg *.JPG *.JPEG)")
+            src, _ = QFileDialog.getOpenFileName(self, "Chọn ảnh gốc", "", raw.file_filter())
             if not src:
                 return
         self._create(src, pr)

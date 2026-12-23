@@ -22,3 +22,7 @@ config.local.json
 *.CR3
 *.ARW
 *.NEF
+
+# phần Rust: biên dịch bằng tools/build_native.py
+native/target/
+autoedit/native/

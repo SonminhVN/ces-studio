@@ -221,9 +221,8 @@ def chapters(m):
              "text": "Chỉnh riêng từng màu. <b>Hue</b> đổi sắc, <b>Saturation</b> đậm nhạt, <b>Luminance</b> sáng tối.", "items": [
                  ("Auto", "Tự kéo da, cỏ, trời về màu tự nhiên bằng các thanh ở đây. Cân bằng trắng giữ nguyên.",
                   lambda: dt.b_mix_auto, lambda: (shot(m, "warm"), dt.auto_mixer())),
-                 ("Auto từng mục", "Mỗi mục Hue, Saturation, Luminance có nút <b>Auto</b> và <b>Reset</b> riêng: chỉ đổi mục đó, hai mục kia giữ nguyên.",
-                  lambda: dt.b_hsl_auto["hue", "hue"], lambda: (shot(m, "warm"), dt.auto_mixer(("hue",)))),
-                 ("Kéo trên ảnh", "Bật nút tròn rồi kéo lên xuống trên một màu trong ảnh, không cần nhớ tên màu.", lambda: dt.b_tat_mix),
+                 ("Kéo trên ảnh", "Mỗi mục Hue, Saturation, Luminance có nút tròn riêng. Bấm nút, đặt chuột lên một màu trong ảnh rồi kéo lên xuống, "
+                  "app tự tìm đúng thanh màu.", lambda: dt.b_hsl_tat["hue", "hue"]),
                  ("Color", "Cách xem gom ba thanh của một màu vào một chỗ.", lambda: by_text(dt.seg_mixmode, "Color")),
                  ("B&W", "Khi ảnh ở chế độ đen trắng: mỗi thanh quyết định màu đó thành xám sáng hay xám tối.", lambda: by_text(dt.seg_mixmode, "B&W"))]},
             {"title": "Hue: đổi sắc", "target": lambda: dt.rows["hue_red"], "also": pv,
@@ -259,7 +258,7 @@ def chapters(m):
                  ("Masking", "Chỉ làm nét ở cạnh, chừa da và nền phẳng. Chân dung nên để 50 trở lên.", "sharp_masking", 100, 0)])},
             {"title": "Smart Denoise: khử nhiễu và phục hồi nét", "target": lambda: dt.b_smart, "also": pv, "learn": "Smart Denoise",
              "prepare": on("Detail", "noise", lambda: dt.set_zoom(1.0)),
-             "text": "Ảnh này chụp ISO 12800 nên nhiều hạt. Smart Denoise giống Denoise của Lightroom nhưng dùng được cho JPG.", "items": [
+             "text": "Ảnh này chụp ISO 12800 nên nhiều hạt. Smart Denoise giống Denoise của Lightroom, dùng được cho cả JPG lẫn RAW.", "items": [
                  ("Smart Denoise", "Một nút làm hai việc: AI khử nhiễu rồi bù nét lại. Mỗi ảnh được đo và chạy riêng ở nền, bạn cứ chỉnh tiếp. "
                                    "Bấm lần nữa để tắt.", lambda: dt.b_smart, lambda: dt.b_smart.click()),
                  ("Mức khử", "Hoà ảnh gốc với bản đã khử: 100 là khử hết, 30 là giữ lại nhiều hạt cho tự nhiên. Kéo là thấy ngay, không chạy lại AI.",
