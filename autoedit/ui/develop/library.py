@@ -638,6 +638,10 @@ class LibraryMixin:
         a = m.addAction("Sync từ ảnh đang xem...\tCtrl+Shift+S")
         a.setEnabled(multi)
         a.triggered.connect(lambda: self.sync(dialog=True))
+        m.addSeparator()
+        a = m.addAction("Đồng bộ màu theo ảnh đang xem (bù từng góc máy)\tCtrl+Alt+M")
+        a.setEnabled(multi)
+        a.triggered.connect(self.color_sync)
         m.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
 
     def quick_sync(self):
@@ -660,13 +664,17 @@ class LibraryMixin:
         if dialog:
             to = items[0].name if len(items) == 1 else f"{len(items)} ảnh"
             d = GroupDialog(f"Đồng bộ thiết lập: {src.name} → {to}", self.sync_groups, self, ok_text="Synchronize",
-                            note=f"Lấy từ  <b>{html.escape(src.name)}</b>  →  chép sang  <b>{html.escape(to)}</b>")
+                            note=f"Lấy từ  <b>{html.escape(src.name)}</b>  →  chép sang  <b>{html.escape(to)}</b>",
+                            balance=bool(self.main.cfg.get("develop_ui", {}).get("sync_balance")))
             if not d.exec():
                 return
             self.sync_groups = d.groups()
+            self.main.cfg.setdefault("develop_ui", {})["sync_balance"] = d.k_balance.isChecked()
             self._remember_groups()
         self._apply_to(items, src.edit, src.crop, self.sync_groups, f"Sync từ {src.name}")
         self.main.log(f"Sync thiết lập của {src.name} → {len(items)} ảnh")
+        if dialog and d.k_balance.isChecked():
+            self.color_balance(src, items)
 
     def _remember_groups(self):
         """Nhớ lựa chọn của hộp Copy / Sync giữa các lần mở app (như LrC)."""

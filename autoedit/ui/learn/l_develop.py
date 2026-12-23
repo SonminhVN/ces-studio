@@ -321,10 +321,7 @@ def chapters(m):
                  ("Blue Hue", "Sắc của xanh dương gốc. Kéo trái cho trời ngả ngọc.", "cal_blue_h", 60, -60),
                  ("Blue Saturation", "Tăng nhẹ làm cả ảnh trong và đậm màu.", "cal_blue_s", 70, -70)])},
         ]},
-        {"title": "Trợ lý AI và đồng bộ nhiều ảnh", "steps": [
-            {"title": "Trợ lý AI (Claude)", "target": lambda: panel(dt.panels, "Trợ lý AI"), "prepare": on("Trợ lý AI"), "hands": False,
-             "text": "Gõ yêu cầu bằng lời, ví dụ “sáng mặt cầu thủ, nền tối hơn một chút”. Trợ lý đề xuất các thanh cần chỉnh, bạn xem rồi bấm Áp dụng. "
-                     "Cần đăng nhập và có phí theo lượt dùng."},
+        {"title": "Đồng bộ nhiều ảnh", "steps": [
             {"title": "Áp cho nhiều ảnh", "target": lambda: dt.b_sync.parentWidget(), "hands": False, "learn": "Copy / Paste / Sync (giống LrC)",
              "prepare": lambda: (loupe(), dt.set_tool(None)),
              "text": "Chỉnh một ảnh chuẩn rồi đem sang cả loạt.", "items": [

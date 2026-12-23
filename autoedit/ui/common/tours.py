@@ -125,10 +125,6 @@ def develop(m):
          "text": "<b>Smart Denoise</b>: một nút làm hai việc, AI khử nhiễu rồi bù nét lại, chỉnh bằng hai thanh ngay dưới. "
                  "<b>Smart Deflicker</b>: tích để khử sọc và lệch sáng do đèn LED. Copy, Sync được sang cả loạt.",
          "learn": "Smart Denoise"},
-        {"target": lambda: _panel(dt.panels, "Trợ lý AI"), "title": "Trợ lý AI (Claude)",
-         "text": "Gõ yêu cầu bằng tiếng Việt (\"làm nền tối hơn, da sáng hơn\"): Claude khuyên và tự chỉnh các "
-                 "thanh. Cần đăng nhập tài khoản Claude một lần.",
-         "learn": "Panel Trợ lý AI (Claude) ở đầu cột phải"},
         {"target": lambda: dt.b_sync.parentWidget(), "title": "Sync & Reset",
          "text": "<b>Sync</b> áp thông số ảnh này cho các ảnh đang chọn, <b>Reset</b> xoá mọi chỉnh. "
                  "Bật công tắc Auto Sync để mỗi thay đổi áp luôn cho cả nhóm.",

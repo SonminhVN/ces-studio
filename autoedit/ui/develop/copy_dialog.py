@@ -49,7 +49,7 @@ QCheckBox:disabled { color:#777; }
 class GroupDialog(QDialog):
     """GroupDialog(tiêu đề, các mục đang chọn, parent, name_field=True khi tạo preset, ok_text="Copy"...)."""
 
-    def __init__(self, title, preset, parent=None, name_field=False, ok_text="OK", note=""):
+    def __init__(self, title, preset, parent=None, name_field=False, ok_text="OK", note="", balance=None):
         super().__init__(parent)
         self.setObjectName("copyDlg")
         self.setStyleSheet(CSS)
@@ -112,6 +112,12 @@ class GroupDialog(QDialog):
             cols.addWidget(w, 0, Qt.AlignTop)
         cols.addStretch(1)
         lay.addWidget(box)
+        self.k_balance = QCheckBox("Bù màu và độ sáng theo từng góc máy")
+        self.k_balance.setToolTip("Sau khi chép, app so áo, da, cỏ, tường giữa các ảnh rồi chỉnh thêm Temp, Tint, Exposure của từng ảnh\n"
+                                  "để cùng một chiếc áo ra cùng một màu, dù chụp từ góc khác.")
+        self.k_balance.setVisible(balance is not None)
+        self.k_balance.setChecked(bool(balance))
+        lay.addWidget(self.k_balance)
         bottom = QHBoxLayout()
         b_all = QPushButton("Check All")
         b_all.clicked.connect(lambda: self.set_items(None))

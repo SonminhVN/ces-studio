@@ -1,6 +1,6 @@
 """Bản CES Studio Lite: chạy thẳng từ USB, không cài đặt, có Culling, Develop, Export.
 
-Khác bản đầy đủ: không có tab Edit, tab Retouch và Trợ lý AI (bỏ được mô hình tách người, phần nặng nhất; xem ui/tabs.py). Ảnh đã làm ở bản
+Khác bản đầy đủ: không có tab Retouch (bỏ được mô hình tách người, phần nặng nhất; xem ui/tabs.py). Ảnh đã làm ở bản
 đầy đủ vẫn xuất ra đúng như cũ. Mọi thứ app ghi đều nằm trong thư mục của nó: cài đặt, preset, file tạm.
 
 Bật bằng file assets/lite.txt (CES_Studio.spec tạo khi đóng gói với CES_LITE=1), hoặc biến môi trường CES_LITE=1 khi chạy thử."""

@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 from autoedit import sysmem
-from autoedit.engine import (accel, ai_tone, automask, colormatch, colorprofile, core, cropping, develop, devlocal, flicker, masking,
+from autoedit.engine import (accel, ai_tone, automask, colormatch, colorprofile, colorsync, core, cropping, develop, devlocal, flicker, masking,
                              photocache, retouch, smartdn, subject, watermark)
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
@@ -186,6 +186,12 @@ def tone_job(path, edit, auto, target, cfg, cam, style=None):
         _style = style, style and pickle.loads(style)
     rgb = base_auto(core.load_rgb(path, 512), auto, target, cfg, cam, edit)
     return ai_tone.auto_tone(rgb, edit, style=_style[1])
+
+
+def color_sample(path, edit, auto, target, cfg, cam):
+    """Mẫu màu của một ảnh để đồng bộ với các ảnh khác góc máy (engine/colorsync.py)."""
+    rgb = base_auto(core.load_rgb(path, 1000), auto, target, cfg, cam, edit)
+    return colorsync.sample(rgb, people.detect(rgb) or [], faceai.detect(rgb))
 
 
 def mix_job(path, edit, auto, target, cfg, cam):

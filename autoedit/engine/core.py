@@ -52,8 +52,6 @@ DEFAULT_CONFIG = {
     # thêm tên thư mục con khi xuất, preset Develop áp cho ảnh mới khi nhập, AI Auto Tone cho ảnh mới (Quick Develop)
     "live": {"subdirs": "merge_time", "raw_jpg": "raw", "dup": "update", "export_prefix": True, "preset": "", "preset_on": True, "ai_tone": False,
              "copy_on": False, "copy_to": ""},     # copy_*: chép thêm một bản ảnh mới sang thư mục khác
-    # Trợ lý AI (Claude) trong Develop: api_key trống = dùng ant auth login / ANTHROPIC_API_KEY
-    "ai": {"api_key": "", "model": "claude-opus-5-5", "effort": "medium", "auto_apply": True},
     # lọc hỗ trợ: thang nét 0..100 (0 = rất mờ, 100 = nét); mỗi tiêu chí bật/tắt riêng và có ngưỡng
     "cull": {"require_face": False, "face_blur_on": False, "face_min": 40, "subj_blur_on": True, "subj_min": 30,
              "eyes_check": True, "eyes_emotion": True, "eyes_on": False, "eyes_min": 15,      # AI: loại ảnh mặt chính nhắm mắt (độ mở mắt 0..100)
@@ -112,6 +110,7 @@ def load_config(path: str | None) -> dict:
         base = os.path.dirname(os.path.abspath(path))
         with open(path, encoding="utf-8") as f:
             cfg = deep_merge(DEFAULT_CONFIG, _upgrade(json.load(f), base))
+        cfg.pop("ai", None)                 # trợ lý Claude đã bỏ từ 1.4.0: không giữ lại API key cũ trong máy
         if os.path.basename((cfg["app"].get("ref") or "").replace("\\", "/")) == "ref_mau.jpg":
             cfg["app"]["ref"] = ""          # ảnh mẫu đi kèm bản cũ: nay là số đo trong app, kết quả như nhau
         for sec, k in (("logo", "path"), ("logo", "path_dark"), ("app", "ref")):

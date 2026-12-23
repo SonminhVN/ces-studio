@@ -26,10 +26,6 @@ MORE = {
     "Chế độ xử lý": "Chọn việc nào app tự làm: chỉ hỗ trợ, một phần, hoặc Full Auto. Bấm để mở hoặc thu gọn.",
     "Cài đặt": "Logo, FTP, preset màu và cài đặt chung. Bấm để mở hoặc thu gọn.",
     # Develop
-    "Đăng nhập Claude, chọn mô hình": "Trợ lý dùng tài khoản Claude của bạn. Bấm để đăng nhập, đổi mô hình hoặc đăng xuất.",
-    "Đăng nhập Claude để dùng trợ lý": "Mở trang đăng nhập. Không đăng nhập thì mọi công cụ khác vẫn dùng bình thường.",
-    "Áp dụng": "Áp các mức chỉnh mà trợ lý vừa đề xuất vào ảnh. Hoàn tác được bằng Ctrl+Z.",
-    "Gửi": "Gửi yêu cầu cho trợ lý, ví dụ “làm da sáng hơn, nền tối lại”. Ảnh thu nhỏ được gửi kèm để trợ lý xem.",
     "Bật / tắt tác dụng của panel này": "Tạm tắt mọi chỉnh sửa trong panel để so sánh trước và sau. Các con số vẫn còn, bật lại là như cũ.",
     "Parametric": "Chỉnh đường cong bằng bốn thanh: sáng, hơi sáng, hơi tối, tối. Dễ kiểm soát, khó làm hỏng ảnh.",
     "Point": "Tự đặt điểm trên đường cong: bấm để thêm, kéo để uốn, nhấp đúp để xoá.",

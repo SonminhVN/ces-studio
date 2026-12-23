@@ -7,11 +7,11 @@
     denoise       đo nhiễu, khử nhiễu thường (+ smart_params cho Smart Denoise khi nhiễu nhẹ)
     smartdn       Smart Denoise: AI khử nhiễu + phục hồi nét, lưu bản đã khử cạnh ảnh
     flicker       Smart Deflicker: dò và khử nháy đèn (flickermap: phần lệch theo vùng; evenlight: cân sáng đều trong từng ảnh)
+    colorsync     đồng bộ màu và sáng giữa các ảnh khác góc máy (so theo chất liệu: áo, da, cỏ)
     colormatch    khớp màu theo ảnh mẫu + auto_balance (nút AUTO của Color Mixer)
     watermark     watermark chữ / ảnh khi xuất
     merge         Photo Merge: HDR (AlignMTB + Mertens), Panorama (cv2.Stitcher), HDR Panorama
     accel         tăng tốc GPU (OpenCL UMat) cho làm mờ / lọc, tự đo trước khi bật
-    ai_assist     trợ lý chỉnh ảnh bằng Claude (thư viện anthropic, không Qt)
     ai_tone       AI Auto Tone: mô hình mở Image-Adaptive 3D LUT chạy bằng numpy
     colorprofile  preset màu đo từ ảnh mẫu + hiệu chỉnh màu theo đời máy
     cropping      khung crop: tỉ lệ có sẵn, cắt ảnh theo khung

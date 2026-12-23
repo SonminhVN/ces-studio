@@ -44,13 +44,13 @@ a = Analysis(
     pathex=[],
     binaries=NATIVE + collect_dynamic_libs("rawpy"),            # LibRaw: đọc ảnh RAW
     datas=MODELS + [("autoedit/assets", "autoedit/assets")],
-    hiddenimports=([] if LITE else ["anthropic"]) + ["onnxruntime", "rawpy", "rawpy._rawpy"],     # các gói được import trong hàm
+    hiddenimports=["onnxruntime", "rawpy", "rawpy._rawpy"],     # các gói được import trong hàm
     hookspath=[],
     runtime_hooks=[],
     excludes=["tkinter", "sympy", "onnx", "matplotlib", "scipy", "pandas", "IPython", "pytest",
               "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore", "PySide6.QtQuick",
               "PySide6.QtQml", "PySide6.QtMultimedia", "PySide6.QtCharts", "PySide6.QtDataVisualization",
-              "PySide6.QtPdf", "PySide6.QtBluetooth", "PySide6.QtSql"] + (["anthropic"] if LITE else [])
+              "PySide6.QtPdf", "PySide6.QtBluetooth", "PySide6.QtSql", "anthropic"]
              + ([] if os.environ.get("CES_EDIT_TAB") == "1" else ["autoedit.ui.edit", "autoedit.ui.learn.l_edit"]),
     noarchive=False,
 )

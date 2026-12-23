@@ -200,8 +200,6 @@ Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mụ
 - **HDR Panorama**: mỗi vị trí chụp một bộ bracketing; app tự chia bộ theo bù sáng EXIF, ghép HDR từng bộ rồi ghép panorama.
 - Cửa sổ có ảnh xem trước. Kết quả lưu cạnh ảnh đầu tiên (`tên-HDR.jpg`, `tên-Pano.jpg`, `tên-HDR-Pano.jpg`), kèm EXIF của ảnh giữa, tự vào danh sách và được chọn. Ghép chạy nền, xem tiến độ trên thanh Activity.
 
-**Trợ lý AI (Claude)**: panel đầu tiên ở cột phải Develop, xem mục *Trợ lý AI* bên dưới.
-
 **Tab Retouch**: tab thứ 4 (Ctrl+Alt+4). Xem mục *Tab Retouch*.
 
 **Tăng tốc GPU**: app **tự bật**. Lần chạy đầu (và mỗi khi đổi card) app đo ngầm vài giây rồi bật nếu GPU nhanh hơn CPU; máy không có GPU rời thường giữ CPU. Kết quả ghi ở nhật ký. Muốn tự quyết: ⚙ Cài đặt → **Tăng tốc GPU (OpenCL)**, app sẽ giữ theo lựa chọn của bạn. Tăng tốc phần làm mờ / khử nhiễu của preview Develop và khi xuất.
@@ -209,23 +207,6 @@ Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mụ
 **Dò mặt bằng GPU**: khi phân tích ảnh đầu tiên sau mỗi lần cập nhật, app đo thời gian dò mặt bằng CPU và bằng GPU (DirectML) rồi chọn cách có lợi. Kết quả đo hiện ở ⚙ Cài đặt → *Hiệu năng*. Bỏ tick ô **Dò mặt khi phân tích ảnh dùng GPU** để luôn dùng CPU; tick lại thì app đo lần nữa. Dò mặt chỉ là một phần của việc phân tích, nên có GPU mạnh thì tổng thời gian cũng chỉ giảm một phần.
 
 **Module Edit mượt hơn, phím như Photoshop**: xem mục *Module Edit* → *Công cụ*.
-
-### Trợ lý AI (Claude)
-
-Panel **Trợ lý AI (Claude)** ở đầu cột phải tab Develop (nhấp tiêu đề để mở).
-- Gõ yêu cầu bằng tiếng Việt rồi **Gửi** (Ctrl+Enter), ví dụ "nền tối hơn, da sáng hồng tự nhiên", "màu phim cũ", "ảnh này cần chỉnh gì?". Hoặc bấm nút gợi ý: **Tự chỉnh đẹp · Sáng trong · Điện ảnh · Đen trắng · Nhận xét**.
-- App gửi ảnh đang xem (thu nhỏ ~1280 px) + các thông số chỉnh hiện tại tới Claude. Claude trả lời bằng lời khuyên và (nếu cần) bộ thông số mới: White Balance, Tone, Presence, Tone Curve, Color Mixer, Color Grading, Detail, Vignette, Grain, Đen trắng.
-- **Tự áp dụng** (mặc định bật): thông số được áp ngay, ghi thành một bước History "Trợ lý AI: ...", **Ctrl+Z** để bỏ. Tắt ô này thì chỉ hiện đề xuất, bấm **Áp dụng** nếu muốn dùng.
-- Hỏi tiếp được: Claude nhớ các lượt hỏi trước của cùng ảnh ("tối thêm chút nữa").
-- **Đăng nhập** (làm 1 lần trên mỗi máy): bấm nút **🔑 Đăng nhập Claude** trong panel (hoặc cứ gõ yêu cầu và Gửi, app tự mở hộp đăng nhập).
-  1. Bấm **Mở trang lấy key**: trình duyệt mở trang Claude Console. Đăng nhập (hoặc tạo tài khoản), bấm **Create Key** rồi **Copy**.
-  2. Quay lại app: app **tự nhận key vừa copy**, tự kiểm tra (miễn phí, không tốn credit) và đăng nhập. Yêu cầu bạn gõ lúc nãy được gửi luôn.
-
-  Key được nhớ trên máy (trong `config.json`, đừng chia sẻ file này). Key hỏng / bị xoá thì app tự mở lại hộp đăng nhập. Nút ⚙ trên tiêu đề panel: đổi key, **Đăng xuất**, và **Tuỳ chọn** (mô hình, mức suy nghĩ). Máy đã chạy `ant auth login` hoặc có biến `ANTHROPIC_API_KEY` thì bấm Đăng nhập với ô key trống.
-
-  Đây là tài khoản **Claude Console**, tính phí theo lượng dùng, tách riêng với gói claude.ai (gói claude.ai không dùng được cho app khác).
-- **Mô hình**: Claude Opus 5.5 (mặc định, tốt nhất) · Claude Sonnet 5.5 (nhanh, rẻ hơn) · Claude Haiku 5.5 (rẻ nhất). **Mức suy nghĩ**: Nhanh / Cân bằng / Kỹ hơn.
-- Cần mạng. Nếu báo lỗi, app hiện lý do: chưa đăng nhập, key sai / hết hạn, hết tín dụng (credit), quá nhiều yêu cầu, mất mạng.
 
 ## Giao diện Culling (tối, kiểu Library của Lightroom Classic)
 
@@ -1214,7 +1195,7 @@ Bản nhẹ để cắm vào máy nào cũng dùng được ngay, không cài v�
 2. Nhấp đúp `CES Studio Lite.exe`.
 3. Thoát app rồi mới rút USB.
 
-- **Có**: Culling, Develop, Export, FTP, ảnh RAW, Smart Denoise, Smart Deflicker, preset. **Không có**: Edit, Retouch, Trợ lý AI.
+- **Có**: Culling, Develop, Export, FTP, ảnh RAW, Smart Denoise, Smart Deflicker, preset. **Không có**: Retouch.
 - Ảnh đã làm ở bản đầy đủ mở ra vẫn giữ sao, cờ và chỉnh màu. Ảnh có thiết kế từ tab Edit vẫn xuất đúng.
 - Cài đặt, preset và file tạm nằm trong thư mục của app trên USB. Mật khẩu FTP không được ghi lại, trừ khi bạn tích **Nhớ mật khẩu trong USB**.
 - **Cập nhật**: giải nén bản mới đè lên thư mục cũ, cài đặt và preset được giữ.
@@ -1286,11 +1267,10 @@ Bản nhẹ để cắm vào máy nào cũng dùng được ngay, không cài v�
 - Content-Aware Fill / Spot Healing trên vùng rất lớn hoặc chỗ có vật thể phức tạp (chữ, mặt người) có thể ra kết quả lạ: thử lại từng phần nhỏ, hoặc dùng Clone Stamp.
 - "Tách người" dùng mô hình U²-Net (chạy trên máy, không cần mạng) kết hợp nhận diện từng người. Người và quần áo tách tốt. Tóc bay rối, chỗ hai người chồng lên nhau, hoặc vật cầm tay (bóng, cờ) có thể cần sửa bằng cọ trong module hoặc Brush trên mask. Mỗi ảnh tốn thêm khoảng 2–5 giây khi phân tích / khi xuất với "Tự tách lại".
 - Chỉ tách được **người**. Đồ vật hoặc con vật thì chọn bằng công cụ chọn rồi Ctrl+J.
-- Không có "Prompt to edit" kiểu AI tạo sinh (vẽ thêm / xoá vật thể) vì cần mô hình rất nặng. Trợ lý AI (Claude) chỉ chỉnh các thanh màu / sáng của Develop.
+- Không có "Prompt to edit" kiểu AI tạo sinh (vẽ thêm / xoá vật thể) vì cần mô hình rất nặng.
 - **Smart Denoise** cho ảnh ISO cao dùng mô hình AI nhỏ, chạy trên máy, không cần mạng. Tăng tốc bằng card đồ hoạ (DirectML) chưa thử được trên card thật trong lúc phát triển: app tự so với CPU, sai khác hoặc chậm hơn thì dùng CPU.
 - **GPU (OpenCL)**: chưa thử được trên card đồ hoạ thật trong lúc phát triển. App tự đo và tự bật nếu GPU nhanh hơn. Nếu driver làm app tắt đột ngột lúc đo, lần sau app giữ CPU và không đo lại. Gặp lỗi hiển thị thì tắt trong ⚙ Cài đặt.
 - **Dò mặt bằng GPU** cũng chưa thử được trên card thật. Nó chạy ở tiến trình riêng nên driver lỗi không làm tắt app: app ghi vào nhật ký, chuyển về CPU và làm tiếp.
 - **Ảnh trùng theo giờ chụp** cần EXIF có phần lẻ giây (SubSecTime) để phân biệt ảnh trong cùng 1 giây. Ảnh đã qua Google Photos / Zalo / Facebook thường mất phần này, khi đó ảnh cùng giây vẫn được so nội dung.
 - **Photo Merge**: panorama cần các ảnh chồng nhau khoảng 20–40 %. Ảnh quá ít chi tiết (trời trơn, tường trắng) có thể không ghép được; app báo lý do.
-- **Trợ lý AI** cần mạng và tài khoản Claude Console (trả phí theo lượng dùng).
 - Blend If mới hỗ trợ kênh Xám (chưa có Blend If riêng cho từng kênh R, G, B).

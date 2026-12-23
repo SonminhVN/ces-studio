@@ -66,6 +66,7 @@ class JobsMixin:
                 ("tone", self._quick_busy("tone"), "AI Auto Tone đang chạy", "AI Auto Tone xong", True),
                 ("mix", self._quick_busy("mix"), "Color Mixer Auto đang chạy", "Color Mixer Auto xong", True),
                 ("flk", self.flicker.busy(), "Đang dò nháy đèn", "Đã dò nháy đèn", True),
+                ("csync", self.develop_tab.csync_busy(), "Đang so màu giữa các ảnh", "Đã đồng bộ màu", True),
                 ("sdn", self.sdn.busy(), self.sdn.verb(), "Smart Denoise xong", True),
                 ("msk", self.masks.busy(), "AI đang tìm chủ thể", "Đã tìm chủ thể", True),
                 ("cap", self.n_files("cap"), "Đang ghi caption", "Đã ghi caption", False)):
@@ -101,6 +102,8 @@ class JobsMixin:
             self.log(f"Huỷ {'AI Auto Tone' if key == 'tone' else 'Color Mixer Auto'}: bỏ {n} ảnh chưa tính (ảnh đã tính xong vẫn được áp)")
         elif key == "flk":
             self.log(f"Huỷ dò nháy đèn: bỏ {self.flicker.cancel()} ảnh chưa dò")
+        elif key == "csync":
+            self.log(f"Huỷ đồng bộ màu: bỏ {self.develop_tab.csync_cancel()} ảnh chưa đo")
         elif key == "sdn":
             n, stopped = self.sdn.cancel()
             self.log(f"Huỷ Smart Denoise: bỏ {n} ảnh chưa khử" + (", dừng luôn lượt xuất đang chờ" if stopped else ""))

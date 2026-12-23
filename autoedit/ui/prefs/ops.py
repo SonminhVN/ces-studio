@@ -46,7 +46,7 @@ _ENV = {k: os.environ.get(k) for k in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", 
 
 
 def apply_proxy(mode, host):
-    """Thư viện tải file và Trợ lý AI đều đọc proxy từ biến môi trường, không có thì theo Windows."""
+    """Thư viện tải file đọc proxy từ biến môi trường, không có thì theo Windows."""
     for k, v in _ENV.items():
         os.environ.pop(k, None)
         if mode == "system" and v is not None:

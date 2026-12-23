@@ -45,7 +45,6 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 - **Quick Collection** và bộ sưu tập để gom ảnh mà không đụng cờ, sao.
 - **Preset**: đọc preset Lightroom (`.xmp`, `.lrtemplate`, `.dng`, `.zip`) kể cả bảng màu trong Profile; kèm 24 preset thể thao giấy phép mở.
 - **Đồng nhất màu nhiều máy ảnh**: đo ảnh mẫu, bù màu riêng cho từng đời máy.
-- **Trợ lý AI (Claude)**: gõ yêu cầu bằng lời để chỉnh các thanh. Cần khoá API của bạn.
 
 ### Edit: ghép thiết kế
 
@@ -103,7 +102,7 @@ Gặp lỗi hoặc có góp ý, mở một mục mới ở [Issues](https://gith
 
 ## Riêng tư
 
-Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi hoặc nhận FTP, dùng trợ lý AI, hoặc tải preset ở mục Get more. Mật khẩu FTP và khoá API lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
+Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi hoặc nhận FTP, hoặc tải preset ở mục Get more. Mật khẩu FTP và khoá API lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
 
 ## Phiên bản
 

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTabWidget, QVBoxLayout,
                                QWidget)
 
-from autoedit import LITE, sysmem
+from autoedit import sysmem
 from autoedit.engine import accel
 from autoedit.engine import colorprofile as cp
 from autoedit.library import naming
@@ -479,7 +479,7 @@ class PrefsDialog(QDialog):
         e.setPlaceholderText("vd 192.168.1.10:8080")
         c.currentIndexChanged.connect(lambda *_: e.setEnabled(c.currentData() == "manual"))
         e.setEnabled(c.currentData() == "manual")
-        s.wide(note("Dùng khi tải preset" + ("." if LITE else " và hỏi Trợ lý AI.") + " FTP nối thẳng, không qua proxy."))
+        s.wide(note("Dùng khi tải preset. FTP nối thẳng, không qua proxy."))
         s = Section("FTP", p)
         s.row("Chờ máy chủ tối đa", self.spin(5, 300, "prefs.ftp_timeout", step=5, suffix=" giây"))
         s.row("Lỗi thì thử lại", self.spin(0, 10, "prefs.ftp_retries", suffix=" lần"))

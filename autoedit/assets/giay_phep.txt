@@ -11,7 +11,6 @@ LibRaw (đọc ảnh RAW), LibRaw LLC: LGPL 2.1 hoặc CDDL 1.0. https://www.lib
 rawpy (cầu nối LibRaw với Python), Maik Riechert: MIT. https://github.com/letmaik/rawpy
 Rayon, Crossbeam, Either (phần ghép lớp viết bằng Rust): MIT hoặc Apache 2.0. https://github.com/rayon-rs/rayon
 Pillow: MIT-CMU. https://github.com/python-pillow/Pillow/blob/main/LICENSE
-anthropic (Trợ lý AI): MIT. https://github.com/anthropics/anthropic-sdk-python
 Python: PSF License. https://docs.python.org/3/license.html
 
 MÔ HÌNH AI (chi tiết và nguồn từng file: autoedit/models/README.txt)

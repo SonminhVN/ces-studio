@@ -22,14 +22,14 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
                                QScrollArea, QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from autoedit import LITE, sysmem
+from autoedit import sysmem
 from autoedit.engine import (ai_tone, automask, colorlut, core, cropping, denoise, develop as dv, fastjpeg, flicker, masking, region,
                              smartdn)
 from autoedit.library import pipeline
 from autoedit.ui.develop.preview import DevPreview
 from autoedit.ui.develop.library import DEFAULT_SYNC, GroupDialog, LibraryMixin, NAV_SIDE, _HoverList, _PresetTree
-from autoedit.ui.develop.ai_panel import make_panel as ai_panel
 from autoedit.ui.develop.colormatch_ui import HSL_NAMES, ColorMatchMixin
+from autoedit.ui.develop.colorsync_ui import ColorSyncMixin
 from autoedit.ui.develop.copy_dialog import saved_groups
 from autoedit.ui.develop.flicker_ui import FlickerMixin
 from autoedit.ui.develop.keys import KeysMixin
@@ -215,7 +215,7 @@ class Navigator(QWidget):
 
 # ================================================================== tab Develop (lớp DevelopTab)
 
-class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchMixin, FlickerMixin, QWidget):
+class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchMixin, ColorSyncMixin, FlickerMixin, QWidget):
     editChanged = Signal(object)      # list[Item]
     scope_key, scope_show = "scope", True      # vectorscope: khoá lưu trạng thái trong config, mặc định hiện
 
@@ -227,6 +227,7 @@ class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, 
         self.mirrors: dict[str, list] = {}         # key -> các thanh phụ cùng key (HSL "Tất cả", Color Grading...)
         self.local_rows: dict[str, SliderRow] = {}
         self.base_cache: dict = {}
+        self._csync_init()
         self.region = region.Source()        # ảnh cỡ gốc của tấm đang xem (dựng vùng nét khi phóng to)
         self.before_cache: dict = {}
         self.gen = 0
@@ -578,8 +579,6 @@ class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, 
         pl.setSpacing(0)
         pl.addWidget(self.drawer)
         self.panels = PanelGroup()
-        if not LITE:
-            pl.addWidget(ai_panel(self))
         for fn in (self._basic, self._tone_curve, self._mixer, self._grading, self._detail, self._lens,
                    self._transform, self._effects, self._calibration):
             pl.addWidget(fn())
@@ -1145,8 +1144,6 @@ class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, 
             self.preview.spot_sel = self.preview.eye_sel = -1
             self.preview.guides = []
             self.last = {}
-            if self.ai is not None:
-                self.ai.item_changed()
             if it is not None and self._shown_path != it.path:
                 self._start_placeholder(it)
         self.item = it
@@ -1909,7 +1906,6 @@ class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, 
         self.pool.start(FnJob(self.gen, fn, self.rsig, path))
 
     # điểm nối cho tab Retouch (kế thừa DevelopTab)
-    ai = None                             # Trợ lý AI (ai_panel), bản Lite không có
     draft = None                          # tab Retouch: rt_* đang đặt thử cho lần xuất, None = dùng bình thường
     before_from_base = False
 

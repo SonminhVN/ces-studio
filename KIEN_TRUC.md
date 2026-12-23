@@ -5,7 +5,7 @@ Tài liệu dành cho người bảo trì hoặc nhận bàn giao code. Hướng
 ## 1. Tổng quan
 
 - Ngôn ngữ: Python 3.11+ (đang dùng 3.13). Giao diện: PySide6 (Qt 6). Xử lý ảnh: numpy, OpenCV, Pillow.
-- Mô hình AI: dò mặt, dò người và Smart Denoise chạy bằng `onnxruntime` (`ai/ort.py`; Windows có thêm DirectML), thiếu thư viện này thì về OpenCV, kết quả như nhau. Các mô hình còn lại (`.tflite`, tách người) chạy bằng `cv2.dnn`. Danh sách thư viện: `requirements.txt` (thêm `anthropic` cho Trợ lý AI, `rawpy` để đọc RAW; thiếu hai thư viện này app vẫn chạy).
+- Mô hình AI: dò mặt, dò người và Smart Denoise chạy bằng `onnxruntime` (`ai/ort.py`; Windows có thêm DirectML), thiếu thư viện này thì về OpenCV, kết quả như nhau. Các mô hình còn lại (`.tflite`, tách người) chạy bằng `cv2.dnn`. Danh sách thư viện: `requirements.txt` (`rawpy` để đọc RAW, thiếu thì app vẫn chạy).
 - Vài việc nặng viết bằng Rust trong `native/` (mục *Phần Rust*). Thiếu thư viện đó thì mọi việc quay về Python, kết quả như nhau, chỉ chậm hơn.
 - Tên app ở `autoedit/__init__.py`: `APP_NAME` = "CES Studio", `APP_SUB` = "Ban điều hành Thể thao Nhân văn CES" (dòng nhỏ trên tên ở logo chữ góc trên trái). Thư mục cài, tên exe và khoá registry đều là `CES Studio`. Tên cũ "AutoPhotoDesk" (tới 1.0.1) chỉ còn trong phần chuyển dữ liệu: `core._upgrade()` và hai bộ cài.
 - Đọc **JPG và RAW**, xuất JPG / PNG / TIFF / WebP / AVIF. Ảnh gốc không bao giờ bị sửa: mọi chỉnh sửa lưu thành dữ liệu (JSON / `.apd`) rồi dựng lại khi xem hoặc xuất.
@@ -43,7 +43,6 @@ autoedit/
     icc.py            hồ sơ màu sRGB / Adobe RGB / Display P3 khi xuất
     region.py         dựng riêng vùng đang nhìn ở cỡ gốc cho preview Develop / Retouch khi phóng to
     retouch.py        tab Retouch: tìm mặt, mask da, Heal, Dodge & Burn, Portrait Volumes
-    ai_assist.py      Trợ lý AI: gọi Claude (thư viện anthropic), kiểm tra + kẹp thông số trả về
     ai_tone.py        AI Auto Tone: 3D LUT + mô hình phong cách CES -> đích độ sáng cho Auto Tone (toàn khung rồi tới mặt; đích riêng cho ảnh trong nhà); learn() ghi lại chỗ người dùng sửa
     ai_scene.py       nhận diện cảnh (EfficientNet-Lite0) + khuôn mặt + trong nhà / ngoài trời (scene_indoor.npz), dùng cho ai_tone
     ai_style.py       StyleMemory: học gu người dùng từ các lần chỉnh lại thanh (presets/ai_style.json)
@@ -83,7 +82,7 @@ autoedit/
     culling/          tab Culling: cull_panel, quick_develop, big_preview, color_dialogs, merge_dialog, copy_dialog, caption,
                       ingest_dialog, rename_dialog, print_dialog, slideshow, ftp_browser (cây thư mục FTP);
                       mixin của MainWindow: photo_ops, file_ops (menu File), ingest_ops, ftp_receive, collect (Quick Collection, bộ sưu tập, bộ lọc)
-    develop/          tab Develop: develop_tab (DevelopTab) + menus (thanh menu riêng), tether (chụp nối máy), tools, library, keys, colormatch_ui, flicker_ui, smartdn_ui, lr_import (mixin), get_more, ai_panel, preview, widgets
+    develop/          tab Develop: develop_tab (DevelopTab) + menus (thanh menu riêng), tether (chụp nối máy), tools, library, keys, colormatch_ui, flicker_ui, smartdn_ui, colorsync_ui, lr_import (mixin), get_more, preview, widgets
     edit/             tab Edit: edit_module (EditModule) + 10 mixin, canvas, paint, liquify, controls, toolbar, options_bar, layers_panel, props_panel, layer_style, qtdraw, param_form, dialogs, taskbar, subject_dialog
     retouch/          tab Retouch: retouch_tab (kế thừa DevelopTab)
     export/           tab Export: export_tab, form (các mục thiết lập), watermark_dialog
@@ -318,17 +317,6 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 - `merge.hdr(imgs, align, deghost)`: `AlignMTB` + `MergeMertens`, khử bóng ma bằng tấm phơi sáng giữa, `_normalize`. `merge.panorama(imgs, projection, crop)`: `cv2.Stitcher` (PANORAMA / SCANS), `crop_valid` cắt viền trống; lỗi trả `MergeError` với lời giải thích tiếng Việt.
 - `bracket_sets(paths)` chia bộ bracketing theo `ExposureBiasValue` EXIF cho HDR Panorama.
 - `MergeDialog` dựng xem trước ở 900 px trong luồng; `JobsMixin.photo_merge(kind)` chạy bản đầy đủ ở QThreadPool riêng (1 luồng), ghi JPG cạnh ảnh đầu (`merge_dialog.out_path`, không ghi đè), chép EXIF ảnh giữa, nhập vào catalog, chọn ảnh mới, báo trên Activity (`"merge"`).
-
-### Trợ lý AI (`engine/ai_assist.py`, `ui/develop/ai_panel.py`)
-- Dùng thư viện chính thức `anthropic` (có trong `requirements.txt`; thiếu thư viện thì panel báo cách cài, phần còn lại của app không ảnh hưởng). Import trong hàm.
-- Xác thực: `cfg["ai"]["api_key"]` nếu có, không thì `anthropic.Anthropic()` tự tìm `ANTHROPIC_API_KEY` hoặc phiên `ant auth login`.
-- Đăng nhập (`LoginDialog`): khi cửa sổ được kích hoạt lại, đọc clipboard; chuỗi giống key (`looks_like_key`) được dán và kiểm tra ngay bằng `check_key` (`client.models.list(limit=1)`, không tốn credit), đạt thì lưu và đóng. `AiError.kind == "auth"` (thiếu / sai key) khiến panel mở lại hộp đăng nhập rồi tự gửi lại yêu cầu (`retry`). `logged_in(cfg)`: có key, có biến môi trường, hoặc `cfg["ai"]["logged_in"]` (đã đăng nhập thành công với ô trống nhờ `ant auth login`).
-- Yêu cầu: `model` (mặc định `claude-opus-5-5`; có `claude-sonnet-5-5`, `claude-haiku-5-5`), `thinking={"type": "adaptive"}`, `output_config={"effort": ..., "format": {"type": "json_schema", "schema": SCHEMA}}`, `max_tokens=16000`. Opus / Sonnet đi qua `client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default")` để máy chủ tự chạy lại trên mô hình khác nếu bị từ chối.
-- Nội dung gửi: ảnh preview đã chỉnh (JPEG, cạnh dài ≤ `IMG_SIDE` 1280 px) + thông số đang khác mặc định + yêu cầu; tối đa `HISTORY_TURNS` lượt cũ (chỉ chữ).
-- `SCHEMA`: `advice` (chữ), `treatment` (`keep` / `color` / `bw`), `changes` = danh sách `{key, value}` với `key` thuộc `RANGES`. `parse_reply` kẹp giá trị trong khoảng và bỏ khoá lạ; `to_updates` đổi ra khoá develop. Kiểm `stop_reason` (`refusal`, `max_tokens`) trước khi đọc.
-- Lỗi API đổi thành `AiError` tiếng Việt theo loại (`AuthenticationError`, `RateLimitError`, hết credit...). Gọi trong `threading.Thread`, kết quả về qua tín hiệu Qt; lượt cũ bị bỏ nếu đã gửi lượt mới (`turn`).
-- Áp dụng = `_write` + `_load_controls` + `_commit` -> một bước History, Ctrl+Z được.
-- Test không cần key: `ai_test.py` trong thư mục test dựng máy chủ Anthropic giả ở localhost (`ANTHROPIC_BASE_URL`).
 
 ### Dựng theo vùng nhìn (tab Edit, `ui/edit/canvas.py`, `design/compose.py`)
 - `compose.render(..., view=(x, y, w, h))` chỉ dựng một vùng (toạ độ đã nhân tỉ lệ). `RenderContext.off` / `full`: `_place(..., off=)` trừ gốc vùng vào phép biến đổi, mask (`_mask_f`), khung ảnh (`L.box`) và gradient của lớp màu cũng tính theo gốc này.

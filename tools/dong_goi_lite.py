@@ -25,7 +25,7 @@ CÁCH DÙNG
 
 CÓ GÌ
 Culling, Develop, Export: nhập ảnh, lọc ảnh, chỉnh màu, xuất, gửi FTP, đọc ảnh RAW, Smart Denoise.
-Không có Edit, Retouch và Trợ lý AI. Ảnh đã làm ở bản đầy đủ mở ra vẫn giữ sao, chỉnh màu, và xuất đúng như cũ.
+Không có Retouch. Ảnh đã làm ở bản đầy đủ mở ra vẫn giữ sao, chỉnh màu, và xuất đúng như cũ.
 
 DỮ LIỆU
 Cài đặt (config.json) và preset nằm trong thư mục này. Sao, cờ, chỉnh màu của ảnh nằm cạnh ảnh như bản đầy đủ.

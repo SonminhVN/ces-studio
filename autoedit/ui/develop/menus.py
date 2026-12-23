@@ -135,6 +135,7 @@ class DevMenus:
                 ("Copy Settings...", t.copy_settings, "Ctrl+Shift+C", has), ("Paste Settings", t.paste_settings, "Ctrl+Shift+V", {"on": lambda: bool(t.clipboard)}),
                 ("Paste thiết lập của ảnh trước", t.paste_previous, "Ctrl+Alt+V", has), None,
                 ("Sync Settings...", lambda: t.sync(dialog=True), "Ctrl+Shift+S", many), ("Quick Sync: ảnh chọn trước sang ảnh chọn sau...", t.quick_sync, "Ctrl+Alt+S", many),
+                ("Đồng bộ màu theo ảnh đang xem (bù từng góc máy)", t.color_sync, "Ctrl+Alt+M", many),
                 ("Auto Sync", t.k_autosync.toggle, "", {"check": t.k_autosync.isChecked, "tip": "Mọi thay đổi áp luôn cho tất cả ảnh đang chọn"}), None,
                 ("Auto Tone", t.auto_tone, "Ctrl+U", has), ("Auto White Balance", t.auto_wb, "Ctrl+Shift+U", has),
                 ("Cân sáng các ảnh theo ảnh đang xem (Match Total Exposures)", self.match_exposure, "Ctrl+Alt+Shift+M", many),
