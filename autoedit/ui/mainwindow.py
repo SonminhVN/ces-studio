@@ -570,7 +570,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.c_sort = QComboBox()
         for k, v in SORTS:
             self.c_sort.addItem(v, k)
-        self.c_sort.currentIndexChanged.connect(lambda: self.proxy.set_filter(sort_key=self.c_sort.currentData()))
+        self.c_sort.currentIndexChanged.connect(self._sort_picked)
         fl.addWidget(self.c_sort)
         self.k_reverse = QCheckBox("Đảo ngược")
         self.k_reverse.toggled.connect(lambda on: self.proxy.set_filter(reverse=on, sort_key=self.proxy.sort_key))
@@ -947,13 +947,17 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             return dict(color=False, logo=self.k_logo.isChecked())
         return dict(color=self.k_color.isChecked(), logo=self.k_logo.isChecked())
 
+    def _sort_picked(self):
+        self.proxy.set_filter(sort_key=self.c_sort.currentData())
+        self.analyze_new(self.model.items)              # xếp theo điểm thì phải chấm điểm trước
+
     def on_mode_changed(self):
         self.cfg["app"]["mode"] = self.mode()
         self.save_cfg()
         self.apply_mode_ui()
         self.log("Chế độ: " + self.c_mode.currentText())
         if self.mode() == "full" and self.catalog:
-            todo = [it for it in self.model.items if it.status == "ready" and not it.export_path
+            todo = [it for it in self.model.items if it.status in ("new", "ready") and not it.export_path
                     and not it.extra.get("fa_done") and not it.rejected]
             if todo:
                 r = QMessageBox.question(self, "Full Auto",
@@ -962,7 +966,10 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
                                          "(Chọn No: chỉ xử lý ảnh mới đến từ giờ)")
                 if r == QMessageBox.Yes:
                     for it in sorted(todo, key=lambda i: i.capture):
-                        self.fa_feed(it)
+                        if it.analysis:
+                            self.fa_feed(it)
+                        else:
+                            self.submit_analysis(it)            # xong thì tự vào hàng lọc (on_analyzed)
                 else:
                     for it in todo:
                         it.extra["fa_done"] = True
@@ -1925,7 +1932,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             if it.extra.get("group_n"):
                 line += f" · nhóm {it.extra['group_n']} ảnh" + (" ★ ảnh được giữ" if it.extra.get("group_best") else "")
             parts.append(line)
-        st = {"new": "chờ", "analyzing": "đang phân tích", "ready": "sẵn sàng", "exporting": "đang xuất",
+        st = {"new": "chưa phân tích", "analyzing": "đang phân tích", "ready": "sẵn sàng", "exporting": "đang xuất",
               "exported": "đã xuất", "error": "lỗi"}.get(it.status, it.status)
         line = f"Trạng thái: {st}"
         if it.rejected:

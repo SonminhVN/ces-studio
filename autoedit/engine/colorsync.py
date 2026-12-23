@@ -25,6 +25,8 @@ STAGES = (5, 3, .16), (8, 3, .11), (12, 5, .075)
 KEEP = 0.9                          # chỉ giữ các màu phổ biến nhất, đủ ngần này số điểm (bỏ màu lẻ cho nhẹ)
 SKIN = 1.0, .2, .05                 # độ tin của da mặt: đỏ, lam (da ít lam, nhiễu), sáng (tuỳ hướng đèn)
 BRIGHT = 1.5                        # độ tin của mức sáng phần sáng trong khung (vạch sân, lưới, áo): ổn định nhất giữa các góc
+CAST = 0.3                          # độ tin của ám màu chung của khung
+START_CAST = .85                    # khởi đầu theo ám màu chung: phần được tin
 START = .85, .75                     # khởi đầu theo da mặt: phần được tin của đỏ, lam
 DIM, SURE = .03, 2.0                 # mặt tối hơn mức này (tuyến tính) thì màu không tin được; bao nhiêu mặt thì tin một nửa
 CROWD, RUNS = 3000, 5               # số điểm dùng để chia nhóm, số lượt giải
@@ -41,6 +43,7 @@ class Sample(NamedTuple):
     weight: np.ndarray          # (n,) mỗi màu chiếm bao nhiêu
     skin: np.ndarray | None     # màu da mặt và độ tin (4,)
     bright: float               # mức sáng của phần sáng trong khung, log2
+    cast: np.ndarray            # (2,) ám màu chung của khung: đỏ, lam so với lục, log2
 
 
 def sample(rgb, boxes, faces=()):
@@ -51,6 +54,9 @@ def sample(rgb, boxes, faces=()):
     s = cv2.resize(rgb, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA)
     if s.dtype != np.uint8:
         s = (np.clip(s, 0, 1) * 255 + .5).astype(np.uint8)
+    lit = _LIN[s[s.max(2) < 250]] if (s.max(2) < 250).any() else np.ones((1, 3), np.float32)
+    tone = np.log2((lit ** 6).mean(0) + 1e-9) / 6           # trung bình bậc 6: nghiêng về phần sáng, gần với màu của đèn
+    cast = tone[[0, 2]] - tone[1]
     bright = float(np.log2(np.percentile(_LIN[s] @ LUM, (90, 97)) + 1e-4).mean())
     H, W = s.shape[:2]
     scene = np.ones((H, W), bool)
@@ -69,9 +75,9 @@ def sample(rgb, boxes, faces=()):
         add(s[body > 0], 55, 25)
     add(s[scene][::4], 90, 100)
     if not parts:
-        return Sample(np.zeros((0, 3), np.float32), np.zeros(0, np.float32), skin, bright)
+        return Sample(np.zeros((0, 3), np.float32), np.zeros(0, np.float32), skin, bright, cast)
     weight = np.concatenate([p[1] for p in parts])
-    return Sample(np.concatenate([p[0] for p in parts]), weight / weight.sum(), skin, bright)
+    return Sample(np.concatenate([p[0] for p in parts]), weight / weight.sum(), skin, bright, cast)
 
 
 def _skin(rgb, faces):
@@ -110,14 +116,14 @@ def align(samples, ref=0):
     n = len(samples)
     if n < 2 or not len(samples[ref].weight):
         return np.zeros((n, 2)), np.zeros(n)
-    skins, bright = [s.skin for s in samples], np.array([s.bright for s in samples])
+    skins, bright, cast = [s.skin for s in samples], np.array([s.bright for s in samples]), np.array([s.cast for s in samples])
     samples = [(lin, w, np.argsort(lin, axis=0).T) for lin, w, *_ in samples]        # xếp sẵn từng kênh: tìm trung vị nhanh
-    runs = [_solve(samples, skins, bright, ref, np.random.default_rng(seed)) for seed in range(RUNS)]
+    runs = [_solve(samples, skins, bright, cast, ref, np.random.default_rng(seed)) for seed in range(RUNS)]
     return np.median([color for color, _ev in runs], 0), np.median([ev for _color, ev in runs], 0)
 
 
-def _solve(samples, skins, bright, ref, rng):
-    color, ev = _from_skin(skins), np.zeros(len(samples))
+def _solve(samples, skins, bright, cast, ref, rng):
+    color, ev = _first_guess(skins, cast), np.zeros(len(samples))
     points = np.concatenate([lin for lin, *_ in samples])
     owner = np.repeat(np.arange(len(samples)), [len(w) for _l, w, _o in samples])
     weight = np.concatenate([w for _l, w, _o in samples])
@@ -128,11 +134,11 @@ def _solve(samples, skins, bright, ref, rng):
             mid, trust, centre = _materials(samples, color, centre, reach)
             mid, trust = _add_skin(mid, trust, skins)
             for c, ch in ((0, 0), (1, 2)):
-                _fit(np.log2(mid[..., ch] / mid[..., 1] + 1e-4), trust[..., c], color[:, c], PULL, .05, .15)
+                ratio = np.log2(mid[..., ch] / mid[..., 1] + 1e-4)
+                _fit(*_with(ratio, trust[..., c], cast[:, c], CAST), color[:, c], PULL, .05, .15)
     color = np.clip(color - color[ref], -MAX_COLOR, MAX_COLOR)
     light = np.log2((mid * _gains(color)[:, None]) @ LUM)
-    light = np.concatenate([light, bright[:, None]], 1)                          # phần sáng của khung: thêm một nhóm nữa
-    trust = np.concatenate([trust[..., 2], np.full((len(samples), 1), BRIGHT)], 1)
+    light, trust = _with(light, trust[..., 2], bright, BRIGHT)
     for _ in range(10):
         _fit(light, trust, ev, PULL_EV, .1, .4)
     return color, np.clip(ev - ev[ref], -MAX_EV, MAX_EV)
@@ -205,14 +211,21 @@ def _materials(samples, color, centre, reach):
     return mid, trust, centre
 
 
-def _from_skin(skins):
-    """Mức bù khởi đầu: đưa da mặt của các ảnh về gần nhau, để lần chia nhóm đầu tiên áo vàng gặp đúng áo vàng."""
+def _first_guess(skins, cast):
+    """Mức bù khởi đầu theo da mặt và ám màu chung của khung, để lần chia nhóm đầu tiên áo vàng gặp đúng áo vàng."""
+    want = START_CAST * (np.median(cast, 0) - cast)
     skin = np.array([s if s is not None else (1, 1, 1, 0) for s in skins])
     ratio = np.log2(skin[:, [0, 2]] / skin[:, 1:2])
     has = skin[:, 3] > 0
-    if has.sum() < 2:
-        return np.zeros((len(skins), 2))
-    return has[:, None] * np.array(START) * (np.median(ratio[has], 0) - ratio)
+    if has.sum() > 1:
+        by_skin = np.array(START) * (np.median(ratio[has], 0) - ratio[has])
+        want[has] = (want[has] + by_skin) / 2
+    return want
+
+
+def _with(value, trust, extra, weight):
+    """Thêm một nhóm nữa (số đo của cả khung, một số mỗi ảnh) với độ tin `weight`."""
+    return np.concatenate([value, extra[:, None]], 1), np.concatenate([trust, np.full((len(value), 1), weight)], 1)
 
 
 def _add_skin(mid, trust, skins):

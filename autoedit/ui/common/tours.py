@@ -108,7 +108,7 @@ def develop(m):
          "learn": "Công cụ (dải ngay dưới histogram)"},
         {"target": basic, "prepare": lambda: _expand(basic()), "title": "Panel Basic",
          "text": "Cân bằng trắng (Temp, Tint) và 6 thanh sáng tối: Exposure, Contrast, Highlights, Shadows, "
-                 "Whites, Blacks. Nhấp đúp tên thanh để về 0.",
+                 "Whites, Blacks. Nhấp đúp tên thanh để về 0, giữ Shift khi kéo để chỉnh nhẹ.",
          "learn": "Các panel chỉnh"},
         {"target": lambda: dt.b_ai_tone.parentWidget(), "prepare": lambda: _expand(basic()),
          "title": "AI Auto Tone",

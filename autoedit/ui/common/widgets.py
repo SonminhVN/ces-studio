@@ -461,7 +461,7 @@ class ThumbDelegate(QStyledItemDelegate):
             b.append(("LOẠI", "#9e2f2f"))
         if it.extra.get("quick"):
             b.append(("●", "#5a5a5a"))
-        if it.status in ("analyzing", "new"):
+        if it.status == "analyzing":
             b.append(("…", "#555555"))
         if it.status == "exporting":
             b.append(("XUẤT…", "#6d5a47"))

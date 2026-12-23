@@ -294,6 +294,7 @@ class CullPanel(QWidget):
         self.total = QLabel()
         self.total.setObjectName("cpTotal")
         self.total.setWordWrap(True)
+        self.total.linkActivated.connect(lambda _link: self.main.analyze_new(self._items(), force=True))
         rl.addWidget(self.total)
         hb = QHBoxLayout()
         hb.setSpacing(4)
@@ -485,7 +486,8 @@ class CullPanel(QWidget):
         if new:
             txt = f"Theo tiêu chí: <b style='color:#ef6b6b'>loại {tot}</b> / {len(new)} ảnh"
         else:
-            txt = "<span style='color:#8a8a8a'>Chưa có ảnh nào được phân tích.</span>"
+            txt = ("<span style='color:#8a8a8a'>Bấm Chạy lọc để AI phân tích và lọc luôn, hoặc </span>"
+                   "<a href='an' style='color:#7ab0e8'>chỉ phân tích</a><span style='color:#8a8a8a'> để xem trước số ảnh bị loại.</span>")
         if old:
             txt += f" · <span style='color:#e0a050'>{old} ảnh bản cũ sẽ được phân tích lại</span>"
         self.total.setText(txt)
@@ -516,7 +518,7 @@ class CullPanel(QWidget):
 
     def show_result(self, st):
         if st.get("waiting"):
-            self.result.setText(f"Đang phân tích lại {st['waiting']} ảnh cũ... kết quả hiện khi xong.")
+            self.result.setText(f"Đang phân tích {st['waiting']} ảnh, kết quả hiện khi xong.")
             return
         self.b_run.setEnabled(True)
         det = [f"{st[k]} {t}" for k, t in (("noface", "không mặt"), ("faceblur", "mặt mờ"), ("subjblur", "chủ thể mờ"),

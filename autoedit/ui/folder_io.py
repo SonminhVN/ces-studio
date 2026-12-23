@@ -136,9 +136,7 @@ class FolderMixin:
             self.catalog, op["total"] = data
             self.model.set_items(self.catalog.items)
             self.log(f"Mở thư mục: {self.catalog.folder}  ({len(self.catalog.items)} ảnh trong catalog)")
-            for it in self.catalog.items:              # ảnh chưa phân tích xong lần trước
-                if it.status == "new" or not it.analysis:
-                    self.submit_analysis(it)
+            self.analyze_new(self.catalog.items)       # ảnh chưa phân tích xong lần trước
             self.fill_collections()
             self.apply_live_mode()
             self._show_opening()
@@ -202,7 +200,7 @@ class FolderMixin:
 
     # ------------------------------------------------------------ thêm ảnh
     def add_photos(self, metas):
-        """[(đường dẫn, thông tin EXIF)] -> thêm vào catalog + lưới và đưa đi phân tích."""
+        """[(đường dẫn, thông tin EXIF)] -> thêm vào catalog + lưới (và phân tích ngay nếu đang cần)."""
         cat = self.catalog
         items = [cat.add(p, m) for p, m in sorted(metas, key=lambda t: (t[1]["capture"], t[0])) if p not in cat.by_path]
         if items:
@@ -215,8 +213,7 @@ class FolderMixin:
                 self.remove_items(gone)
             if self.live_cfg().get("subdirs") == "tabs":
                 self.refresh_sess_tabs()
-            for it in items:
-                self.submit_analysis(it)
+            self.analyze_new(items)
         return items
 
     def ingest(self, paths, metas=None):
@@ -278,11 +275,11 @@ class FolderMixin:
             self.catalog.refresh(it, m)
             self.thumbs.invalidate(p)
             self.preview_cache.clear()
-            self.submit_analysis(it)
+            self.analyze_new([it])
             with self.hold_view():
                 self.model.changed(p)
             self.copy_new([p])
-            self.log(f"Live Ingest: {it.name} vừa được chép đè (ảnh mới cùng tên) — cập nhật và phân tích lại")
+            self.log(f"Live Ingest: {it.name} vừa được chép đè (ảnh mới cùng tên) — đã đọc lại")
         if ready:
             items = self.ingest([], ready)
             if self.tether is not None:

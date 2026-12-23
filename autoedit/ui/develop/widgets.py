@@ -8,7 +8,7 @@ import re
 import numpy as np
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen,
-                           QPolygonF, QRadialGradient)
+                           QRadialGradient)
 from PySide6.QtWidgets import (QAbstractButton, QHBoxLayout, QLabel, QLineEdit, QMenu, QSizePolicy, QSlider,
                                QVBoxLayout, QWidget)
 
@@ -52,11 +52,14 @@ def _parse_groove(spec):
 
 
 class _Slider(QSlider):
-    """Thanh kéo vẽ tay như Lightroom Classic: rãnh mảnh (có dải màu nếu cần), con trượt tam giác nhỏ
-    màu xám sáng chỉ lên rãnh; sáng hơn khi rê chuột, trắng khi đang kéo."""
+    """Thanh kéo vẽ tay: rãnh mảnh (có dải màu nếu cần), núm tròn đủ to để bấm trúng. Cả chiều cao của dòng đều kéo được.
+    Bấm trúng núm thì núm không nhảy; bấm chỗ khác trên rãnh thì núm tới đó và kéo tiếp được ngay. Giữ Shift: kéo chậm, chính xác."""
     reset = Signal()
-    PAD = 6
-    flat = False              # kiểu của tab Culling: núm tròn, phần đã kéo tô màu nhấn
+    PAD = 8                   # chừa hai đầu cho nửa núm
+    KNOB, KNOB_BIG = 5.5, 6.5     # bán kính núm: thường, khi rê chuột / đang kéo
+    GRAB = 10                 # bấm cách tâm núm trong khoảng này là nắm đúng núm
+    FINE = 0.2                # tốc độ kéo khi giữ Shift
+    flat = False              # kiểu của tab Culling: phần đã kéo tô màu nhấn
 
     def __init__(self, *a):
         super().__init__(*a)
@@ -64,8 +67,9 @@ class _Slider(QSlider):
         self.colored = False
         self.setMouseTracking(True)
         self.setAttribute(Qt.WA_Hover, True)
-        self.setMinimumHeight(16)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self._hover = False
+        self._from = (0.0, 0.0)              # đang kéo: (vị trí chuột lần trước, vị trí núm chưa làm tròn)
 
     def set_groove(self, spec):
         self.stops = _parse_groove(spec)
@@ -88,6 +92,7 @@ class _Slider(QSlider):
         self.update()
         super().leaveEvent(e)
 
+    # ------------------------------------------------------------ vị trí <-> giá trị
     def _x(self, v):
         lo, hi = self.minimum(), self.maximum()
         t = 0.0 if hi == lo else (v - lo) / (hi - lo)
@@ -98,24 +103,39 @@ class _Slider(QSlider):
         t = (x - self.PAD) / max(self.width() - 2 * self.PAD, 1)
         return int(round(lo + min(max(t, 0.0), 1.0) * (hi - lo)))
 
+    # ------------------------------------------------------------ kéo
+    def grab(self, mouse_x, knob_x):
+        """Bắt đầu kéo (từ rãnh, hoặc từ tên thanh: SliderRow)."""
+        self._from = (mouse_x, knob_x)
+        self.setSliderDown(True)
+        self.setValue(self._val(knob_x))
+        self.update()
+
+    def drag(self, mouse_x, fine):
+        last, knob = self._from
+        knob += (mouse_x - last) * (self.FINE if fine else 1)
+        self._from = (mouse_x, knob)
+        self.setValue(self._val(knob))
+
+    def drop(self):
+        self.setSliderDown(False)            # phát sliderReleased
+        self.update()
+
     def mousePressEvent(self, e):
         if e.button() != Qt.LeftButton:
             return super().mousePressEvent(e)
-        # như LrC: nhấp vào đâu trên rãnh thì con trượt nhảy tới đó và kéo tiếp được ngay
-        self.setSliderDown(True)
-        self.setValue(self._val(e.position().x()))
-        self.update()
+        x, knob = e.position().x(), self._x(self.value())
+        self.grab(x, knob if abs(x - knob) <= self.GRAB else x)
 
     def mouseMoveEvent(self, e):
         if self.isSliderDown():
-            self.setValue(self._val(e.position().x()))
+            self.drag(e.position().x(), bool(e.modifiers() & Qt.ShiftModifier))
         else:
             super().mouseMoveEvent(e)
 
     def mouseReleaseEvent(self, e):
         if self.isSliderDown():
-            self.setSliderDown(False)       # phát sliderReleased
-            self.update()
+            self.drop()
         else:
             super().mouseReleaseEvent(e)
 
@@ -128,60 +148,63 @@ class _Slider(QSlider):
         else:
             e.ignore()
 
+    # ------------------------------------------------------------ vẽ
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        en = self.isEnabled()
-        w, h = self.width(), self.height()
-        cy = round(h / 2) - 1.5
-        x0, x1 = float(self.PAD), float(w - self.PAD)
-        track = QRectF(x0, cy - 1, x1 - x0, 2.0 if self.colored else 1.5)
-        if self.colored:
-            g = QLinearGradient(track.left(), 0, track.right(), 0)
-            for pos, col in self.stops:
-                c = QColor(col)
-                if not en:
-                    c = QColor.fromHsvF(0, 0, c.valueF() * 0.5)
-                else:
-                    c = c.darker(112)
-                g.setColorAt(pos, c)
-            p.setPen(Qt.NoPen)
-            p.setBrush(QBrush(g))
-            p.drawRoundedRect(track.adjusted(0, -0.25, 0, 0.25), 1.2, 1.2)
-        else:
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#5c5c5c" if en else "#3c3c3c"))
-            p.drawRoundedRect(track, 0.75, 0.75)
-        # vạch giữa nhỏ cho thanh có giá trị âm/dương
-        if self.minimum() < 0 < self.maximum():
-            xm = self._x(0)
-            p.setPen(QPen(QColor(255, 255, 255, 38), 1))
-            p.drawLine(QPointF(xm, cy - 3), QPointF(xm, cy - 1.5))
-        # con trượt tam giác (đỉnh chạm rãnh)
-        x = self._x(self.value())
-        down = self.isSliderDown()
-        if self.flat:
-            cy = h / 2
-            p.setBrush(QColor("#474747" if en else "#333333"))
-            p.drawRoundedRect(QRectF(x0, cy - 1.5, x1 - x0, 3), 1.5, 1.5)
-            if en:
-                p.setBrush(QColor(theme.ACCENT))
-                p.drawRoundedRect(QRectF(x0, cy - 1.5, x - x0, 3), 1.5, 1.5)
-            p.setBrush(QColor("#5a5a5a" if not en else "#ffffff" if down or self._hover else "#ededed"))
-            p.drawEllipse(QPointF(x, cy), 5.5, 5.5)
-            return
-        col = QColor("#ffffff" if down else "#e6e6e6" if self._hover else "#b4b4b4")
-        if not en:
-            col = QColor("#5a5a5a")
-        top = cy + 0.6
-        tri = QPolygonF([QPointF(x, top), QPointF(x - 4.6, top + 6.6), QPointF(x + 4.6, top + 6.6)])
-        p.setPen(QPen(QColor(0, 0, 0, 120), 0.8))
-        p.setBrush(col)
-        p.drawPolygon(tri)
+        p.setPen(Qt.NoPen)
+        x0, x1, x, y = float(self.PAD), float(self.width() - self.PAD), self._x(self.value()), self.height() / 2
+        track = QRectF(x0, y - 1.5, x1 - x0, 3)
+        two_way = self.minimum() < 0 < self.maximum()
+        p.setBrush(self._rainbow(track) if self.colored else QColor("#4c4c4c" if self.isEnabled() else "#363636"))
+        p.drawRoundedRect(track, 1.5, 1.5)
+        if self.isEnabled() and not self.colored:          # phần đã kéo, tính từ số 0
+            zero = self._x(0) if two_way else x0
+            p.setBrush(QColor(theme.ACCENT if self.flat else "#a2a2a2"))
+            p.drawRoundedRect(QRectF(min(zero, x), y - 1.5, abs(x - zero), 3), 1.5, 1.5)
+        if two_way:                                        # vạch số 0
+            p.setBrush(QColor(255, 255, 255, 60))
+            p.drawRect(QRectF(self._x(0) - .5, y - 5, 1, 10))
+        self._knob(p, x, y)
+
+    def _rainbow(self, track):
+        g = QLinearGradient(track.left(), 0, track.right(), 0)
+        for pos, color in self.stops:
+            g.setColorAt(pos, color.darker(112) if self.isEnabled() else QColor.fromHsvF(0, 0, color.valueF() * .5))
+        return QBrush(g)
+
+    def _knob(self, p, x, y):
+        active = self._hover or self.isSliderDown()
+        r = self.KNOB_BIG if active and self.isEnabled() else self.KNOB
+        p.setPen(QPen(QColor(0, 0, 0, 150), 1))
+        p.setBrush(QColor("#5a5a5a" if not self.isEnabled() else "#ffffff" if active else "#d2d2d2"))
+        p.drawEllipse(QPointF(x, y), r, r)
 
 
 class _Label(QLabel):
+    """Tên thanh: nhấp đúp để về mặc định, kéo ngang trên tên cũng là kéo thanh."""
     reset = Signal()
+
+    def __init__(self, text, slider):
+        super().__init__(text)
+        self.sl, self._at = slider, None
+        self.setCursor(Qt.SizeHorCursor)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and self.sl.isEnabled():
+            self._at = e.position().x()
+
+    def mouseMoveEvent(self, e):
+        x = e.position().x()
+        if self._at is not None and not self.sl.isSliderDown() and abs(x - self._at) > 2:
+            self.sl.grab(self._at, self.sl._x(self.sl.value()))
+        if self.sl.isSliderDown():
+            self.sl.drag(x, bool(e.modifiers() & Qt.ShiftModifier))
+
+    def mouseReleaseEvent(self, e):
+        self._at = None
+        if self.sl.isSliderDown():
+            self.sl.drop()
 
     def mouseDoubleClickEvent(self, e):
         self.reset.emit()
@@ -190,6 +213,8 @@ class _Label(QLabel):
 class SliderRow(QWidget):
     """Một dòng: nhãn | thanh kéo | giá trị. Nhấp đúp nhãn hoặc thanh để về mặc định; lăn chuột khi rê lên thanh."""
     changed = Signal(str, object, bool)      # key, value, đang kéo?
+    HEIGHTS = {"roomy": 25, "compact": 19}   # chiều cao dòng (Cài đặt > Giao diện): thoáng cho dễ bấm, gọn để thấy nhiều thanh
+    height_now = HEIGHTS["roomy"]
 
     def __init__(self, key, label, lo, hi, step=1.0, decimals=0, groove=None, default=None, label_w=88):
         super().__init__()
@@ -199,13 +224,14 @@ class SliderRow(QWidget):
             self.default = 0.0
         lay = QHBoxLayout(self)
         lay.setContentsMargins(4, 0, 4, 0)
-        lay.setSpacing(6)
-        self.lab = _Label(label)
+        lay.setSpacing(4)
+        self.setFixedHeight(self.height_now)
+        self.sl = _Slider(Qt.Horizontal)
+        self.lab = _Label(label, self.sl)
         self.lab.setFixedWidth(label_w)
         self.lab.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.lab.setStyleSheet("color:#bdbdbd;background:transparent")
-        self.lab.setToolTip("Nhấp đúp để về mặc định")
-        self.sl = _Slider(Qt.Horizontal)
+        self.lab.setToolTip("Kéo ngang để chỉnh · nhấp đúp để về mặc định")
         self.sl.setRange(int(round(lo / step)), int(round(hi / step)))
         self.sl.setFocusPolicy(Qt.ClickFocus)
         self.sl.setSingleStep(max(1, int(round(1 / step))) if step < 1 else 1)
@@ -226,6 +252,19 @@ class SliderRow(QWidget):
         self.lab.reset.connect(self.reset)
         self.ed.editingFinished.connect(self._on_edit)
         self.set_value(self.default)
+
+    @classmethod
+    def set_density(cls, density, root):
+        """Đổi chiều cao dòng cho các thanh sẽ dựng và mọi thanh đang có trong `root`."""
+        cls.height_now = cls.HEIGHTS.get(density, cls.HEIGHTS["roomy"])
+        for row in root.findChildren(cls):
+            if not row.sl.flat:
+                row.setFixedHeight(cls.height_now)
+
+    def make_flat(self):
+        """Kiểu của tab Culling: dòng luôn gọn (bảng phải hiện hết không cần cuộn), phần đã kéo tô màu nhấn."""
+        self.sl.flat = True
+        self.setFixedHeight(self.HEIGHTS["compact"])
 
     def value(self):
         v = self.sl.value() * self.step

@@ -16,6 +16,7 @@ from autoedit.engine import accel, native, photocache, raw
 from autoedit.library import exporter, ftpup, naming, pipeline
 from autoedit.library.catalog import CAT_DIR, read_metas
 from autoedit.ui import prefs, splash
+from autoedit.ui.develop.widgets import SliderRow
 
 SOUNDS = [("none", "Không"), ("beep", "Tiếng bíp"), ("windows", "Âm báo của Windows")]
 SOUND_OF = {"ing": "import", "fin": "import", "cp": "import", "ex": "export", "tone": "ai", "mix": "ai", "sdn": "ai", "flk": "ai"}   # loại việc -> âm báo
@@ -213,6 +214,7 @@ class PrefsMixin:
         t.preview.center_zoom = self.pref("zoom_center")
         t.preview.probing = self.pref("hist_rgb")
         t.hist.probe = None
+        SliderRow.set_density(self.pref("slider_rows"), self)
         self.model.tips = self.pref("film_tips")
         for d in self.film_delegates():
             d.badges, d.stars = self.pref("film_badges"), self.pref("film_stars")

@@ -92,7 +92,7 @@ class JobsMixin:
         if key == "an":
             n = sum(1 for f in list(self.__dict__.get("_an_futs", {}).values()) if f.cancel())
             self.cull_after = None                     # huỷ luôn lượt "Lọc ảnh" đang chờ phân tích
-            self.log(f"Huỷ phân tích: bỏ {n} ảnh chưa xử lý (phân tích lại sau bằng Lọc ảnh / mở lại thư mục)")
+            self.log(f"Huỷ phân tích: bỏ {n} ảnh chưa xử lý (bấm Chạy lọc để phân tích tiếp)")
         elif key == "ex":
             self.__dict__.get("_ex_queue", []).clear()
             n = sum(1 for f in list(self.__dict__.get("_ex_futs", {}).values()) if f.cancel())
@@ -131,6 +131,18 @@ class JobsMixin:
             c["done"] += len(keys)
             self.log(f"Huỷ upload FTP: bỏ {len(keys)} ảnh trong hàng chờ")
         self._act_kick()
+
+    def analyze_now(self):
+        """Có phân tích AI (nét, mặt, mắt, bố cục) ngay khi ảnh vào app không. Việc này nặng, nên chỉ làm khi có chỗ dùng ngay:
+        Full Auto đang lọc ảnh mới, lưới đang xếp theo điểm, hoặc người dùng bật trong Cài đặt. Còn lại chờ tới lúc bấm Chạy lọc."""
+        return self.mode() == "full" or self.proxy.sort_key == "score" or self.cfg["app"].get("analyze_open", False)
+
+    def analyze_new(self, items, force=False):
+        """Phân tích các ảnh chưa có kết quả. force: người dùng yêu cầu. -> số ảnh đưa vào hàng chờ."""
+        todo = [it for it in items if not it.analysis and it.status not in ("analyzing", "exporting", "error")] if force or self.analyze_now() else []
+        for it in todo:
+            self.submit_analysis(it)
+        return len(todo)
 
     def submit_analysis(self, it):
         it.status = "analyzing"
@@ -414,7 +426,7 @@ class JobsMixin:
             self.cull_after = lambda: self.run_cull(items, callback)
             for it in need:
                 self.submit_analysis(it)
-            self.log(f"Lọc ảnh: phân tích lại {len(need)} ảnh trước khi lọc")
+            self.log(f"Lọc ảnh: phân tích {len(need)} ảnh trước khi lọc")
             if callback:
                 callback({"waiting": len(need)})
             return

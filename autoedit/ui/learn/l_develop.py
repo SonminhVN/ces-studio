@@ -145,7 +145,8 @@ def chapters(m):
             {"title": "Masking (Shift+W)", "target": lambda: dt.tool_btns["mask"], "also": pv, "prepare": tool("mask"),
              "text": "Tạo vùng chọn rồi chỉnh màu, sáng riêng cho vùng đó. Ví dụ: làm sáng người, làm tối nền.",
              "learn": "Công cụ (dải ngay dưới histogram)", "items": [
-                 ("Chủ thể", "AI tìm người trong ảnh. Vùng chọn hiện màu đỏ.", lambda: by_text(dt.drawer_pages["mask"], "Chủ thể"), mask()),
+                 ("Chủ thể", "AI tìm người trong ảnh. Vùng chọn hiện màu đỏ, tự ẩn khi bạn bắt đầu kéo thanh.", lambda: dt.mask_btns["subject"], mask()),
+                 ("Nền", "Mọi thứ phía sau chủ thể: làm tối nền, bớt màu nền để người nổi lên.", lambda: dt.mask_btns["background"], mask("background")),
                  ("Bầu trời", "AI tìm bầu trời, dùng khi trời quá sáng.", lambda: by_text(dt.drawer_pages["mask"], "Bầu trời")),
                  ("Brush", "Tự tô vùng cần chỉnh (<b>K</b>). Giữ <b>Alt</b> để xoá bớt.", lambda: by_text(dt.drawer_pages["mask"], "Brush (K)")),
                  ("Linear", "Chuyển dần theo một hướng (<b>M</b>): làm tối trời, làm sáng nửa sân bị khuất.",
@@ -156,12 +157,12 @@ def chapters(m):
             {"title": "Quản lý mask", "target": lambda: dt.mask_list, "also": pv, "prepare": mask(),
              "text": "Mỗi mask gồm một hoặc nhiều thành phần.", "items": [
                  ("Danh sách", "Bỏ tích để tắt tạm một mask. Nhấp đúp để đổi tên.", lambda: dt.mask_list),
-                 ("Thêm, Trừ, Giao", "Ghép thêm thành phần: ví dụ Chủ thể <b>trừ</b> Brush để bỏ bớt một người.", lambda: dt.part_list),
-                 ("Đảo mask", "Đổi sang phần còn lại. Chọn Chủ thể rồi đảo là được nền.", lambda: dt.k_minv),
+                 ("Thêm, Trừ, Giao", "Ghép thêm thành phần: ví dụ Chủ thể <b>trừ</b> Brush để bỏ bớt một người.", lambda: dt.combine_btns),
+                 ("Đảo mask", "Đổi sang phần còn lại của ảnh.", lambda: dt.k_minv),
                  ("Lớp phủ đỏ (O)", "Hiện hoặc ẩn màu đỏ đánh dấu vùng chọn.", lambda: dt.k_overlay),
                  ("Amount", "Tăng giảm cùng lúc mọi chỉnh sửa của mask này.", lambda: dt.mask_amount)]},
             {"title": "Thanh chỉnh của mask", "target": lambda: dt.local_rows["exposure"], "also": pv, "prepare": mask(),
-             "text": "Giống các thanh ở panel Basic nhưng chỉ tác dụng trong vùng mask.",
+             "text": "Giống các thanh ở panel Basic nhưng chỉ tác dụng trong vùng mask. Copy hoặc Sync sang ảnh khác: AI tự tìm lại chủ thể của từng ảnh.",
              "items": local([
                  ("Exposure", "Làm sáng hoặc tối riêng vùng đó. Xem thử: người sáng lên, nền giữ nguyên.", "exposure", .9),
                  ("Temp", "Ấm hơn hoặc lạnh hơn, dùng khi người và nền khác màu đèn.", "temp", 40),
@@ -173,7 +174,7 @@ def chapters(m):
         ]},
         {"title": "Basic: sáng tối và màu", "steps": [
             {"title": "Basic", "target": lambda: panel(dt.panels, "Basic"), "also": pv, "prepare": on("Basic"), "learn": detail,
-             "text": "Panel dùng nhiều nhất. Làm từ trên xuống: cân bằng trắng, độ sáng, rồi độ đậm màu. Nhấp đúp vào tên thanh để về 0. "
+             "text": "Panel dùng nhiều nhất. Làm từ trên xuống: cân bằng trắng, độ sáng, rồi độ đậm màu. Nhấp đúp vào tên thanh để về 0, giữ <b>Shift</b> khi kéo để chỉnh thật nhẹ. "
                      "Bấm <b>Xem lại</b> để xem thanh tự chạy, hoặc tự kéo.", "items": [
                  ("Treatment", "Ảnh màu hoặc đen trắng (phím <b>V</b>).", lambda: dt.seg_treat),
                  ("Profile", "Kiểu màu nền trước khi chỉnh. <b>Amount</b> tăng giảm độ mạnh của profile.", lambda: dt.c_profile),
@@ -270,6 +271,8 @@ def chapters(m):
              "learn": "Smart Deflicker", "prepare": on("Detail", "flick1", lambda: dt.set_zoom("fit")),
              "text": "Đèn LED, đèn cao áp nháy theo điện lưới làm ảnh có sọc tối, hoặc các tấm trong một loạt lệch sáng, lệch màu.", "items": [
                  ("Tự phát hiện", "App dò ngay khi mở ảnh và so với các tấm chụp cùng loạt. Kết quả hiện ở dòng này.", lambda: dt.l_flick),
+                 ("Đều sáng", "Cân sáng trong từng ảnh: chỗ tối vì xa đèn sáng lên, chỗ gần đèn dịu xuống. Ảnh vốn đã đều thì gần như không đổi.",
+                  lambda: dt.rows["flicker_even"], slide(tab, "flicker_even", 100, 60)),
                  ("Smart Deflicker", "Tích để khử, áp cho mọi ảnh đang chọn. Ảnh nào không nháy thì app bỏ qua. Khử nháy luôn làm trước khử nhiễu.",
                   lambda: dt.k_flick, lambda: dt.k_flick.click()),
                  ("Khử nháy", "Tự kéo để bù mạnh hoặc nhẹ. 100 là đúng mức đo được, thấp hơn thì giữ lại một phần.", lambda: dt.rows["flicker_amt"]),

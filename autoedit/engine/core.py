@@ -62,7 +62,7 @@ DEFAULT_CONFIG = {
              "group_off": True, "stack": True},
     "app": {"incoming": "", "output": "", "ref": "", "preset": "", "mode": "partial",
             "auto_color": False, "auto_logo": True, "export_on_tag": False,
-            "auto_ftp": False, "workers": 0, "ram_limit": 0, "cache_dir": "", "cache_gb": 10, "thumb_size": 180,
+            "auto_ftp": False, "analyze_open": False, "workers": 0, "ram_limit": 0, "cache_dir": "", "cache_gb": 10, "thumb_size": 180,
             "tours_on": True, "tours_seen": []},          # hướng dẫn trực quan cho người mới (đã xem module nào)
     "ftp": {"host": "", "port": 21, "user": "", "password": "", "remote_dir": "/", "tls": False,
             "passive": True, "timeout": 30},

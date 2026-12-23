@@ -156,7 +156,7 @@ class QuickDevelop(QWidget):
 
         self.smart = SmartBox(main, self.items, self._first, self._smart_write, label_w=80)
         for row in self.smart.rows.values():
-            row.sl.flat = True
+            row.make_flat()
         lay.addSpacing(4)
         lay.addWidget(self.smart)
         lay.addSpacing(4)

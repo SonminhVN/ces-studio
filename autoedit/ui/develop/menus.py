@@ -150,7 +150,8 @@ class DevMenus:
                 ("Spot Removal", lambda: t.toggle_tool("spot"), "Q", {**has, "check": lambda: t.tool == "spot"}),
                 ("Red Eye", lambda: t.toggle_tool("eye"), "", {**has, "check": lambda: t.tool == "eye"}),
                 ("Masking", lambda: t.toggle_tool("mask"), "Shift+W", {**has, "check": lambda: t.tool == "mask"}),
-                ("Mask mới", [("Linear Gradient", lambda: t.new_mask("linear"), "M", has), ("Radial Gradient", lambda: t.new_mask("radial"), "Shift+M", has),
+                ("Mask mới", [("Chủ thể", lambda: t.new_mask("subject"), "", has), ("Nền", lambda: t.new_mask("background"), "", has), None,
+                              ("Linear Gradient", lambda: t.new_mask("linear"), "M", has), ("Radial Gradient", lambda: t.new_mask("radial"), "Shift+M", has),
                               ("Brush", lambda: t.new_mask("brush"), "K", has)]), None,
                 ("Kéo trên ảnh (Targeted Adjustment)", [(name, lambda k=k: self.target(k), key, has) for k, name, key in
                                                         (("hue", "Hue", "Ctrl+Alt+Shift+H"), ("sat", "Saturation", "Ctrl+Alt+Shift+S"),

@@ -200,6 +200,8 @@ class PrefsDialog(QDialog):
         s = Section("Nhập ảnh", p)
         s.row("", self.check("Tự mở cửa sổ Ingest khi cắm thẻ nhớ", "ingest.watch", True))
         s.row("Chụp RAW + JPG", self.combo(RAW_JPG, "live.raw_jpg", "raw"))
+        s.row("", self.check("Phân tích AI mọi ảnh ngay khi mở thư mục", "app.analyze_open",
+                             tip="Đo sẵn độ nét, mặt, mắt để bấm Chạy lọc là có kết quả ngay. Tắt: mở thư mục nhẹ máy, app chỉ phân tích khi bạn bấm Chạy lọc"))
         s = Section("Âm báo khi xong", p)
         for label, key in (("Nhập ảnh (Ingest, FTP, chép)", "import"), ("Tether: mỗi ảnh vừa về", "tether"), ("Xuất ảnh", "export"),
                            ("Chỉnh ảnh bằng AI", "ai")):
@@ -374,6 +376,7 @@ class PrefsDialog(QDialog):
         s = Section("Cỡ chữ và nút", p)
         s.row("Cỡ giao diện", self.combo([(n, f"{n} %" + (" (mặc định)" if n == 100 else "")) for n in (80, 90, 100, 110, 125, 150)], "prefs.scale"),
               note("có tác dụng khi mở lại app"))
+        s.row("Các dòng thanh kéo", self.combo([("roomy", "Thoáng, dễ bấm (mặc định)"), ("compact", "Gọn, thấy nhiều thanh hơn")], "prefs.slider_rows"))
         s = Section("Nền quanh ảnh (Develop)", p)
         s.row("Bình thường", self.combo(GREYS, "prefs.bg"))
         s.row("Toàn màn hình (F)", self.combo(GREYS, "prefs.bg_full"))

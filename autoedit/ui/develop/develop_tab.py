@@ -215,6 +215,8 @@ class Navigator(QWidget):
 
 # ================================================================== tab Develop (lớp DevelopTab)
 
+RIGHT_W = 410           # bề rộng ban đầu của cột phải; kéo mép cột để đổi, app nhớ cho lần sau
+
 class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchMixin, ColorSyncMixin, FlickerMixin, QWidget):
     editChanged = Signal(object)      # list[Item]
     scope_key, scope_show = "scope", True      # vectorscope: khoá lưu trạng thái trong config, mặc định hiện
@@ -285,24 +287,26 @@ class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        vsplit = QSplitter(Qt.Vertical)
-        split = QSplitter(Qt.Horizontal)
-        self.w_left = self._build_left()
-        split.addWidget(self.w_left)
-        split.addWidget(self._build_center())       # trước cột phải: các trang công cụ dùng self.preview
-        self.w_right = self._build_right()
-        split.addWidget(self.w_right)
-        split.setStretchFactor(0, 0)
-        split.setStretchFactor(1, 1)
-        split.setStretchFactor(2, 0)
-        split.setSizes([240, 1000, 370])
-        vsplit.addWidget(split)
-        self.w_film = self._build_film()
-        vsplit.addWidget(self.w_film)
-        vsplit.setStretchFactor(0, 1)
-        vsplit.setStretchFactor(1, 0)
-        vsplit.setSizes([820, 150])
-        outer.addWidget(vsplit)
+        ui = self.main.cfg.setdefault("develop_ui", {})
+        self.w_left, center = self._build_left(), self._build_center()      # trước cột phải: các trang công cụ dùng self.preview
+        self.w_film, self.w_right = self._build_film(), self._build_right()
+        top = self._split(Qt.Horizontal, [(self.w_left, 240, 0), (center, 1000, 1)])
+        work = self._split(Qt.Vertical, [(top, 820, 1), (self.w_film, 150, 0)])
+        # cột phải cao hết cửa sổ (dải phim không cắt ngang bên dưới): thấy được nhiều thanh kéo hơn
+        whole = self._split(Qt.Horizontal, [(work, 1240, 1), (self.w_right, ui.get("right_w", RIGHT_W), 0)])
+        whole.splitterMoved.connect(lambda _pos, _i: ui.update(right_w=self.w_right.width()))
+        outer.addWidget(whole)
+
+    @staticmethod
+    def _split(direction, parts):
+        """Xếp các phần cạnh nhau, kéo mép để đổi cỡ. parts: [(widget, cỡ ban đầu, giãn theo cửa sổ hay không)]."""
+        split = QSplitter(direction)
+        split.setHandleWidth(7)                     # mép đủ dày để nắm
+        for i, (w, _size, stretch) in enumerate(parts):
+            split.addWidget(w)
+            split.setStretchFactor(i, stretch)
+        split.setSizes([size for _w, size, _s in parts])
+        return split
 
     # ------------------------------------------------------------ trái
     def _build_left(self):
@@ -517,7 +521,7 @@ class DevelopTab(ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, 
         right.setObjectName("devRight")
         right.setAttribute(Qt.WA_StyledBackground, True)
         right.setMinimumWidth(330)
-        right.setMaximumWidth(470)
+        right.setMaximumWidth(700)
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(0)

@@ -10,7 +10,7 @@ DEFAULTS = {
     "snd_import": "none", "snd_tether": "none", "snd_export": "none", "snd_ai": "none",      # none | beep | windows | đường dẫn .wav
     "ext_app": "", "ext_format": "jpg", "ext_bits": 8, "ext_space": "same", "ext_ppi": 300, "ext_name": "{ten}-Edit", "ext_stack": True,
     "name_bad": "_", "name_space": " ", "name_ascii": False,
-    "scale": 100, "bg": "#262626", "bg_full": "#000000", "lights_color": "#000000", "lights_dim": 80,
+    "scale": 100, "slider_rows": "roomy", "bg": "#262626", "bg_full": "#000000", "lights_color": "#000000", "lights_dim": 80,
     "film_badges": True, "film_stars": True, "film_tips": True, "zoom_center": False,
     "hist_rgb": True, "hover_preview": True, "thumb_count": 3000,
     "screen_main": "", "screen_big": "",

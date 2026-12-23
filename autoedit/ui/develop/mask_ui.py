@@ -177,10 +177,12 @@ class MaskMixin:
         self.part_list = self._mask_listing(80, "Các thành phần ghép nên mask đang chọn", self._part_row)
         v.addWidget(self.part_list)
         h = self._mask_line()
+        self.combine_btns = []
         for mode, t, tip in (("add", "Thêm ▾", "Thêm vùng vào mask"), ("sub", "Trừ ▾", "Trừ vùng khỏi mask"),
                              ("intersect", "Giao ▾", "Giữ phần giao với vùng mới")):
             b = self._btn(t, None, tip)
             b.clicked.connect(lambda _=False, m=mode, bb=b: self._part_menu(m, bb))
+            self.combine_btns.append(b)
             h.addWidget(b)
         h.addWidget(self._btn("Xoá", self._delete_part, "Xoá thành phần đang chọn (hoặc cả mask nếu chỉ còn 1)"))
         v.addLayout(h)
