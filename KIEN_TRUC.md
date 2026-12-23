@@ -66,7 +66,8 @@ autoedit/
     devlocal.py       ống kính, Transform / Upright, Spot, mắt đỏ
     masking.py        Masking: ghép các thành phần của mask, chỉnh màu và ánh sáng riêng trong vùng đó
     automask.py       vùng AI của Masking: chủ thể, nền, bầu trời; nhận diện một lần rồi nắn theo Lens / Transform
-    photocache.py     kết quả AI của từng ảnh cất trên đĩa (bản đã khử nhiễu, vùng chủ thể)
+    bodyshape.py      Nắn dáng: nhận dáng một lần, mỗi thanh một trường dịch chuyển, giữ nền thẳng, cọ nắn tay
+    photocache.py     kết quả AI của từng ảnh cất trên đĩa (bản đã khử nhiễu, vùng chủ thể, số đo dáng người)
     subject.py        tìm vùng chủ thể để chấm nét khi lọc ảnh
     cropping.py       khung crop: tỉ lệ có sẵn, cắt ảnh theo khung
     denoise.py        đo nhiễu, khử nhiễu thường
@@ -90,6 +91,7 @@ autoedit/
     ai_style.py       StyleMemory: học gu người dùng từ các lần chỉnh lại thanh (presets/ai_style.json)
   ai/               mô hình AI (file trong autoedit/models)
     people.py         tìm người (YOLOX-Nano, dự phòng HOG)
+    pose.py           33 điểm khớp và vùng cơ thể của một người (MediaPipe Pose)
     ort.py            mở mô hình ONNX bằng onnxruntime (CPU hoặc DirectML), đo thời gian
     onnxfile.py       đọc trọng số trong file .onnx (cho bộ tính Rust của Smart Denoise)
     segment.py        tách người khỏi nền (U²-Net human seg, bản fp16)
@@ -181,7 +183,7 @@ ai       ──>  paths
   2. khử nháy đèn và cân sáng đều (`flicker.apply`);
   3. bù màu theo máy, auto màu theo ảnh mẫu;
   4. retouch;
-  5. lens, transform, spot, mắt đỏ;
+  5. nắn dáng (`bodyshape.warp`), lens, transform, spot, mắt đỏ;
   6. chỉnh màu chung (`develop.apply_global`);
   7. Masking (`masking.apply`);
   8. crop;
@@ -211,6 +213,8 @@ Preset Lightroom: `engine/lrpreset.py` (`scan`, `read_photo`, `convert`; thêm k
 Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từng ảnh lúc tạo job (không ghi vào ảnh). Nút Cài đặt của tab Export gọi `RetouchPage.start_session(...)`; xong thì quay lại tab Export (`open_at("retouch")`). Trong phiên này `RetouchTab.draft` khác None và `self.item` là **bản sao** của ảnh (`_stand_in`), nên mọi thao tác không đụng ảnh thật.
 
 **Masking**: `edit["masks"]` là danh sách mask, mỗi mask gồm nhiều thành phần cộng / trừ / giao (mô tả đủ các khoá ở đầu `engine/masking.py`). Thành phần do AI chọn (`subject`, `background`, `sky`) **chỉ lưu tên loại, không lưu hình**: chép sang ảnh khác thì ảnh đó tự được nhận diện lại. `engine/automask.py`: `make(path, kind)` nhận diện một lần và cất vùng trên đĩa, `Regions(path, edit)` lấy vùng đó ra và nắn theo Lens / Transform đang đặt. `ui/develop/mask_ui.py`: `MaskService` (`main.masks`) xếp hàng nhận diện ở luồng nền, xuất ảnh chờ hàng này xong; `MaskMixin` là ngăn công cụ. Đổi cách nhận diện thì tăng `automask.VERSION`.
+
+**Nắn dáng**: `engine/bodyshape.py`, đầu file ghi cách làm và đơn vị toạ độ. `make(path)` nhận dáng một lần và cất số đo trên đĩa; `field_of(path, edit, size, compute)` ra trường dịch chuyển; `warp(ảnh, trường)` nắn ảnh hoặc vùng mask. Thêm một thanh: thêm dòng vào `SLIDERS`, khoá `sh_*` vào `develop.DEFAULTS`, và cách dịch vào `_basis`. Mỗi thanh chỉ giải phần giữ nền (`_settle`) một lần, lúc kéo chỉ nhân với mức; mặt nhỏ giải trên ô lưới riêng (`_small_face`). Nắn xảy ra trước Lens / Transform, nên vùng mask AI phải nắn theo cùng trường đó (`automask.Regions`). Giao diện: `ui/develop/shape_ui.py` (`ShapeMixin`), vẽ cọ và số trên đầu ở `preview.py`; nhận dáng đi chung hàng đợi `MaskService`. Đổi cách đo thì tăng `bodyshape.VERSION`.
 
 **Đồng bộ màu** (Ctrl+Alt+M): `engine/colorsync.py` lấy mẫu từng ảnh (`sample`), tìm mức bù chung cho cả loạt (`align`), đổi ra Temp, Tint, Exposure (`sliders`). `ui/develop/colorsync_ui.py` chép thiết lập của ảnh đang xem sang các ảnh đang chọn rồi cộng phần bù của từng ảnh.
 
@@ -390,7 +394,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 | `DevelopTab` | `ui/develop/develop_tab.py` | ảnh đang mở, đổi giá trị thanh (`set_value`), Auto Tone, zoom, Before / After |
 | | `ui/develop/layout.py`, `panels.py` | khung của tab; các panel chỉnh ở cột phải |
 | | `ui/develop/render.py` | dựng ảnh xem trước ở luồng nền |
-| | `ui/develop/tools.py`, `mask_ui.py` | Crop, Upright, Spot, Red Eye, kéo trên ảnh; Masking |
+| | `ui/develop/tools.py`, `mask_ui.py`, `shape_ui.py` | Crop, Upright, Spot, Red Eye, kéo trên ảnh; Masking; Nắn dáng |
 | | `ui/develop/library.py`, `lr_import.py` | History, Snapshots, Presets, Copy / Paste / Sync; nhập preset Lightroom |
 | | `ui/develop/keys.py`, `menus.py` | phím tắt, Lights Out, toàn màn hình; menu |
 | | `colormatch_ui.py`, `colorsync_ui.py`, `flicker_ui.py`, `smartdn_ui.py` | khớp màu theo ảnh mẫu, đồng bộ màu, khử nháy, khử nhiễu |

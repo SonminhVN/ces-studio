@@ -2,7 +2,8 @@
 
 File này giữ trạng thái của tab, nạp ảnh, ghi thay đổi (`_write` + `_commit`), Auto Tone, xem trước / sau và zoom.
 Phần còn lại là các mixin cùng thư mục: layout (khung), panels (các panel chỉnh), render (dựng ảnh ở luồng nền), tools (Crop, Spot...),
-mask_ui (Masking), library (History, Snapshot, Preset, Copy / Sync), keys (phím tắt), colormatch_ui, colorsync_ui, flicker_ui, lr_import."""
+mask_ui (Masking), shape_ui (Nắn dáng), library (History, Snapshot, Preset, Copy / Sync), keys (phím tắt), colormatch_ui,
+colorsync_ui, flicker_ui, lr_import."""
 from __future__ import annotations
 
 import copy
@@ -26,6 +27,7 @@ from autoedit.ui.develop.mask_ui import MaskMixin
 from autoedit.ui.develop.panels import PanelsMixin
 from autoedit.ui.develop.render import DRAG_SIDE, RenderMixin, ROI_SIDES
 from autoedit.ui.develop.scope import scope_data
+from autoedit.ui.develop.shape_ui import ShapeMixin
 from autoedit.ui.develop.tools import ToolsMixin
 from autoedit.ui.develop.widgets import DEV_CSS, SliderRow
 
@@ -36,8 +38,8 @@ WB_VALUES = {"asshot": (0, 0), "cloudy": (10, 2), "shade": (18, 4), "tungsten": 
              "flash": (6, 0)}
 
 
-class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchMixin,
-                 ColorSyncMixin, FlickerMixin, QWidget):
+class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, ShapeMixin, LibraryMixin, LrImportMixin, KeysMixin,
+                 ColorMatchMixin, ColorSyncMixin, FlickerMixin, QWidget):
     editChanged = Signal(object)      # list[Item]
     scope_key, scope_show = "scope", True      # vectorscope: khoá lưu trạng thái trong config, mặc định hiện
 
@@ -69,6 +71,9 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
         self._tat_target = None
         self.tat_btns = []
         self._brush = None
+        self.shape_sel = None           # Nắn dáng: đang chỉnh riêng người thứ mấy (None: mọi người)
+        self.shape_peek = False         # đang giữ nút so sánh: dựng ảnh không nắn
+        self._push_base = None          # các nét nắn tay đã có trước nét đang kéo
         self._hover_gen = 0
         self.pool = QThreadPool()
         self.pool.setMaxThreadCount(1)
@@ -133,6 +138,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
                 self.set_tool(None)
             self.mask_sel = self.part_sel = 0 if it is not None and (it.edit or {}).get("masks") else -1
             self._overlay_hold = False
+            self.shape_sel = self._push_base = None
             self.preview.spot_sel = self.preview.eye_sel = -1
             self.preview.guides = []
             self.last = {}
@@ -219,6 +225,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
         if self.tool != "crop":
             p.crop = list(self.item.crop) if self.item.crop else None
         self._mask_ui()
+        self._shape_ui()
         p.update()
 
     def refresh(self):
@@ -285,7 +292,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
 
     PREFIX = {"hue_": "HSL Hue", "sat_": "HSL Sat", "lum_": "HSL Lum", "bw_": "B&W Mix", "cg_": "Color Grading",
               "sharp_": "Sharpen", "nr_": "Noise", "vig_": "Vignette", "grain_": "Grain", "cal_": "Calibration",
-              "lens_": "Lens", "defringe_": "Defringe", "profile_": "Profile", "pc_": "Curve"}
+              "lens_": "Lens", "defringe_": "Defringe", "sh_": "Nắn dáng", "profile_": "Profile", "pc_": "Curve"}
 
     def _label(self, key, value):
         r = self.rows.get(key)

@@ -10,6 +10,11 @@ như y hệt bản gốc (IoU 0,9999 trên ảnh thử).
 Dùng để: module Tách người, Xoá nền nhanh, Chọn chủ thể trong tab Edit. Nếu thiếu file này phần mềm dùng
 nhận diện người + GrabCut (kém hơn).
 
+pose_mediapipe.onnx — MediaPipe Pose Landmarker (Google), giấy phép Apache-2.0
+Nguồn: OpenCV Zoo, https://github.com/opencv/opencv_zoo (models/pose_estimation_mediapipe, Apache-2.0), giữ nguyên file.
+Dùng để: Nắn dáng (Develop → Masking → Nắn dáng), tìm 33 điểm khớp và vùng cơ thể của từng người (ai/pose.py). Chạy bằng onnxruntime,
+không có thì OpenCV DNN. Thiếu file -> trang Nắn dáng chỉ còn các cọ nắn tay.
+
 face_detection_yunet.onnx — mô hình dò mặt YuNet (libfacedetection, Shiqi Yu), giấy phép BSD-3-Clause
 Nguồn: https://github.com/ShiqiYu/libfacedetection.train (onnx/yunet_n_320_320.onnx)
 Dùng để: dò mặt (lọc ảnh, auto crop). Chạy bằng onnxruntime (Windows: GPU qua DirectML khi máy đo thấy có lợi), không có thì cv2.FaceDetectorYN. Thiếu file -> dùng Haar cũ.

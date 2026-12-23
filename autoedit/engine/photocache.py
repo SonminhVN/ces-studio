@@ -1,4 +1,4 @@
-"""Kết quả AI tính riêng cho từng ảnh, cất trên đĩa để lần sau khỏi chạy lại (bản Smart Denoise, vùng chủ thể của Masking).
+"""Kết quả AI tính riêng cho từng ảnh, cất trên đĩa để lần sau khỏi chạy lại (bản Smart Denoise, vùng chủ thể của Masking, dáng người).
 
 Nơi cất, thử lần lượt: thư mục cache chọn trong Cài đặt > Hiệu năng; cạnh ảnh (.autoedit/denoise); thư mục tạm của máy khi ảnh
 nằm trên thẻ khoá hay ổ chỉ đọc. Thư mục tên "denoise" vì ban đầu chỉ có bản khử nhiễu, giữ nguyên để bản cũ vẫn dùng được.

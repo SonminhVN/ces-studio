@@ -1,4 +1,4 @@
-"""Vùng do AI chọn trong Masking: chủ thể (người), nền, bầu trời.
+"""Kết quả AI của Masking: vùng chủ thể (người), nền, bầu trời, và chỗ nối với Nắn dáng (bodyshape.py).
 
 Mỗi ảnh chỉ nhận diện một lần (make) trên ảnh gốc chưa chỉnh gì; vùng chủ thể được cất trên đĩa (photocache.py). Preview, ảnh
 phóng to và file xuất đều lấy đúng bản đó rồi nắn theo Lens / Transform đang đặt (Regions), nên kéo thanh không phải chạy lại AI
@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from autoedit.ai import people, segment
-from autoedit.engine import core, devlocal, photocache
+from autoedit.engine import bodyshape, core, develop, devlocal, photocache
 
 KINDS = ("subject", "background", "sky")
 SIDE = 1600                    # cạnh dài của vùng cất trên đĩa
@@ -132,13 +132,30 @@ def _sky(rgb):
 
 # ------------------------------------------------------------------ dùng khi dựng ảnh
 class Regions:
-    """Các vùng AI của một ảnh, khớp với hình học đang chỉnh.
+    """Những gì AI biết về một ảnh, dùng khi dựng: nắn dáng người (reshape) và các vùng chọn khớp với hình học đang chỉnh (map).
 
     compute: chưa nhận diện thì chạy ngay (xuất file, ảnh thu nhỏ); False: báo chưa sẵn sàng, để giao diện tự xếp hàng
     chạy nền (MaskService) mà không treo preview."""
     def __init__(self, path, edit, compute=True):
         self.path, self.compute = path, compute
         self.geometry = {k: v for k, v in (edit or {}).items() if k in _GEOMETRY or k.startswith(("tr_", "up_"))}
+        self.shape = bodyshape.part(develop.effective(edit))
+
+    # ------------------------------------------------ Nắn dáng
+    def _field(self, img):
+        long = max(img.shape[:2])
+        return self.shape and bodyshape.field_of(self.path, self.shape, (img.shape[1] / long, img.shape[0] / long), self.compute)
+
+    def reshape(self, img):
+        """Ảnh hoặc vùng chọn trên ảnh gốc -> đã nắn dáng."""
+        D = self._field(img)
+        return img if D is None else bodyshape.warp(img, D)
+
+    def shape_stamp(self):
+        """Dấu nhận biết số đo dáng người đang dùng: đổi khi vừa nhận dáng xong."""
+        return bodyshape.stamp(self.path, self.shape)
+
+    # ------------------------------------------------ vùng chọn
 
     def _find(self, kind):
         got = find(self.path, kind)
@@ -155,7 +172,7 @@ class Regions:
         """Thành phần AI -> (h, w) float 0..1. part: shift (-100..100) co / nở mép, feather (0..100) làm mềm mép."""
         kind, shift, feather = part["type"], part.get("shift", 0), part.get("feather", 0)
         region = self._find(kind)
-        key = id(region), kind, shift, feather, shape[:2], repr(sorted(self.geometry.items()))
+        key = id(region), kind, shift, feather, shape[:2], repr(sorted(self.geometry.items())), repr(self.shape), self.shape_stamp()
         got = _fitted.get(key)
         if got is not None:
             return got[1]
@@ -170,7 +187,7 @@ class Regions:
         m = m.astype(np.float32) / 255
         if feather:
             m = cv2.GaussianBlur(m, (0, 0), max(.5, feather / 100 * long * .02))
-        m = devlocal.apply_geometry(m, self.geometry, fill=0)
+        m = devlocal.apply_geometry(self.reshape(m), self.geometry, fill=0)
         m = cv2.resize(m, shape[1::-1], interpolation=cv2.INTER_LINEAR)
         m.flags.writeable = False
         if m.size < 8e6:                                   # cỡ preview; ảnh xuất chỉ dùng một lần, không giữ cho đỡ RAM

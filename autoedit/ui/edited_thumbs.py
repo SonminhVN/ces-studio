@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject, QThread, QThreadPool
 from PySide6.QtGui import QPixmap
 
 from autoedit import quiet, sysmem
-from autoedit.engine import automask, develop, fastjpeg
+from autoedit.engine import automask, bodyshape, develop, fastjpeg
 from autoedit.library import pipeline
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.common.widgets import THUMB_LOAD, rgb_to_qimage
@@ -70,6 +70,8 @@ class EditedThumbs(QObject):
         edit, auto, cam, crop = look
         regions = [p["type"] for m in edit.get("masks") or [] for p in m.get("parts", [])
                    if p.get("type") in automask.KINDS and automask.find(it.path, p["type"]) is not None]
+        if bodyshape.needs_ai(edit) and bodyshape.find(it.path) is not None:
+            regions.append("shape")
         text = json.dumps([it.mtime, edit, auto and self.main.target_key_for(it), cam, crop, regions], sort_keys=True, default=str)
         return hashlib.md5(text.encode()).hexdigest()
 

@@ -252,9 +252,9 @@ def _version():
 
 @step("Mô hình AI (people / segment / faceai)")
 def _models():
-    from autoedit.ai import faceai, people, segment
+    from autoedit.ai import faceai, people, pose, segment
     st = {"people": people.available(), "segment": segment.available(), "face": faceai.available(),
-          "eyes": faceai.eyes_available()}
+          "eyes": faceai.eyes_available(), "pose": os.path.isfile(pose.MODEL)}
     missing = [k for k, v in st.items() if not v]
     if missing:
         raise RuntimeError("thiếu mô hình: " + ", ".join(missing) + " (xem autoedit/models/README.txt)")
@@ -268,6 +268,21 @@ def _segment():
     a = segment._run(sample_image(640, 480))        # ảnh tổng hợp không có người: chỉ kiểm mô hình chạy được
     assert a.shape == (480, 640) and np.isfinite(a).all(), a.shape
     return f"bản đồ {a.shape[1]}x{a.shape[0]}"
+
+
+@step("Nắn dáng (MediaPipe Pose + phép nắn)")
+def _shape():
+    from autoedit.ai import pose
+    from autoedit.engine import bodyshape
+    import numpy as np
+    rgb = sample_image(640, 480)
+    pts, conf, area, _m = pose._look(rgb, (320, 240), 300, 0)     # ảnh tổng hợp không có người: chỉ kiểm mô hình chạy được
+    assert pts.shape == (39, 4) and area.shape == (pose.SIZE, pose.SIZE) and np.isfinite(pts).all() and 0 <= conf <= 1, (pts.shape, conf)
+    push = {"shape_push": [{"mode": "push", "r": .1, "k": 60, "pts": [[.5, .375], [.55, .375]]}]}
+    D = bodyshape.field({"size": (1, .75)}, push)
+    out = bodyshape.warp(rgb, D)
+    assert out.shape == rgb.shape and np.abs(out - rgb).max() > .01 and np.array_equal(out[:40], rgb[:40]), "cọ đẩy phải đổi ảnh, và chỉ đổi quanh nét"
+    return f"{len(pts)} điểm khớp, cọ đẩy dời {np.abs(D).max() * 640:.0f} px"
 
 
 @step("Dựng ảnh qua pipeline (Develop + auto màu)")

@@ -1,4 +1,4 @@
-# CES Studio 1.4.2: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.5.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -9,6 +9,9 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.5.0**
+- **Nắn dáng** trong Masking: bóp mặt, thon eo, dài chân... bằng thanh kéo, chỉnh riêng từng người, kèm cọ nắn tay (xem mục *Nắn dáng (bóp mặt, chỉnh form người)*).
 
 **1.4.0**
 - **Nhẹ hơn khi mở thư mục**: AI chỉ phân tích ảnh khi cần, lúc bạn bấm **Chạy lọc**, bật Full Auto hoặc xếp ảnh theo điểm. Mở thư mục rồi xem, chấm sao, chỉnh màu thì không phải chờ việc đó nữa. Muốn phân tích sẵn như trước: ⚙ Cài đặt → *Chung* → **Phân tích AI mọi ảnh ngay khi mở thư mục**.
@@ -459,6 +462,23 @@ App nhận và hiện ảnh. App **không** bấm máy, không đổi thông s�
 - **O** bật/tắt lớp phủ đỏ. **H** ẩn/hiện ghim.
 - Tích hoặc bỏ tích ở danh sách mask để bật/tắt từng mask. Nhấp đúp vào tên mask để đổi tên.
 
+### Nắn dáng (bóp mặt, chỉnh form người)
+
+Mở **Masking** (Shift+W) rồi bấm **Nắn dáng** ở đầu ngăn, hoặc menu **Tools → Nắn dáng**. AI nhận dáng người trong ảnh (thường dưới một giây, máy yếu lâu hơn), sau đó kéo thanh:
+
+| Nhóm | Thanh |
+|---|---|
+| **Khuôn mặt** | Gọn mặt, Thon cằm, Dài cằm, Mắt to, Thon mũi, Đầu nhỏ |
+| **Cơ thể** | Gọn cả người, Thon eo, Gọn hông, Rộng vai, Thon tay, Thon chân, Dài chân |
+
+- Kéo sang phải là gọn / dài hơn, sang trái là ngược lại. **Mức 10 đến 40 là tự nhiên nhất.** Nhấp đúp tên thanh để về 0.
+- **Ảnh có nhiều người**: để **Mọi người** thì thanh tác dụng lên tất cả. Bấm số **1, 2, 3...** ở ngăn hoặc số trên đầu người đó trong ảnh để chỉnh riêng.
+- **Cọ nắn tay** cho chỗ các thanh không với tới, dùng được cả với đồ vật và ảnh không có người: **Đẩy** (kéo ảnh theo tay), **Thu nhỏ**, **Phồng to**, **Khôi phục**. Đổi cỡ bằng lăn chuột hoặc `[` `]`. Nhiều nét ngắn mượt hơn một nét dài. Bấm lại nút cọ hoặc **Esc** để thôi vẽ.
+- **Giữ để so sánh**: nhấn giữ để thấy ảnh lúc chưa nắn. **Bỏ nét cuối** lùi từng nét, **Bỏ nắn dáng** trả ảnh về như cũ. File gốc không đổi.
+- **Nền**: app dò các đường thẳng phía sau (tường, cột, khung thành, vạch sân) và cố giữ chúng thẳng. Kéo quá mạnh mà người đứng sát một đường kẻ rõ thì vẫn có thể thấy đường đó hơi lượn; phóng 1:1 để kiểm tra.
+- **Copy / Sync / preset**: tích ô **Nắn dáng** (mặc định bỏ tích, để không nắn nhầm cả loạt). Chỉ mức của các thanh ở **Mọi người** được chép, ảnh nhận tự nhận dáng lại. Mức riêng từng người và nét cọ ở lại ảnh của nó.
+- Người quay lưng hoặc mặt bị che thì các thanh **Khuôn mặt** không có tác dụng (trừ Đầu nhỏ). **Dài chân** cần thấy cả hông lẫn cổ chân và người đang đứng.
+
 ### Các panel chỉnh
 
 | Panel | Nội dung |
@@ -576,7 +596,7 @@ Chọn chế độ cũng được ở thanh công cụ dưới ảnh. Bấm lạ
 - **Cột 1:** Treatment & Profile; Basic (White Balance, Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Texture, Clarity, Dehaze, Vibrance, Saturation); Curve (Parametric / Point).
 - **Cột 2:** Color Mixer (HSL / B&W Mix); Color Grading; Detail (Sharpening, Smart Denoise, Luminance / Color Noise Reduction, Smart Deflicker); Lens Corrections; Transform.
 - **Cột 3:** Effects (Post-Crop Vignetting, Grain); Remove (Spot, Red Eye); Crop; Calibration.
-- **Cột 4:** Masking.
+- **Cột 4:** Masking; Nắn dáng (mặc định không tích).
 - Nhấp ô cha để tích / bỏ cả panel. Ô cha hiện **■** khi chỉ chọn một phần.
 - **Check All** / **Check None**. **Subset** chọn nhanh: Default, Tất cả, Basic, Tone, Màu, Detail & Effects, Không chọn.
 - Lựa chọn của Copy và Sync được nhớ cho lần sau, kể cả sau khi tắt app. Preset Develop cũ (lưu theo nhóm) vẫn mở và áp đúng.
@@ -586,7 +606,7 @@ Chọn chế độ cũng được ở thanh công cụ dưới ảnh. Bấm lạ
 | **Copy...** | Ctrl+Shift+C | mở hộp **Copy Settings** (giống LrC) để chọn mục cần sao chép từ ảnh đang xem |
 | **Paste** | Ctrl+Shift+V | dán cho tất cả ảnh đang chọn |
 | **Sync** (khi chọn 1 ảnh) | | mở menu: **Sync thiết lập gần nhất** (Ctrl+Alt+V, thiết lập của ảnh vừa chỉnh gần nhất) hoặc **Sync thiết lập trước đó** (ảnh chỉnh trước đó nữa). Rê chuột lên nút để xem tên 2 ảnh nguồn |
-| **Quick Sync** (khi chọn từ 2 ảnh) | Ctrl+Alt+S | nút **Sync tự đổi chữ thành "Quick Sync" và chuyển xanh dương**. Bấm là hiện cửa sổ tích mục cần chép (app nhớ lựa chọn lần trước, mặc định là tất cả trừ Transform, Spot, Red Eye, Mask và Crop), rồi chép từ **ảnh chọn trước** sang **các ảnh chọn sau**, không phụ thuộc thứ tự sắp xếp. Cửa sổ ghi rõ lấy từ ảnh nào. Đang chọn 1 ảnh mà bấm Ctrl+Alt+S: lấy từ ảnh bạn vừa xem trước đó |
+| **Quick Sync** (khi chọn từ 2 ảnh) | Ctrl+Alt+S | nút **Sync tự đổi chữ thành "Quick Sync" và chuyển xanh dương**. Bấm là hiện cửa sổ tích mục cần chép (app nhớ lựa chọn lần trước, mặc định là tất cả trừ Transform, Spot, Red Eye, Mask, Nắn dáng và Crop), rồi chép từ **ảnh chọn trước** sang **các ảnh chọn sau**, không phụ thuộc thứ tự sắp xếp. Cửa sổ ghi rõ lấy từ ảnh nào. Đang chọn 1 ảnh mà bấm Ctrl+Alt+S: lấy từ ảnh bạn vừa xem trước đó |
 | nút **▾** cạnh Sync | | menu đủ: Sync gần nhất / trước đó, Quick Sync, **Sync từ ảnh đang xem...** (Ctrl+Shift+S) |
 | công tắc **Auto Sync** | | bật lên thì mỗi thay đổi áp cho **tất cả** ảnh đang chọn (nút ghi "Auto Sync") |
 | **Reset** | Ctrl+Shift+R | xoá chỉnh của các ảnh đang chọn |
@@ -959,6 +979,7 @@ Bản nhẹ để cắm vào máy nào cũng dùng được ngay, không cài v�
 - Mặt bị che nhiều, quá nhỏ (dưới ~10 px ở ảnh phân tích) hoặc quay hẳn ra sau có thể không nhận ra. Khi đó mask **Chủ thể** dựa vào vùng nổi bật của ảnh.
 - Thang nét đo trên chi tiết cạnh: ảnh ISO rất cao (nhiễu hạt nhiều) có thể được chấm nét hơn thực tế; ảnh chủ thể mềm có chủ ý (soft focus, khói, sương) có thể bị chấm mờ. Nên xem cột đỏ trên biểu đồ trước khi chạy lọc.
 - **Mắt nhắm**: AI so rất tốt giữa các tấm trong cùng nhóm ảnh lặp. Còn chấm từng ảnh riêng lẻ thì chưa chắc (mắt người châu Á khi cười / nhìn xuống có độ mở thấp tự nhiên), nên tiêu chí loại theo ngưỡng mặc định tắt. Mặt cúi đầu hoặc quay ngang không được chấm mắt.
+- **Nắn dáng** nhận nhiều nhất 8 người lớn nhất trong ảnh. Ảnh tập thể đứng chen nhau, người bị che gần hết hoặc quá nhỏ thì có thể không nhận ra; khi đó dùng cọ nắn tay.
 - Vùng đã cháy trắng thì không khôi phục được chi tiết.
 - Tab Develop không có profile ống kính tự động: méo hình và tối góc còn lại cần chỉnh tay ở Lens Corrections → Manual.
 - **Upright**, **Chủ thể** và **Bầu trời** dùng thuật toán tự động. Ảnh ít đường thẳng rõ, hoặc trời và tường cùng màu, có thể cho kết quả chưa đúng: khi đó dùng Guided, hoặc Thêm/Trừ bằng Brush.

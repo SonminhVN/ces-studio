@@ -7,7 +7,7 @@ import copy
 import math
 
 import numpy as np
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout,
                                QWidget)
 
 from autoedit.engine import develop as dv, devlocal as dl
@@ -176,7 +176,7 @@ class ToolsMixin:
 
     # ============================================================ công cụ
     def set_tool(self, tool):
-        """Mở / đóng một công cụ (crop, spot, redeye, mask; None = đóng)."""
+        """Mở / đóng một công cụ (crop, spot, redeye, mask, shape; None = đóng). mask và shape là hai trang của ngăn Masking."""
         prev = self.tool
         if prev == tool:
             return
@@ -187,22 +187,18 @@ class ToolsMixin:
         p.tool = tool
         p.new_part = None
         for k, b in self.tool_btns.items():
-            b.setChecked(k == tool)
+            b.setChecked(k == ("mask" if tool == "shape" else tool))
         page = self.drawer_pages.get(tool)
         self.drawer.setVisible(page is not None)
         if page is not None:
-            for pg in self.drawer_pages.values():      # ngăn co giãn theo trang đang mở, không theo trang cao nhất
-                pg.setSizePolicy(QSizePolicy.Preferred,
-                                 QSizePolicy.Preferred if pg is page else QSizePolicy.Ignored)
             self.drawer.setCurrentWidget(page)
-            self.drawer.adjustSize()
             self.right_scroll.verticalScrollBar().setValue(0)
         if tool != "wb":
             self._quiet(self.b_pick, lambda: self.b_pick.setChecked(False))
         if tool != "tat":
             for b, _fn in self.tat_btns:
                 self._quiet(b, lambda b=b: b.setChecked(False))
-        show = tool in ("crop", "spot", "redeye", "mask", "guided")
+        show = tool in ("crop", "spot", "redeye", "mask", "shape", "guided")
         for wdg in (self.l_overlay, self.c_overlay, self.b_done):
             wdg.setVisible(show)
         p.label = {"wb": "Nhấp vào vùng trắng / xám trung tính để cân bằng trắng",
@@ -215,6 +211,10 @@ class ToolsMixin:
             p.guides = []
         if tool == "mask":
             self._mask_ui()
+        if "shape" in (tool, prev):
+            self._shape_brush(None)
+            self.shape_peek = False
+            self._shape_ui()
         p.setFocus()
         p.update()
         self.request(False)
@@ -225,7 +225,9 @@ class ToolsMixin:
     def _key_action(self, act):
         """Phím bấm khi con trỏ ở trên ảnh, tuỳ công cụ đang mở."""
         t = self.tool
-        if act in ("enter", "crop_done"):
+        if t == "shape" and self.preview.push_mode and act in ("enter", "escape"):
+            self._shape_brush(None)
+        elif act in ("enter", "crop_done"):
             if t == "mask":
                 self.preview.new_part = None
                 self.preview.update()
@@ -256,6 +258,8 @@ class ToolsMixin:
                 r = self.brush_rows["size"]
                 r.set_value(min(max(r.value() * f, r.lo), r.hi))
                 self._brush_param("size", r.value())
+            elif t == "shape":
+                self._push_size(f)
             elif t == "spot":
                 r = self.spot_rows["r"]
                 r.set_value(min(max(r.value() * f, r.lo), r.hi))

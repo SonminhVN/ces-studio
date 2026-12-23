@@ -1017,17 +1017,33 @@ def flat_button(text, checkable=True, tip=""):
     return b
 
 
-def fit_stack(stack):
-    """QStackedWidget mặc định cao bằng trang cao nhất; cho nó co theo trang đang hiện (như tab của LrC)."""
-    def upd(_i=0):
-        cur = stack.currentWidget()
-        for i in range(stack.count()):
-            pg = stack.widget(i)
-            pg.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred if pg is cur else QSizePolicy.Ignored)
-        stack.adjustSize()
-    stack.currentChanged.connect(upd)
-    upd()
-    return stack
+class PageStack(QWidget):
+    """Như QStackedWidget nhưng chỉ cao bằng trang đang hiện (QStackedWidget luôn chừa chỗ cho trang cao nhất)."""
+
+    def __init__(self):
+        super().__init__()
+        self.pages = []
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+
+    def addWidget(self, page):
+        self.layout().addWidget(page)                  # có cha rồi mới hiện, không thì trang nháy lên thành cửa sổ rời
+        page.setVisible(not self.pages)
+        self.pages.append(page)
+
+    def currentWidget(self):
+        return next((p for p in self.pages if not p.isHidden()), None)
+
+    def currentIndex(self):
+        cur = self.currentWidget()
+        return self.pages.index(cur) if cur else -1
+
+    def setCurrentWidget(self, page):
+        for p in sorted(self.pages, key=lambda p: p is page):         # ẩn trang cũ trước khi hiện trang mới: cột không giật
+            p.setVisible(p is page)
+
+    def setCurrentIndex(self, i):
+        self.setCurrentWidget(self.pages[i])
 
 
 def cap_label(text):

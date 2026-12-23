@@ -173,6 +173,27 @@ def chapters(m):
                  ("Các thanh còn lại", "Tint, Contrast, Highlights, Whites, Blacks, Texture, Dehaze, Hue, Sharpness, Noise và ô Color để phủ một màu. "
                                        "Ý nghĩa như ở các panel bên dưới.", lambda: [dt.local_rows["tint"], dt.local_rows["hue"]])]},
         ]},
+        {"title": "Nắn dáng: bóp mặt, chỉnh form", "steps": [
+            {"title": "Trang Nắn dáng", "target": lambda: dt.drawer_pages["shape"], "also": pv, "prepare": tool("shape"),
+             "text": "Mở <b>Masking</b> (Shift+W) rồi bấm <b>Nắn dáng</b>. AI nhận dáng từng người trong vài giây, sau đó bạn kéo thanh. "
+                     "Mức 10 đến 40 là tự nhiên nhất. File gốc không đổi, bỏ lúc nào cũng được.",
+             "learn": "Nắn dáng (bóp mặt, chỉnh form người)", "items": [
+                 ("Chọn người", "Ảnh có nhiều người thì hiện nút <b>Mọi người</b>, <b>1</b>, <b>2</b>... và số trên đầu từng người. Chọn số để chỉnh riêng người đó.",
+                  lambda: dt.shape_info),
+                 ("Khuôn mặt", "Gọn mặt, Thon cằm, Dài cằm, Mắt to, Thon mũi, Đầu nhỏ. Cần thấy rõ khuôn mặt mới có tác dụng.",
+                  lambda: [dt.shape_rows["face"], dt.shape_rows["head"]]),
+                 ("Cơ thể", "Gọn cả người, Thon eo, Gọn hông, Rộng vai, Thon tay, Thon chân, Dài chân. Kéo sang trái thì ngược lại.",
+                  lambda: [dt.shape_rows["slim"], dt.shape_rows["height"]]),
+                 ("Giữ để so sánh", "Nhấn giữ để thấy ảnh lúc chưa nắn.", lambda: dt.b_peek),
+                 ("Bỏ nắn dáng", "Trả mọi người trong ảnh về như cũ.", lambda: dt.b_shape_reset)]},
+            {"title": "Cọ nắn tay", "target": lambda: dt.push_btns["push"].parentWidget(), "also": pv, "prepare": tool("shape"),
+             "text": "Dùng cho chỗ các thanh không với tới: nếp áo phồng, một bên má, bắp tay bị ép. Dùng được cả với đồ vật.", "items": [
+                 ("Đẩy", "Kéo ảnh theo tay. Nhiều nét ngắn mượt hơn một nét dài.", lambda: dt.push_btns["push"]),
+                 ("Thu nhỏ, Phồng to", "Tô lên chỗ cần nhỏ lại hoặc đầy hơn.", lambda: [dt.push_btns["shrink"], dt.push_btns["grow"]]),
+                 ("Khôi phục", "Tô lên chỗ lỡ tay để trả lại.", lambda: dt.push_btns["restore"]),
+                 ("Size, Độ mạnh", "Đổi cỡ cọ nhanh bằng lăn chuột hoặc <b>[</b> <b>]</b>.", lambda: [dt.push_rows["size"], dt.push_rows["power"]]),
+                 ("Bỏ nét cuối", "Lùi từng nét. <b>Xoá hết nét</b> bỏ mọi nét cọ, các thanh giữ nguyên.", lambda: dt.b_push_undo)]},
+        ]},
         {"title": "Basic: sáng tối và màu", "steps": [
             {"title": "Basic", "target": lambda: panel(dt.panels, "Basic"), "also": pv, "prepare": on("Basic"), "learn": detail,
              "text": "Panel dùng nhiều nhất. Làm từ trên xuống: cân bằng trắng, độ sáng, rồi độ đậm màu. Nhấp đúp vào tên thanh để về 0, giữ <b>Shift</b> khi kéo để chỉnh thật nhẹ. "

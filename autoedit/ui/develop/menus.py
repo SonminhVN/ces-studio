@@ -13,6 +13,7 @@ from autoedit.library import exporter
 from autoedit.library.catalog import COLOR_NAMES
 from autoedit.ui import tabs
 from autoedit.ui.develop.keys import LEFT_KEYS, PANEL_KEYS
+from autoedit.ui.develop.shape_ui import SHAPE_KEYS
 
 VIEWS = (("lr", "Trái | Phải", "Y"), ("tb", "Trên | Dưới", "Alt+Y"), ("split_lr", "Chia đôi", "Shift+Y"))
 
@@ -144,13 +145,15 @@ class DevMenus:
                 ("Bỏ riêng", [("Crop và góc xoay", lambda: self.drop("Bỏ crop", ("rotate",), crop=True), "Ctrl+Alt+R", has),
                               ("Vết sửa (Spot Removal)", lambda: self.drop("Bỏ vết sửa", ("spots",)), "", has),
                               ("Mắt đỏ", lambda: self.drop("Bỏ sửa mắt đỏ", ("redeye",)), "", has), ("Mask", lambda: self.drop("Bỏ mask", ("masks",)), "", has),
+                              ("Nắn dáng", lambda: self.drop("Bỏ nắn dáng", SHAPE_KEYS), "", has),
                               ("Transform", lambda: self.drop("Bỏ Transform", dv.GROUPS["transform"][1]), "", has)]),
                 ("Reset mọi thiết lập", t.reset_selected, "Ctrl+Shift+R", has)]),
             ("&Tools", [
                 ("Crop", lambda: t.toggle_tool("crop"), "R", {**has, "check": lambda: t.tool == "crop"}),
                 ("Spot Removal", lambda: t.toggle_tool("spot"), "Q", {**has, "check": lambda: t.tool == "spot"}),
-                ("Red Eye", lambda: t.toggle_tool("eye"), "", {**has, "check": lambda: t.tool == "eye"}),
+                ("Red Eye", lambda: t.toggle_tool("redeye"), "", {**has, "check": lambda: t.tool == "redeye"}),
                 ("Masking", lambda: t.toggle_tool("mask"), "Shift+W", {**has, "check": lambda: t.tool == "mask"}),
+                ("Nắn dáng (bóp mặt, chỉnh form)", lambda: t.toggle_tool("shape"), "", {**has, "check": lambda: t.tool == "shape"}),
                 ("Mask mới", [("Chủ thể", lambda: t.new_mask("subject"), "", has), ("Nền", lambda: t.new_mask("background"), "", has), None,
                               ("Linear Gradient", lambda: t.new_mask("linear"), "M", has), ("Radial Gradient", lambda: t.new_mask("radial"), "Shift+M", has),
                               ("Brush", lambda: t.new_mask("brush"), "K", has)]), None,

@@ -1,11 +1,11 @@
 """Dựng khung của tab Develop: cột trái, vùng ảnh, cột phải, dải phim.
 
-Từng panel chỉnh (Basic, Tone Curve...) nằm ở panels.py; các trang công cụ (Crop, Spot, Mask...) ở tools.py và mask_ui.py."""
+Từng panel chỉnh (Basic, Tone Curve...) nằm ở panels.py; các trang công cụ (Crop, Spot, Mask...) ở tools.py, mask_ui.py và shape_ui.py."""
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSplitter,
-                               QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QToolButton, QVBoxLayout, QWidget)
 
 from autoedit.ui.common import theme
 from autoedit.ui.common.widgets import film_strip
@@ -13,7 +13,7 @@ from autoedit.ui.develop.library import _HoverList, _PresetTree
 from autoedit.ui.develop.navigator import Navigator
 from autoedit.ui.develop.preview import DevPreview
 from autoedit.ui.develop.scope import VectorScope
-from autoedit.ui.develop.widgets import flat_button, HistogramWidget, Panel, PanelGroup, Switch
+from autoedit.ui.develop.widgets import flat_button, HistogramWidget, PageStack, Panel, PanelGroup, Switch
 
 RIGHT_W = 410           # bề rộng ban đầu của cột phải; kéo mép cột để đổi, app nhớ cho lần sau
 
@@ -200,6 +200,8 @@ class LayoutMixin:
         p.maskEdited.connect(self._mask_edited)
         p.maskCreated.connect(self._add_part)
         p.brushStroke.connect(self._brush_stroke)
+        p.pushStroke.connect(self._push_stroke)
+        p.personPicked.connect(self.pick_person)
         p.colorPicked.connect(self._color_picked)
         p.tatDrag.connect(self._tat_drag)
         p.guidesChanged.connect(self._guides_changed)
@@ -291,9 +293,9 @@ class LayoutMixin:
         rl.setSpacing(0)
         self._ui_scopes(rl)
         self._tool_strip(rl)
-        self.drawer = QStackedWidget()
+        self.drawer = PageStack()
         self.drawer_pages = {"crop": self._crop_page(), "spot": self._spot_page(), "redeye": self._eye_page(),
-                             "mask": self._mask_page()}
+                             "mask": self._mask_page(), "shape": self._shape_page()}
         for pg in self.drawer_pages.values():
             self.drawer.addWidget(pg)
         self.drawer.setVisible(False)
@@ -348,7 +350,7 @@ class LayoutMixin:
                                    ("spot", "heal", "Spot", "Spot Removal — xoá đốm (Q)"),
                                    ("redeye", "redeye", "Mắt đỏ", "Red Eye Correction — sửa mắt đỏ"),
                                    ("mask", "mask", "Masking",
-                                    "Masking — chỉnh cục bộ (Shift+W · M / Shift+M / K)")):
+                                    "Masking — chỉnh cục bộ (Shift+W · M / Shift+M / K), nắn dáng người")):
             b = QToolButton()
             b.setText(txt)
             b.setIcon(theme.icon(ico, 18))

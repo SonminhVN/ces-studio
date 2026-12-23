@@ -1,8 +1,8 @@
-"""Masking trong giao diện: hàng đợi nhận diện chủ thể và ngăn công cụ Masks của Develop.
+"""Masking trong giao diện: hàng đợi nhận diện người và trang Mask của ngăn Masking.
 
-MaskService (main.masks) chạy engine/automask.make lần lượt từng ảnh ở một luồng nền, ưu tiên ảnh đang xem. Copy / sync chỉ
-chép loại vùng ("chủ thể", "nền"), nên mỗi ảnh nhận mask tự được nhận diện riêng.
-MaskMixin là ngăn Masks: tạo mask, ghép thành phần, các thanh chỉnh riêng cho vùng. Cách tính mask: engine/masking.py."""
+MaskService (main.masks) chạy engine/automask.make (vùng chủ thể, nền, trời) và engine/bodyshape.make (dáng người) lần lượt từng
+ảnh ở một luồng nền, ưu tiên ảnh đang xem. Copy / sync chỉ chép loại vùng và mức nắn, nên mỗi ảnh nhận được nhận diện riêng.
+MaskMixin là trang Mask: tạo mask, ghép thành phần, các thanh chỉnh riêng cho vùng. Cách tính mask: engine/masking.py."""
 from __future__ import annotations
 
 import copy
@@ -14,8 +14,8 @@ from PySide6.QtCore import QObject, QSize, Qt, QThread, QThreadPool, QTimer
 from PySide6.QtWidgets import (QCheckBox, QGridLayout, QHBoxLayout, QListWidget, QListWidgetItem, QMenu, QVBoxLayout, QWidget)
 
 from autoedit import quiet, sysmem
-from autoedit.ai import segment
-from autoedit.engine import automask, develop as dv
+from autoedit.ai import pose, segment
+from autoedit.engine import automask, bodyshape, develop as dv
 from autoedit.ui.common import theme
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.widgets import ColorWheel, GRADIENTS, SliderRow, cap_label, grad, hue_grad, muted_label
@@ -49,9 +49,17 @@ def ai_kinds(edit):
             for p in m.get("parts", []) if p.get("type") in automask.KINDS}
 
 
-def ai_missing(it):
-    """Các vùng AI ảnh này cần mà chưa nhận diện."""
-    return [k for k in ai_kinds(it.edit) if automask.find(it.path, k) is None]
+def ai_missing(it, shape=False):
+    """Những gì ảnh này cần AI làm mà chưa có: các vùng của Masking, "shape" = đo dáng người (shape=True: đo dù chưa kéo thanh nào)."""
+    out = [k for k in ai_kinds(it.edit) if automask.find(it.path, k) is None]
+    if (shape or bodyshape.needs_ai(it.edit)) and bodyshape.find(it.path) is None:
+        out.append("shape")
+    return out
+
+
+def _release():
+    segment.release()
+    pose.release()
 
 
 class MaskService(QObject):
@@ -67,19 +75,28 @@ class MaskService(QObject):
         self.queue = OrderedDict()          # đường dẫn -> ảnh đang chờ
         self.now = None                     # đường dẫn đang chạy
         self.failed = {}                    # đường dẫn -> lý do; không tự chạy lại
+        self.asked = set()                  # ảnh đang mở ở trang Nắn dáng: đo dáng ngay để sẵn sàng khi kéo
         self.waiters = []                   # [(tập đường dẫn, hàm gọi khi xong)]
         self.seat = None                    # chỗ đã xin ở main.pool (chia RAM với phân tích, xuất)
         self.wait, self.idle = QTimer(self), QTimer(self)
-        for t, ms, fn in ((self.wait, 700, self._next), (self.idle, IDLE, segment.release)):
+        for t, ms, fn in ((self.wait, 700, self._next), (self.idle, IDLE, _release)):
             t.setSingleShot(True)
             t.setInterval(ms)
             t.timeout.connect(fn)
 
     def pending(self, items):
-        return [it for it in items if it.path not in self.failed and ai_missing(it)]
+        return [it for it in items if it.path not in self.failed and self._missing(it)]
+
+    def _missing(self, it):
+        return ai_missing(it, it.path in self.asked)
+
+    def measure(self, it):
+        """Đo dáng người của ảnh đang mở ở trang Nắn dáng."""
+        self.asked.add(it.path)
+        self.fill([it])
 
     def fill(self, items, then=None):
-        """Xếp hàng các ảnh có mask AI chưa nhận diện. then: gọi khi mọi ảnh đã xong."""
+        """Xếp hàng các ảnh có mask AI hoặc nắn dáng chưa nhận diện. then: gọi khi mọi ảnh đã xong."""
         todo = self.pending(items)
         new = [it for it in todo if it.path != self.now and it.path not in self.queue]
         self.queue.update({it.path: it for it in new})
@@ -112,6 +129,7 @@ class MaskService(QObject):
         self.gen += 1
         self.queue.clear()
         self.failed.clear()
+        self.asked.clear()
         self.waiters, self.now = [], None
         self._leave()
         self.main._act("msk").update(total=0, done=0, err=0, cancel=0)
@@ -132,13 +150,13 @@ class MaskService(QObject):
                 return
         cur = self.main.develop_tab.item
         it = self.queue.pop(cur.path if cur is not None and cur.path in self.queue else next(iter(self.queue)))
-        self.now, kinds = it.path, ai_missing(it)
+        self.now, kinds = it.path, self._missing(it)
         if sysmem.small():
             self.main.memory.ease()
 
         def work():
             with quiet.asked():
-                return [automask.make(it.path, k) is not None for k in kinds]
+                return [(bodyshape.make(it.path) if k == "shape" else automask.make(it.path, k)) is not None for k in kinds]
         self.pool.start(FnJob(self.gen, work, self.sig, it.path))
 
     def _done(self, gen, res, path):
@@ -146,12 +164,13 @@ class MaskService(QObject):
             return
         m, self.now = self.main, None
         self._leave()
+        self.asked.discard(path)
         c = m._act("msk")
         c["done"] += 1
         if isinstance(res, str):
             c["err"] += 1
             self.failed[path] = res
-            m.log(f"Không tìm được chủ thể của {path}: {res}")
+            m.log(f"Không nhận diện được người trong {path}: {res}")
         m._act_kick()
         for w in list(self.waiters):
             w[0].discard(path)
@@ -159,10 +178,12 @@ class MaskService(QObject):
                 self.waiters.remove(w)
                 w[1]()
         m.model.changed(path)                       # ảnh nhỏ dựng lại với vùng vừa tìm được
-        dt = m.develop_tab
-        if dt.item is not None and dt.item.path == path:
-            dt.request(False)
-            dt.mask_note()
+        for dt in (m.develop_tab, getattr(m.retouch_tab, "tab", None)):
+            if dt is not None and dt.item is not None and dt.item.path == path:
+                dt.before_cache.clear()
+                dt.request(False)
+                dt.mask_note()
+                dt._shape_ui()
         self._next()
         if self.now is None:
             self.idle.start(0 if sysmem.small() else IDLE)
@@ -175,7 +196,7 @@ class MaskMixin:
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 0, 6)
         v.setSpacing(4)
-        v.addWidget(self._tool_title("Masks"))
+        v.addWidget(self._mask_head("mask"))
         v.addLayout(self._mask_new_buttons())
         self.mask_info = muted_label("")
         self.mask_info.setContentsMargins(8, 0, 8, 0)
@@ -216,6 +237,12 @@ class MaskMixin:
         h = QHBoxLayout()
         h.setContentsMargins(6, 0, 6, 0)
         return h
+
+    @staticmethod
+    def _mask_cap(text):
+        lab = cap_label(text)
+        lab.setContentsMargins(8, 5, 0, 0)
+        return lab
 
     @staticmethod
     def _mask_listing(height, tip, picked):
@@ -282,7 +309,7 @@ class MaskMixin:
         self.mask_amount.changed.connect(lambda _k, val, d: self._mask_prop("amount", val, d))
         v.addWidget(self.mask_amount)
         for title, rows in LOCAL_ROWS.items():
-            v.addWidget(cap_label(title))
+            v.addWidget(self._mask_cap(title))
             for k, t, lo, hi, step, dec, groove in rows:
                 r = self.local_rows[k] = SliderRow("loc_" + k, t, lo, hi, step, dec, groove, default=0.0)
                 r.changed.connect(lambda _k, val, d, k=k: self._local_value(k, val, d))
@@ -321,7 +348,7 @@ class MaskMixin:
         """Dòng chữ dưới các nút: AI đang làm gì."""
         it, svc = self.item, self.main.masks
         kinds = ai_kinds(it.edit) if it else ()
-        if it and svc.busy(it.path):
+        if kinds and svc.busy(it.path):
             text = "AI đang tìm chủ thể…"
         elif it and it.path in svc.failed:
             text = "Không tìm được chủ thể của ảnh này. Dùng Brush để tô tay."

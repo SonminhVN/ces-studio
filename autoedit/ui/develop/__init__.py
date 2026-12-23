@@ -5,7 +5,8 @@
     panels        mixin: các panel chỉnh (Basic, Tone Curve, Color Mixer, Detail...)
     render        mixin: dựng ảnh xem trước ở luồng nền
     tools         mixin: công cụ trên ảnh (Crop, Upright, Spot, Red Eye, kéo trên ảnh)
-    mask_ui       mixin: Masking, và hàng đợi AI nhận diện chủ thể
+    mask_ui       mixin: Masking, và hàng đợi AI nhận diện người
+    shape_ui      mixin: Nắn dáng, trang thứ hai của ngăn Masking
     library       mixin: History, Snapshots, Presets, Copy / Paste / Sync
     lr_import     mixin: nhập preset Lightroom
     keys, menus   phím tắt kiểu LrC; menu riêng của tab

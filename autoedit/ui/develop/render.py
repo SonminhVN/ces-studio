@@ -25,6 +25,7 @@ from autoedit.ui.common.jobs import FnJob
 from autoedit.ui.common.widgets import ItemRole, rgb_to_qimage as to_qimage
 from autoedit.ui.develop.library import NAV_SIDE
 from autoedit.ui.develop.scope import FULL, scope_data
+from autoedit.ui.develop.shape_ui import SHAPE_KEYS
 
 BASE_SIDES = (1000, 1250, 1500, 1800)   # độ phân giải preview khi đứng yên: cỡ nhỏ nhất đủ nét cho khung xem đang có
 BASE_SIDE = BASE_SIDES[-1]
@@ -257,7 +258,8 @@ class Shot:
         key = (self.path, self.side, json.dumps(self.crop), json.dumps(edit, sort_keys=True))
         if key not in cache:
             raw = base if self.tab.before_from_base else core.load_rgb(self.path, self.side, develop=True)
-            img = to_qimage(pipeline.render_stages(raw, edit, False, None, self.cfg, self.crop, logo=False, base_done=True)["out"])
+            img = to_qimage(pipeline.render_stages(raw, edit, False, None, self.cfg, self.crop, logo=False, base_done=True,
+                                                   regions=automask.Regions(self.path, edit, compute=False))["out"])
             if len(cache) > 4:
                 cache.pop(next(iter(cache)))
             cache[key] = img
@@ -356,8 +358,9 @@ class RenderMixin:
         """Chụp lại mọi thiết lập ảnh hưởng tới lần dựng này. quick: đang kéo thanh."""
         it, m = self.item, self.main
         auto = self.auto_of(it)
+        edit = {k: v for k, v in (it.edit or {}).items() if not (self.shape_peek and k in SHAPE_KEYS)}
         shot = Shot(
-            tab=self, item=it, path=it.path, edit=dict(it.edit or {}), quick=quick,
+            tab=self, item=it, path=it.path, edit=edit, quick=quick,
             crop=None if self.tool == "crop" else it.crop,
             side=min(self.drag_side, self._base_side()) if quick else self._base_side(),
             auto=auto, target=m.target_for(it) if auto else None, target_key=json.dumps(m.target_key_for(it)) if auto else "",

@@ -2,6 +2,23 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.5.0 (23/12/2026)
+
+### Mới
+
+- **Nắn dáng: bóp mặt, chỉnh form người.** Trang mới trong Masking (Shift+W → **Nắn dáng**). AI nhận dáng từng người trong ảnh, bạn kéo thanh:
+  - Khuôn mặt: Gọn mặt, Thon cằm, Dài cằm, Mắt to, Thon mũi, Đầu nhỏ.
+  - Cơ thể: Gọn cả người, Thon eo, Gọn hông, Rộng vai, Thon tay, Thon chân, Dài chân.
+- **Chỉnh riêng từng người** khi ảnh có nhiều người: bấm số trên đầu người đó, hoặc nút 1, 2, 3.
+- **Cọ nắn tay**: Đẩy, Thu nhỏ, Phồng to, Khôi phục, cho chỗ các thanh không với tới (nếp áo, bắp tay bị ép).
+- **Nền được giữ thẳng**: app dò các đường thẳng phía sau (tường, cột, khung thành, vạch sân) và cố giữ chúng không cong theo người.
+- Nút **Giữ để so sánh**, **Bỏ nét cuối**, **Bỏ nắn dáng**. File gốc không đổi. Mask chủ thể tự đi theo dáng đã nắn.
+- Copy / Sync chép được mức của các thanh sang ảnh khác, ảnh nhận tự nhận dáng lại. Mục này mặc định không tích, để không nắn nhầm cả loạt. Mức riêng từng người và nét cọ ở lại ảnh của nó.
+
+### Sửa lỗi
+
+- Mục Red Eye trong menu Settings → Bỏ riêng trước đây không có tác dụng.
+
 ## 1.4.2 (23/12/2026)
 
 ### Nhanh hơn

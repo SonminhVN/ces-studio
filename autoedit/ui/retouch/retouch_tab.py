@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLab
                                QWidget)
 
 from autoedit.engine import develop as dv
-from autoedit.engine import devlocal, retouch
+from autoedit.engine import automask, devlocal, retouch
 from autoedit.engine.cropping import apply_crop
 from autoedit.ui.develop.develop_tab import DevelopTab
 from autoedit.ui.develop.render import BASE_SIDE, tint_image
@@ -204,6 +204,7 @@ class RetouchTab(DevelopTab):
             return
         eff = dv.effective(edit)
         m, faces, spots = retouch.overlay(base, eff)
+        m = automask.Regions(self.item.path, edit, compute=False).reshape(m) if self.item else m
         res["rt"] = (faces, spots, bool(dv.get(eff, "rt_heal")))
         if self.k_mask.isChecked():
             m = devlocal.apply_geometry(devlocal.apply_lens(m[..., None].repeat(3, 2), {k: eff[k] for k in ("lens_distort",) if k in eff}), eff)

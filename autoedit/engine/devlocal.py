@@ -147,6 +147,29 @@ def _undist_to_src(xu, yu, w, h, k):
     return cx + dx * f * R, cy + dy * f * R
 
 
+def to_source(u, v, w, h, s):
+    """Điểm (0..1) trên ảnh đã qua lens / transform -> chỗ của nó trên ảnh gốc w x h (0..1)."""
+    if not geometry_active(s):
+        return u, v
+    Hinv, k = geometry_matrix(w, h, s)
+    q = Hinv @ (u * w, v * h, 1.0)
+    x, y = _undist_to_src(q[0] / q[2], q[1] / q[2], w, h, k)
+    return float(x / w), float(y / h)
+
+
+def from_source(u, v, w, h, s):
+    """Ngược lại của to_source."""
+    if not geometry_active(s):
+        return u, v
+    Hinv, k = geometry_matrix(w, h, s)
+    x, y = xu, yu = u * w, v * h
+    for _ in range(12 if k else 0):                       # méo ống kính không có công thức ngược gọn: lặp tới khi khớp
+        sx, sy = _undist_to_src(xu, yu, w, h, k)
+        xu, yu = xu + x - sx, yu + y - sy
+    q = np.linalg.solve(Hinv, (xu, yu, 1.0))
+    return float(q[0] / q[2] / w), float(q[1] / q[2] / h)
+
+
 def _covers(Hinv, w, h, k, scale):
     """Kiểm tra khung ra (thu nhỏ theo scale) có nằm trọn trong ảnh nguồn không."""
     cx, cy = w / 2, h / 2

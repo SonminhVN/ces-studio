@@ -104,7 +104,7 @@ def develop(m):
          "learn": "Histogram"},
         {"target": lambda: dt.tool_btns["crop"].parentWidget(), "title": "Công cụ",
          "text": "<b>Crop</b> (R) cắt & xoay thẳng · <b>Spot</b> (Q) xoá đốm · mắt đỏ · <b>Masking</b> (Shift+W) "
-                 "AI chọn sẵn chủ thể hoặc nền để chỉnh màu, ánh sáng riêng từng phần.",
+                 "AI chọn sẵn chủ thể hoặc nền để chỉnh màu, ánh sáng riêng từng phần, kèm trang <b>Nắn dáng</b> để bóp mặt, chỉnh form người.",
          "learn": "Công cụ (dải ngay dưới histogram)"},
         {"target": basic, "prepare": lambda: _expand(basic()), "title": "Panel Basic",
          "text": "Cân bằng trắng (Temp, Tint) và 6 thanh sáng tối: Exposure, Contrast, Highlights, Shadows, "

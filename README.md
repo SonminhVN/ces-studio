@@ -41,6 +41,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 - **Smart Deflicker**: dò và khử sọc, lệch màu do đèn LED nháy, rồi cân sáng đều trong từng ảnh (sân một góc sáng, một góc tối).
 - **Đồng bộ màu**: đưa màu và độ sáng của cả loạt về giống ảnh đang xem, kể cả ảnh chụp ở góc khác.
 - **Masking**: AI tự chọn **chủ thể** hoặc **nền** để chỉnh màu và ánh sáng riêng từng phần, chép được sang cả loạt. Thêm cọ, chuyển sắc, bầu trời, dải màu, dải sáng. Heal, Clone, Red Eye, Crop.
+- **Nắn dáng**: AI nhận dáng từng người để gọn mặt, thon cằm, thon eo, dài chân..., chỉnh chung hoặc riêng từng người, kèm cọ nắn tay. Đường thẳng ở nền được giữ không cong.
 - **Copy / Paste / Sync / Quick Sync** với cửa sổ chọn mục cần chép. Match Total Exposures đưa cả loạt về cùng độ sáng.
 - **Chụp nối máy**: ảnh vừa chụp hiện ngay trong Develop, tự áp preset hoặc giống ảnh chụp trước. Cần phần mềm của hãng máy ảnh hoặc máy ảnh gửi qua FTP; app không bấm máy và không có live view.
 - **Quick Collection** và bộ sưu tập để gom ảnh mà không đụng cờ, sao.
@@ -102,6 +103,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.5.0** | Nắn dáng trong Masking: bóp mặt, chỉnh form từng người bằng thanh kéo, cọ nắn tay |
 | **1.4.2** | Smart Denoise nhanh gấp hơn 4 lần khi chạy bằng CPU, không làm giật lúc đang chỉnh ảnh, có ô xuất bỏ qua Smart Denoise |
 | **1.4.1** | Chạy mượt trên máy yếu: Develop, Masking, histogram và Auto Tone viết tiếp bằng Rust, Culling và Develop mở ảnh nhanh gấp đôi, ảnh nhỏ đổi theo thông số đã chỉnh |
 | **1.4.0** | Masking chủ thể / nền, cân sáng đều, đồng bộ màu cả loạt, cột thanh kéo rộng, mở thư mục nhẹ hơn hẳn |

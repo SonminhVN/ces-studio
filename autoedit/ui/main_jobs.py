@@ -70,7 +70,7 @@ class JobsMixin:
                 ("flk", self.flicker.busy(), "Đang dò nháy đèn", "Đã dò nháy đèn", True),
                 ("csync", self.develop_tab.csync_busy(), "Đang so màu giữa các ảnh", "Đã đồng bộ màu", True),
                 ("sdn", self.sdn.busy(), self.sdn.verb(), "Smart Denoise xong", True),
-                ("msk", self.masks.busy(), "AI đang tìm chủ thể", "Đã tìm chủ thể", True),
+                ("msk", self.masks.busy(), "AI đang nhận diện người", "Đã nhận diện người", True),
                 ("cap", self.n_files("cap"), "Đang ghi caption", "Đã ghi caption", False)):
             c = self._act(key)
             if running:
@@ -116,7 +116,7 @@ class JobsMixin:
             self.log(f"Huỷ Smart Denoise: bỏ {n} ảnh chưa khử" + (", dừng luôn lượt xuất đang chờ" if stopped else ""))
         elif key == "msk":
             n, stopped = self.masks.cancel()
-            self.log(f"Huỷ tìm chủ thể: bỏ {n} ảnh" + (", dừng luôn lượt xuất đang chờ" if stopped else ""))
+            self.log(f"Huỷ nhận diện người: bỏ {n} ảnh" + (", dừng luôn lượt xuất đang chờ" if stopped else ""))
         elif key == "ing":
             self.stop_ingest()
             self.log("Dừng Ingest: bỏ các ảnh chưa chép")
@@ -825,7 +825,7 @@ class JobsMixin:
         es = exporter.settings(es, self.cfg["output"]) if es else self.export_settings()
         for svc, todo, what in ((self.flicker, self.flicker.unmeasured(items), "Dò nháy đèn"),
                                 (self.sdn, self.sdn.pending(items) if es["use_sdn"] else [], "Smart Denoise"),
-                                (self.masks, self.masks.pending(items), "Tìm chủ thể (Masking)")) if es["use_edit"] else ():
+                                (self.masks, self.masks.pending(items), "Nhận diện người (Masking, Nắn dáng)")) if es["use_edit"] else ():
             if todo:                               # đã bật (copy, sync, preset) nhưng chưa chạy: làm xong mới xuất
                 self.log(f"{what} {len(todo)} ảnh trước khi xuất")
                 self._ex_measuring = what

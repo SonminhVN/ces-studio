@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QFram
 
 from autoedit.engine import develop as dv
 
-DEFAULT_SYNC = [g for g in dv.GROUPS if g not in ("transform", "spots", "redeye", "masks")]
+DEFAULT_SYNC = [g for g in dv.GROUPS if g not in ("transform", "spots", "redeye", "masks", "shape")]
 
 
 

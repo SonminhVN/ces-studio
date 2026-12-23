@@ -68,9 +68,14 @@ DEFAULTS: dict = {
     "rt_heal": 0.0, "rt_heal_sens": 50.0, "rt_heal_size": 50.0, "rt_mole": True,
     "rt_db": 0.0, "rt_db_size": 50.0, "rt_color": 0.0,
     "rt_vol": 0.0, "rt_vol_hi": 50.0, "rt_vol_sh": 50.0, "rt_body": False,
+    # Nắn dáng (engine/bodyshape.py), -100..100, 0 = tắt. sh_*: cho mọi người trong ảnh, copy / sync được
+    "sh_face": 0.0, "sh_jaw": 0.0, "sh_chin": 0.0, "sh_eyes": 0.0, "sh_nose": 0.0, "sh_head": 0.0,
+    "sh_slim": 0.0, "sh_waist": 0.0, "sh_hips": 0.0, "sh_shoulders": 0.0, "sh_arms": 0.0, "sh_legs": 0.0, "sh_height": 0.0,
+    "shape_who": None,       # [{at: [x, y], sh_...: mức riêng của người đứng chỗ đó}]: gắn với ảnh, không copy
+    "shape_push": None,      # [{mode, r, k, pts}]: các nét nắn tay, không copy
     "off": None,             # các nhóm panel đang tắt (công tắc panel kiểu LrC)
 }
-LIST_KEYS = ("spots", "redeye", "masks", "off", "flicker")
+LIST_KEYS = ("spots", "redeye", "masks", "off", "flicker", "shape_who", "shape_push")
 PROFILES = [("color", "Màu (Color)"), ("vivid", "Sống động (Vivid)"), ("landscape", "Phong cảnh (Landscape)"),
             ("portrait", "Chân dung (Portrait)"), ("neutral", "Trung tính (Neutral)"), ("flat", "Phẳng (Flat)"),
             ("mono", "Đơn sắc (Monochrome)")]
@@ -104,6 +109,7 @@ GROUPS = {
     "spots": ("Spot Removal", ["spots"]),
     "redeye": ("Red Eye", ["redeye"]),
     "masks": ("Masking (chỉnh cục bộ)", ["masks"]),
+    "shape": ("Nắn dáng (bóp mặt, chỉnh form)", [k for k in DEFAULTS if k.startswith("sh_")]),
     "rt_heal": ("Retouch: Heal", ["rt_heal", "rt_heal_sens", "rt_heal_size", "rt_mole"]),
     "rt_db": ("Retouch: Dodge & Burn", ["rt_db", "rt_db_size", "rt_color"]),
     "rt_vol": ("Retouch: Portrait Volumes", ["rt_vol", "rt_vol_hi", "rt_vol_sh"]),
@@ -156,6 +162,7 @@ COPY_LAYOUT = [
      ("crop", "Crop", []),
      ("calibration", "Calibration", [])],
     [("masks", "Masking", []),
+     ("shape", "Nắn dáng", []),
      ("retouch", "Retouch", [("rt_heal", "Heal"), ("rt_db", "Dodge & Burn"), ("rt_vol", "Portrait Volumes"),
                              ("rt_area", "Vùng da")])],
 ]

@@ -4,7 +4,7 @@
   Fit; đang phóng to thì kéo để di chuyển. Mức phóng to lấy theo lựa chọn ở Navigator (mặc định 1:1).
 - Before/After: Loupe, Trái|Phải, Trên|Dưới, Chia đôi trái/phải, Chia đôi trên/dưới.
 - Lớp công cụ: Crop (kéo góc/cạnh, kéo ngoài khung để xoay), Spot Removal, Red Eye, Masking (Linear / Radial / Brush),
-  Guided Upright (vẽ đường dẫn), ống hút WB, Target Adjustment (kéo dọc trên ảnh), báo cháy sáng / mất vùng tối.
+  Nắn dáng (thẻ số trên đầu từng người, cọ nắn tay), Guided Upright (vẽ đường dẫn), ống hút WB, Target Adjustment (kéo dọc trên ảnh), báo cháy sáng / mất vùng tối.
 
 Toạ độ công cụ dùng không gian hình học chuẩn hoá (0..1, trước crop). Ảnh đang hiển thị là phần crop
 `view_crop` = (x, y, w, h) của không gian đó (hoặc cả ảnh khi đang dùng công cụ Crop)."""
@@ -23,6 +23,7 @@ _ZOOM_CURSORS = {}
 
 
 ZOOM_MS = 220          # thời gian hiệu ứng zoom
+TAG = 11               # bán kính thẻ số trên đầu từng người (Nắn dáng)
 
 
 def zoom_cursor(plus=True):
@@ -67,6 +68,8 @@ class DevPreview(QWidget):
     maskEdited = Signal(bool)                     # part đang chọn bị sửa (đang kéo?)
     maskCreated = Signal(dict)                    # vẽ xong một part mới (linear / radial)
     brushStroke = Signal(dict, bool)
+    pushStroke = Signal(dict, bool)               # nét nắn tay {mode, r, pts} (toạ độ hình học), đang kéo?
+    personPicked = Signal(object)                 # bấm thẻ số trên đầu một người: chỉ số, None = bỏ chọn
     colorPicked = Signal(float, float)            # Color Range: toạ độ hình học
     tatDrag = Signal(float, float, float, bool)   # Target Adjustment: u, v (ảnh đang xem), delta, đang kéo?
     guidesChanged = Signal(object)
@@ -114,6 +117,10 @@ class DevPreview(QWidget):
         self.part_sel = -1
         self.new_part = None          # linear | radial | brush | color | None
         self.brush = {"size": 0.04, "feather": 60, "flow": 100, "density": 100, "erase": False}
+        self.people = []              # Nắn dáng: chỗ đặt thẻ số của từng người [(gx, gy)], trống nếu ảnh có một người
+        self.person = None            # người đang chọn
+        self.push_mode = None         # cọ nắn tay đang bật: push | shrink | grow | restore
+        self.push_r = 0.06
         self.guides = []
         self.show_pins = True
         self._drag = None
@@ -314,7 +321,8 @@ class DevPreview(QWidget):
         m.exec(e.globalPos())
 
     def wheelEvent(self, e):
-        if self.zoomed() and self.after is not None and self.tool not in ("mask", "spot"):
+        sizing = self.tool in ("mask", "spot") or self._pushing()
+        if self.zoomed() and self.after is not None and not sizing:
             r = self.image_rect()
             d = e.angleDelta()
             self.zc[0] = min(max(self.zc[0] - d.x() / max(r.width(), 1) * 0.6, 0), 1)
@@ -322,7 +330,7 @@ class DevPreview(QWidget):
             self.zoomChanged.emit()
             self.update()
             return
-        if self.tool in ("spot", "mask") and self.after is not None:
+        if sizing and self.after is not None:
             self.keyAction.emit("size+" if e.angleDelta().y() > 0 else "size-")
             return
         super().wheelEvent(e)
@@ -331,7 +339,7 @@ class DevPreview(QWidget):
         if self.tool == "crop":
             self.keyAction.emit("crop_done")
             return
-        if self.tool is None and e.button() == Qt.LeftButton:
+        if (self.tool is None or self.tool == "shape") and e.button() == Qt.LeftButton:
             self.mousePressEvent(e)       # nhấp nhanh 2 lần = 2 lần nhấp (vào rồi ra), như LrC
 
     def mousePressEvent(self, e):
@@ -368,6 +376,8 @@ class DevPreview(QWidget):
             self.guides = self.guides[-4:]
             self._drag = ("guide", len(self.guides) - 1)
             return
+        if t == "shape" and self._shape_press(pos):
+            return
         # không có công cụ: nhấp = zoom vào / ra, kéo (khi đang zoom) = di chuyển ảnh
         self._drag = ("click", pos, list(self.zc), self.zoomed())
         if self.zoomed():
@@ -382,7 +392,7 @@ class DevPreview(QWidget):
             self.probed.emit(self.color_at(pos))
         if d is None:
             self._hover_cursor(pos)
-            if self.tool in ("spot", "mask"):
+            if self.tool in ("spot", "mask") or self._pushing():
                 self.update()
             return
         kind = d[0]
@@ -409,6 +419,8 @@ class DevPreview(QWidget):
             self._eye_move(pos)
         elif kind.startswith("mask") or kind == "brush":
             self._mask_move(pos)
+        elif kind == "push":
+            self._push_move(pos)
         elif kind == "guide":
             g = self.v2g(pos)
             self.guides[d[1]][2:] = [g[0], g[1]]
@@ -457,6 +469,11 @@ class DevPreview(QWidget):
             if self._stroke and self._stroke["pts"]:
                 self.brushStroke.emit(self._stroke, False)
             self._stroke = None
+        elif kind == "push":
+            self._push_move(e.position(), last=True)
+            st, self._stroke = self._stroke, None
+            if st["mode"] != "push" or len(st["pts"]) > 1:
+                self.pushStroke.emit(st, False)
         elif kind.startswith("mask"):
             self.maskEdited.emit(False)
         elif kind == "guide":
@@ -503,6 +520,10 @@ class DevPreview(QWidget):
                            else Qt.CrossCursor)
         elif self.after is None:
             self.setCursor(Qt.ArrowCursor)
+        elif self._pushing():
+            self.setCursor(Qt.BlankCursor)
+        elif t == "shape" and self._person_at(pos) is not None:
+            self.setCursor(Qt.PointingHandCursor)
         elif self.zoomed():
             self.setCursor(Qt.OpenHandCursor if self._drag is None else Qt.ClosedHandCursor)
         else:
@@ -773,6 +794,54 @@ class DevPreview(QWidget):
                 p["ry"] = max(0.005, abs(-vx * math.sin(an) + vy * math.cos(an)))
         self.maskEdited.emit(True)
 
+    # ------------------------------------------------------------ Nắn dáng
+    def _pushing(self):
+        return self.tool == "shape" and self.push_mode is not None
+
+    def _tags(self):
+        """Tâm các thẻ số trên đầu từng người, theo toạ độ màn hình (không tràn ra ngoài khung xem)."""
+        room = QRectF(self.rect()).adjusted(TAG, TAG, -TAG, -TAG)
+        pts = [self.g2v(*g) for g in self.people] if self.show_pins and self.overlay_mode != "never" else []
+        return [QPointF(pt.x(), max(pt.y() - TAG, room.top())) if room.left() < pt.x() < room.right() else None for pt in pts]
+
+    def _person_at(self, pos):
+        """Thẻ số dưới con trỏ (chỉ số người), None nếu không có."""
+        return next((i for i, c in enumerate(self._tags()) if c is not None and (c - pos).manhattanLength() < TAG * 1.4), None)
+
+    def _shape_press(self, pos):
+        """Bấm chuột ở trang Nắn dáng: bắt đầu nét cọ hoặc chọn người. False: để chuột phóng to / dời ảnh như thường."""
+        if self._pushing():
+            self._stroke = {"mode": self.push_mode, "r": self.push_r, "pts": [self.v2g(pos)]}
+            self._drag = ("push",)
+            if self.push_mode != "push":                # Đẩy phải kéo mới có tác dụng, các cọ khác bấm là thấy
+                self.pushStroke.emit(self._stroke, True)
+            return True
+        i = self._person_at(pos)
+        if i is not None:
+            self.personPicked.emit(None if i == self.person else i)
+        return i is not None
+
+    def _push_move(self, pos, last=False):
+        """Thêm điểm vào nét đang kéo khi con trỏ đã đi đủ xa. last: điểm lúc thả chuột, gần mấy cũng lấy."""
+        st = self._stroke
+        step = (pos - self.g2v(*st["pts"][-1])).manhattanLength()
+        if last and step >= 1:
+            st["pts"].append(self.v2g(pos))
+        elif step >= max(3, .12 * st["r"] * self._px_per_g()):
+            st["pts"].append(self.v2g(pos))
+            self.pushStroke.emit(st, True)
+
+    def _paint_people(self, p):
+        for i, c in enumerate(self._tags()):
+            if c is None:
+                continue
+            on = i == self.person
+            p.setPen(QPen(QColor(0, 0, 0, 170), 1.5))
+            p.setBrush(QColor("#2f80ed") if on else QColor(38, 38, 38, 215))
+            p.drawEllipse(c, TAG, TAG)
+            p.setPen(QColor("#ffffff"))
+            p.drawText(QRectF(c.x() - TAG, c.y() - TAG, 2 * TAG, 2 * TAG), Qt.AlignCenter, str(i + 1))
+
     # ------------------------------------------------------------ vẽ
     def _draw_pix(self, p, pix, area, clip=None):
         r = self.image_rect(area, pix)
@@ -868,6 +937,10 @@ class DevPreview(QWidget):
             self._paint_eyes(p)
         elif self.tool == "mask" and pins:
             self._paint_mask(p)
+        elif self.tool == "shape":
+            self._paint_people(p)
+            if self.push_mode:
+                self._cursor_circle(p, self.push_r)
         elif self.tool == "guided":
             self._paint_guides(p)
         if self.show_before and self.tool is None:

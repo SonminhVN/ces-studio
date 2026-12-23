@@ -6,13 +6,13 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton,
-                               QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QToolButton, QVBoxLayout, QWidget)
 
 from autoedit.engine import colorlut, develop as dv
 from autoedit.ui.common.icons import icon
 from autoedit.ui.develop.colormatch_ui import HSL_NAMES
-from autoedit.ui.develop.widgets import (cap_label, ColorWheel, CurveWidget, fit_stack, flat_button, grad, GRADIENTS,
-                                         hue_grad, muted_label, Panel, ParamCurveWidget, SliderRow)
+from autoedit.ui.develop.widgets import (cap_label, ColorWheel, CurveWidget, flat_button, grad, GRADIENTS,
+                                         hue_grad, muted_label, PageStack, Panel, ParamCurveWidget, SliderRow)
 
 MIX_COLORS = {"red": "#e53935", "orange": "#fb8c00", "yellow": "#fdd835", "green": "#43a047", "aqua": "#26c6da",
               "blue": "#1e88e5", "purple": "#8e24aa", "magenta": "#d81b60"}
@@ -235,7 +235,7 @@ class PanelsMixin:
                                             lambda: "curve")
         top.addWidget(self.b_tat_curve)
         p.add_layout(top)
-        self.curve_stack = QStackedWidget()
+        self.curve_stack = PageStack()
         pw = QWidget()
         pv = QVBoxLayout(pw)
         pv.setContentsMargins(0, 0, 0, 0)
@@ -260,7 +260,7 @@ class PanelsMixin:
         cv.addWidget(muted_label("Nhấp để thêm điểm · kéo để chỉnh · nhấp đúp / chuột phải vào điểm để xoá · "
                             "nhấp đúp ô trống: về đường thẳng"))
         self.curve_stack.addWidget(cw)
-        p.add(fit_stack(self.curve_stack))
+        p.add(self.curve_stack)
         self._set_channel("param")
         return p
 
@@ -283,11 +283,11 @@ class PanelsMixin:
         p.add_layout(top)
         self._build_match_box(p)
         p.caption("Chỉnh tay")
-        self.mix_stack = QStackedWidget()
+        self.mix_stack = PageStack()
         self._mixer_hsl()
         self._mixer_color()
         self._mixer_bw()
-        p.add(fit_stack(self.mix_stack))
+        p.add(self.mix_stack)
         return p
 
     def _mixer_hsl(self):
@@ -299,7 +299,7 @@ class PanelsMixin:
         self.seg_hsl = self._seg([("hue", "Hue"), ("sat", "Saturation"), ("lum", "Luminance"), ("all", "Tất cả")],
                                  self._hsl_tab)
         hv.addWidget(self.seg_hsl)
-        self.hsl_stack = QStackedWidget()
+        self.hsl_stack = PageStack()
         self.b_hsl_tat = {}
         for tab in ("hue", "sat", "lum", "all"):
             page = QWidget()
@@ -312,7 +312,7 @@ class PanelsMixin:
                     groove = grad("#111", MIX_COLORS[c]) if pf == "lum" else grad("#555", MIX_COLORS[c])
                     v.addWidget(self._make_row(f"{pf}_{c}", dv.COLOR_LABELS[c], -100, 100, groove=groove))
             self.hsl_stack.addWidget(page)
-        hv.addWidget(fit_stack(self.hsl_stack))
+        hv.addWidget(self.hsl_stack)
         self.mix_stack.addWidget(hw)
 
     def _mixer_color(self):
@@ -363,7 +363,7 @@ class PanelsMixin:
         self.seg_cg = self._seg([("3way", "3 vùng"), ("shadow", "Shadows"), ("mid", "Midtones"),
                                  ("high", "Highlights"), ("global", "Global")], self._cg_view)
         p.add(self.seg_cg)
-        self.cg_stack = QStackedWidget()
+        self.cg_stack = PageStack()
         self.wheels = {}
         w3 = QWidget()
         g = QGridLayout(w3)
@@ -400,7 +400,7 @@ class PanelsMixin:
             v.addWidget(self._make_row(f"cg_{key}_s", "Saturation", 0, 100))
             v.addWidget(self._make_row(f"cg_{key}_l", "Luminance", -100, 100))
             self.cg_stack.addWidget(page)
-        p.add(fit_stack(self.cg_stack))
+        p.add(self.cg_stack)
         self._row(p, "cg_blend", "Blending", 0, 100)
         self._row(p, "cg_balance", "Balance", -100, 100)
         return p
@@ -441,7 +441,7 @@ class PanelsMixin:
         self.seg_lens = self._seg([("profile", "Profile"), ("manual", "Manual")],
                                   lambda k: self.lens_stack.setCurrentIndex(0 if k == "profile" else 1))
         p.add(self.seg_lens)
-        self.lens_stack = QStackedWidget()
+        self.lens_stack = PageStack()
         pw = QWidget()
         pv = QVBoxLayout(pw)
         pv.setContentsMargins(8, 4, 8, 4)
@@ -470,7 +470,7 @@ class PanelsMixin:
         mv.addWidget(self._make_row("lens_vig", "Amount", -100, 100))
         mv.addWidget(self._make_row("lens_vig_mid", "Midpoint", 0, 100))
         self.lens_stack.addWidget(mw)
-        p.add(fit_stack(self.lens_stack))
+        p.add(self.lens_stack)
         return p
 
     # ------------------------------------------------------------ Transform

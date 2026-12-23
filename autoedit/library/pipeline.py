@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from autoedit import sysmem
-from autoedit.engine import (accel, ai_tone, automask, colormatch, colorprofile, colorsync, core, cropping, develop, devlocal, flicker, masking,
+from autoedit.engine import (accel, ai_tone, automask, bodyshape, colormatch, colorprofile, colorsync, core, cropping, develop, devlocal, flicker, masking,
                              photocache, retouch, smartdn, subject, watermark)
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
@@ -125,7 +125,7 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
     """Như render() nhưng trả thêm ảnh trung gian: "geom" (sau lens/transform/spot, trước chỉnh màu) và
     "graded" (sau chỉnh màu + mask, trước crop) — tab Develop dùng để vẽ mask, chọn nguồn spot...
     stop: hàm kiểm tra giữa các bước; trả True thì bỏ dở và trả về None (preview có việc gấp hơn).
-    path: file ảnh, để tìm vùng AI của Masking (regions: vùng đã chuẩn bị sẵn); thiếu cả hai thì mask AI không có tác dụng.
+    path: file ảnh, để tìm kết quả AI của Masking và Nắn dáng (regions: đã chuẩn bị sẵn); thiếu cả hai thì hai phần đó không có tác dụng.
     memo (develop.Latest): bước nào có thiết lập y như lần dựng trước của CÙNG ảnh rgb thì lấy lại kết quả (đang kéo thanh).
     own: rgb là [ảnh], được lấy ra dùng và ghi đè từng bước, không giữ ảnh trung gian (xuất file: đỡ RAM vài lần)."""
     edit = develop.effective(edit)
@@ -136,7 +136,8 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
     stop = stop or (lambda: False)
     masks, once = develop.get(edit, "masks"), develop.once
     seen = None if memo is None else _steps(edit)
-    rgb = once(memo, ("geom", seen and seen[0]), lambda: before_color(hold.pop(), edit))
+    regions = regions or path and automask.Regions(path, edit)
+    rgb = once(memo, ("geom", seen and seen[0], seen and regions and regions.shape_stamp()), lambda: before_color(hold.pop(), edit, regions))
     geom = None if own else rgb
     if stop():
         return None
@@ -144,7 +145,6 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
     if stop():
         return None
     if masks:
-        regions = regions or path and automask.Regions(path, edit)
         rgb = once(memo, ("masks", seen and seen[2], seen and regions and regions.stamp(masks)),
                    lambda: masking.apply(rgb, masks, nr_scale, own=own, regions=regions))
     graded = None if own else rgb
@@ -166,9 +166,11 @@ def _steps(edit):
     return tuple(json.dumps(x, sort_keys=True, default=str) for x in (geometry, colour, [colour, edit.get("masks")]))
 
 
-def before_color(rgb, edit):
-    """Các bước làm trên cả ảnh, đứng trước chỉnh màu."""
+def before_color(rgb, edit, regions=None):
+    """Các bước làm trên cả ảnh, đứng trước chỉnh màu. regions (automask.Regions): thiếu thì không nắn dáng."""
     rgb = retouch.apply(rgb, edit)                          # tab Retouch: trên ảnh gốc, trước mọi chỉnh hình / màu
+    if regions:
+        rgb = regions.reshape(rgb)                          # Nắn dáng: trước Lens / Transform, nên đổi hai mục đó không phải nắn lại
     rgb = devlocal.apply_lens(rgb, edit)                    # Lens: sắc sai, viền màu, tối góc ống kính
     rgb = devlocal.apply_geometry(rgb, edit)                # méo ống kính + Upright/Transform + xoay
     rgb = devlocal.apply_spots(rgb, develop.get(edit, "spots"))
@@ -310,7 +312,7 @@ def export_cost(job, w=6000, h=4000):
         per, k = max(per, 32), 1.0
     if job.get("auto") and job.get("target") is not None:
         per = max(per, 60)
-    if develop.get(e, "masks") or job.get("compose") or retouch.active(e):
+    if develop.get(e, "masks") or job.get("compose") or retouch.active(e) or bodyshape.part(e):
         per = max(per, 40)
     if rawlib.is_raw(job["src"]):
         per, k = max(per, 30), max(k, .8)
