@@ -19,6 +19,7 @@ from autoedit.ui.culling.photo_ops import steady
 from autoedit.library import cull, exporter, pipeline
 from autoedit.ui.common.dialogs import FtpDialog
 from autoedit.ui.common.widgets import ItemRole
+from autoedit.ui.develop.glide import glide
 
 
 def _file_sig(path):
@@ -403,6 +404,7 @@ class JobsMixin:
     def _reselect(self, it):
         if it is None:
             return
+        glide().settle()
         for r in range(self.proxy.rowCount()):
             if self.proxy.index(r, 0).data(ItemRole) is it:
                 self.view.selectionModel().setCurrentIndex(self.proxy.index(r, 0), QItemSelectionModel.ClearAndSelect)
@@ -542,6 +544,7 @@ class JobsMixin:
         self.tabs.setCurrentWidget(self.export_tab)
 
     def select_items(self, items):
+        glide().settle()
         sel, chosen = QItemSelection(), {i.path for i in items}
         for r in range(self.proxy.rowCount()):
             ix = self.proxy.index(r, 0)

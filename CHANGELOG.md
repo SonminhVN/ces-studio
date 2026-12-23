@@ -2,6 +2,23 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.5.1 (23/12/2026)
+
+### Mượt hơn
+
+- **Chỉnh thanh kéo bằng bàn phím.** Bấm vào một thanh rồi dùng phím mũi tên, hoặc `,` `.` để chọn thanh Basic và `+` `-` để chỉnh:
+  - Nhấn một lần: núm lướt êm tới nấc mới thay vì nhảy cóc.
+  - Giữ phím: chạy liên tục và nhanh dần, ảnh đổi theo ngay. Nhả phím là dừng.
+  - Shift: nấc lớn. Home / End: về hai đầu thanh.
+- **Ô số** bên phải thanh nhận phím mũi tên lên / xuống.
+- **Con lăn chuột** trên thanh cũng lướt êm như vậy.
+- Thanh đang nhận bàn phím có viền xanh quanh núm.
+
+### Sửa lỗi
+
+- Ảnh JPG gốc của máy Sony không còn bị báo nhầm là "bị cắt dở, thẻ nhớ lỗi". Máy Sony chèn phần trống ở cuối file, nay app đọc đúng dấu kết thúc của ảnh.
+- Phím mũi tên trên thanh Exposure trước đây nhảy hẳn 1 stop mỗi lần nhấn, nay là 0,05 (Shift: 0,5). Con lăn trên Exposure là 0,15 mỗi nấc.
+
 ## 1.5.0 (23/12/2026)
 
 ### Mới

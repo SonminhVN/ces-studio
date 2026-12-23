@@ -36,7 +36,8 @@ SHORTCUT_HELP = [
     ("Quick Collection và lọc", [("B", "Đưa vào / bỏ khỏi Quick Collection"), ("Ctrl+B", "Chỉ hiện Quick Collection"),
                                  ("Ctrl+Alt+B", "Lưu Quick Collection thành bộ sưu tập"), ("Ctrl+Shift+B", "Bỏ hết ảnh khỏi Quick Collection"),
                                  ("Ctrl+L", "Tắt / bật bộ lọc ảnh đang đặt")]),
-    ("Chỉnh ảnh", [(", / .", "Chọn thanh Basic trước / sau"), ("+ / -", "Tăng / giảm thanh đang chọn (Shift: bước lớn)"),
+    ("Chỉnh ảnh", [(", / .", "Chọn thanh Basic trước / sau"), ("+ / -", "Tăng / giảm thanh đang chọn (Shift: bước lớn, giữ phím: chạy liên tục)"),
+                   ("↑ ↓ ← →", "Sau khi bấm vào một thanh hay ô số: tăng / giảm từng nấc nhỏ (Shift: gấp 10)"),
                    ("Ctrl+U", "Auto Tone"), ("Ctrl+Shift+U", "Auto White Balance"), ("W", "Ống hút cân bằng trắng"),
                    ("V", "Đen trắng"), ("Ctrl+Shift+R", "Reset"), ("Ctrl+Alt+R", "Bỏ crop"),
                    ("Ctrl+Alt+Shift+M", "Match Total Exposures: đưa cả loạt về cùng độ sáng với ảnh đang xem"),
@@ -304,11 +305,8 @@ class KeysMixin:
         if k not in self.rows:
             self.select_basic(1)
             k = self._sel_basic
-        row = self.rows[k]
         small, large = BUMP.get(k, (5, 20))
-        v = min(max(row.value() + sign * (large if big else small), row.lo), row.hi)
-        row.set_value(v)
-        self.set_value(k, row.value())
+        self.rows[k].nudge(sign, big, large if big else small)
 
     # ------------------------------------------------------------ khác
     def reveal_in_folder(self):

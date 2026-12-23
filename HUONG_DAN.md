@@ -1,4 +1,4 @@
-# CES Studio 1.5.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.5.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -374,7 +374,9 @@ Bấm **Develop** trên thanh module (phím **D**; phím **G** để quay lại 
 
 **Kéo thanh:**
 - Cả chiều cao của dòng đều bấm được, không cần nhắm trúng núm. Bấm gần núm thì núm đứng yên chờ kéo, bấm chỗ khác trên rãnh thì núm tới đó.
-- Giữ **Shift** khi kéo để chỉnh thật nhẹ (chậm hơn 5 lần). Kéo ngang ngay trên **tên thanh** cũng được. Rê chuột lên thanh rồi lăn để chỉnh từng nấc. Nhấp đúp vào tên hoặc thanh để về mặc định.
+- Giữ **Shift** khi kéo để chỉnh thật nhẹ (chậm hơn 5 lần). Kéo ngang ngay trên **tên thanh** cũng được. Rê chuột lên thanh rồi lăn để chỉnh từng nấc.
+- **Chỉnh bằng bàn phím**: bấm vào một thanh rồi dùng phím mũi tên. Nhấn một lần là lướt êm một nấc, giữ phím là chạy liên tục và nhanh dần, nhả phím là dừng. **Shift** là nấc lớn, **Home** / **End** về hai đầu thanh. Trong ô số, phím mũi tên lên / xuống cũng chỉnh được.
+- Nhấp đúp vào tên hoặc thanh để về mặc định.
 - **Cột phải** kéo mép trái để rộng hoặc hẹp, app nhớ cho lần sau. Muốn thấy nhiều thanh hơn: ⚙ Cài đặt → *Giao diện* → **Các dòng thanh kéo** → Gọn, hoặc bấm ▾ thu Vectorscope.
 
 **Giao diện mềm kiểu LrC:** Nút bo góc chuyển màu nhẹ, ô chọn không viền (chỉ hiện khung khi rê chuột), thanh cuộn mảnh. Dải công cụ dưới histogram là các biểu tượng (Crop, Spot, Mắt đỏ, Masking; tên hiện khi rê chuột). Filmstrip dùng ô xám bo góc như LrC: cờ ở góc trái (nhấp để Tag), sao ở đáy, dấu **±** là ảnh đã chỉnh. Ảnh nhỏ đổi theo thông số và khung crop ngay sau khi bạn thả tay; lưới Culling cũng vậy, nhưng giữ cả khung và vẽ viền crop.
@@ -634,7 +636,8 @@ Chọn nhiều ảnh ở filmstrip bằng Ctrl/Shift + nhấp (dùng chung lựa
 | Đánh dấu | P / X / U | Pick (Tag) / Loại / bỏ đánh dấu |
 | | 0–5 · 6–9 | số sao · nhãn màu |
 | Chỉnh ảnh | , / . | chọn thanh Basic trước / sau (thanh đang chọn được tô sáng) |
-| | + / - (Shift: bước lớn) | tăng / giảm thanh đang chọn |
+| | + / - (Shift: bước lớn) | tăng / giảm thanh đang chọn, giữ phím để chạy liên tục |
+| | phím mũi tên (Shift: bước lớn), Home / End | chỉnh thanh vừa bấm vào |
 | | Ctrl+U / Ctrl+Shift+U | Auto Tone / Auto White Balance |
 | | W | ống hút cân bằng trắng |
 | | V | Đen trắng |

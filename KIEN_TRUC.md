@@ -130,7 +130,7 @@ autoedit/
                       ingest_dialog, rename_dialog, print_dialog, slideshow, ftp_browser (cây thư mục FTP);
                       mixin của MainWindow: photo_ops, file_ops (menu File), ingest_ops, ftp_receive, collect (Quick Collection, bộ sưu tập, bộ lọc)
     develop/          tab Develop: develop_tab (DevelopTab) và các mixin (bảng ở mục 5); preview (vùng xem ảnh), navigator, scope (vectorscope),
-                      widgets (thanh kéo, panel, histogram), copy_dialog, get_more
+                      widgets (thanh kéo, panel, histogram), glide (chuyển động khi chỉnh thanh bằng phím / con lăn), copy_dialog, get_more
     retouch/          tab Retouch: retouch_tab (kế thừa DevelopTab)
     export/           tab Export: export_tab, form (các mục thiết lập), watermark_dialog
     learn/            chế độ Learn: session, player, picker, demo + bài học l_import / l_develop / l_retouch / l_export

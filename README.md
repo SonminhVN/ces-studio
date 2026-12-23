@@ -103,6 +103,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.5.1** | Chỉnh thanh kéo bằng bàn phím và con lăn mượt hơn; ảnh gốc máy Sony không còn bị báo nhầm là cắt dở |
 | **1.5.0** | Nắn dáng trong Masking: bóp mặt, chỉnh form từng người bằng thanh kéo, cọ nắn tay |
 | **1.4.2** | Smart Denoise nhanh gấp hơn 4 lần khi chạy bằng CPU, không làm giật lúc đang chỉnh ảnh, có ô xuất bỏ qua Smart Denoise |
 | **1.4.1** | Chạy mượt trên máy yếu: Develop, Masking, histogram và Auto Tone viết tiếp bằng Rust, Culling và Develop mở ảnh nhanh gấp đôi, ảnh nhỏ đổi theo thông số đã chỉnh |

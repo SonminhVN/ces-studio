@@ -123,19 +123,30 @@ def load_config(path: str | None) -> dict:
 
 # ---------------------------------------------------------------- I/O
 
+def whole_jpg(data: bytes) -> bool:
+    """JPG có đủ tới dấu kết thúc (FF D9) của ảnh chính không.
+
+    Dấu này không nhất thiết nằm sát cuối file: máy Sony chèn hàng chục KB số 0 phía sau, điện thoại ghi thêm dữ liệu riêng. Ảnh nhỏ kèm
+    trong file cũng có dấu kết thúc của nó, nên phải đi qua các khối đầu file rồi mới tìm."""
+    if b"\xff\xd9" in data[-1024:]:
+        return True
+    i = 2
+    while data[i:i + 1] == b"\xff" and i + 3 < len(data):
+        if data[i + 1] == 0xDA:                  # bắt đầu dữ liệu ảnh: từ đây FF D9 chỉ có thể là dấu kết thúc
+            return data.find(b"\xff\xd9", i) > 0
+        i += 1 if data[i + 1] == 0xFF else 2 + int.from_bytes(data[i + 2:i + 4], "big")
+    return False
+
+
 def is_truncated(path: str) -> bool:
-    """JPG thiếu dấu kết thúc (FFD9) ở cuối file = bị cắt dở (thẻ nhớ lỗi / chép chưa xong)."""
+    """JPG bị cắt dở (thẻ nhớ lỗi / chép chưa xong)."""
     if not path.lower().endswith((".jpg", ".jpeg")):
         return False
     try:
         with open(path, "rb") as f:
-            f.seek(0, 2)
-            n = f.tell()
-            f.seek(max(0, n - 1024))
-            tail = f.read()
+            return not whole_jpg(f.read())
     except OSError:
         return False
-    return b"\xff\xd9" not in tail
 
 
 def load_image(path: str, headroom=False, fit=None):
@@ -207,7 +218,7 @@ def load_u8(path, max_side=None, data=None):
     full = im.size[0]
     im = open_small(im, max_side)
     k = next((k for k in _REDUCED if -(-full // k) == im.size[0]), 0)
-    if k and im.format in ("JPEG", "MPO") and im.mode in ("RGB", "L") and b"\xff\xd9" in data[-1024:]:      # file cắt dở: để Pillow
+    if k and im.format in ("JPEG", "MPO") and im.mode in ("RGB", "L") and whole_jpg(data):      # file cắt dở: để Pillow
         a = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR_RGB | cv2.IMREAD_IGNORE_ORIENTATION | _REDUCED[k])
         if a is not None and a.shape[1::-1] == im.size:
             turn = _TURN.get(im.getexif().get(0x0112, 1))

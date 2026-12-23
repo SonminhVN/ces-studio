@@ -4,6 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import QItemSelection, QItemSelectionModel
 
 from autoedit.ui.common.widgets import ItemRole
+from autoedit.ui.develop.glide import glide
 
 
 class SelectMixin:
@@ -106,6 +107,7 @@ class SelectMixin:
         self._advance(items)
 
     def move_current(self, step):
+        glide().settle()                    # đang chỉnh thanh bằng phím: chốt vào ảnh cũ trước khi đổi ảnh
         cur = self.view.currentIndex()
         n = self.proxy.rowCount()
         if n == 0:

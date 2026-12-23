@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractButton, QHBoxLayout, QLabel, QLineEdit, 
 
 from autoedit.engine import develop as dv
 from autoedit.ui.common import theme
+from autoedit.ui.develop.glide import glide
 
 # ------------------------------------------------------------------ giao diện tối (xám-đen như LrC)
 
@@ -55,6 +56,9 @@ class _Slider(QSlider):
     """Thanh kéo vẽ tay: rãnh mảnh (có dải màu nếu cần), núm tròn đủ to để bấm trúng. Cả chiều cao của dòng đều kéo được.
     Bấm trúng núm thì núm không nhảy; bấm chỗ khác trên rãnh thì núm tới đó và kéo tiếp được ngay. Giữ Shift: kéo chậm, chính xác."""
     reset = Signal()
+    key = Signal(int, bool)       # phím mũi tên: hướng, bước lớn?
+    ends = Signal(bool)           # Home (False) / End (True)
+    wheel = Signal(float)         # số nấc con lăn
     PAD = 8                   # chừa hai đầu cho nửa núm
     KNOB, KNOB_BIG = 5.5, 6.5     # bán kính núm: thường, khi rê chuột / đang kéo
     GRAB = 10                 # bấm cách tâm núm trong khoảng này là nắm đúng núm
@@ -106,6 +110,7 @@ class _Slider(QSlider):
     # ------------------------------------------------------------ kéo
     def grab(self, mouse_x, knob_x):
         """Bắt đầu kéo (từ rãnh, hoặc từ tên thanh: SliderRow)."""
+        glide().settle()                       # đang lướt vì phím hay con lăn thì chốt trước
         self._from = (mouse_x, knob_x)
         self.setSliderDown(True)
         self.setValue(self._val(knob_x))
@@ -143,10 +148,34 @@ class _Slider(QSlider):
         self.reset.emit()
 
     def wheelEvent(self, e):
-        if self.underMouse():           # như LrC: rê chuột lên thanh rồi lăn chuột để chỉnh
-            super().wheelEvent(e)
+        d = e.angleDelta().y() or e.angleDelta().x()
+        if d and self.underMouse():     # như LrC: rê chuột lên thanh rồi lăn chuột để chỉnh
+            self.wheel.emit(d / 120)
+            e.accept()
         else:
             e.ignore()
+
+    # ------------------------------------------------------------ bàn phím
+    KEYS = {Qt.Key_Left: (-1, False), Qt.Key_Down: (-1, False), Qt.Key_PageDown: (-1, True),
+            Qt.Key_Right: (1, False), Qt.Key_Up: (1, False), Qt.Key_PageUp: (1, True)}
+
+    def keyPressEvent(self, e):
+        k = e.key()
+        if k in self.KEYS:
+            sign, big = self.KEYS[k]
+            self.key.emit(sign, big or bool(e.modifiers() & Qt.ShiftModifier))
+        elif k in (Qt.Key_Home, Qt.Key_End):
+            self.ends.emit(k == Qt.Key_End)
+        else:
+            super().keyPressEvent(e)
+
+    def focusInEvent(self, e):
+        super().focusInEvent(e)
+        self.update()
+
+    def focusOutEvent(self, e):
+        super().focusOutEvent(e)
+        self.update()
 
     # ------------------------------------------------------------ vẽ
     def paintEvent(self, _):
@@ -176,6 +205,10 @@ class _Slider(QSlider):
     def _knob(self, p, x, y):
         active = self._hover or self.isSliderDown()
         r = self.KNOB_BIG if active and self.isEnabled() else self.KNOB
+        if self.hasFocus() and self.isEnabled():           # thanh đang nhận phím mũi tên
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(theme.ACCENT))
+            p.drawEllipse(QPointF(x, y), r + 1.6, r + 1.6)
         p.setPen(QPen(QColor(0, 0, 0, 150), 1))
         p.setBrush(QColor("#5a5a5a" if not self.isEnabled() else "#ffffff" if active else "#d2d2d2"))
         p.drawEllipse(QPointF(x, y), r, r)
@@ -210,8 +243,20 @@ class _Label(QLabel):
         self.reset.emit()
 
 
+class _Number(QLineEdit):
+    """Ô số bên phải thanh: gõ số, hoặc mũi tên lên / xuống để tăng giảm."""
+    key = Signal(int, bool)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Up, Qt.Key_Down):
+            self.key.emit(1 if e.key() == Qt.Key_Up else -1, bool(e.modifiers() & Qt.ShiftModifier))
+        else:
+            super().keyPressEvent(e)
+
+
 class SliderRow(QWidget):
-    """Một dòng: nhãn | thanh kéo | giá trị. Nhấp đúp nhãn hoặc thanh để về mặc định; lăn chuột khi rê lên thanh."""
+    """Một dòng: nhãn | thanh kéo | giá trị. Nhấp đúp nhãn hoặc thanh để về mặc định; lăn chuột khi rê lên thanh.
+    Bấm vào thanh rồi dùng phím mũi tên: từng nấc nhỏ, giữ Shift là nấc lớn, giữ phím thì chạy liên tục (glide.py)."""
     changed = Signal(str, object, bool)      # key, value, đang kéo?
     HEIGHTS = {"roomy": 25, "compact": 19}   # chiều cao dòng (Cài đặt > Giao diện): thoáng cho dễ bấm, gọn để thấy nhiều thanh
     height_now = HEIGHTS["roomy"]
@@ -234,10 +279,11 @@ class SliderRow(QWidget):
         self.lab.setToolTip("Kéo ngang để chỉnh · nhấp đúp để về mặc định")
         self.sl.setRange(int(round(lo / step)), int(round(hi / step)))
         self.sl.setFocusPolicy(Qt.ClickFocus)
-        self.sl.setSingleStep(max(1, int(round(1 / step))) if step < 1 else 1)
-        self.sl.setPageStep(max(1, int(round((hi - lo) / step / 20))))
+        n = max(1, (hi - lo) / 200 / step)                 # nấc của phím mũi tên: 1 hoặc 5 ở hàng gần 1/200 thanh; Shift: gấp 10
+        ten = 10 ** math.floor(math.log10(n) + 1e-9)
+        self.small = (5 if n / ten >= 5 - 1e-9 else 1) * ten * step
         self.sl.set_groove(groove)
-        self.ed = QLineEdit()
+        self.ed = _Number()
         self.ed.setFixedWidth(44)
         self.ed.setAlignment(Qt.AlignRight)
         self.ed.setStyleSheet("QLineEdit{background:transparent;border:1px solid transparent;border-radius:2px;color:#d8d8d8;"
@@ -251,6 +297,10 @@ class SliderRow(QWidget):
         self.sl.reset.connect(self.reset)
         self.lab.reset.connect(self.reset)
         self.ed.editingFinished.connect(self._on_edit)
+        self.sl.key.connect(self.nudge)
+        self.ed.key.connect(self._nudge_typed)
+        self.sl.ends.connect(lambda end: glide().jump(self, self.hi if end else self.lo))
+        self.sl.wheel.connect(lambda n: glide().move(self, 3 * n * self.small))
         self.set_value(self.default)
 
     @classmethod
@@ -265,6 +315,26 @@ class SliderRow(QWidget):
         """Kiểu của tab Culling: dòng luôn gọn (bảng phải hiện hết không cần cuộn), phần đã kéo tô màu nhấn."""
         self.sl.flat = True
         self.setFixedHeight(self.HEIGHTS["compact"])
+
+    # ------------------------------------------------------------ bàn phím
+    def nudge(self, sign, big=False, size=None, start=None):
+        """Nhấn một phím tăng / giảm. size: cỡ nấc (mặc định theo độ dài của thanh)."""
+        if self.isEnabled():
+            glide().press(self, sign, size or self.small * (10 if big else 1), big, start)
+
+    def _nudge_typed(self, sign, big):
+        old = self.value()
+        if glide().row is not self:
+            self._read()                    # số vừa gõ mà chưa Enter
+        self.nudge(sign, big, start=old)
+
+    def has_keyboard(self):
+        return self.sl.hasFocus() or self.ed.hasFocus()
+
+    def snap(self, v):
+        """Giá trị gần v nhất mà thanh chứa được."""
+        v = round(v / self.step) * self.step
+        return round(v, self.dec) if self.dec else float(round(v))
 
     def value(self):
         v = self.sl.value() * self.step
@@ -287,16 +357,22 @@ class SliderRow(QWidget):
         self.ed.setText(self._fmt(v))
         self.changed.emit(self.key, v, self.sl.isSliderDown())
 
-    def _on_edit(self):
+    def _read(self):
+        """Đưa số trong ô vào thanh."""
         try:
             v = float(self.ed.text().replace(",", "."))
         except ValueError:
             v = self.value()
-        v = min(max(v, self.lo), self.hi)
-        self.set_value(v)
+        self.set_value(min(max(v, self.lo), self.hi))
+
+    def _on_edit(self):
+        if glide().row is self:               # vừa tăng giảm bằng mũi tên: chốt lượt đó là đủ
+            return glide().settle()
+        self._read()
         self.changed.emit(self.key, self.value(), False)
 
     def reset(self):
+        glide().settle(self)
         self.set_value(self.default)
         self.changed.emit(self.key, self.default, False)
 
