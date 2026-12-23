@@ -131,6 +131,7 @@ class JobsMixin:
         self._act("an")["total"] += 1
         self._act_kick()
         self.n_analyzing += 1
+        self.measure_face_gpu()
         fut = self.pool.submit(pipeline.analyze_job, it.path, self.cfg)
         path = it.path
         self.__dict__.setdefault("_an_futs", {})[path] = fut

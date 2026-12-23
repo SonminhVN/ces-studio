@@ -5,7 +5,7 @@ Tài liệu dành cho người bảo trì hoặc nhận bàn giao code. Hướng
 ## 1. Tổng quan
 
 - Ngôn ngữ: Python 3.11+ (đang dùng 3.13). Giao diện: PySide6 (Qt 6). Xử lý ảnh: numpy, OpenCV, Pillow.
-- Mọi mô hình AI (`.onnx`, `.tflite`) chạy bằng `cv2.dnn`; riêng Smart Denoise ưu tiên `onnxruntime` (Windows: DirectML), thiếu thì cũng về `cv2.dnn`. Danh sách thư viện: `requirements.txt` (thêm `anthropic` cho Trợ lý AI, `rawpy` để đọc RAW; thiếu hai thư viện này app vẫn chạy).
+- Mô hình AI: dò mặt, dò người và Smart Denoise chạy bằng `onnxruntime` (`ai/ort.py`; Windows có thêm DirectML), thiếu thư viện này thì về OpenCV, kết quả như nhau. Các mô hình còn lại (`.tflite`, tách người) chạy bằng `cv2.dnn`. Danh sách thư viện: `requirements.txt` (thêm `anthropic` cho Trợ lý AI, `rawpy` để đọc RAW; thiếu hai thư viện này app vẫn chạy).
 - Vài việc nặng viết bằng Rust trong `native/` (mục *Phần Rust*). Thiếu thư viện đó thì mọi việc quay về Python, kết quả như nhau, chỉ chậm hơn.
 - Tên app ở `autoedit/__init__.py`: `APP_NAME` = "CES Studio", `APP_SUB` = "Ban điều hành Thể thao Nhân văn CES" (dòng nhỏ trên tên ở logo chữ góc trên trái). Thư mục cài, tên exe và khoá registry đều là `CES Studio`. Tên cũ "AutoPhotoDesk" (tới 1.0.1) chỉ còn trong phần chuyển dữ liệu: `core._upgrade()` và hai bộ cài.
 - Đọc **JPG và RAW**, xuất JPG / PNG / TIFF / WebP / AVIF. Ảnh gốc không bao giờ bị sửa: mọi chỉnh sửa lưu thành dữ liệu (JSON / `.apd`) rồi dựng lại khi xem hoặc xuất.
@@ -48,12 +48,14 @@ autoedit/
     autocrop.py       khung crop theo người / mặt
   ai/               mô hình AI (file trong autoedit/models)
     people.py         tìm người (YOLOX-Nano, dự phòng HOG)
+    ort.py            mở mô hình ONNX bằng onnxruntime (CPU hoặc DirectML), đo thời gian
     segment.py        tách người khỏi nền (U²-Net human seg, bản fp16)
     faceai.py         dò mặt (YuNet) + 478 điểm / biểu cảm (MediaPipe) -> độ mở mắt, hướng đầu, nụ cười
   library/          thư viện ảnh và luồng xử lý
     catalog.py        Item (một ảnh: sao, nhãn, crop, edit, phân tích...) + Catalog (lưu .autoedit/catalog.json)
     cull.py           chấm điểm nét / mặt / mắt, lý do loại, nhóm ảnh lặp, xếp hạng trong nhóm
-    pipeline.py       analyze_job (phân tích 1 ảnh), dup_sig_job, render / export_job (dựng ảnh cuối)
+    jobpool.py        JobPool: nhóm tiến trình chạy việc nặng, có hàng ưu tiên, tự mở lại khi có tiến trình sập
+    pipeline.py       analyze_job (phân tích 1 ảnh), tone_job / mix_job (Auto cho loạt ảnh), dup_sig_job, render / export_job (dựng ảnh cuối)
     iptc.py           đọc / ghi caption, từ khoá... (IPTC-IIM + XMP) vào JPG, không nén lại
     copier.py         chép file gốc an toàn (.part, trùng tên), dùng cho Ingest / Live Ingest / Ctrl+Y
     cards.py          nhận ra thẻ nhớ đang cắm (thư mục DCIM, ổ tháo được)
@@ -101,7 +103,7 @@ engine   ──>  numpy / OpenCV / Pillow   (+ ai.people / ai.faceai, import tro
 ai       ──>  paths
 ```
 
-- `engine`, `ai`, `library`, `design` **không được import Qt**. Phân tích và xuất ảnh chạy ở tiến trình phụ (ProcessPoolExecutor) và ở bản dòng lệnh.
+- `engine`, `ai`, `library`, `design` **không được import Qt**. Phân tích, xuất và Auto cho loạt ảnh chạy ở tiến trình phụ (`library/jobpool.JobPool`); bản dòng lệnh dùng ProcessPoolExecutor.
 - Chỗ `engine` hoặc `design` cần AI thì import **bên trong hàm**. Làm vậy để tránh vòng import và để file mô hình chỉ được nạp khi thật sự dùng.
 - Trong `ui`, các tab gần như không import lẫn nhau: chúng gọi qua `MainWindow` (thuộc tính `main`). Phần dùng chung đặt ở `ui/common`.
   - Ngoại lệ duy nhất: cửa sổ xem lớn của Culling dùng lại `HistogramWidget` của `ui/develop/widgets.py`.
@@ -114,7 +116,7 @@ ai       ──>  paths
    - `catalog.json`: mọi Item.
    - `edit/<tên ảnh>.apd`: thiết kế của tab Edit.
    - Cache thumbnail.
-2. Ảnh mới được đưa vào `ProcessPoolExecutor`, chạy `pipeline.analyze_job(path, cfg)`:
+2. Ảnh mới được đưa vào `JobPool` (`MainWindow.pool`), chạy `pipeline.analyze_job(path, cfg)`:
    - tìm người;
    - tính auto crop;
    - dò mặt, chấm mắt (`faceai`);
@@ -259,7 +261,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 ### Auto Tone, Color Mixer AUTO, Smart Denoise
 - `develop.auto_tone(rgb, edit)`: dò toạ độ (coordinate descent) 6 thanh tone + Vibrance để thống kê sáng (`_tone_stats`, vùng giữa ảnh nặng ×2) tiến tới `auto_targets` (học từ ảnh mẫu LrC của CES). Chi phí `_tone_cost` có phạt nhẹ để không đẩy thanh ra biên; khoảng ở `AUTO_RANGES`.
 - **AI Auto Tone v2**: `ai_tone.analyze(rgb)` lấy đặc trưng cảnh + mặt (`ai_scene`), `CESModel` dự đoán các đích độ sáng theo phong cách CES (học từ ảnh ban đã chỉnh, càng lạ thì càng ít tin), cộng độ lệch cá nhân từ `ai_style.StyleMemory`, rồi `develop.auto_tone(..., targets=...)` dò các thanh kéo. Người dùng sửa thanh rồi sang ảnh khác thì `ai_tone.learn()` lưu chênh lệch. `develop.auto_tone` giải hai bước: đo toàn khung trước, mặt nằm ngoài khoảng cho phép (`t.face` .. `FACE_MAX`) mới dò tiếp với `t["frame"]` giữ khung không tối đi. **Trong nhà**: `edit["scene"] == "indoor"` (đặt bởi `dv.scene_of(tên preset)` khi áp preset, cả lúc ingest) thì chắc chắn, không có thì `ai_scene.indoor(emb)`; đích do `_indoor_targets` tính từ chính ảnh (điểm sáng nhất về `INDOOR_TOP`), không dùng trung độ của `CESModel`. File học: `presets/ai_style.json` (đổi chỗ bằng biến môi trường `CES_STYLE_FILE`, dùng khi chạy thử để không đụng dữ liệu thật).
-- **Thành phần 3D LUT của AI Auto Tone** (`engine/ai_tone.py`): mô hình Image-Adaptive 3D LUT (Apache-2.0, `models/lut3d_fivek.npz`). `lut_weights` chạy CNN (5 tích chập stride 2 + InstanceNorm + LeakyReLU, tích chập 8×8 cuối) bằng numpy trên ảnh 256×256 -> 3 trọng số; `build_lut` trộn 3 bảng 33³ đánh số [kênh, b, g, r]; `apply_lut` nội suy tam tuyến như `trilinear.c` gốc. `targets(cur)`: trung độ = trung bình (mô hình, `auto_targets`), các đích khác theo `auto_targets`; `auto_tone` gọi `develop.auto_tone(..., targets=...)`. Develop (nút Basic, Ctrl+U) và Quick Develop dùng hàm này. `QuickDevelop.run_tone(items, label)` chạy theo lô ở QThreadPool (nhiều lô song song, `busy("tone")`); `MainWindow.poll_ingest` gọi nó cho ảnh mới khi `cfg["live"]["ai_tone"]` bật (ô tick trong Quick Develop, các bảng đồng bộ qua `main._quick_devs`). Trọng số .pth gốc được đổi bằng bộ đọc pickle chỉ cho phép tensor (không cần torch); app chỉ đọc .npz.
+- **Thành phần 3D LUT của AI Auto Tone** (`engine/ai_tone.py`): mô hình Image-Adaptive 3D LUT (Apache-2.0, `models/lut3d_fivek.npz`). `lut_weights` chạy CNN (5 tích chập stride 2 + InstanceNorm + LeakyReLU, tích chập 8×8 cuối) bằng numpy trên ảnh 256×256 -> 3 trọng số; `build_lut` trộn 3 bảng 33³ đánh số [kênh, b, g, r]; `apply_lut` nội suy tam tuyến như `trilinear.c` gốc. `targets(cur)`: trung độ = trung bình (mô hình, `auto_targets`), các đích khác theo `auto_targets`; `auto_tone` gọi `develop.auto_tone(..., targets=...)`. Develop (nút Basic, Ctrl+U) và Quick Develop dùng hàm này. `QuickDevelop.run_tone(items, label)` chạy theo lô: quá `FEW` ảnh thì gửi `pipeline.tone_job` sang `JobPool` với `first=True` (chen trước ảnh đang chờ phân tích), ít ảnh thì tính ở QThreadPool cho khỏi chờ mở tiến trình (nhiều lô song song, `busy("tone")`). `develop.auto_tone` dựng thử khoảng 90 lần mỗi ảnh nên truyền `memo` cho `apply_global` để giữ các bước không đổi; `MainWindow.poll_ingest` gọi nó cho ảnh mới khi `cfg["live"]["ai_tone"]` bật (ô tick trong Quick Develop, các bảng đồng bộ qua `main._quick_devs`). Trọng số .pth gốc được đổi bằng bộ đọc pickle chỉ cho phép tensor (không cần torch); app chỉ đọc .npz.
 - `colormatch.auto_balance(rgb, edit, parts=("hue", "sat", "lum"))`: chỉ đặt các thanh HSL thuộc `parts` (không đụng Temp / Tint; Lum kẹp ±20) theo `BALANCED_HUE` (màu ký ức: da, trời, cỏ) và `BALANCED_SAT`. Chỉ kéo dải đang lệch trong ±20° / ±6°, không đẩy hai dải kề nhau ngược chiều.
 - `denoise.smart_params(lum, col)` (Smart Denoise khi nhiễu nhẹ, dưới `AI_FROM`): từ mức nhiễu đo ở độ phân giải gốc (`estimate_file`) -> `nr_lum ≈ 0,75 × Auto`, `nr_color`, và làm nét bù chỉ ở viền (`sharp_masking` cao). Hệ số chọn bằng thí nghiệm SSIM so với ảnh sạch.
 
@@ -267,6 +269,8 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 - `configure(on)` chỉ bật OpenCL nếu `benchmark()` cho thấy GPU nhanh hơn CPU; ảnh nhỏ hơn `MIN_PIXELS` luôn chạy CPU. `gaussian()` / `sep_filter()` dùng `cv2.UMat` khi bật, nếu lỗi tự quay về CPU.
 - `MainWindow.auto_gpu()` đo ngầm một lần cho mỗi card rồi tự bật (`gpu_test` = tên card đã đo, "đang đo" = lần trước sập giữa chừng); người dùng tự đổi trong Cài đặt thì `gpu_by_user` = True và app không tự đổi nữa.
 - `MainWindow` gọi `accel.configure(cfg["app"]["gpu"])` lúc khởi động; tiến trình xuất gọi lại trong `export_job` (mỗi tiến trình có trạng thái OpenCL riêng).
+
+- **Dò mặt** (`ai/faceai.py`): file YuNet ghi cứng đầu vào 320 × 320, `_Yunet.session` thay hai con số đó để có phiên cho từng cỡ ảnh. `MainWindow.measure_face_gpu()` gửi `faceai.benchmark` sang tiến trình phân tích ở lần phân tích đầu của mỗi phiên bản, `on_face_gpu` quyết định và ghi `app.face_gpu_test`; `analyze_job` đọc lại qua `pipeline.face_gpu(cfg)`. GPU chỉ có một mà mọi tiến trình cùng dùng, nên điều kiện tính cả số tiến trình. Không bật GPU ở tiến trình giao diện: driver sập thì chỉ mất tiến trình phụ, `JobPool` mở nhóm mới và `on_pool_crash` chuyển dò mặt về CPU.
 
 ### Live Ingest (`ui/mainwindow.py`, `library/catalog.py`)
 - Cấu hình `cfg["live"]`: `subdirs` (`merge_time` / `merge_name` / `merge_ingest` / `tabs` / `top`), `dup` (`update` / `skip`), `export_prefix`, `preset`, `preset_on`, `copy_on`, `copy_to`.
@@ -434,6 +438,6 @@ Nên chạy thêm:
 - Ảnh trong bộ nhớ là `float32` RGB 0..1, kích thước (H, W, 3). Lớp trong tab Edit là RGBA `uint8`. Khi dựng ảnh, lớp được chuyển sang dạng premultiplied float.
 - Hàm chạy lâu (phân tích, xuất, tách người) không được chạy ở luồng giao diện:
   - Dùng `ui/common/jobs.FnJob` + `QThreadPool` cho việc trong cùng tiến trình.
-  - Dùng `ProcessPoolExecutor` cho phân tích hàng loạt.
-- Không thêm thư viện mới nếu chưa thật cần, vì exe sẽ nặng thêm. Mô hình AI mới nên chọn loại chạy được bằng `cv2.dnn`.
+  - Dùng `MainWindow.pool.submit(hàm, ..., first=True nếu người dùng đang chờ)` cho việc hàng loạt. Hàm phải nằm ở cấp module và không import Qt.
+- Không thêm thư viện mới nếu chưa thật cần, vì exe sẽ nặng thêm. Mô hình AI mới nên chọn loại chạy được bằng `onnxruntime` hoặc `cv2.dnn`.
 - Không dùng tên hay thương hiệu Adobe trong preset và tên chức năng.

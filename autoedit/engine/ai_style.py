@@ -39,6 +39,7 @@ class StyleMemory:
     def __init__(self, path=None):
         self.path = path
         self.samples: list[dict] = []
+        self._emb = None             # đặc trưng của mọi mẫu dạng ma trận, dựng khi cần, mẫu đổi thì bỏ
         self.enabled = True          # học từ thao tác
         self.apply = True            # dùng phong cách đã học khi chạy AI
         if path and os.path.isfile(path):
@@ -50,6 +51,7 @@ class StyleMemory:
     # ---------------------------------------------------------------- lưu / nạp
     def _from_dict(self, d):
         self.samples = [s for s in d.get("samples", []) if isinstance(s, dict) and "d" in s and "e" in s]
+        self._emb = None
         self.enabled = bool(d.get("enabled", True))
         self.apply = bool(d.get("apply", True))
 
@@ -57,6 +59,7 @@ class StyleMemory:
         return {"version": 1, "enabled": self.enabled, "apply": self.apply, "samples": self.samples}
 
     def save(self):
+        self._emb = None
         if not self.path:
             return
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
@@ -106,7 +109,9 @@ class StyleMemory:
         if n == 0 or not self.apply:
             return {}, {"n": n, "similar": 0}
         e = _unit(emb)
-        E = np.array([s["e"] for s in self.samples], np.float32)
+        if self._emb is None or len(self._emb) != n:
+            self._emb = np.array([s["e"] for s in self.samples], np.float32)
+        E = self._emb
         if E.shape[1] != e.shape[0]:                       # mẫu từ mô hình nhận diện khác: chỉ dùng thói quen chung
             sim = np.zeros(n, np.float32)
         else:

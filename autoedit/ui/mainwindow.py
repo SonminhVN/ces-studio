@@ -7,7 +7,6 @@ import os
 import sys
 import time
 from collections import OrderedDict
-from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QObject, QThreadPool, QTimer, Qt, Signal
@@ -16,11 +15,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QLabel, QLineEdit, QListView, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
                                QPushButton, QSlider, QSplitter, QTabBar, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from autoedit import APP_NAME, LITE, paths, portable
+from autoedit import APP_NAME, APP_VERSION, LITE, paths, portable
+from autoedit.ai import faceai
 from autoedit.engine import colorprofile as cp
 from autoedit.engine import accel, core, develop, fastjpeg, smartdn
 from autoedit.library import cull, ftpup, pipeline
 from autoedit.library.catalog import COLOR_NAMES, Catalog, read_meta
+from autoedit.library.jobpool import JobPool
 from autoedit.ui.culling.color_dialogs import CameraDialog, PresetDialog
 from autoedit.ui.culling.collect import CollectMixin
 from autoedit.ui.culling.file_ops import FileOpsMixin
@@ -65,6 +66,8 @@ class Bridge(QObject):
     exported = Signal(str, object, str)
     ftp = Signal(str, str, str)
     sig = Signal(str, object)              # chữ ký ảnh trùng (pipeline.dup_sig_job)
+    crashed = Signal()                     # một tiến trình phân tích / xuất vừa sập (JobPool đã mở nhóm mới)
+    face_gpu = Signal(object)              # kết quả đo dò mặt: (ms CPU, ms GPU hoặc None)
 
 
 def save_config(cfg):
@@ -121,7 +124,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.bridge.ftp.connect(self.on_ftp)
         self.bridge.sig.connect(self.on_sig)
         nw = self.cfg["app"].get("workers") or max(1, (os.cpu_count() or 2) - 1)
-        self.pool = ProcessPoolExecutor(max_workers=nw, initializer=pipeline.worker_init)
+        self.pool = JobPool(nw, pipeline.worker_init, self.bridge.crashed.emit)
+        self.bridge.crashed.connect(self.on_pool_crash)
+        self.bridge.face_gpu.connect(self.on_face_gpu)
         self.n_analyzing = 0
         self.n_exporting = 0
         self.bursts: dict[str, list] = {}
@@ -1441,6 +1446,35 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
             a["gpu_test"] = accel.device_name() if accel.available() else ""
         self.save_cfg()
 
+    def measure_face_gpu(self):
+        """Lần phân tích đầu tiên của mỗi phiên bản app: đo dò mặt bằng CPU và GPU ở tiến trình phân tích."""
+        a = self.cfg["app"]
+        if self.__dict__.get("_face_asked") or not a.get("face_gpu", True) or (a.get("face_gpu_test") or {}).get("app") == APP_VERSION:
+            return
+        self._face_asked = True
+
+        def done(f):
+            if not f.cancelled():
+                self.bridge.face_gpu.emit((None, None) if f.exception() else f.result())
+        self.pool.submit(faceai.benchmark, first=True).add_done_callback(done)
+
+    def on_face_gpu(self, res):
+        cpu, gpu = res
+        # GPU chỉ có một mà mọi tiến trình cùng dùng: phải nhanh tới mức xếp hàng vẫn lợi hơn tự tính bằng CPU
+        use = bool(cpu and gpu and gpu < cpu * .7 and gpu * self.pool.workers < cpu * 5)
+        self.cfg["app"]["face_gpu_test"] = {"app": APP_VERSION, "cpu": cpu, "gpu": gpu, "use": use}
+        self.save_cfg()
+        if gpu:
+            self.log(f"Dò mặt: CPU {cpu:.0f} ms, GPU {gpu:.0f} ms mỗi lần → chạy bằng {'GPU' if use else 'CPU'}")
+
+    def on_pool_crash(self):
+        t = self.cfg["app"].get("face_gpu_test") or {}
+        off = t.get("use")
+        if off:                                   # nghi driver: từ giờ dò mặt bằng CPU
+            t["use"] = False
+            self.save_cfg()
+        self.log("Một tiến trình phân tích / xuất bị sập, app đã mở lại và làm tiếp" + (" (dò mặt chuyển về CPU)" if off else ""))
+
     def enable_gpu(self):
         """Bật GPU (OpenCL): đo so sánh trên máy này, chỉ bật nếu GPU nhanh hơn CPU. -> trạng thái cuối."""
         if not accel.available():
@@ -2128,7 +2162,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
         self.flicker.reset()
         self.sdn.reset()
         self.uploader.stop()
-        self.pool.shutdown(wait=False, cancel_futures=True)
+        self.pool.shutdown(wait=False)
         super().closeEvent(e)
 
 

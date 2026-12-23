@@ -383,6 +383,9 @@ class PrefsDialog(QDialog):
         s.row("Card đang thấy", QLabel(accel.device_name() if have else "Không có card nào hỗ trợ OpenCL"))
         s.row("Đang chạy bằng", QLabel("GPU" if accel.enabled() else "CPU" + (" (đo thấy nhanh hơn GPU)" if have and self.gpu0 == "auto" and a.get("gpu_test") else "")))
         s.row("", self.check("Smart Denoise dùng GPU (DirectML)", "app.ai_gpu", True, "App tự thử trước, chỉ dùng nếu nhanh hơn CPU. Bỏ tick nếu driver gặp lỗi"))
+        s.row("", self.check("Dò mặt khi phân tích ảnh dùng GPU (DirectML)", "app.face_gpu", True,
+                             "App tự đo cả hai trên máy này, chỉ dùng GPU nếu có lợi. Bỏ tick rồi tick lại để đo lần nữa"))
+        s.row("", note("Dò mặt: " + self._face_note(a)))
         s.row("", self.button("Thông tin hệ thống...", self._info))
         s = Section("Xử lý", p)
         s.row("Số tiến trình chạy cùng lúc", self.spin(0, 64, "app.workers", 0, special="Tự động"),
@@ -392,6 +395,15 @@ class PrefsDialog(QDialog):
         s = Section("Develop", p)
         s.row("", self.check("Hiện số R G B dưới con trỏ ở histogram", "prefs.hist_rgb"))
         s.row("", self.check("Xem thử preset, snapshot, history khi rê chuột", "prefs.hover_preview", tip="Hiện ở ô Navigator. Tắt nếu máy yếu"))
+
+    @staticmethod
+    def _face_note(a):
+        t = a.get("face_gpu_test")
+        if not t:
+            return "sẽ đo ở lần phân tích ảnh kế tiếp"
+        if not t.get("gpu"):
+            return "không đo được GPU, đang dùng CPU"
+        return f"CPU {t['cpu']:.0f} ms, GPU {t['gpu']:.0f} ms, đang dùng {'GPU' if t.get('use') and a.get('face_gpu', True) else 'CPU'}"
 
     def _info(self):
         d = QDialog(self)

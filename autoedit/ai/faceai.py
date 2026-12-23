@@ -1,6 +1,7 @@
-"""AI cho khuôn mặt (chạy trên máy, qua OpenCV DNN, không cần mạng / thư viện thêm):
+"""AI cho khuôn mặt (chạy trên máy, không cần mạng):
 
-- Dò mặt: YuNet (libfacedetection, BSD-3) -> khung mặt + 5 điểm (2 mắt, mũi, 2 khoé miệng).
+- Dò mặt: YuNet (libfacedetection, BSD-3) -> khung mặt + 5 điểm (2 mắt, mũi, 2 khoé miệng). Chạy bằng onnxruntime,
+  trên GPU nếu use_gpu(True); thiếu onnxruntime thì dùng cv2.FaceDetectorYN, kết quả như nhau.
 - 478 điểm trên mặt (kể cả mống mắt): MediaPipe Face Landmarker (Apache-2.0).
 - Biểu cảm (52 "blendshape": nhắm mắt, nheo mắt, cười...): MediaPipe Face Blendshapes (Apache-2.0).
 
@@ -14,6 +15,7 @@ import cv2
 import numpy as np
 
 from autoedit import paths
+from autoedit.ai import ort
 
 _DIR = paths.MODELS_DIR
 DET_MODEL = os.path.join(_DIR, "face_detection_yunet.onnx")
@@ -49,7 +51,9 @@ EYES = {"L": {"up": (159, 158, 160), "lo": (145, 153, 144), "iris": (469, 470, 4
         "R": {"up": (386, 385, 387), "lo": (374, 380, 373), "iris": (474, 475, 476, 477)}}
 
 _lock = threading.Lock()
-_det = None
+_det = None                 # bộ dò dự phòng của OpenCV
+_gpu = False
+threads = 2                 # số luồng CPU cho một lần dò (tiến trình phân tích đặt 1)
 _lm = None
 _bs = None
 _fail = set()
@@ -73,6 +77,98 @@ def _detector():
     return _det
 
 
+# ------------------------------------------------------------------ dò mặt bằng onnxruntime
+class _Yunet:
+    """YuNet cho mọi cỡ ảnh. File mô hình ghi cứng cỡ vào 320 x 320 dù mạng chạy được cỡ bất kỳ, nên mỗi cỡ là một phiên
+    riêng, tạo từ cùng nội dung file với hai con số đó thay bằng cỡ thật. Ảnh một buổi chụp chỉ có vài cỡ."""
+    MARK = b"\x0a\x03\x08\xc0\x02"                    # một chiều dài 320 trong khai báo đầu vào (protobuf)
+    KEEP = 6
+    GPU_SIDES = (736, 864, 960, DET_SIDE)            # GPU: dồn cạnh ngắn về vài cỡ, vì tạo phiên mới lâu
+
+    def __init__(self):
+        self.data = paths.read_model(DET_MODEL).tobytes()
+        i = self.data.index(self.MARK)
+        self.at = i + 3, self.data.index(self.MARK, i + 1) + 3
+        self.sess = {}
+
+    def session(self, w, h, gpu):
+        k = (w, h, gpu)
+        with _lock:
+            s = self.sess.pop(k, None)
+            if s is None:
+                b = bytearray(self.data)
+                for at, v in zip(self.at, (h, w)):
+                    b[at:at + 2] = v & 127 | 128, v >> 7
+                s = ort.session(bytes(b), gpu, threads)
+                if s is None:
+                    raise RuntimeError("không có DirectML")
+            self.sess[k] = s                          # cỡ vừa dùng nằm cuối
+            while len(self.sess) > self.KEEP:
+                self.sess.pop(next(iter(self.sess)))
+        return s
+
+    def run(self, bgr, min_score, gpu=False):
+        """-> (n, 15) như cv2.FaceDetectorYN: khung, 5 điểm, điểm tin."""
+        h, w = bgr.shape[:2]
+        H, W = -(-h // 32) * 32, -(-w // 32) * 32
+        gpu = gpu and 640 < max(H, W) <= DET_SIDE
+        if gpu:
+            H, W = (next(v for v in self.GPU_SIDES if v >= n) for n in (H, W))
+        x = np.zeros((1, 3, H, W), np.float32)
+        x[0, :, :h, :w] = bgr.transpose(2, 0, 1)
+        s = self.session(W, H, gpu)
+        out = dict(zip((o.name for o in s.get_outputs()), s.run(None, {"input": x})))
+        rows = []
+        for st in (8, 16, 32):
+            cls, obj, box, kps = (out[f"{n}_{st}"][0] for n in ("cls", "obj", "bbox", "kps"))
+            sc = np.sqrt(np.clip(cls[:, 0], 0, 1) * np.clip(obj[:, 0], 0, 1))
+            i = np.flatnonzero(sc >= min_score)
+            c, r = i % (W // st), i // (W // st)
+            box, size = box[i], np.exp(box[i, 2:]) * st
+            mid = (box[:, :2] + np.stack([c, r], 1)) * st
+            rows.append(np.c_[mid - size / 2, size, (kps[i] + np.stack([c, r] * 5, 1)) * st, sc[i]])
+        rows = np.concatenate(rows)
+        if not len(rows):
+            return rows
+        return rows[np.ravel(cv2.dnn.NMSBoxes(rows[:, :4].astype(int).tolist(), rows[:, 14].tolist(), min_score, 0.3, top_k=200))]
+
+
+_yunet = None
+
+
+def _ort_faces(bgr, min_score, gpu):
+    global _yunet
+    if _yunet is None:
+        _yunet = _Yunet()
+    return _yunet.run(bgr, min_score, gpu)
+
+
+def use_gpu(on):
+    """Dò mặt bằng GPU trong tiến trình này. Chỉ gọi ở tiến trình phân tích: driver có làm sập thì app vẫn sống.
+    Ảnh nhỏ vẫn chạy CPU vì đưa qua GPU không lời."""
+    global _gpu
+    if bool(on) != _gpu:
+        _gpu = bool(on)
+        _fail.discard("gpu")
+
+
+def benchmark():
+    """-> (ms CPU một luồng, ms GPU) cho một lần dò ở cỡ phân tích. GPU None nếu không có hoặc ra kết quả khác CPU."""
+    global threads
+    img = (np.random.default_rng(0).random((DET_SIDE * 2 // 3, DET_SIDE, 3)) * 255).astype(np.uint8)
+    img[200:500, 300:520] = (150, 180, 225)
+    old, threads = threads, 1
+    try:
+        a, cpu = ort.clock(lambda: _ort_faces(img, .3, False), 3)
+    finally:
+        threads = old
+    if not ort.has_gpu():
+        return cpu * 1000, None
+    b, gpu = ort.clock(lambda: _ort_faces(img, .3, True), 5)
+    same = a.shape == b.shape and (not len(a) or np.abs(a - b).max() < 2)
+    return cpu * 1000, gpu * 1000 if same else None
+
+
 def _nets():
     global _lm, _bs
     if _lm is None and "lm" not in _fail:
@@ -94,22 +190,34 @@ def _u8(rgb):
     return cv2.convertScaleAbs(np.maximum(rgb, 0), alpha=255)
 
 
-def detect(rgb, side=DET_SIDE, min_score=0.6):
-    """rgb (float 0..1 hoặc uint8) -> [{"box": (x, y, w, h) px, "pts": 5 điểm [(x, y)], "score"}], lớn -> nhỏ."""
+def _find(bgr, min_score):
+    """Dò mặt trên ảnh BGR 8 bit: GPU nếu được bật, rồi CPU, cuối cùng là bộ dò của OpenCV."""
+    for way in ("gpu", "ort"):
+        if way in _fail or (way == "gpu" and not _gpu):
+            continue
+        try:
+            return _ort_faces(bgr, min_score, way == "gpu")
+        except Exception:  # noqa: BLE001   thiếu onnxruntime, driver lỗi...: từ giờ dùng cách kế tiếp
+            _fail.add(way)
     d = _detector()
     if d is None:
         return []
+    with _lock:
+        d.setInputSize((bgr.shape[1], bgr.shape[0]))
+        d.setScoreThreshold(min_score)
+        f = d.detect(bgr)[1]
+    return f if f is not None else []
+
+
+def detect(rgb, side=DET_SIDE, min_score=0.6):
+    """rgb (float 0..1 hoặc uint8) -> [{"box": (x, y, w, h) px, "pts": 5 điểm [(x, y)], "score"}], lớn -> nhỏ."""
     H, W = rgb.shape[:2]
     s = min(1.0, side / float(max(H, W)))
     bgr = cv2.cvtColor(_u8(rgb), cv2.COLOR_RGB2BGR)
     if s < 1:
         bgr = cv2.resize(bgr, (max(1, int(W * s)), max(1, int(H * s))), interpolation=cv2.INTER_AREA)
-    with _lock:
-        d.setInputSize((bgr.shape[1], bgr.shape[0]))
-        d.setScoreThreshold(min_score)
-        _n, f = d.detect(bgr)
     out = []
-    for raw in (f if f is not None else []):
+    for raw in _find(bgr, min_score):
         r = raw[:14] / s
         x, y, w, h = [float(v) for v in r[:4]]
         x0, y0 = max(0.0, x), max(0.0, y)

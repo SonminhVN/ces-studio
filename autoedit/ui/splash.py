@@ -213,8 +213,10 @@ def _load_models():
             m._get_net()
 
     def face():
+        import numpy as np
+
         from autoedit.ai import faceai as m
-        m._detector()
+        m.detect(np.zeros((341, 512, 3), np.uint8))
         m._nets()
 
     def scene():
@@ -300,12 +302,14 @@ def _smoke(w, out):
             w.repaint()
         with ProcessPoolExecutor(1, mp_context=mp.get_context("spawn")) as ex:
             dev = ex.submit(smartdn.device).result(300)
+            cpu, gpu = ex.submit(faceai.benchmark).result(300)
         ai_scene._load()
         nets = {"mặt": faceai._detector(), "mắt": all(faceai._nets()), "người": people._get_net(), "tách người": LITE or segment._get_net(),
                 "cảnh": ai_scene._net, "phần Rust": native.LIB, "ảnh RAW": raw.available()}
         bad = [k for k, n in nets.items() if n is None or n is False]
         good = not bad
-        text = f"SMOKE {'OK' if good else 'LOI'} tab: {len(w.TABS)}, Smart Denoise: {dev}, mô hình lỗi: {bad or 'không'}"
+        face = f"CPU {cpu:.0f} ms, GPU " + (f"{gpu:.0f} ms" if gpu else "không có")
+        text = f"SMOKE {'OK' if good else 'LOI'} tab: {len(w.TABS)}, Smart Denoise: {dev}, dò mặt: {face}, mô hình lỗi: {bad or 'không'}"
     except Exception:   # noqa: BLE001
         good, text = False, "SMOKE LOI\n" + traceback.format_exc()
     print(text, flush=True)

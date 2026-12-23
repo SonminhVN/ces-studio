@@ -20,7 +20,6 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
-import time
 import zlib
 
 import cv2
@@ -28,6 +27,7 @@ import numpy as np
 from PIL import Image
 
 from autoedit import paths
+from autoedit.ai import ort
 from autoedit.engine import core, denoise, develop
 from autoedit.engine import raw as rawlib
 
@@ -41,21 +41,8 @@ _net, _lock = None, threading.Lock()
 
 # ------------------------------------------------------------------ mô hình
 def _ort_session(gpu):
-    import onnxruntime as ort
-    ort.set_default_logger_severity(3)
-    o = ort.SessionOptions()
-    o.intra_op_num_threads = max(1, (os.cpu_count() or 2) - 1)      # chừa một nhân cho giao diện
-    if gpu:
-        if "DmlExecutionProvider" not in ort.get_available_providers():
-            return None
-        o.enable_mem_pattern = False                                # DirectML yêu cầu
-        o.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        prov = [("DmlExecutionProvider", {"performance_preference": "high_performance", "device_filter": "gpu"}),
-                "CPUExecutionProvider"]
-    else:
-        prov = ["CPUExecutionProvider"]
-    s = ort.InferenceSession(MODEL, o, providers=prov)
-    return lambda x: s.run(None, {"x": x})[0]
+    s = ort.session(MODEL, gpu, ort.spare())
+    return s and (lambda x: s.run(None, {"x": x})[0])
 
 
 def _cv_net():
@@ -96,9 +83,7 @@ def device(gpu=True):
 
 def _probe(f):
     x = np.random.default_rng(0).random((1, 3, TILE, TILE), np.float32)
-    f(x)                                            # lần đầu gồm cả khởi động
-    t = time.perf_counter()
-    return f(x), time.perf_counter() - t
+    return ort.clock(lambda: f(x))
 
 
 def available():

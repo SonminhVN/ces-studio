@@ -3,14 +3,16 @@
 Các nút << < > >> CỘNG / TRỪ tương đối vào thiết lập hiện có của từng ảnh (như LrC), không ghi đè."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QThreadPool
+import pickle
+from functools import partial
+
+from PySide6.QtCore import Qt, QThreadPool, Slot
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout,
                                QWidget)
 
-from autoedit.engine import colormatch, core, develop as dv
+from autoedit.engine import colormatch, develop as dv
 from autoedit.library import pipeline
 from autoedit.engine.develop import TONE_KEYS
-from autoedit.engine.ai_tone import auto_tone
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.smartdn_ui import SmartBox
@@ -55,20 +57,7 @@ TONE_BASIC = ["exposure", "clarity", "vibrance"]
 TONE_FULL = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks", "clarity", "vibrance"]
 
 
-def _tone_fn(it, auto, target, cfg, cam, style=None):
-    edit = dict(it.edit or {})
-    return lambda: auto_tone(pipeline.base_auto(core.load_rgb(it.path, 512), auto, target, cfg, cam, edit), edit,
-                             style=style)
-
-
-def _mix_fn(it, auto, target, cfg, cam):
-    """Auto của Color Mixer: cùng phép tính với nút Auto trong Develop, nhưng tính riêng cho từng ảnh."""
-    edit = dict(it.edit or {})
-
-    def fn():
-        base = pipeline.base_auto(core.load_rgb(it.path, 900), auto, target, cfg, cam, edit)
-        return colormatch.auto_balance(pipeline.before_color(base, dv.effective(edit)), edit)
-    return fn
+FEW = 2                 # từng này ảnh trở xuống thì tính ngay trong app, khỏi chờ mở tiến trình
 
 
 # các thanh bị thay khi chạy Auto (thanh khác giữ nguyên)
@@ -84,11 +73,11 @@ class QuickDevelop(QWidget):
         self.setObjectName("quickDev")
         self.setStyleSheet(QD_CSS)
         self.undo_stack = []
-        self.pool = QThreadPool()
-        self.pool.setMaxThreadCount(2)
+        self.pool = QThreadPool()        # loạt ít ảnh; loạt nhiều ảnh chạy ở main.pool (JobPool)
+        self.pool.setMaxThreadCount(FEW)
         self.sig = FnSignal()
         self.stopped = set()             # các lượt Auto đã bấm Huỷ
-        self.sig.done.connect(lambda _g, res, tag: self._auto_done(tag, res))
+        self.sig.done.connect(self._auto_done, Qt.QueuedConnection)
         self.batches = {}                 # lô Auto đang tính: id -> {left, items, err, label, kind, btn}
         self.batch_id = 0
         lay = QVBoxLayout(self)
@@ -412,7 +401,7 @@ class QuickDevelop(QWidget):
         self._run("tone", items, label, manual)
 
     def _run(self, kind, items, label, manual):
-        """Tính riêng từng ảnh ở luồng nền rồi ghi vào thiết lập. kind: "tone" / "mix" (= tên trên thanh tiến trình)."""
+        """Tính riêng từng ảnh ở nền rồi ghi vào thiết lập. kind: "tone" / "mix" (= tên trên thanh tiến trình)."""
         if not items:
             return
         m, btn = self.main, self.b_auto if kind == "tone" else self.b_mix
@@ -422,30 +411,42 @@ class QuickDevelop(QWidget):
             self.l_status.setText(f"{label}: đang tính {len(items)} ảnh...")
         self.batch_id += 1
         b = self.batch_id
-        self.batches[b] = {"left": len(items), "items": items, "err": 0, "label": label, "kind": kind,
-                           "btn": btn if manual else None}
+        w = self.batches[b] = {"left": len(items), "items": items, "err": 0, "label": label, "kind": kind,
+                               "btn": btn if manual else None, "futs": []}
         m._act(kind)["total"] += len(items)
         m._act_kick()
+        job, last = pipeline.mix_job, ()
+        if kind == "tone":
+            job, style = pipeline.tone_job, m.ai_style()
+            last = (pickle.dumps(style) if len(style) else None,)
         for it in items:
             auto = m.item_auto(it)
-            target = m.target_for(it) if auto else None
-            fn = (_tone_fn(it, auto, target, m.cfg, m.cam_of(it), m.ai_style()) if kind == "tone" else
-                  _mix_fn(it, auto, target, m.cfg, m.cam_of(it)))
-            self.pool.start(FnJob(0, self._skippable(b, fn), self.sig, (b, it)))
+            args = (it.path, dict(it.edit or {}), auto, m.target_for(it) if auto else None, m.cfg, m.cam_of(it), *last)
+            if len(items) <= FEW:
+                self.pool.start(FnJob(0, partial(job, *args), self.sig, (b, it)))
+                continue
+            f = m.pool.submit(job, *args, first=True)
+            w["futs"].append(f)
+            f.add_done_callback(partial(self._from_pool, (b, it)))
 
-    def _skippable(self, b, fn):
-        """Bấm Huỷ trên thanh tiến trình: ảnh còn trong hàng chờ trả về None ngay."""
-        return lambda: None if b in self.stopped else fn()
+    def _from_pool(self, tag, f):
+        res = None if f.cancelled() else str(f.exception()) if f.exception() else f.result()
+        try:
+            self.sig.done.emit(0, res, tag)
+        except RuntimeError:                # app đang đóng
+            pass
 
     def stop(self, kind):
+        """Bấm Huỷ trên thanh tiến trình: bỏ các ảnh còn trong hàng chờ, ảnh đang tính dở vẫn tính nốt. -> số ảnh đã bỏ."""
         ids = {b for b, w in self.batches.items() if w["kind"] == kind}
         self.stopped |= ids
-        return sum(self.batches[b]["left"] for b in ids)
+        return sum(f.cancel() for b in ids for f in self.batches[b]["futs"])
 
     def busy(self, kind):
         return any(w["kind"] == kind for w in self.batches.values())
 
-    def _auto_done(self, tag, res):
+    @Slot(int, object, object)
+    def _auto_done(self, _gen, res, tag):
         b, it = tag
         w = self.batches.get(b)
         if w is None:

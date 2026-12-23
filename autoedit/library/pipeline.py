@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import os
+import pickle
 import time
 import zlib
 
@@ -10,7 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from autoedit.engine import accel, autocrop, colorprofile, core, develop, devlocal, flicker, retouch, smartdn, watermark
+from autoedit.engine import accel, ai_tone, autocrop, colormatch, colorprofile, core, develop, devlocal, flicker, retouch, smartdn, watermark
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
 from autoedit.library import cull, exporter, iptc
@@ -21,6 +22,7 @@ ANALYZE_SIDE = 1500
 
 def worker_init():
     """Tiến trình phân tích / xuất chạy ưu tiên thấp hơn giao diện: lọc 2000 ảnh app vẫn mượt."""
+    faceai.threads = people.threads = 1          # đã có một tiến trình cho mỗi nhân
     try:
         if os.name == "nt":
             import ctypes
@@ -51,8 +53,15 @@ class _Source:
         return self.out[side]
 
 
+def face_gpu(cfg):
+    """Dò mặt có chạy GPU không: ô trong Cài đặt đang tick và máy này đo thấy GPU có lợi."""
+    a = cfg["app"]
+    return bool(a.get("face_gpu", True) and (a.get("face_gpu_test") or {}).get("use"))
+
+
 def analyze_job(path, cfg):
     t0 = time.time()
+    faceai.use_gpu(face_gpu(cfg))
     src = _Source(path)
     rgb = src(ANALYZE_SIDE)
     try:
@@ -149,6 +158,25 @@ def base_auto(rgb, auto, target, cfg, cam=None, edit=None):
     if auto and target is not None:
         rgb, _ = core.process_array(rgb, target, _noresize(cfg), color=True, logo=False)
     return rgb
+
+
+_style = None, None
+
+
+def tone_job(path, edit, auto, target, cfg, cam, style=None):
+    """AI Auto Tone cho một ảnh -> các thanh Basic. style: StyleMemory đã đóng gói (pickle), chung cho cả loạt nên mỗi
+    tiến trình chỉ mở một lần."""
+    global _style
+    if style != _style[0]:
+        _style = style, style and pickle.loads(style)
+    rgb = base_auto(core.load_rgb(path, 512), auto, target, cfg, cam, edit)
+    return ai_tone.auto_tone(rgb, edit, style=_style[1])
+
+
+def mix_job(path, edit, auto, target, cfg, cam):
+    """Auto của Color Mixer cho một ảnh: cùng phép tính với nút Auto trong Develop."""
+    rgb = base_auto(core.load_rgb(path, 900), auto, target, cfg, cam, edit)
+    return colormatch.auto_balance(before_color(rgb, develop.effective(edit)), edit)
 
 
 def dup_sig_job(path):

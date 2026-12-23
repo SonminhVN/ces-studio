@@ -1,4 +1,4 @@
-# CES Studio 1.3.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.3.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -11,6 +11,11 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 ## Có gì mới trong bản này
 
 Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mục Releases trên GitHub.
+
+**1.3.1**
+- **AI Auto Tone nhanh gần 3 lần**, và được tính trước khi app còn đang phân tích ảnh khác.
+- **Phân tích ảnh nhanh hơn** khoảng 1,4 lần. **Dò mặt dùng được GPU**: app tự đo và tự chọn, xem ở ⚙ Cài đặt → *Hiệu năng*.
+- Một tiến trình nền bị sập thì app tự mở lại và làm tiếp, không còn báo lỗi hàng loạt.
 
 **1.3.0**
 - **Ingest** làm lại (xem mục *Ingest (chép ảnh từ thẻ nhớ)*): cắm thẻ là cửa sổ tự mở, mở nhầm thẻ bằng Mở thư mục cũng được nhận ra; xem trước ảnh trên thẻ, đổi tên, caption theo mẫu, bản sao, chỉ lấy ảnh khoá hoặc ảnh mới.
@@ -192,6 +197,8 @@ Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mụ
 **Tab Retouch**: tab thứ 4 (Ctrl+Alt+4). Xem mục *Tab Retouch*.
 
 **Tăng tốc GPU**: app **tự bật**. Lần chạy đầu (và mỗi khi đổi card) app đo ngầm vài giây rồi bật nếu GPU nhanh hơn CPU; máy không có GPU rời thường giữ CPU. Kết quả ghi ở nhật ký. Muốn tự quyết: ⚙ Cài đặt → **Tăng tốc GPU (OpenCL)**, app sẽ giữ theo lựa chọn của bạn. Tăng tốc phần làm mờ / khử nhiễu của preview Develop và khi xuất.
+
+**Dò mặt bằng GPU**: khi phân tích ảnh đầu tiên sau mỗi lần cập nhật, app đo thời gian dò mặt bằng CPU và bằng GPU (DirectML) rồi chọn cách có lợi. Kết quả đo hiện ở ⚙ Cài đặt → *Hiệu năng*. Bỏ tick ô **Dò mặt khi phân tích ảnh dùng GPU** để luôn dùng CPU; tick lại thì app đo lần nữa. Dò mặt chỉ là một phần của việc phân tích, nên có GPU mạnh thì tổng thời gian cũng chỉ giảm một phần.
 
 **Module Edit mượt hơn, phím như Photoshop**: xem mục *Module Edit* → *Công cụ*.
 
@@ -1031,7 +1038,7 @@ Mở bằng **Ctrl+,**, nút **Cài đặt** ở cột trái hoặc menu Edit. R
 | **Mở app ngoài** | Ứng dụng mở bằng Ctrl+Alt+E, định dạng gửi đi (JPEG, TIFF, PNG 8 / 16 bit, file gốc), không gian màu, ppi, tên file, xếp chung stack |
 | **File** | Thư mục xuất mặc định; quy tắc tên file (thay ký tự cấm, thay khoảng trắng, **bỏ dấu tiếng Việt**) dùng chung cho xuất, đổi tên và Ingest; dung lượng bản khử nhiễu đã tính và nút xoá |
 | **Giao diện** | Cỡ chữ và nút (80–150 %); màu nền quanh ảnh, nền toàn màn hình; màu và mức che của Lights Out; dấu, sao, thông tin trên dải phim; cách phóng to khi nhấp; thẻ mô tả khi rê chuột |
-| **Hiệu năng** | GPU tự động / bật / tắt, tên card đang thấy, GPU cho Smart Denoise, **Thông tin hệ thống** (chép được, dùng khi báo lỗi); số tiến trình; số ảnh nhỏ giữ trong bộ nhớ; số R G B dưới con trỏ; xem thử khi rê chuột |
+| **Hiệu năng** | GPU tự động / bật / tắt, tên card đang thấy, GPU cho Smart Denoise, GPU cho dò mặt (kèm kết quả đo), **Thông tin hệ thống** (chép được, dùng khi báo lỗi); số tiến trình; số ảnh nhỏ giữ trong bộ nhớ; số R G B dưới con trỏ; xem thử khi rê chuột |
 | **Màn hình** | Mở app và cửa sổ xem ảnh lớn ở màn hình nào, có toàn màn hình không |
 | **Mạng** | Proxy (theo Windows, không dùng, tự nhập); FTP chờ bao lâu, thử lại mấy lần; mở cài đặt máy chủ gửi và nhận |
 
@@ -1261,6 +1268,7 @@ Bản nhẹ để cắm vào máy nào cũng dùng được ngay, không cài v�
 - Không có "Prompt to edit" kiểu AI tạo sinh (vẽ thêm / xoá vật thể) vì cần mô hình rất nặng. Trợ lý AI (Claude) chỉ chỉnh các thanh màu / sáng của Develop.
 - **Smart Denoise** cho ảnh ISO cao dùng mô hình AI nhỏ, chạy trên máy, không cần mạng. Tăng tốc bằng card đồ hoạ (DirectML) chưa thử được trên card thật trong lúc phát triển: app tự so với CPU, sai khác hoặc chậm hơn thì dùng CPU.
 - **GPU (OpenCL)**: chưa thử được trên card đồ hoạ thật trong lúc phát triển. App tự đo và tự bật nếu GPU nhanh hơn. Nếu driver làm app tắt đột ngột lúc đo, lần sau app giữ CPU và không đo lại. Gặp lỗi hiển thị thì tắt trong ⚙ Cài đặt.
+- **Dò mặt bằng GPU** cũng chưa thử được trên card thật. Nó chạy ở tiến trình riêng nên driver lỗi không làm tắt app: app ghi vào nhật ký, chuyển về CPU và làm tiếp.
 - **Ảnh trùng theo giờ chụp** cần EXIF có phần lẻ giây (SubSecTime) để phân biệt ảnh trong cùng 1 giây. Ảnh đã qua Google Photos / Zalo / Facebook thường mất phần này, khi đó ảnh cùng giây vẫn được so nội dung.
 - **Photo Merge**: panorama cần các ảnh chồng nhau khoảng 20–40 %. Ảnh quá ít chi tiết (trời trơn, tường trắng) có thể không ghép được; app báo lý do.
 - **Trợ lý AI** cần mạng và tài khoản Claude Console (trả phí theo lượng dùng).

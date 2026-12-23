@@ -83,19 +83,20 @@ def build_lut(rgb) -> np.ndarray:
 def apply_lut(rgb, lut) -> np.ndarray:
     """Nội suy tam tuyến bảng (3, D, D, D) đánh số [kênh, b, g, r] (như trilinear.c của tác giả)."""
     d = lut.shape[1]
-    x = np.clip(rgb, 0, 1).astype(np.float32) * (d - 1) / 1.000001
-    i0 = np.floor(x).astype(np.int32)
-    f = x - i0
-    i0 = np.clip(i0, 0, d - 2)
-    r0, g0, b0 = i0[..., 0], i0[..., 1], i0[..., 2]
-    fr, fg, fb = f[..., 0:1], f[..., 1:2], f[..., 2:3]
-    L = lut.transpose(1, 2, 3, 0)                            # b, g, r, kênh
-    out = 0
-    for db, wb in ((0, 1 - fb), (1, fb)):
-        for dg, wg in ((0, 1 - fg), (1, fg)):
-            for dr, wr in ((0, 1 - fr), (1, fr)):
-                out = out + wb * wg * wr * L[b0 + db, g0 + dg, r0 + dr]
-    return np.clip(out, 0, 1)
+    x = np.clip(rgb, 0, 1).reshape(-1, 3).astype(np.float32) * (d - 1) / 1.000001
+    i0 = np.clip(np.floor(x).astype(np.int64), 0, d - 2)
+    fr, fg, fb = np.split(x - i0, 3, axis=1)
+    cells, at = lut.reshape(3, -1).T, i0 @ (1, d, d * d)           # bảng trải phẳng: r đổi nhanh nhất, rồi g, b
+
+    def mix(step, f, sub):
+        """Trộn hai mặt của ô theo một trục."""
+        def go(o):
+            a = sub(o)
+            return a + (sub(o + step) - a) * f
+        return go
+    line = mix(1, fr, lambda o: cells.take(at + o, axis=0))
+    out = mix(d * d, fb, mix(d, fg, line))(0)
+    return np.clip(out, 0, 1).reshape(rgb.shape)
 
 
 def enhance(rgb, side=512) -> np.ndarray:

@@ -2,6 +2,24 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.3.1 (23/12/2026)
+
+### Nhanh hơn
+
+Số đo lấy trên cùng một máy 4 nhân, trước và sau khi sửa.
+
+- **AI Auto Tone** nhanh gần 3 lần: một ảnh từ 740 xuống 263 ms, cả loạt từ 450 xuống 158 ms mỗi ảnh. Máy nhiều nhân hơn thì loạt ảnh càng nhanh. Ảnh ra gần như cũ: khoảng 1 trong 4 ảnh có thanh kéo khác đi vài nấc, độ sáng cả ảnh lệch không quá 1,2 %.
+- **Bấm AI Auto khi app đang phân tích**: ảnh bạn chọn được tính trước, không phải chờ phân tích xong cả thư mục. Color Mixer Auto cũng vậy.
+- **Phân tích ảnh** nhanh hơn khoảng 1,4 lần nhờ dò mặt và dò người chạy bằng bộ chạy mô hình mới.
+
+### Mới
+
+- **Dò mặt chạy bằng GPU**: lần phân tích đầu tiên app tự đo CPU và GPU trên máy bạn, có lợi mới dùng. Xem kết quả đo và tắt bật ở Cài đặt → Hiệu năng. Chưa thử được trên card đồ hoạ thật: gặp lỗi thì bỏ tick và báo ở [Issues](https://github.com/SonminhVN/ces-studio/issues).
+
+### Sửa
+
+- Một tiến trình phân tích hoặc xuất bị sập (driver, hết RAM) thì app tự mở lại và làm tiếp. Trước đây mọi ảnh sau đó đều báo lỗi cho tới khi mở lại app.
+
 ## 1.3.0 (23/12/2026)
 
 ### Mới

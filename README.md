@@ -108,6 +108,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.3.1** | AI Auto Tone nhanh gần 3 lần, phân tích nhanh hơn, dò mặt chạy được bằng GPU |
 | **1.3.0** | Ingest tự nhận thẻ nhớ, nhận ảnh từ máy chủ FTP, chụp nối máy, menu riêng cho Develop, cửa sổ Cài đặt 9 thẻ |
 | **1.2.0** | Ảnh RAW, bản Lite chạy từ USB, giao diện Culling mới, tab Edit và mở thư mục nhanh hơn nhờ Rust |
 | **1.1.0** | Vectorscope, xoá ảnh loại, Quick Sync chọn mục, AI Auto Tone đo toàn khung, tên CES Studio |

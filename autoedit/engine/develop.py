@@ -499,28 +499,45 @@ def _profile_look(rgb, name, amt):
 
 
 # ------------------------------------------------------------------ xử lý chính
+_GRADE = [k for k in DEFAULTS if k.startswith("cg_") and k.endswith(("_s", "_l"))]
 
-def apply_global(rgb, s, nr_scale=1.0, view=None):
+
+def _once(memo, key, make):
+    """make() hoặc kết quả đã nhớ của nó. memo None: luôn tính."""
+    if memo is None:
+        return make()
+    if key not in memo:
+        memo[key] = make()
+    return memo[key]
+
+
+def apply_global(rgb, s, nr_scale=1.0, view=None, memo=None):
     """Các điều chỉnh toàn ảnh (trước crop). nr_scale = độ phân giải hiện tại / độ phân giải gốc.
-    view (region.View): rgb chỉ là một vùng của ảnh; cạnh dài và mức sáng nền lấy theo cả ảnh."""
+    view (region.View): rgb chỉ là một vùng của ảnh; cạnh dài và mức sáng nền lấy theo cả ảnh.
+    memo (dict): giữ lại các bước đầu giữa những lần dựng CÙNG một ảnh chỉ khác nhau ở nhóm Tone (Auto Tone dò hàng
+    trăm lần), khỏi tính lại."""
     s = s or {}
     hdr = rawlib.over(rgb)                       # ảnh RAW: còn dữ liệu vùng sáng ngoài khung
     if not is_edited(s):
         return np.minimum(rgb, 1) if hdr else rgb
     h, w = rgb.shape[:2]
     long = view.long if view else max(h, w)
-    rgb = rgb.astype(np.float32, copy=True)
 
     # 1) WB + Exposure + Dehaze (không gian tuyến tính)
     temp, tint, ev, dh = get(s, "temp"), get(s, "tint"), get(s, "exposure"), get(s, "dehaze") / 100.0
     calm = calibration_matrix(s)
     pull = max(0.0, -get(s, "highlights") / 100.0) if hdr else 0.0
-    if temp or tint or ev or dh or calm is not None or pull:
-        gains = wb_gains(temp, tint) * (2.0 ** ev)
+
+    def linear():
         lin = rawlib.to_linear(rgb) if hdr else lut_apply(rgb, _LIN)
-        if calm is not None:
-            lin = cv2.transform(lin, calm)
-        lin = lin * gains
+        return lin if calm is None else cv2.transform(lin, calm)
+
+    def light():
+        """-> ảnh Lab sau bước 1 và profile."""
+        if not (temp or tint or ev or dh or calm is not None or pull):
+            return to_lab(rgb.astype(np.float32, copy=True))
+        gains = wb_gains(temp, tint) * (2.0 ** ev)
+        lin = _once(memo, "lin", linear) * gains
         if dh > 0:
             dark = blur(np.minimum(np.minimum(lin[..., 0], lin[..., 1]), lin[..., 2]), long * 0.02)
             ref = lin[::6, ::6]
@@ -535,12 +552,15 @@ def apply_global(rgb, s, nr_scale=1.0, view=None):
             lin = lin * (1 + dh * 0.55) - dh * 0.55 * A
         if pull:
             lin = rawlib.recover(lin, pull)
-        rgb = linear_to_srgb(np.maximum(lin, 0))
-    rgb = _profile_look(rgb, get(s, "profile"), get(s, "profile_amount") / 100.0)
+        return to_lab(linear_to_srgb(np.maximum(lin, 0)))
 
-    lab = cv2.cvtColor(np.clip(rgb, 0, 1), cv2.COLOR_RGB2Lab)
+    def to_lab(x):
+        x = _profile_look(x, get(s, "profile"), get(s, "profile_amount") / 100.0)
+        return cv2.cvtColor(np.clip(x, 0, 1), cv2.COLOR_RGB2Lab)
+    lab = _once(memo, (ev, pull), light)
+    if memo is not None:
+        lab = lab.copy()
     L = lab[..., 0] / 100.0
-    a, b = lab[..., 1], lab[..., 2]
 
     # 2) Tone: Contrast, Highlights, Shadows, Whites, Blacks
     c = get(s, "contrast") / 100.0
@@ -548,7 +568,7 @@ def apply_global(rgb, s, nr_scale=1.0, view=None):
         L = L - c * 0.75 * np.sin(2 * np.pi * L) / (2 * np.pi)
     hl, sh = get(s, "highlights") / 100.0, get(s, "shadows") / 100.0
     if hl or sh:
-        base = guided(L.astype(np.float32), long * 0.015, 0.02)
+        base = _once(memo, (ev, pull, c), lambda: guided(L.astype(np.float32), long * 0.015, 0.02))
         detail = L - base
         nb = base.copy()
         if sh:
@@ -612,12 +632,17 @@ def apply_global(rgb, s, nr_scale=1.0, view=None):
     else:
         bw_shift = None
 
+    vib, sat = get(s, "vibrance") / 100.0, get(s, "saturation") / 100.0
+    st = 0.0 if bw else get(s, "cal_shadow_tint") / 100.0
+    grade = any(get(s, k) for k in _GRADE)
+    nrc, nrl = get(s, "nr_color") / 100.0, get(s, "nr_lum") / 100.0
+    if not (lum_shift is not None or vib or sat or bw or grade or st or nrc > 0 or nrl > 0):
+        return np.clip(rgb, 0, 1)                 # không còn gì phải làm trong Lab
     lab = cv2.cvtColor(np.clip(rgb, 0, 1), cv2.COLOR_RGB2Lab)
     if lum_shift is not None:
         lab[..., 0] = np.clip(lab[..., 0] + lum_shift, 0, 100)
 
     # 6) Vibrance / Saturation (trên độ bão hoà Lab)
-    vib, sat = get(s, "vibrance") / 100.0, get(s, "saturation") / 100.0
     if vib or sat:
         a, b = lab[..., 1], lab[..., 2]
         C = np.hypot(a, b)
@@ -637,7 +662,7 @@ def apply_global(rgb, s, nr_scale=1.0, view=None):
         lab[..., 2] = 0
 
     # 8) Color grading (shadows / midtones / highlights / global)
-    if any(get(s, k) for k in DEFAULTS if k.startswith("cg_") and k.endswith(("_s", "_l"))):
+    if grade:
         x = np.clip(lab[..., 0] / 100.0 - get(s, "cg_balance") / 100.0 * 0.3, 0, 1)
         p = 1 + (50 - get(s, "cg_blend")) / 50.0
         ws, wh_ = (1 - x) ** 2, x ** 2
@@ -654,13 +679,11 @@ def apply_global(rgb, s, nr_scale=1.0, view=None):
                 lab[..., 0] = np.clip(lab[..., 0] + ll * 20 * wgt, 0, 100)
 
     # 8b) Calibration: Shadows tint (xanh lá ↔ hồng tím ở vùng tối)
-    st = get(s, "cal_shadow_tint") / 100.0
-    if st and not bw:
+    if st:
         wsh = (1 - np.clip(lab[..., 0] / 100.0, 0, 1)) ** 2
         lab[..., 1] += st * 12 * wsh
 
     # 9) Khử nhiễu (module denoise): nhiễu màu (Detail / Smoothness) rồi nhiễu hạt (Detail / Contrast)
-    nrc, nrl = get(s, "nr_color") / 100.0, get(s, "nr_lum") / 100.0
     if nrc > 0:
         lab = denoise.color(lab, nrc, get(s, "nr_color_detail") / 100.0, get(s, "nr_color_smooth") / 100.0)
     if nrl > 0 and nr_scale > 0.2:          # ảnh thumbnail rất nhỏ: nhiễu hạt không thấy, bỏ qua cho nhanh
@@ -787,6 +810,15 @@ AUTO_RANGES = {"exposure": (-2.0, 2.0), "contrast": (-30, 30), "highlights": (-7
 AUTO_STEP = {"exposure": 0.4, "contrast": 16, "highlights": 16, "shadows": 16, "whites": 16, "blacks": 16}
 
 
+def _percentiles(x, qs):
+    """np.percentile của mảng một chiều; xếp thứ tự cả mảng nhanh hơn hẳn khi mảng nhỏ."""
+    x = np.sort(x)
+    at = np.multiply(qs, (len(x) - 1) / 100.0)
+    i = at.astype(int)
+    lo, hi = x[i].astype(np.float64), x[np.minimum(i + 1, len(x) - 1)]
+    return lo + (hi - lo) * (at - i)
+
+
 def _tone_stats(rgb, faces=None):
     """Thống kê độ sáng, vùng giữa ảnh (chủ thể) tính gấp đôi — nền tối của ảnh đêm không kéo Auto sáng quá.
     faces: khung mặt chuẩn hoá -> thêm "face" (độ sáng trung vị vùng mặt) cho AI Auto Tone."""
@@ -794,16 +826,22 @@ def _tone_stats(rgb, faces=None):
     h, w = lab.shape[:2]
     Lc = lab[h // 4:h * 3 // 4, w // 4:w * 3 // 4, 0].ravel()
     L = np.concatenate([lab[..., 0].ravel(), Lc]) / 100.0
-    p = np.percentile(L, (0.5, 25, 50, 75, 99.5))
+    p = _percentiles(L, (0.5, 25, 50, 75, 99.5))
+    px = np.ascontiguousarray(rgb).reshape(-1, 3)
+    top, low = (cv2.reduce(px, 1, op) for op in (cv2.REDUCE_MAX, cv2.REDUCE_MIN))      # nhanh gấp chục lần rgb.max(-1)
     st = {"p005": p[0], "p25": p[1], "med": p[2], "p75": p[3], "p995": p[4], "clip": float(np.mean(L > 0.985)),
-          "C": float(np.mean(np.hypot(lab[..., 1], lab[..., 2]))),
-          "hot": float(np.mean((rgb.max(-1) > 0.985) & (rgb.min(-1) < 0.6)))}     # màu đậm bị cháy một kênh (vàng ngả chanh)
+          "C": _chroma(lab),
+          "hot": float(np.mean((top > 0.985) & (low < 0.6)))}     # màu đậm bị cháy một kênh (vàng ngả chanh)
     if faces:
         from autoedit.engine.ai_tone import face_lum
         f, _ = face_lum(lab[..., 0] / 100.0, faces)
         if f is not None:
             st["face"] = f
     return st
+
+
+def _chroma(lab):
+    return float(np.mean(cv2.magnitude(lab[..., 1], lab[..., 2])))
 
 
 def auto_targets(st):
@@ -854,12 +892,18 @@ def auto_tone(rgb, base_edit=None, vibrance=True, targets=None, faces=None):
     base = {k: v for k, v in (base_edit or {}).items() if k not in TONE_KEYS and k != "vibrance"}
     base["auto"] = False
 
+    memo = {}
+
     def render(e):
-        return apply_global(small, {**base, **e})
+        return apply_global(small, {**base, **e}, memo=memo)
     t = targets or auto_targets(_tone_stats(render({})))     # targets: đích có sẵn (vd từ AI Auto Tone)
 
     def search(e, t, fc, step, rounds):
-        best = _tone_cost(_tone_stats(render(e), fc), t, e)
+        seen = {}
+
+        def cost(e):
+            return _once(seen, tuple(e.values()), lambda: _tone_cost(_tone_stats(render(e), fc), t, e))
+        best = cost(e)
         for _ in range(rounds):
             moved = False
             for k in ("exposure", "highlights", "shadows", "whites", "blacks", "contrast"):
@@ -869,7 +913,7 @@ def auto_tone(rgb, base_edit=None, vibrance=True, targets=None, faces=None):
                     if v == e[k]:
                         continue
                     cand = {**e, k: v}
-                    c = _tone_cost(_tone_stats(render(cand), fc), t, cand)
+                    c = cost(cand)
                     if c < best:
                         best, e, moved = c, cand, True
                         break
@@ -886,11 +930,13 @@ def auto_tone(rgb, base_edit=None, vibrance=True, targets=None, faces=None):
             e = search(e, {**t, "frame": min(st["med"], t["med"])}, faces, {k: v / 2 for k, v in AUTO_STEP.items()}, 4)
     out = {k: (round(v, 2) if k == "exposure" else float(round(v))) for k, v in e.items()}
     if vibrance:                       # màu: đưa độ đậm trung bình về đích (dò nhị phân, đơn điệu)
-        C0 = _tone_stats(render(out))["C"]
+        def colour(e):
+            return _chroma(cv2.cvtColor(render(e), cv2.COLOR_RGB2Lab))
+        C0 = colour(out)
         lo, hi = 0.0, 20.0
         for _ in range(8):
             mid = (lo + hi) / 2
-            if _tone_stats(render({**out, "vibrance": mid}))["C"] < t["C"]:
+            if colour({**out, "vibrance": mid}) < t["C"]:
                 lo = mid
             else:
                 hi = mid

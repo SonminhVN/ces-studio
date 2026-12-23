@@ -111,6 +111,7 @@ def system_info(main):
     rows = [("App", f"{APP_NAME}{' Lite' if LITE else ''} {APP_VERSION}"), ("Hệ điều hành", platform.platform()), ("CPU", f"{cpu}, {os.cpu_count()} luồng"),
             ("RAM", ram), ("GPU (OpenCL)", accel.device_name() if accel.available() else "không có"),
             ("Lọc ảnh chạy bằng", f"{on}, {'người dùng chọn' if a.get('gpu_by_user') else 'app tự chọn'}"),
+            ("Dò mặt chạy bằng", "GPU" if pipeline.face_gpu(main.cfg) else "CPU"),
             ("AI chạy được bằng", ", ".join(x.replace("ExecutionProvider", "") for x in onnxruntime.get_available_providers())),
             ("Phần viết bằng Rust", "có" if native.LIB else "không, đang chạy bằng Python"),
             ("Thư viện RAW", raw.version() if hasattr(raw, "version") else "có" if raw.available() else "không"),
@@ -140,6 +141,9 @@ class PrefsMixin:
         by = {**(self.live_cfg().get("by_camera") or {}), **{cam: c.currentData() for cam, c in d.cams}}
         self.live_cfg()["by_camera"] = {k: v for k, v in by.items() if v}
         gpu = d.c_gpu.currentData()
+        if ch.get("app.face_gpu"):                        # vừa tick lại: đo lại
+            self.cfg["app"].pop("face_gpu_test", None)
+            self._face_asked = False
         self.save_cfg()
         self.apply_prefs(ch)
         if gpu != d.gpu0:
