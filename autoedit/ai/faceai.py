@@ -164,7 +164,10 @@ def benchmark():
         threads = old
     if not ort.has_gpu():
         return cpu * 1000, None
-    b, gpu = ort.clock(lambda: _ort_faces(img, .3, True), 5)
+    try:
+        b, gpu = ort.clock(lambda: _ort_faces(img, .3, True), 5)
+    except Exception:  # noqa: BLE001   có DirectML nhưng không có card nào chạy được (máy ảo, driver cơ bản)
+        return cpu * 1000, None
     same = a.shape == b.shape and (not len(a) or np.abs(a - b).max() < 2)
     return cpu * 1000, gpu * 1000 if same else None
 
