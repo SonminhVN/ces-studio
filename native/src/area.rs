@@ -2,7 +2,7 @@
 use crate::{rows, P};
 
 /// Các điểm nguồn (chỉ số, trọng số) góp vào từng điểm đích, dọc một chiều.
-fn weights(src: usize, dst: usize) -> Vec<(usize, Vec<f32>)> {
+pub(crate) fn weights(src: usize, dst: usize) -> Vec<(usize, Vec<f32>)> {
     let scale = src as f64 / dst as f64;
     (0..dst)
         .map(|d| {

@@ -16,7 +16,7 @@ import math
 import cv2
 import numpy as np
 
-from autoedit.engine import develop
+from autoedit.engine import develop, native
 
 LOW = 480                      # cạnh dài của bản nhỏ dùng để đo
 KY = np.float32([0.2126, 0.7152, 0.0722])
@@ -145,6 +145,9 @@ def apply(rgb, edit, mask, fix, to_low=None, own=False, tile=256):
     sx, sy, ox, oy = to_low or (1 / W, 1 / H, 0, 0)
     amount = develop.get(edit, "skin_amt") / 100
     out = rgb if own else rgb.copy()
+    mask = np.ascontiguousarray(mask, np.float32)
+    if native.skin(out, mask, fix.maps, (sx * lw, (ox + .5 * sx) * lw - .5, sy * lh, (oy + .5 * sy) * lh - .5), amount, EVEN):
+        return out
 
     def row(y0, y1):
         for x0 in range(0, W, tile):

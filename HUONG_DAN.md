@@ -1,4 +1,4 @@
-# CES Studio 1.7.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.8.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -9,6 +9,13 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.8.0**
+- **Nhanh hơn** khi dùng khử viền tím, hạt phim, khử nhiễu và Auto trắng da, cả lúc chỉnh lẫn lúc xuất. Lọc ảnh bằng AI cũng nhanh hơn một chút.
+
+**1.7.0**
+- **Đăng nhập bằng mã thành viên**: nhập một lần trên mỗi máy (xem mục *Đăng nhập bằng mã thành viên*).
+- **Watermark Editor**: kéo logo thẳng trên ảnh, nhiều logo cùng lúc, xoay, lặp kín ảnh, logo riêng cho ảnh dọc và nền sáng (xem mục *Watermark Editor*).
 
 **1.6.0**
 - **FULL AUTO**: một nút ở trên cùng Quick Develop (Culling) và trên cùng cột phải Develop, thay cho mục *Chế độ xử lý* cũ (xem mục *FULL AUTO*).

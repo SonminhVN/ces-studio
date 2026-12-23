@@ -101,12 +101,15 @@ Gặp lỗi hoặc có góp ý, mở một mục mới ở [Issues](https://gith
 
 ## Riêng tư
 
-Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi hoặc nhận FTP, hoặc tải preset ở mục Get more. Mật khẩu FTP lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
+Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi hoặc nhận FTP, tải preset ở mục Get more, và để kiểm tra mã thành viên (gửi mã, tên máy, mã máy đã băm, số phiên bản cho người quản lý; không gửi ảnh). Mật khẩu FTP lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
 
 ## Phiên bản
 
 | Bản | Điểm chính |
 |---|---|
+| **1.8.0** | Viết tiếp bằng Rust: khử viền tím, hạt phim, khử nhiễu, Auto trắng da nhanh hơn 1,5 – 6 lần |
+| **1.7.0** | Đăng nhập bằng mã thành viên; Watermark Editor kéo thả nhiều logo, xoay, lặp kín ảnh |
+| **1.6.0** | FULL AUTO, Auto trắng da, máy ảnh gửi ảnh thẳng vào app qua Wi-Fi, Smart Denoise đỡ bệt màu |
 | **1.5.1** | Chỉnh thanh kéo bằng bàn phím và con lăn mượt hơn; ảnh gốc máy Sony không còn bị báo nhầm là cắt dở |
 | **1.5.0** | Nắn dáng trong Masking: bóp mặt, chỉnh form từng người bằng thanh kéo, cọ nắn tay |
 | **1.4.2** | Smart Denoise nhanh gấp hơn 4 lần khi chạy bằng CPU, không làm giật lúc đang chỉnh ảnh, có ô xuất bỏ qua Smart Denoise |

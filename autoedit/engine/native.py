@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-ABI = 6
+ABI = 7
 NAME = {"win32": "ces_core.dll", "darwin": "libces_core.dylib"}.get(sys.platform, "libces_core.so")
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "native", NAME)
 BLEND_IDS = {k: i for i, k in enumerate((
@@ -49,6 +49,9 @@ def _declare(lib):
                        "ces_dev": (p, s, p, s, p, s, p, s, n, n, p, i), "ces_dev_dark": (p, s, p, s, n, n, p),
                        "ces_dev_lum": (p, s, p, s, p, s, n, n, p, i, f), "ces_dev_crisp": (p, s, p, s, p, s, p, s, n, n, f, f, f, f),
                        "ces_smooth": (p, s, p, s, p, s, n, n, n), "ces_nr_shrink": (p, s, p, s, p, f, p, s, n, n),
+                       "ces_nr_colour": (p, s, n, n, f, f, f), "ces_nr_light": (p, s, n, n, n, f, f, f),
+                       "ces_skin": (p, s, p, s, n, n, p, n, n, p, f, f), "ces_fringe": (p, s, n, n, f, f, n),
+                       "ces_grain": (p, s, n, n, p, n, n, p, f, f, C.c_uint32),
                        "ces_dev_vignette": (p, s, p, p, n, n, f, f, f, f, f, i),
                        "ces_screen": (p, s, p, s, n, n), "ces_clip": (p, s, p, s, n, n, i, i), "ces_stats": (p, s, n, n, p, p, p, f),
                        "ces_mask": (p, s, p, s, n, n, i, p, i, i), "ces_mask_mix": (p, s, p, s, p, s, n, n),
@@ -249,6 +252,55 @@ def nr_shrink(d, q, lut, keep, out):
     if LIB is None or d.strides[1] != 4 or out.strides[1] != 4 or lut.size != 64:
         return False
     LIB.ces_nr_shrink(*_ps(d), *_ps(q), lut.ctypes.data, keep, *_ps(out), d.shape[1], d.shape[0])
+    return True
+
+
+def nr_colour(lab, amount, detail, smooth):
+    """Khử nhiễu màu tại chỗ trên a, b của ảnh Lab float32. -> False nếu không làm được. Tương tự cho các hàm dưới đây."""
+    if LIB is None or not _ok(lab, np.float32, 3):
+        return False
+    LIB.ces_nr_colour(*_ps(lab), lab.shape[1], lab.shape[0], amount, detail, smooth)
+    return True
+
+
+def nr_light(light, amount, detail, contrast):
+    """Khử nhiễu hạt tại chỗ trên một kênh sáng (0..100), nằm riêng hoặc xen trong ảnh Lab."""
+    if LIB is None or light.dtype != np.float32 or not light.flags.writeable or light.strides[1] % 4 or light.strides[1] <= 0:
+        return False
+    LIB.ces_nr_light(*_ps(light), light.strides[1] // 4, light.shape[1], light.shape[0], amount, detail, contrast)
+    return True
+
+
+def skin(rgb, mask, maps, at, amount, even):
+    """Auto trắng da tại chỗ: maps (h, w, 8) là bản đồ nhỏ, at = (kx, x0, ky, y0) đưa điểm của ảnh về maps."""
+    if LIB is None or not (_ok(rgb, np.float32, 3) and _ok(mask, np.float32, 1)):
+        return False
+    maps, at = np.ascontiguousarray(maps, np.float32), np.float64(at)
+    LIB.ces_skin(*_ps(rgb), *_ps(mask), rgb.shape[1], rgb.shape[0], maps.ctypes.data, maps.shape[1], maps.shape[0], at.ctypes.data, amount, even)
+    return True
+
+
+def fringe(rgb, purple, green, k):
+    """Khử viền tím, xanh lá tại chỗ. purple, green: 0..1; k: cạnh vùng xét quanh cạnh tương phản."""
+    if LIB is None or not _ok(rgb, np.float32, 3):
+        return False
+    LIB.ces_fringe(*_ps(rgb), rgb.shape[1], rgb.shape[0], purple, green, k)
+    return True
+
+
+_BELL = []
+
+
+def grain(rgb, coarse, gain, rough, seed):
+    """Hạt phim tại chỗ: coarse là bảng số ngẫu nhiên chuẩn của hạt lớn, hạt mịn sinh ngay trong Rust."""
+    if LIB is None or not _ok(rgb, np.float32, 3):
+        return False
+    if not _BELL:
+        from statistics import NormalDist
+        _BELL.append(np.float32([NormalDist().inv_cdf((i + .5) / 4096) for i in range(4096)]))
+    coarse = np.ascontiguousarray(coarse, np.float32)
+    LIB.ces_grain(*_ps(rgb), rgb.shape[1], rgb.shape[0], coarse.ctypes.data, coarse.shape[1], coarse.shape[0], _BELL[0].ctypes.data, gain, rough,
+                  seed & 0xffffffff)
     return True
 
 

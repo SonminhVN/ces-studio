@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from autoedit.engine import develop as dv
+from autoedit.engine import native
 
 FILL = 0.82   # màu nền vùng trống khi transform mà không bật Constrain Crop (xám sáng như LrC)
 
@@ -60,12 +61,15 @@ def defringe(rgb, purple, green):
     if not purple and not green:
         return rgb
     h, w = rgb.shape[:2]
+    k = max(3, int(round(max(h, w) / 600)) * 2 + 1)
+    out = np.array(rgb, np.float32)
+    if native.fringe(out, purple / 20.0, green / 20.0, k):
+        return out
     hsv = cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2HSV)
     H, S, V = hsv[..., 0], hsv[..., 1], hsv[..., 2]
     gx = cv2.Sobel(V, cv2.CV_32F, 1, 0, ksize=3)
     gy = cv2.Sobel(V, cv2.CV_32F, 0, 1, ksize=3)
     edge = np.hypot(gx, gy)
-    k = max(3, int(round(max(h, w) / 600)) * 2 + 1)
     edge = cv2.dilate(edge, np.ones((k, k), np.uint8))
     near = dv.smoothstep(0.08, 0.3, edge)
     m = np.zeros_like(S)

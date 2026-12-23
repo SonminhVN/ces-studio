@@ -38,7 +38,7 @@ pub(crate) type V = [f32; N];
 
 // ------------------------------------------------------------------ hàm toán không rẽ nhánh
 #[inline(always)]
-fn log2(x: f32) -> f32 {
+pub(crate) fn log2(x: f32) -> f32 {
     let b = x.to_bits() as i32;
     let e = b.wrapping_sub(0x3f35_04f3) >> 23;
     let m = f32::from_bits(b.wrapping_sub(e << 23) as u32);
@@ -48,7 +48,7 @@ fn log2(x: f32) -> f32 {
 }
 
 #[inline(always)]
-fn exp2(x: f32) -> f32 {
+pub(crate) fn exp2(x: f32) -> f32 {
     let x = x.max(-120.0).min(120.0);
     // SAFETY: đã chặn trong -120..120. Cộng 128 rồi cắt phần lẻ = làm tròn, có lệnh SIMD trên mọi CPU (floor thì không)
     let n: i32 = unsafe { (x + 128.5).to_int_unchecked::<i32>() } - 128;
@@ -111,7 +111,7 @@ fn hue(a: f32, b: f32) -> f32 {
 
 /// exp(-((x - c) / w)²)
 #[inline(always)]
-fn bell(x: f32, c: f32, w: f32) -> f32 {
+pub(crate) fn bell(x: f32, c: f32, w: f32) -> f32 {
     let t = (x - c) / w;
     exp2(-1.442_695 * t * t)
 }

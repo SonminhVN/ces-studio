@@ -91,7 +91,7 @@ class _Guide:
     def __init__(self, guide, mask, lo=0.0, hi=100.0, nsample=120_000):
         flat = np.flatnonzero(mask.ravel())
         if flat.size > nsample:
-            flat = flat[np.random.default_rng(0).choice(flat.size, nsample, replace=False)]
+            flat = flat[np.arange(nsample) * flat.size // nsample]          # rải đều, để bản Rust (noise.rs) chọn đúng các điểm này
         edges = np.linspace(lo, hi, _NBINS + 1)
         self.centers = ((edges[:-1] + edges[1:]) / 2).astype(np.float32)
         bins = np.clip(np.digitize(guide.ravel()[flat], edges) - 1, 0, _NBINS - 1)
@@ -176,10 +176,13 @@ def _up(img, shape):
     return cv2.resize(img, (shape[1], shape[0]), interpolation=cv2.INTER_LINEAR)
 
 
-def luminance(L, amount, detail=0.5, contrast=0.0):
-    """L: kênh sáng Lab (0..100) float32. amount, detail, contrast: 0..1."""
+def luminance(L, amount, detail=0.5, contrast=0.0, own=False):
+    """L: kênh sáng Lab (0..100) float32. amount, detail, contrast: 0..1. own: được ghi đè lên L."""
     if amount <= 0:
         return L
+    work = L if own else np.array(L, np.float32)
+    if native.nr_light(work, amount, detail, contrast):
+        return work
     L = np.ascontiguousarray(L, np.float32)
     k = 2.6 * amount                                    # ngưỡng = k × sigma nhiễu (100 -> 2.6 sigma)
     fine = 1.35 - 0.7 * detail                          # Detail cao -> ngưỡng thang mịn thấp
@@ -221,6 +224,8 @@ def color(lab, amount, detail=0.5, smooth=0.5, own=False):
     if amount <= 0:
         return lab
     lab = lab if own else lab.copy()
+    if native.nr_colour(lab, amount, detail, smooth):
+        return lab
     L = np.ascontiguousarray(lab[..., 0])
     H, W = L.shape
     f = 1                                               # ảnh rất lớn: làm ở 1/2, 1/4 (mắt kém nhạy chi tiết màu)

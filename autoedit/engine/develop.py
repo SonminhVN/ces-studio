@@ -645,8 +645,10 @@ def apply_global(rgb, s, nr_scale=1.0, view=None, memo=None, own=False):
     if nrc > 0:
         denoise.color(lab, nrc, get(s, "nr_color_detail") / 100.0, get(s, "nr_color_smooth") / 100.0, own=True)
     if nrl > 0 and nr_scale > 0.2:          # ảnh thumbnail rất nhỏ: nhiễu hạt không thấy, bỏ qua cho nhanh
-        lab[..., 0] = denoise.luminance(lab[..., 0], nrl, get(s, "nr_lum_detail") / 100.0,
-                                        get(s, "nr_lum_contrast") / 100.0)
+        light = lab[..., 0]
+        clean = denoise.luminance(light, nrl, get(s, "nr_lum_detail") / 100.0, get(s, "nr_lum_contrast") / 100.0, own=True)
+        if clean is not light:
+            lab[..., 0] = clean
 
     def back(y0, y1):
         lab[y0:y1] = np.clip(cv2.cvtColor(lab[y0:y1], cv2.COLOR_Lab2RGB), 0, 1)
@@ -910,6 +912,8 @@ def apply_output(rgb, s, px_scale=1.0, seed=0, view=None, own=False):
             fine = _grain_tile(rng, view, h, w, 1) if rough > 0 else None
         else:
             noise = rng.standard_normal((max(1, int(h / size)), max(1, int(w / size)))).astype(np.float32)
+            if not vig and native.grain(rgb, noise, gr * .04, rough, seed):
+                return rgb
             noise = cv2.resize(noise, (w, h), interpolation=cv2.INTER_LINEAR)
     for y0, y1 in rows:
         x = rgb[y0:y1]

@@ -41,16 +41,20 @@ def worker_init():
 
 
 class _Source:
-    """Ảnh ở nhiều cỡ cho một lượt phân tích: file chỉ đọc một lần (ổ mạng), hai cỡ cùng ra một bản giải mã thì dùng chung."""
+    """Ảnh ở nhiều cỡ cho một lượt phân tích: file chỉ đọc một lần (ổ mạng), hai cỡ cùng ra một bản giải mã thì dùng chung, cỡ vừa thì
+    thu nhỏ từ bản lớn của sharp() nếu đã có."""
 
     def __init__(self, path):
         self.path, self.raw, self.u8, self.out, self.data = path, rawlib.is_raw(path), {}, {}, None
+        self.big = None
         if not self.raw:
             with open(path, "rb") as f:
                 self.data = f.read()
 
     def __call__(self, side):
-        if side not in self.out:
+        if side not in self.out and self.big is not None and max(self.big.shape[:2]) >= 1.3 * side:
+            self.out[side] = core.to_float(self.big, side)
+        elif side not in self.out:
             size = side if self.raw else core.open_small(io.BytesIO(self.data), side).size
             if size not in self.u8:
                 self.u8 = {size: core.load_u8(self.path, side, self.data)}
@@ -63,7 +67,8 @@ class _Source:
             return self(side)
         u8 = core.load_u8(self.path, side, self.data)
         k = side / max(u8.shape[:2])
-        return cv2.resize(u8, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else u8
+        self.big = cv2.resize(u8, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else u8
+        return self.big
 
 
 def face_gpu(cfg):

@@ -28,6 +28,14 @@ def _reserve(out, mine):
         return True
 
 
+def _release(out, mine):
+    k = _key(out)
+    with _LOCK:
+        mine.discard(k)
+        _BUSY.discard(k)
+        _LOCK.notify_all()
+
+
 def inside(path, folder):
     """path có phải là folder hoặc nằm trong folder không (không phân biệt hoa thường trên Windows)."""
     a, b = (os.path.normcase(os.path.realpath(p)) for p in (path, folder))
@@ -50,10 +58,17 @@ def copy(src, folder, name=None, existing="both", before=None, data=None, move=F
     try:
         os.makedirs(folder, exist_ok=True)
         out, k = first, 0
-        while existing != "overwrite" and (os.path.exists(out) or not _reserve(out, mine)):
-            if existing == "skip" or (existing == "both" and os.path.exists(out)
+        while existing != "overwrite":
+            # giữ chỗ TRƯỚC, rồi mới xem đã có file chưa. Xem trước thì ảnh cùng tên của luồng khác có thể vừa ghi xong đúng lúc đó,
+            # và bị ảnh này đè mất
+            held, there = _reserve(out, mine), os.path.exists(out)
+            if held and not there:
+                break
+            if existing == "skip" or (existing == "both" and there
                                       and (os.path.getsize(src) if data is None else len(data)) == os.path.getsize(out)):
                 return False, out
+            if held and k:
+                _release(out, mine)
             k += 1
             out = f"{base}_{k}{ext}"
         if os.path.exists(out) and os.path.samefile(src, out):
@@ -70,7 +85,7 @@ def copy(src, folder, name=None, existing="both", before=None, data=None, move=F
                 shutil.copystat(src, tmp)
             if before is not None:
                 before(out)
-            disk.replace(tmp, out)
+            (disk.replace if existing == "overwrite" else disk.rename)(tmp, out)      # Windows: rename báo lỗi chứ không đè file lạ vừa xuất hiện
         except OSError:
             if os.path.exists(tmp):
                 os.remove(tmp)

@@ -285,6 +285,37 @@ def _shape():
     return f"{len(pts)} điểm khớp, cọ đẩy dời {np.abs(D).max() * 640:.0f} px"
 
 
+@step("Phần Rust: khử nhiễu, da, viền tím, hạt phim giống bản numpy")
+def _():
+    import cv2
+    import numpy as np
+
+    from autoedit.engine import denoise, develop, devlocal, native, skintone
+    if native.LIB is None:
+        return "không có thư viện Rust, dùng numpy"
+    x = np.clip(sample_image(900, 700) + np.random.default_rng(2).normal(0, .03, (700, 900, 3)).astype(np.float32), 0, 1)
+    lab = cv2.cvtColor(x, cv2.COLOR_RGB2Lab)
+    mask = np.zeros((700, 900), np.float32)
+    mask[200:600, 400:700] = 1
+    edit = {"skin_amt": 100}
+    fix = skintone.measure(x, mask, edit)
+    jobs = {"nhiễu màu": lambda: denoise.color(lab, .6) / 100, "nhiễu sáng": lambda: denoise.luminance(lab[..., 0], .6) / 100,
+            "viền tím": lambda: devlocal.defringe(x, 12, 8), "da": lambda: skintone.apply(x, edit, mask, fix)}
+    lib, off = native.LIB, {}
+    for name, fn in jobs.items():
+        a = fn()
+        native.LIB = None
+        try:
+            b = fn()
+        finally:
+            native.LIB = lib
+        off[name] = float(np.abs(a - b).mean())
+        assert off[name] < 5e-4, (name, off[name])
+    g = develop.apply_output(np.full((300, 400, 3), .5, np.float32), {"grain_amount": 50.0})
+    assert .002 < g.std() < .05
+    return "lệch trung bình " + ", ".join(f"{k} {v:.6f}" for k, v in off.items())
+
+
 @step("Auto trắng da (MediaPipe Selfie Multiclass + đường skin tone)")
 def _skin():
     from autoedit.ai import skin

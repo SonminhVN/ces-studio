@@ -2,6 +2,28 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.8.0 (24/12/2026)
+
+### Nhanh hơn
+
+Viết lại bằng Rust những bước còn tính bằng Python và đang chậm nhất. Thời gian mỗi mục tốn thêm khi dựng một ảnh 24 MP, đo trên cùng một máy 4 nhân:
+
+| Mục | 1.7.0 | 1.8.0 |
+|---|---|---|
+| Khử viền tím, viền xanh (Defringe) | 2,3 s | 0,5 s |
+| Hạt phim (Grain) | 0,74 s | 0,12 s |
+| Khử nhiễu sáng (Luminance) | 1,0 s | 0,64 s |
+| Khử nhiễu màu (Color) | 0,53 s | 0,13 s |
+| Auto trắng da | 0,45 s | 0,18 s |
+
+- Khung xem ở Develop khi dùng các mục này cũng đỡ khựng: mỗi mục tốn thêm ít hơn khoảng một nửa.
+- AI phân tích để lọc ảnh giải mã mỗi ảnh ít đi một lần, điểm số không đổi.
+- Ảnh ra như bản 1.7.0. Riêng hạt phim có hoa văn khác (vẫn cùng độ mạnh, cùng cỡ hạt).
+
+### Sửa lỗi
+
+- **Chép ảnh có thể mất một tấm khi tên chồng chéo.** Lúc ingest hoặc chép sang thư mục khác, nếu có hai ảnh cùng tên `X.jpg` và thêm một ảnh khác tên `X_1.jpg`, tấm bị đổi tên có thể đè lên tấm kia mà app vẫn báo chép đủ. Rất hiếm (phải trùng đúng vài phần nghìn giây), nhưng có ở mọi bản từ 1.7.0 trở về trước, nên cập nhật bản này.
+
 ## 1.7.0 (24/12/2026)
 
 ### Mới
