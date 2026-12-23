@@ -15,7 +15,7 @@ from autoedit.engine import develop as dv
 from autoedit.engine import devlocal, retouch
 from autoedit.engine.cropping import apply_crop
 from autoedit.ui.develop.develop_tab import DevelopTab
-from autoedit.ui.develop.render import tint_image
+from autoedit.ui.develop.render import BASE_SIDE, tint_image
 from autoedit.ui.develop.widgets import PanelGroup, muted_label
 
 GROUPS = ("rt_heal", "rt_db", "rt_vol", "rt_area")
@@ -29,6 +29,9 @@ PRESETS = [("Tự nhiên", {"rt_heal": 80, "rt_db": 30, "rt_color": 20, "rt_vol"
 class RetouchTab(DevelopTab):
     scope_key, scope_show = "scope_retouch", False     # vectorscope: mặc định ẩn, chuột phải vào histogram để hiện
     before_from_base = True               # "Trước" = ảnh đã chỉnh màu nhưng chưa retouch
+
+    def _base_side(self, it=None):
+        return BASE_SIDE                  # dò da và mụn cần ảnh đủ lớn
 
     def _build_right(self):
         right = super()._build_right()    # giữ khung + histogram + Sync / Reset, cất dải công cụ và các panel màu

@@ -535,6 +535,7 @@ class MainLayout:
         self.preview.cropApplied.connect(self.on_crop_applied)
         self.preview.cropModeChanged.connect(self.b_crop.setChecked)
         self.preview.zoomChanged.connect(self.on_zoom)
+        self.preview.resized.connect(self._size_wait.start)
         rl.addWidget(self.preview, 1)
         self.preview_host = rl
         self.caption_bar = CaptionBar(self)

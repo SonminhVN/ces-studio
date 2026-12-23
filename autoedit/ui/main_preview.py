@@ -11,12 +11,12 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
-from autoedit import sysmem
+from autoedit import quiet, sysmem
 from autoedit.engine import colorprofile as cp, core, develop, fastjpeg, smartdn
 from autoedit.library import cull, pipeline
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.shell import PM_CSS
-from autoedit.ui.common.widgets import ItemRole, LoadTask, pil_to_qimage, rgb_to_qimage
+from autoedit.ui.common.widgets import ItemRole, LoadTask, pil_to_qimage, rgb_to_qimage, u8_to_qimage
 from autoedit.ui.culling.big_preview import BigPreview
 
 
@@ -159,32 +159,52 @@ class PreviewMixin:
         self.refresh_preview()
         if self.big_open():
             self.big.refresh()
-        if it:  # nạp sẵn ảnh kế tiếp / trước đó
-            for d in (1, -1, 2):
-                idx = self.proxy.index(cur.row() + d, 0)
-                if idx.isValid():
-                    self.request_preview(idx.data(ItemRole).path, prefetch=True)
+        quiet.touch()
+        self._near_wait.start()
+
+    def _load_near(self):
+        """Dừng lại ở một ảnh: nạp sẵn ảnh kế tiếp / trước đó."""
+        row = self.view.currentIndex().row()
+        for d in (1, -1, 2):
+            idx = self.proxy.index(row + d, 0) if row >= 0 else None
+            if idx is not None and idx.isValid():
+                self.request_preview(idx.data(ItemRole).path, prefetch=True)
 
     def preview_side(self):
+        """Cạnh dài ảnh xem trước: vừa đủ nét cho khung đang hiện (cửa sổ xem lớn đang mở thì theo màn hình)."""
         scr = self.screen().availableGeometry() if self.screen() else None
-        return max(1600, min(2560, int(max(scr.width(), scr.height()) * 1.0))) if scr else 2048
+        screen = min(2560, max(scr.width(), scr.height())) if scr else 2048
+        pane = max(self.preview.width(), self.preview.height()) * self.preview.devicePixelRatioF()
+        return max(1000, int(screen if self.big_open() else min(screen, pane)))
 
     def request_preview(self, path, prefetch=False):
-        key = ("orig", path)
-        if key in self.preview_cache:
-            return self.preview_cache[key]
-        if key in getattr(self, "_ploading", set()):
+        """Ảnh đã nạp, hoặc None và nạp ở luồng nền. Ảnh đã nạp mà nhỏ hơn khung hiện tại vẫn trả về, và nạp lại bản nét hơn."""
+        key, side = ("orig", path), self.preview_side()
+        have = self.preview_cache.get(key)
+        if have is not None:
+            it = self.catalog.by_path.get(path) if self.catalog else None
+            full = max(it.width, it.height) if it and it.width else 0
+            if max(have.width(), have.height()) >= min(side, full or side) * .95 or key in self._ploading:
+                return have
+        elif key in self._ploading:
             return None
-        self._ploading = getattr(self, "_ploading", set())
         self._ploading.add(key)
         fkey = ("fast", path)
-        if not prefetch and fkey not in self.preview_cache and fkey not in self._ploading:
+        if have is None and not prefetch and fkey not in self.preview_cache and fkey not in self._ploading:
             # pha 1 (kiểu Photo Mechanic): ảnh preview JPEG nhúng sẵn trong file máy ảnh, đọc ~15 ms
             self._ploading.add(fkey)
             self.fast_pool.start(LoadTask(json.dumps(fkey), path, None, self.psig, fn=lambda p=path: self._fast_preview(p)))
         # pha 2: giải mã DCT thu nhỏ đúng cỡ màn hình
-        self.preview_pool.start(LoadTask(json.dumps(key), path, self.preview_side(), self.psig))
-        return None
+        self.preview_pool.start(LoadTask(json.dumps(key), path, None, self.psig, fn=lambda: self._big_view(path, side, prefetch)),
+                                0 if prefetch else 1)
+        return have
+
+    def _big_view(self, path, side, prefetch):
+        """Chạy ở luồng nền. Người dùng đã lật qua ảnh này thì bỏ, để ảnh đang xem khỏi phải chờ."""
+        if path != self.current_path and (not prefetch or quiet.busy()):
+            return None, "skip"
+        u8 = core.load_u8(path, side)
+        return u8_to_qimage(core.resize_long(u8, side)), None
 
     @staticmethod
     def _fast_preview(path):
@@ -196,7 +216,7 @@ class PreviewMixin:
     def on_preview_loaded(self, key, qimg, extra):
         """Luồng nền nạp xong một ảnh. Khoá cho biết loại: fast (JPG nhúng), orig, full (100 %), edit (bản đã chỉnh)."""
         k = tuple(json.loads(key))
-        getattr(self, "_ploading", set()).discard(k)
+        self._ploading.discard(k)
         if k[0] == "full":
             if qimg is not None:
                 pm = QPixmap.fromImage(qimg)
@@ -213,7 +233,10 @@ class PreviewMixin:
                     self.show_preview()
             return
         if qimg is None:
-            if k[1] == self.current_path:
+            if extra == "skip":
+                if k[1] == self.current_path and k not in self.preview_cache:      # vừa quay lại đúng ảnh này
+                    self.request_preview(k[1])
+            elif k[1] == self.current_path:
                 self.preview.set_message(f"Không đọc được ảnh: {extra}")
             return
         self.preview_cache[k] = QPixmap.fromImage(qimg)
@@ -262,6 +285,7 @@ class PreviewMixin:
                            self.cfg["logo"], self.cam_of(it), smartdn.key(develop.effective(it.edit), it.path)])
 
     def refresh_preview(self):
+        self.thumbs.edited.settings_changed()
         it = self.current_item()
         if not it:
             self.preview.set_message("Chọn một ảnh để xem")

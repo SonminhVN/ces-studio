@@ -7,7 +7,7 @@ import re
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen,
+from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QRadialGradient)
 from PySide6.QtWidgets import (QAbstractButton, QHBoxLayout, QLabel, QLineEdit, QMenu, QSizePolicy, QSlider,
                                QVBoxLayout, QWidget)
@@ -475,7 +475,7 @@ class HistogramWidget(QWidget):
         super().__init__()
         self.setFixedHeight(132)
         self.setMouseTracking(True)
-        self.hist = None
+        self.hist = self._pic = None
         self.info = ""
         self.exif = ""
         self.clip_lo = self.clip_hi = False
@@ -492,7 +492,7 @@ class HistogramWidget(QWidget):
             self.update(QRect(0, self.height() - 20, self.width(), 20))
 
     def set_hist(self, hist, info="", clip=None):
-        self.hist = hist
+        self.hist, self._pic = hist, None
         self.info = info
         if clip is not None:
             self.clip_frac = clip
@@ -561,6 +561,21 @@ class HistogramWidget(QWidget):
         self.hover = None
         self.update()
 
+    def _bars(self, w, h):
+        """Ba kênh màu cộng vào nhau, dựng thẳng thành ảnh: nhanh gấp nhiều lần vẽ 768 đoạn thẳng ở mỗi khung hình."""
+        k = self.devicePixelRatioF()
+        w, h = max(2, round(w * k)), max(2, round(h * k))
+        if self._pic is None or self._pic[0] != (w, h):
+            top = max(float(np.percentile(self.hist, 99.5)), 1e-6)
+            at = np.linspace(0, len(self.hist[0]) - 1, w)
+            tall = np.stack([np.interp(at, np.arange(len(c)), np.minimum(c / top, 1.0)) for c in self.hist]) * h
+            cover = np.clip(tall[:, None, :] - np.arange(h - 1, -1, -1)[:, None], 0, 1).astype(np.float32)     # 0..1: mép mịn
+            rgb = np.tensordot(cover, np.float32(((190, 40, 40), (40, 160, 40), (50, 80, 210))) * (210 / 255), (0, 0))
+            px = np.full((h, w, 4), 255, np.uint8)
+            px[..., :3] = np.minimum(rgb, 255)
+            self._pic = (w, h), QImage(px.tobytes(), w, h, 4 * w, QImage.Format_RGBX8888).copy()
+        return self._pic[1]
+
     def paintEvent(self, _):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor("#262626"))
@@ -576,19 +591,10 @@ class HistogramWidget(QWidget):
             x = a.left() + a.width() * i / 4
             p.drawLine(QPointF(x, a.top()), QPointF(x, a.bottom()))
         if self.hist is not None:
-            p.setRenderHint(QPainter.Antialiasing, True)
             p.setCompositionMode(QPainter.CompositionMode_Plus)
-            mx = max(float(np.percentile(self.hist, 99.5)), 1e-6)
-            for ch, col in enumerate(((190, 40, 40), (40, 160, 40), (50, 80, 210))):
-                h = np.minimum(self.hist[ch] / mx, 1.0)
-                path = QPainterPath(QPointF(a.left(), a.bottom()))
-                n = len(h)
-                for i in range(n):
-                    path.lineTo(QPointF(a.left() + i / (n - 1) * a.width(), a.bottom() - h[i] * a.height()))
-                path.lineTo(QPointF(a.right(), a.bottom()))
-                path.closeSubpath()
-                p.fillPath(path, QColor(*col, 210))
+            p.drawImage(a, self._bars(a.width(), a.height()))
             p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+            p.setRenderHint(QPainter.Antialiasing, True)
         # tam giác báo cháy sáng / mất chi tiết vùng tối (bấm để bật hiển thị trên ảnh, phím J)
         for right, on, frac, col in ((False, self.clip_lo, self.clip_frac[0], "#4aa3ff"),
                                      (True, self.clip_hi, self.clip_frac[1], "#ff5050")):

@@ -14,7 +14,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, Q
 from PySide6.QtWidgets import QAbstractItemView, QListView, QStyle, QStyledItemDelegate, QWidget
 
 from autoedit.library import cull
-from autoedit.engine import develop, fastjpeg, flicker
+from autoedit.engine import develop, fastjpeg, flicker, native
 from autoedit.library.catalog import COLORS, Item
 from autoedit.engine.core import fast_load
 from autoedit.ui.common import theme
@@ -37,6 +37,11 @@ def pil_to_qimage(im):
 
 
 def rgb_to_qimage(rgb):
+    """Ảnh float 0..1 -> QImage đúng định dạng của màn hình; Rust ghi thẳng vào bộ nhớ của QImage, không qua bản sao nào."""
+    h, w = rgb.shape[:2]
+    img = QImage(w, h, QImage.Format_RGB32)
+    if native.screen(rgb, np.frombuffer(img.bits(), np.uint8).reshape(h, img.bytesPerLine())):
+        return img
     """Mảng float 0..1 (h, w, 3) -> QImage."""
     return u8_to_qimage((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8))
 
@@ -84,6 +89,12 @@ class ThumbCache(QObject):
         self.sig = _Sig()
         self.sig.done.connect(self._done)
         self.scaled_cache: OrderedDict = OrderedDict()   # thumbnail đã thu nhỏ đúng cỡ ô (vẽ nhanh khi cuộn)
+        self.edited = None                 # EditedThumbs: ảnh nhỏ theo thiết lập đã chỉnh
+
+    def look(self, it, cropped=False):
+        """Ảnh nhỏ để vẽ một ô: bản đã chỉnh nếu có, không thì ảnh gốc."""
+        done = self.edited.get(it, cropped) if self.edited else None
+        return done if done is not None else self.get(it.path)
 
     def scaled(self, pm, w, h, dpr=1.0):
         """pm thu nhỏ sẵn về w x h (điểm ảnh logic) — làm 1 lần rồi lưu lại, không phải nội suy mỗi lần vẽ."""
@@ -130,6 +141,8 @@ class ThumbCache(QObject):
         self.cache.pop(path, None)
         self.hq.discard(path)
         self.failed.discard(path)
+        if self.edited:
+            self.edited.forget(path)
 
     def _done(self, key, qimg, extra):
         kind, path = key.split("|", 1)
@@ -391,7 +404,7 @@ class ThumbDelegate(QStyledItemDelegate):
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(r.adjusted(1.5, 1.5, -1.5, -1.5), 2.5, 2.5)
         area = r.adjusted(8, 18, -8, -10)
-        pm = self.thumbs.get(it.path)
+        pm = self.thumbs.look(it, cropped=True)
         if pm is not None:
             tr = self._draw_thumb(p, pm, area, it.rejected)
             p.setPen(QPen(QColor(0, 0, 0, 160), 1))
@@ -544,7 +557,7 @@ class ThumbDelegate(QStyledItemDelegate):
         p.drawText(QRectF(top.right() - nw, line.top(), nw, 14), Qt.AlignRight | Qt.AlignVCenter, num)
         # ---- ảnh
         area = QRectF(r.left() + 10, r.top() + self.G_TOP, r.width() - 20, r.height() - self.G_TOP - self.G_BOT - 2)
-        pm = self.thumbs.get(it.path)
+        pm = self.thumbs.look(it)
         if pm is not None:
             if it.extra.get("stack_top") and it.extra.get("group_n") and not self.is_expanded(it.extra.get("group")):
                 sz = pm.size().scaled(area.size().toSize(), Qt.KeepAspectRatio)   # stack đang gộp: 2 tấm phía sau
@@ -702,6 +715,7 @@ class PreviewWidget(QWidget):
     cropApplied = Signal(object)     # list hoặc None
     cropModeChanged = Signal(bool)
     zoomChanged = Signal(float)      # 0 = vừa khung; 1.0 = 100% điểm ảnh gốc
+    resized = Signal()
 
     HANDLE = 9
 
@@ -725,6 +739,10 @@ class PreviewWidget(QWidget):
         self.full_size = None     # (w, h) ảnh gốc
         self.zc = [0.5, 0.5]      # tâm zoom (toạ độ chuẩn hoá)
         self.zanim = ZoomAnim(self)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.resized.emit()
 
     def _shown_rect(self):
         return self._zoom_rect() if self.zoom else self.view_rect()

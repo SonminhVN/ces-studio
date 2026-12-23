@@ -384,6 +384,8 @@ class PrefsDialog(QDialog):
         s.row("Màu che", self.combo([GREYS[0], GREYS[2], GREYS[4], GREYS[6]], "prefs.lights_color"))
         s.row("Mức che lần bấm đầu", self.spin(50, 95, "prefs.lights_dim", step=5, suffix=" %"))
         s = Section("Dải phim (Filmstrip)", p)
+        s.row("", self.check("Ảnh nhỏ đổi theo thông số đã chỉnh (cả lưới Culling)", "prefs.thumb_edits",
+                             tip="Dựng ở luồng nền sau khi bạn ngơi tay, chỉ các ô đang nhìn thấy"))
         s.row("", self.check("Hiện dấu đã chỉnh, crop, stack", "prefs.film_badges"))
         s.row("", self.check("Hiện sao", "prefs.film_stars"))
         s.row("", self.check("Hiện thông tin ảnh khi rê chuột", "prefs.film_tips"))

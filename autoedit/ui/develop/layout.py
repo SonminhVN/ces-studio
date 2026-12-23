@@ -205,6 +205,7 @@ class LayoutMixin:
         p.guidesChanged.connect(self._guides_changed)
         p.keyAction.connect(self._key_action)
         p.zoomChanged.connect(self._zoom_changed)
+        p.resized.connect(self.t_size.start)
         p.zoomRequest.connect(self._zoom_request)
         lay.addWidget(p, 1)
 

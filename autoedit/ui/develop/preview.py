@@ -72,6 +72,7 @@ class DevPreview(QWidget):
     guidesChanged = Signal(object)
     keyAction = Signal(str)
     zoomChanged = Signal()
+    resized = Signal()
     zoomRequest = Signal(object, object)          # mức zoom ("fit" hoặc số), điểm neo (QPointF hoặc None)
 
     def __init__(self):
@@ -185,6 +186,10 @@ class DevPreview(QWidget):
 
     def zoomed(self):
         return self.zoom != "fit"
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.resized.emit()
 
     def set_zoom(self, z, center=None):
         if center is not None:

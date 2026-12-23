@@ -10,6 +10,7 @@ import base64
 import cv2
 import numpy as np
 
+from autoedit import quiet
 from autoedit.engine import core
 
 LUM = np.float32([.2126, .7152, .0722])
@@ -106,6 +107,7 @@ class Burst:
             for j in range(i + 1, min(len(ms), i + NEAR + 1)):
                 if ms[i]["small"].shape != ms[j]["small"].shape or ms[i]["ax"] != ms[j]["ax"]:
                     continue
+                quiet.wait()                           # đang kéo thanh, lật ảnh: nhường CPU
                 dx, dy, c = shift(ms[i], ms[j])
                 if c > .2:
                     self.link[i, j] = _match(a, self.p[j], (dx, dy), dis)
@@ -116,7 +118,10 @@ class Burst:
         cur = [np.exp2(p["lg"] - (0 if base is None or base[i] is None else base[i])) for i, p in enumerate(self.p)]
         out = [None] * n
         for _ in range(rounds):                        # mỗi ảnh chỉ so với vài ảnh gần nó: lặp để cả loạt về chung một mức
-            step = [self._against(i, cur) for i in range(n)]
+            step = []
+            for i in range(n):
+                quiet.wait()
+                step.append(self._against(i, cur))
             for i, s in enumerate(step):
                 if s:
                     cur[i] = cur[i] * np.exp2(-s[0])

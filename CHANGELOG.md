@@ -2,6 +2,39 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.4.1 (23/12/2026)
+
+Bản này dành cho máy yếu: phần lớn đoạn tính nặng lúc xem và chỉnh ảnh chuyển sang Rust, và app không tính thừa nữa.
+
+### Mới
+
+- **Ảnh nhỏ đổi theo thông số đã chỉnh.** Kéo thanh, sync, áp preset hay crop xong thì ảnh trong dải phim và lưới Culling đổi theo ngay. Dải phim hiện ảnh đã cắt, lưới Culling giữ cả khung và vẽ viền crop. Tắt được ở Cài đặt → Giao diện.
+
+### Nhanh hơn
+
+Đo trên một máy giả lập rất yếu (một nhân CPU, chừng 2 GB RAM cho app), ảnh 24 MP:
+
+| | 1.4.0 | 1.4.1 |
+|---|---|---|
+| Kéo Exposure | 1,2 hình / giây | 8 |
+| Kéo Clarity | 3,6 | 13 |
+| Kéo Hue của Color Mixer | 3,2 | 18 |
+| Thả tay tới khi ảnh nét lại | 1,8 đến 2 giây | 0,3 đến 0,4 |
+| Mở Develop | 2,1 giây | 0,8 |
+| Sang ảnh khác trong Develop | 1,9 giây | 1,1 |
+| Lật ảnh ở Culling | 0,8 giây | 0,2 |
+
+- Preview dựng vừa đúng cỡ khung đang xem, không dựng to rồi thu nhỏ.
+- Khi kéo một thanh, bước nào không đổi thì dùng lại kết quả cũ.
+- Khung hình, histogram, vectorscope, cảnh báo cháy, Masking và số đo của Auto Tone viết lại bằng Rust.
+- Việc chạy nền (dò nháy đèn, nạp sẵn ảnh) đứng lại khi bạn đang kéo thanh, cuộn, lật ảnh hoặc đang chờ AI tìm chủ thể.
+
+Tốc độ xuất ảnh như bản 1.4.0.
+
+### Sửa
+
+- **Masking → Chủ thể làm app bị tắt trên máy 4 GB RAM.** AI giờ cần ít RAM hơn từ một phần ba trở lên và trả lại ngay khi xong. Trên máy rất yếu vẫn phải chờ chừng nửa phút cho mỗi ảnh, app vẫn dùng được trong lúc đó.
+
 ## 1.4.0 (23/12/2026)
 
 Bản này làm theo góp ý của những người dùng thử: nhẹ hơn, dễ kéo hơn, cân sáng đều hơn, đồng bộ màu được giữa các góc máy.

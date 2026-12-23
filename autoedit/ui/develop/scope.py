@@ -26,7 +26,7 @@ def chroma(rgb):
 
 def scope_data(rgb):
     """Ảnh float 0..1 -> bảng mật độ màu BINS x BINS (hàng = Cr, cột = Cb)."""
-    k = max(1, max(rgb.shape[:2]) // 320)
+    k = -(-max(rgb.shape[:2]) // 320)
     cb, cr = chroma(np.clip(rgb[::k, ::k], 0, 1))
     return cv2.calcHist([cr.ravel(), cb.ravel()], [0, 1], None, [BINS, BINS], [-FULL, FULL, -FULL, FULL])
 

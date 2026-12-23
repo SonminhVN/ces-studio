@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import pickle
 import time
@@ -119,11 +120,13 @@ def render(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, nr_scal
 
 
 def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, nr_scale=1.0, px_scale=1.0,
-                  seed=0, logo=True, cam=None, base_done=False, compose=None, stop=None, own=False, path=None, regions=None):
+                  seed=0, logo=True, cam=None, base_done=False, compose=None, stop=None, own=False, path=None, regions=None,
+                  memo=None):
     """Như render() nhưng trả thêm ảnh trung gian: "geom" (sau lens/transform/spot, trước chỉnh màu) và
     "graded" (sau chỉnh màu + mask, trước crop) — tab Develop dùng để vẽ mask, chọn nguồn spot...
     stop: hàm kiểm tra giữa các bước; trả True thì bỏ dở và trả về None (preview có việc gấp hơn).
     path: file ảnh, để tìm vùng AI của Masking (regions: vùng đã chuẩn bị sẵn); thiếu cả hai thì mask AI không có tác dụng.
+    memo (develop.Latest): bước nào có thiết lập y như lần dựng trước của CÙNG ảnh rgb thì lấy lại kết quả (đang kéo thanh).
     own: rgb là [ảnh], được lấy ra dùng và ghi đè từng bước, không giữ ảnh trung gian (xuất file: đỡ RAM vài lần)."""
     edit = develop.effective(edit)
     hold = rgb if own else [rgb]
@@ -131,14 +134,19 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
     if not base_done:
         hold.append(base_auto(hold.pop(), auto, target, cfg, cam, edit, own))
     stop = stop or (lambda: False)
-    rgb = before_color(hold.pop(), edit)
+    masks, once = develop.get(edit, "masks"), develop.once
+    seen = None if memo is None else _steps(edit)
+    rgb = once(memo, ("geom", seen and seen[0]), lambda: before_color(hold.pop(), edit))
     geom = None if own else rgb
     if stop():
         return None
-    rgb = develop.apply_global(rgb, edit, nr_scale, own=own)
+    rgb = once(memo, ("colour", seen and seen[1]), lambda: develop.apply_global(rgb, edit, nr_scale, own=own, memo=memo))
     if stop():
         return None
-    rgb = masking.apply(rgb, develop.get(edit, "masks"), nr_scale, own=own, regions=regions or path and automask.Regions(path, edit))
+    if masks:
+        regions = regions or path and automask.Regions(path, edit)
+        rgb = once(memo, ("masks", seen and seen[2], seen and regions and regions.stamp(masks)),
+                   lambda: masking.apply(rgb, masks, nr_scale, own=own, regions=regions))
     graded = None if own else rgb
     rgb = cropping.apply_crop(rgb, crop)
     rgb = develop.apply_output(rgb, edit, px_scale, seed, own=own)
@@ -148,6 +156,14 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
     if logo:
         rgb, _ = core.apply_logo(rgb, cfg["logo"], own)
     return {"out": rgb, "geom": geom, "graded": graded}
+
+
+def _steps(edit):
+    """Dấu nhận biết thiết lập của từng bước -> (trước chỉnh màu, tới hết chỉnh màu, tới hết Masking)."""
+    late = {*develop.OUTPUT_KEYS, "masks"}
+    colour = {k: v for k, v in edit.items() if k not in late}
+    geometry = {k: v for k, v in colour.items() if k not in develop.COLOUR_KEYS}
+    return tuple(json.dumps(x, sort_keys=True, default=str) for x in (geometry, colour, [colour, edit.get("masks")]))
 
 
 def before_color(rgb, edit):

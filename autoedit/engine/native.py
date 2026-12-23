@@ -1,5 +1,5 @@
-"""Cầu nối tới thư viện Rust (native/ -> autoedit/native/ces_core.dll): ghép lớp, tra bảng màu, thu nhỏ, đổi kiểu điểm ảnh.
-Phần chỉnh màu của Develop gọi qua engine/grade.py.
+"""Cầu nối tới thư viện Rust (native/ -> autoedit/native/ces_core.dll): ghép lớp, tra bảng màu, thu nhỏ, đổi kiểu điểm ảnh,
+khung hình ra màn hình. Phần chỉnh màu của Develop gọi qua engine/grade.py, Masking qua engine/masking.py.
 
 Không có file thư viện, hoặc đặt CES_NO_NATIVE=1: LIB = None và nơi gọi tự dùng bản numpy (chậm hơn, cùng kết quả).
 ctypes nhả GIL trong lúc Rust chạy, nên gọi từ luồng nền không làm giao diện đứng."""
@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-ABI = 4
+ABI = 5
 NAME = {"win32": "ces_core.dll", "darwin": "libces_core.dylib"}.get(sys.platform, "libces_core.so")
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "native", NAME)
 BLEND_IDS = {k: i for i, k in enumerate((
@@ -49,7 +49,10 @@ def _declare(lib):
                        "ces_dev": (p, s, p, s, p, s, p, s, n, n, p, i), "ces_dev_dark": (p, s, p, s, n, n, p),
                        "ces_dev_lum": (p, s, p, s, p, s, n, n, p, i, f), "ces_dev_crisp": (p, s, p, s, p, s, p, s, n, n, f, f, f, f),
                        "ces_smooth": (p, s, p, s, p, s, n, n, n), "ces_nr_shrink": (p, s, p, s, p, f, p, s, n, n),
-                       "ces_dev_vignette": (p, s, p, p, n, n, f, f, f, f, f, i)}.items():
+                       "ces_dev_vignette": (p, s, p, p, n, n, f, f, f, f, f, i),
+                       "ces_screen": (p, s, p, s, n, n), "ces_clip": (p, s, p, s, n, n, i, i), "ces_stats": (p, s, n, n, p, p, p, f),
+                       "ces_mask": (p, s, p, s, n, n, i, p, i, i), "ces_mask_mix": (p, s, p, s, p, s, n, n),
+                       "ces_tint": (p, s, p, s, n, n, C.c_uint32, f), "ces_tone_stats": (p, s, p, n, n, p)}.items():
         fn = getattr(lib, name)
         fn.argtypes, fn.restype = args, {"ces_over": i, "ces_embedded": n, "ces_head_size": n, "ces_params_size": n}.get(name)
     return lib.ces_head_size() == HEAD.itemsize
@@ -159,6 +162,75 @@ def area(src, w, h):
         return None
     out = np.empty((h, w, 3), np.float32)
     LIB.ces_area(*_ps(src), src.shape[1], src.shape[0], *_ps(out), w, h)
+    return out
+
+
+def _rgb(a):
+    """Ảnh RGB float32 mà Rust đọc thẳng được."""
+    return LIB is not None and _ok(a, np.float32, 3)
+
+
+def screen(src, out):
+    """Ảnh RGB float32 0..1 -> BGRA 8 bit ghi vào `out` (bộ nhớ của QImage). -> False nếu không làm được."""
+    if not _rgb(src):
+        return False
+    LIB.ces_screen(*_ps(src), *_ps(out), src.shape[1], src.shape[0])
+    return True
+
+
+def clip_mask(src, lo, hi):
+    """Điểm ảnh ARGB (h, w) đánh dấu chỗ bệt đen (lo), cháy trắng (hi). None nếu không làm được."""
+    if not _rgb(src):
+        return None
+    out = np.empty(src.shape[:2], np.uint32)
+    LIB.ces_clip(*_ps(src), *_ps(out), src.shape[1], src.shape[0], bool(lo), bool(hi))
+    return out
+
+
+def stats(src, full=0.0):
+    """-> (histogram 3 x 128, (phần bệt đen, phần cháy), bảng vectorscope 128 x 128 nếu full > 0). None nếu không làm được."""
+    if not _rgb(src):
+        return None
+    hist, frac, scope = np.zeros((3, 128), np.float32), np.zeros(2, np.float32), np.zeros((128, 128), np.float32) if full else None
+    LIB.ces_stats(*_ps(src), src.shape[1], src.shape[0], hist.ctypes.data, frac.ctypes.data, scope.ctypes.data if full else None, full)
+    return hist, (float(frac[0]), float(frac[1])), scope
+
+
+def tone_stats(src):
+    """Số đo cho Auto Tone (xem native/src/tone.rs) -> (8 số, độ sáng 0..100 từng điểm). None nếu không làm được."""
+    if not _rgb(src):
+        return None
+    h, w = src.shape[:2]
+    out, lab = np.empty(8, np.float32), np.empty((h, w, 2), np.float32)
+    LIB.ces_tone_stats(*_ps(src), lab.ctypes.data, w, h, out.ctypes.data)
+    return out.tolist(), lab[..., 0]
+
+
+# loại thành phần và cách gộp của mask(); khớp với ces_mask trong native/src/mask.rs
+LINEAR, RADIAL, LUM, COLOUR, GIVEN = range(5)
+JOIN = {None: 0, "add": 1, "sub": 2, "intersect": 3}
+
+
+def mask(out, kind, args=(), src=None, join=None, invert=False):
+    """Tính một thành phần mask rồi gộp vào `out` (h, w) float32. src: ảnh RGB (LUM, COLOUR) hoặc bản đồ có sẵn (GIVEN)."""
+    q = (C.c_float * 8)(*args)
+    LIB.ces_mask(*_ps(out), *((None, 0) if src is None else _ps(src)), out.shape[1], out.shape[0], kind, q, JOIN[join], bool(invert))
+
+
+def mask_mix(dst, adj, m):
+    """dst += (adj - dst) * m tại chỗ, chặn trong 0..1. -> False nếu không làm được."""
+    if not (_rgb(dst) and _rgb(adj) and _ok(m, np.float32, 1)):
+        return False
+    LIB.ces_mask_mix(*_ps(dst), *_ps(adj), *_ps(m), dst.shape[1], dst.shape[0])
+    return True
+
+
+def tint(m, colour, alpha):
+    """Mask -> điểm ảnh ARGB đã nhân alpha, một màu (r, g, b). None nếu không làm được."""
+    if LIB is None or not _ok(m, np.float32, 1):
+        return None
+    out = np.empty(m.shape, np.uint32)
+    LIB.ces_tint(*_ps(m), *_ps(out), m.shape[1], m.shape[0], colour[0] << 16 | colour[1] << 8 | colour[2], float(alpha))
     return out
 
 

@@ -1,4 +1,4 @@
-# CES Studio 1.4.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.4.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -374,7 +374,7 @@ Bấm **Develop** trên thanh module (phím **D**; phím **G** để quay lại 
 - Giữ **Shift** khi kéo để chỉnh thật nhẹ (chậm hơn 5 lần). Kéo ngang ngay trên **tên thanh** cũng được. Rê chuột lên thanh rồi lăn để chỉnh từng nấc. Nhấp đúp vào tên hoặc thanh để về mặc định.
 - **Cột phải** kéo mép trái để rộng hoặc hẹp, app nhớ cho lần sau. Muốn thấy nhiều thanh hơn: ⚙ Cài đặt → *Giao diện* → **Các dòng thanh kéo** → Gọn, hoặc bấm ▾ thu Vectorscope.
 
-**Giao diện mềm kiểu LrC:** Nút bo góc chuyển màu nhẹ, ô chọn không viền (chỉ hiện khung khi rê chuột), thanh cuộn mảnh. Dải công cụ dưới histogram là các biểu tượng (Crop, Spot, Mắt đỏ, Masking; tên hiện khi rê chuột). Filmstrip dùng ô xám bo góc như LrC: cờ ở góc trái (nhấp để Tag), sao ở đáy, dấu **±** là ảnh đã chỉnh.
+**Giao diện mềm kiểu LrC:** Nút bo góc chuyển màu nhẹ, ô chọn không viền (chỉ hiện khung khi rê chuột), thanh cuộn mảnh. Dải công cụ dưới histogram là các biểu tượng (Crop, Spot, Mắt đỏ, Masking; tên hiện khi rê chuột). Filmstrip dùng ô xám bo góc như LrC: cờ ở góc trái (nhấp để Tag), sao ở đáy, dấu **±** là ảnh đã chỉnh. Ảnh nhỏ đổi theo thông số và khung crop ngay sau khi bạn thả tay; lưới Culling cũng vậy, nhưng giữ cả khung và vẽ viền crop.
 
 Mọi panel đều mở/đóng được bằng cách nhấp vào tiêu đề. Chuột phải lên tiêu đề để bật **Solo Mode** (mở panel này thì panel khác tự đóng). Công tắc nhỏ ở đầu panel tắt tạm tác dụng của cả panel để so sánh.
 
@@ -751,7 +751,7 @@ Mở bằng **Ctrl+,**, nút **Cài đặt** ở cột trái hoặc menu Edit. R
 | **Tự động** | Mức của Auto màu (theo độ sáng, khử ám màu, căn mặt, khớp dải màu, màu da), logo (file, vị trí, cỡ) |
 | **Mở app ngoài** | Ứng dụng mở bằng Ctrl+Alt+E, định dạng gửi đi (JPEG, TIFF, PNG 8 / 16 bit, file gốc), không gian màu, ppi, tên file, xếp chung stack |
 | **File** | Thư mục xuất mặc định; quy tắc tên file (thay ký tự cấm, thay khoảng trắng, **bỏ dấu tiếng Việt**) dùng chung cho xuất, đổi tên và Ingest |
-| **Giao diện** | Cỡ chữ và nút (80–150 %); các dòng thanh kéo Thoáng / Gọn; màu nền quanh ảnh, nền toàn màn hình; màu và mức che của Lights Out; dấu, sao, thông tin trên dải phim; cách phóng to khi nhấp; thẻ mô tả khi rê chuột |
+| **Giao diện** | Cỡ chữ và nút (80–150 %); các dòng thanh kéo Thoáng / Gọn; màu nền quanh ảnh, nền toàn màn hình; màu và mức che của Lights Out; dấu, sao, thông tin trên dải phim; ảnh nhỏ đổi theo thông số đã chỉnh; cách phóng to khi nhấp; thẻ mô tả khi rê chuột |
 | **Hiệu năng** | GPU tự động / bật / tắt, tên card đang thấy, GPU cho Smart Denoise, GPU cho dò mặt (kèm kết quả đo), **Thông tin hệ thống** (chép được, dùng khi báo lỗi); **giới hạn RAM cho app**, số tiến trình chạy cùng lúc; **thư mục cache và dung lượng tối đa**, nút xoá cache; số ảnh nhỏ giữ trong bộ nhớ; số R G B dưới con trỏ; xem thử khi rê chuột |
 | **Màn hình** | Mở app và cửa sổ xem ảnh lớn ở màn hình nào, có toàn màn hình không |
 | **Mạng** | Proxy (theo Windows, không dùng, tự nhập); FTP chờ bao lâu, thử lại mấy lần; mở cài đặt máy chủ gửi và nhận |

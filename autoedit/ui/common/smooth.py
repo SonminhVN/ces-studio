@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstract
                                QHeaderView, QListView, QPlainTextEdit, QSlider,
                                QTextEdit)
 
+from autoedit import quiet
+
 DURATION = 180          # ms
 ACCEL_WINDOW = 0.07     # s: hai nấc cách nhau dưới mức này = đang lăn nhanh
 GUARD_WINDOW = 0.45     # s: vừa cuộn panel trong khoảng này thì thanh trượt không nhận nấc lăn
@@ -69,6 +71,7 @@ class SmoothScroller(QObject):
         if self.horizontal and not d:
             d = ad.x()
         now = time.monotonic()
+        quiet.touch()
         mark_scrolled(self.area)
         if not pd.isNull() or (d and abs(d) < 60):                  # touchpad: theo tay, không hoạt ảnh
             px = (pd.y() if (pd.y() or not self.horizontal) else pd.x()) if not pd.isNull() else d / 120 * self.step_px()

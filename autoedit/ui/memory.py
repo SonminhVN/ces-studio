@@ -52,8 +52,10 @@ class MemoryGuard(QObject):
         for k in [k for k in m.preview_cache if k[1] != m.current_path]:
             m.preview_cache.pop(k, None)
         sysmem.trim(t.base_cache, 0, lambda a: a.nbytes)
+        t._steps = None
         t.before_cache.clear()
         m.thumbs.scaled_cache.clear()
+        m.thumbs.edited.base.clear()
         if m.tabs.currentIndex() != 1 or not t.preview.zoom:
             t.region.clear()
         raw.forget()

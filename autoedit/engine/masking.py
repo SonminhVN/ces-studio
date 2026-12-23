@@ -13,7 +13,7 @@ import math
 import cv2
 import numpy as np
 
-from autoedit.engine import develop as dv
+from autoedit.engine import develop as dv, grade, native
 from autoedit.engine.automask import KINDS as AI_KINDS
 
 GEOMETRY_SIDE = 1200           # mask hình học rất trơn: tính ở cỡ này rồi phóng lên
@@ -106,11 +106,50 @@ def ready(mask, regions):
     return all(p.get("type") not in AI_KINDS or regions is not None and regions.ready(p["type"]) for p in mask.get("parts", []))
 
 
+def _numbers(part, h, w):
+    """Thông số của một thành phần cho Rust (native.mask) -> (loại, các số), None = không có công thức (cọ, vùng AI)."""
+    kind, g = part.get("type"), part.get
+    if kind == "linear":
+        x0, y0 = part["x0"] * w, part["y0"] * h
+        dx, dy = part["x1"] * w - x0, part["y1"] * h - y0
+        return native.LINEAR, (x0, y0, dx, dy, 1 / (dx * dx + dy * dy + 1e-6))
+    if kind == "radial":
+        an, soft = math.radians(g("angle", 0)), max(g("feather", 50) / 100.0, 0.01)
+        return native.RADIAL, (part["cx"] * w, part["cy"] * h, math.cos(an), math.sin(an), 1 / max(part["rx"] * w, 1),
+                               1 / max(part["ry"] * h, 1), 1 - soft, 1 / soft)
+    if kind == "lum_range":
+        return native.LUM, (g("lo", 0) / 100.0, g("hi", 100) / 100.0, max(g("smooth", 50) / 100.0 * 0.25, 0.005))
+    if kind == "color_range":
+        tol = 6 + g("tol", 50) / 100.0 * 40
+        return native.COLOUR, (g("a", 0), g("b", 0), tol * 0.6, 1 / (tol * 0.4))
+    return None
+
+
+def _raster_fast(mask, rgb, regions):
+    """raster() bằng Rust: mỗi thành phần tính và gộp luôn trong một lượt."""
+    h, w = rgb.shape[:2]
+    out, parts = np.empty((h, w), np.float32), mask.get("parts", [])
+    if not parts:
+        out[:] = bool(mask.get("invert"))
+        return out
+    for i, part in enumerate(parts):
+        mode, inv = part.get("mode", "add"), bool(part.get("invert"))
+        known = _numbers(part, h, w)
+        kind, args = known or (native.GIVEN, ())
+        src = rgb if known else np.ascontiguousarray(_part(part, rgb, regions), np.float32)
+        native.mask(out, kind, args, src, mode if i else None, inv != (not i and mode == "sub"))
+    if mask.get("invert"):
+        native.mask(out, native.GIVEN, (), out, None, True)
+    return out
+
+
 def raster(mask, rgb, regions=None):
     """Mask -> (h, w) float 0..1. rgb: ảnh sau chỉnh màu, để chọn theo dải màu / dải sáng. Vùng AI chưa có thì trả mask rỗng."""
     h, w = rgb.shape[:2]
     if not ready(mask, regions):
         return np.zeros((h, w), np.float32)
+    if native.LIB is not None and grade.usable(rgb):
+        return _raster_fast(mask, rgb, regions)
     m = None
     for part in mask.get("parts", []):
         c = _part(part, rgb, regions).astype(np.float32)
@@ -191,6 +230,8 @@ def apply(rgb, masks, nr_scale=1.0, view=None, own=False, regions=None):
         sub = rgb[y0:y1, x0:x1]
         adj = local_adjust(sub, mk.get("adj"), mk.get("amount", 100) / 100.0, nr_scale, view)
         rgb = rgb.copy() if rgb is base and not own else rgb
+        if native.mask_mix(rgb[y0:y1, x0:x1], adj, m[y0:y1, x0:x1]):
+            continue
         for a, b in dv.bands(y1 - y0, x1 - x0):
             x = sub[a:b]
             rgb[y0 + a:y0 + b, x0:x1] = x + (adj[a:b] - x) * m[y0 + a:y0 + b, x0:x1, None]

@@ -115,6 +115,7 @@ class ColorMixin:
         """Đích màu / hiệu chỉnh máy thay đổi -> dựng lại preview."""
         self.preview_cache = OrderedDict((k, v) for k, v in self.preview_cache.items() if k[0] != "edit")
         self.develop_tab.base_cache.clear()
+        self.thumbs.edited.refresh()
         if self.in_edit():
             self.develop_tab.refresh()
         elif self.in_retouch():

@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 
 import numpy as np
-from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import Qt, QThread, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QWidget
 
@@ -76,11 +76,14 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
         self.hpool.setMaxThreadCount(1)
         self.xpool = QThreadPool()          # nạp sẵn ảnh kế tiếp / trước
         self.xpool.setMaxThreadCount(1)
+        self.xpool.setThreadPriority(QThread.LowPriority)
         self.ppool = QThreadPool()          # ảnh tạm hiện ngay khi mở ảnh
         self.ppool.setMaxThreadCount(1)
         self.drag_side = DRAG_SIDE
         self.roi_side = ROI_SIDES[1]
         self._base_due = True                # cần dựng lại ảnh nền (đã đổi thiết lập, không chỉ đổi zoom)
+        self._shown_side = 0                 # cạnh dài của ảnh nền đang hiện
+        self._steps = None                   # các bước đã dựng khi đang kéo thanh (steps_of)
         self._ver = 0                        # tăng mỗi lần đổi thiết lập; vùng nét của bản cũ bị thay
         self.click_zoom = 1.0                # mức phóng to khi nhấp lên ảnh (đổi ở Navigator / ô zoom)
         self._drag_ms = self._roi_ms = None
@@ -97,6 +100,10 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self._kick)
+        self.t_size = QTimer(self)
+        self.t_size.setSingleShot(True)
+        self.t_size.setInterval(200)
+        self.t_size.timeout.connect(self._resized)
         self.setObjectName("devRoot")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(DEV_CSS)
@@ -639,9 +646,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, L
         self.navigator.zoomed = self.preview.zoomed()
         self.navigator.view = self.preview.visible_rect01()
         self.navigator.update()
-        s = self._view_scale()
-        if s and not self.preview.covered(s):
-            self.request(False, view=True)       # chỉ cần dựng vùng đang nhìn
+        self._resized()
 
 
     def showEvent(self, e):

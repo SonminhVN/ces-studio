@@ -10,16 +10,17 @@ from collections import OrderedDict
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QObject, QSize, Qt, QThreadPool, QTimer
+from PySide6.QtCore import QObject, QSize, Qt, QThread, QThreadPool, QTimer
 from PySide6.QtWidgets import (QCheckBox, QGridLayout, QHBoxLayout, QListWidget, QListWidgetItem, QMenu, QVBoxLayout, QWidget)
 
+from autoedit import quiet, sysmem
 from autoedit.ai import segment
 from autoedit.engine import automask, develop as dv
 from autoedit.ui.common import theme
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.widgets import ColorWheel, GRADIENTS, SliderRow, cap_label, grad, hue_grad, muted_label
 
-NEED = 450                      # MB: RAM cần khi nhận diện một ảnh
+NEED = 800                      # MB: RAM cần khi nhận diện một ảnh (máy ít RAM nạp mô hình kiểu gọn hơn: 600)
 IDLE = 60_000                   # hết việc bấy lâu thì trả lại bộ nhớ của mô hình
 
 PART_NAMES = {"subject": "Chủ thể", "background": "Nền", "sky": "Bầu trời", "linear": "Linear Gradient", "radial": "Radial Gradient",
@@ -59,6 +60,7 @@ class MaskService(QObject):
         self.main = main
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
+        self.pool.setThreadPriority(QThread.LowPriority)
         self.sig = FnSignal()
         self.sig.done.connect(self._done)
         self.gen = 0
@@ -124,14 +126,20 @@ class MaskService(QObject):
             return
         self.idle.stop()
         if self.seat is None:
-            self.seat = self.main.pool.join(NEED)
+            self.seat = self.main.pool.join(600 if sysmem.small() else NEED)
             if self.seat is None:                # đang phân tích / xuất và RAM không đủ cho cả hai: chờ
                 self.wait.start()
                 return
         cur = self.main.develop_tab.item
         it = self.queue.pop(cur.path if cur is not None and cur.path in self.queue else next(iter(self.queue)))
         self.now, kinds = it.path, ai_missing(it)
-        self.pool.start(FnJob(self.gen, lambda: [automask.make(it.path, k) is not None for k in kinds], self.sig, it.path))
+        if sysmem.small():
+            self.main.memory.ease()
+
+        def work():
+            with quiet.asked():
+                return [automask.make(it.path, k) is not None for k in kinds]
+        self.pool.start(FnJob(self.gen, work, self.sig, it.path))
 
     def _done(self, gen, res, path):
         if gen != self.gen or path != self.now:
@@ -150,13 +158,14 @@ class MaskService(QObject):
             if not w[0]:
                 self.waiters.remove(w)
                 w[1]()
+        m.model.changed(path)                       # ảnh nhỏ dựng lại với vùng vừa tìm được
         dt = m.develop_tab
         if dt.item is not None and dt.item.path == path:
             dt.request(False)
             dt.mask_note()
         self._next()
         if self.now is None:
-            self.idle.start()
+            self.idle.start(0 if sysmem.small() else IDLE)
 
 
 class MaskMixin:

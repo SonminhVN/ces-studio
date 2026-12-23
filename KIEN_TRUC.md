@@ -52,6 +52,7 @@ Hai điều phải giữ khi sửa code:
 autoedit/
   portable.py       bản CES Studio Lite: tab bị lược, file tạm và cài đặt nằm cạnh app
   sysmem.py         RAM của máy, phần app đang dùng, giới hạn RAM trong Cài đặt; follow_app() cho tiến trình phụ
+  quiet.py          việc nền đứng lại khi người dùng đang thao tác (touch / wait) hoặc đang chờ AI họ vừa bấm (asked)
   disk.py           đổi tên / thay / xoá file có chờ khi file bận (Windows), dọn file tạm, giữ cache trong mức GB
   paths.py          mọi đường dẫn cố định: APP_ROOT, CONFIG_PATH, MODELS_DIR, ASSETS_DIR, model(), asset()
   app.py            chạy dòng lệnh (theo dõi thư mục, xử lý hàng loạt bằng ProcessPoolExecutor)
@@ -59,7 +60,7 @@ autoedit/
     core.py           cấu hình mặc định (DEFAULT_CONFIG, load_config), đọc / ghi ảnh (load_image, load_u8 giải mã nhanh cỡ nhỏ), sRGB <-> linear, auto màu, logo
     fastjpeg.py       đọc nhanh thumbnail / preview nhúng trong JPG
     raw.py            ảnh RAW: JPG nhúng để xem (preview, header), giải mã 16 bit bằng LibRaw để chỉnh (develop)
-    native.py         cầu nối tới thư viện Rust (ghép lớp, cọ, thu ảnh, đọc đầu file)
+    native.py         cầu nối tới thư viện Rust (thu ảnh, đọc đầu file, đưa khung hình ra màn hình, mask, số đo Auto Tone)
     grade.py          cầu nối tới phần chỉnh màu Develop viết bằng Rust
     develop.py        thiết lập Develop kiểu Lightroom (DEFAULTS, nhóm thanh) + áp lên ảnh
     devlocal.py       ống kính, Transform / Upright, Spot, mắt đỏ
@@ -118,6 +119,7 @@ autoedit/
     mainwindow.py     MainWindow: trạng thái chung, đổi tab, chế độ xử lý, lưu cài đặt, mở / đóng cửa sổ
     main_*.py         các mixin của MainWindow, mỗi file một việc (bảng ở mục 5)
     folder_io.py      mixin của MainWindow: mở thư mục, thêm ảnh, quét Live Ingest ở luồng nền
+    edited_thumbs.py  ảnh nhỏ theo thiết lập đã chỉnh cho dải phim và lưới: chỉ dựng ô đang nhìn thấy, ở luồng nền
     memory.py         canh RAM, tự thu gọn bộ nhớ đệm khi máy sắp hết RAM
     common/           dùng chung: theme, widgets, shell, dialogs, jobs, tour (lớp phủ hướng dẫn) + tours (nội dung), hovercard + hovertext (thẻ mô tả khi rê chuột), quotes (câu nói ở màn hình khởi động)
     prefs/            cửa sổ Cài đặt: __init__ (DEFAULTS, get), window (PrefsDialog), ops (PrefsMixin của MainWindow: áp dụng, âm báo, mở app ngoài, khởi động lại)
@@ -187,7 +189,9 @@ ai       ──>  paths
 - **Preview** (`ui/develop/render.py`, đọc phần đầu file trước):
   - `_kick()` chụp mọi thiết lập thành một `Shot` ở luồng giao diện, `Shot` dựng ảnh ở luồng nền. Vì vậy trong `Shot` **không được đọc widget**.
   - `get_base()` giữ ảnh nền (đã khử nháy, bù máy, auto màu), khoá `_CACHE_LOCK` vì dùng từ hai luồng. Cần cỡ nhỏ hơn mà đã có bản lớn thì chỉ thu nhỏ bản lớn.
+  - Dựng đúng cỡ đang hiện trên màn hình (`_base_side` chọn trong `BASE_SIDES`), không dựng to rồi thu nhỏ. Ô xem đổi cỡ (`resized`) thì dựng lại.
   - Lúc kéo thanh: dựng ở một trong các cỡ `DRAG_SIDES`, `_adapt_drag` tự hạ / nâng để mỗi khung khoảng `DRAG_TARGET_MS`.
+  - Giữa hai khung hình, `develop.Latest` nhớ kết quả từng bước (sáng, vùng mềm, tông): kéo Hue thì phần sáng không tính lại. Bước nào phụ thuộc khoá nào nằm ở `LIGHT_KEYS`, `COLOUR_KEYS`, `OUTPUT_KEYS` và `pipeline._steps`: **thêm thanh mới thì xếp nó vào đúng nhóm**, nếu không khung hình sẽ dùng nhầm bước cũ. Lúc xuất không dùng bộ nhớ này.
   - Mở ảnh: `placeholder_image()` hiện ngay ảnh nhúng trong JPG; dựng xong thì `_prefetch` nạp sẵn ảnh trước / sau.
 - **Phím tắt Develop** (`keys.py`): `shortcut_map()` trả về danh sách (phím, hàm). `MenusMixin._shortcuts` (`ui/main_menus.py`) đăng ký chúng thành QShortcut chỉ bật khi đang ở Develop (`_dev_only_sc`, bật / tắt trong `_dev_keys`), và tạm gỡ phím trùng của QAction Culling (P, Ctrl+=, Ctrl+-) để Qt không báo "ambiguous" rồi bỏ qua cả hai.
 - **Zoom bằng chuột** (`preview.py`): nhấp không kéo (dưới `CLICK_SLOP` px) phát `zoomRequest`; `zoom_at(z, pos)` giữ điểm nhấp nằm yên dưới con trỏ.
@@ -252,7 +256,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 ### Phần Rust (`native/`, `engine/native.py`)
 
-- `dev.rs`: các bước chỉnh màu theo từng điểm ảnh của Develop (cầu nối `engine/grade.py`). `nr.rs`: phần lặp nặng của khử nhiễu. `blend.rs`, `lib.rs`: ghép lớp, tra bảng màu, cọ, thu nhỏ. `area.rs`: thu ảnh kiểu INTER_AREA. `head.rs`: đọc giờ chụp, máy, cỡ ảnh, vị trí JPG nhúng của hàng nghìn file cùng lúc.
+- `dev.rs`: các bước chỉnh màu theo từng điểm ảnh của Develop (cầu nối `engine/grade.py`). `nr.rs`: phần lặp nặng của khử nhiễu. `blend.rs`, `lib.rs`: ghép lớp, tra bảng màu, cọ, thu nhỏ. `area.rs`: thu ảnh kiểu INTER_AREA. `head.rs`: đọc giờ chụp, máy, cỡ ảnh, vị trí JPG nhúng của hàng nghìn file cùng lúc. `show.rs`: khung hình ra màn hình, histogram, vectorscope, vùng cháy. `mask.rs`: dựng và hoà mask. `tone.rs`: số đo cho Auto Tone.
 - Build: `python tools/build_native.py` (cần cargo). Thư viện nằm ở `autoedit/native/`, không đưa vào git; GitHub Actions build lại mỗi lần phát hành.
 - Việc nào cần cả vùng ảnh (làm mờ, tìm cạnh) để OpenCV làm; Rust lo các phép tính theo từng điểm. Mỗi hàm Rust có một bản numpy cùng công thức, nằm ngay chỗ gọi nó.
 - Đổi chữ ký hàm hoặc cấu trúc `Head`, `Params` thì tăng `ABI` ở **cả** `lib.rs` lẫn `engine/native.py`: thư viện cũ sẽ bị bỏ qua thay vì đọc sai bộ nhớ.
@@ -262,6 +266,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 - `sysmem.free()` là RAM app còn được dùng: theo máy, và theo `app.ram_limit` nếu người dùng đặt. `JobPool.submit(fn, ..., mb=...)` khai trước việc cần thêm bao nhiêu MB; pool chỉ cho chạy khi đủ chỗ. Hết RAM (`MemoryError`) hoặc tiến trình sập thì việc đó được làm lại **một mình** một lần. `pipeline.export_cost()` ước lượng cho một lượt xuất: sửa engine làm tốn RAM hơn thì phải sửa số này.
 - Xuất ảnh dựng theo từng dải (`develop.each`, `bands`), và ghi đè lên mảng cũ khi được phép (`own=True`). `render_stages` nhận ảnh trong một danh sách `[img]` để bỏ bản gốc sớm. Thêm bước mới thì tránh `.copy()` và mảng tạm cỡ cả ảnh.
+- `sysmem.small()` (dưới 6 GB): AI của Masking xin ít RAM hơn, các bộ đệm được dọn trước khi nó chạy và mô hình được bỏ ngay khi xong. `ai/ort.py session(lean=True)` là kiểu nạp mô hình lớn ít tốn RAM.
 - `ui/memory.py` (`main.memory`) xem RAM mỗi 2 giây, sắp hết thì bỏ bớt các bộ nhớ đệm. Bộ nhớ đệm mới phải tính theo byte và lấy mức từ `sysmem.share()`.
 - Tiến trình phụ gọi `sysmem.follow_app()` để tắt theo app; nhóm tiến trình tự đóng khi rảnh.
 

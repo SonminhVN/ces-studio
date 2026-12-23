@@ -147,6 +147,10 @@ class Regions:
     def ready(self, kind):
         return self._find(kind) is not None
 
+    def stamp(self, masks):
+        """Dấu nhận biết các vùng AI mà masks đang dùng: đổi khi vùng vừa được nhận diện xong."""
+        return tuple(id(self._find(p["type"])) for m in masks for p in m.get("parts", []) if p.get("type") in KINDS)
+
     def map(self, part, shape):
         """Thành phần AI -> (h, w) float 0..1. part: shift (-100..100) co / nở mép, feather (0..100) làm mềm mép."""
         kind, shift, feather = part["type"], part.get("shift", 0), part.get("feather", 0)

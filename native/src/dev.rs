@@ -33,8 +33,8 @@ macro_rules! lines {
 
 pub(crate) use lines;
 
-const N: usize = 16;
-type V = [f32; N];
+pub(crate) const N: usize = 16;
+pub(crate) type V = [f32; N];
 
 // ------------------------------------------------------------------ hàm toán không rẽ nhánh
 #[inline(always)]
@@ -63,23 +63,23 @@ fn pow(x: f32, p: f32) -> f32 {
 }
 
 #[inline(always)]
-fn pick(c: bool, a: f32, b: f32) -> f32 {
+pub(crate) fn pick(c: bool, a: f32, b: f32) -> f32 {
     if c { a } else { b }
 }
 
 #[inline(always)]
-fn clip(x: f32) -> f32 {
+pub(crate) fn clip(x: f32) -> f32 {
     x.max(0.0).min(1.0)
 }
 
 #[inline(always)]
-fn step(e0: f32, k: f32, x: f32) -> f32 {
+pub(crate) fn step(e0: f32, k: f32, x: f32) -> f32 {
     let t = clip((x - e0) * k);
     t * t * (3.0 - 2.0 * t)
 }
 
 #[inline(always)]
-fn to_linear(x: f32) -> f32 {
+pub(crate) fn to_linear(x: f32) -> f32 {
     pick(x <= 0.04045, x * (1.0 / 12.92), pow((x.max(0.04) + 0.055) * (1.0 / 1.055), 2.4))
 }
 
@@ -123,7 +123,7 @@ fn lab_f(t: f32) -> f32 {
 }
 
 #[inline(always)]
-fn lin_to_lab(c: &mut [V; 3]) {
+pub(crate) fn lin_to_lab(c: &mut [V; 3]) {
     for i in 0..N {
         let (r, g, b) = (clip(c[0][i]), clip(c[1][i]), clip(c[2][i]));
         let fx = lab_f((0.412453 * r + 0.357580 * g + 0.180423 * b) * (1.0 / 0.950456));
@@ -157,7 +157,7 @@ fn lab_to_lin(c: &mut [V; 3]) {
 }
 
 #[inline(always)]
-fn each(c: &mut [V; 3], f: impl Fn(f32) -> f32) {
+pub(crate) fn each(c: &mut [V; 3], f: impl Fn(f32) -> f32) {
     for k in c.iter_mut() {
         for v in k.iter_mut() {
             *v = f(*v);
@@ -454,7 +454,7 @@ unsafe fn colour(p: &Params, c: &mut [V; 3], keep: bool) {
 
 // ------------------------------------------------------------------ đọc / ghi từng khối trong một dòng
 #[inline(always)]
-fn load(s: &[f32]) -> [V; 3] {
+pub(crate) fn load(s: &[f32]) -> [V; 3] {
     let mut c = [[0f32; N]; 3];
     if s.len() == N * 3 {
         for i in 0..N {
@@ -490,7 +490,7 @@ fn save(c: &[V; 3], d: &mut [f32]) {
 }
 
 #[inline(always)]
-fn load1(s: &[f32]) -> V {
+pub(crate) fn load1(s: &[f32]) -> V {
     let mut o = [0f32; N];
     o[..s.len()].copy_from_slice(s);
     o

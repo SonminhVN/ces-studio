@@ -11,9 +11,10 @@ import os
 import threading
 from collections import OrderedDict
 
-from PySide6.QtCore import QObject, QThreadPool, QTimer
+from PySide6.QtCore import QObject, QThread, QThreadPool, QTimer
 from PySide6.QtWidgets import QMenu
 
+from autoedit import quiet
 from autoedit.engine import develop as dv, flicker as fl
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.smartdn_ui import KEYS as SMART_KEYS, SmartBox
@@ -29,6 +30,7 @@ class FlickerService(QObject):
         self.main = main
         self.pool = QThreadPool()
         self.pool.setMaxThreadCount(max(1, (os.cpu_count() or 2) // 2))
+        self.pool.setThreadPriority(QThread.LowPriority)
         self.sig = FnSignal()
         self.sig.done.connect(self._done)
         self.gen = 0
@@ -203,6 +205,7 @@ class FlickerService(QObject):
                     return out
                 ms = {}
                 for p in g:
+                    quiet.wait()
                     try:
                         ms[p] = self._measure(p)
                     except Exception:   # noqa: BLE001

@@ -506,16 +506,45 @@ def _profile_look(rgb, name, amt):
 
 
 # ------------------------------------------------------------------ xử lý chính
+CALIBRATE = [f"cal_{c}_{k}" for c in ("red", "green", "blue") for k in "hs"]
+LIGHT_KEYS = ["temp", "tint", "exposure", "dehaze", "profile", "profile_amount", *CALIBRATE]                 # quyết định _light
+TONE_STEP = ("contrast", "highlights", "shadows", "whites", "blacks", "texture", "clarity")                  # quyết định _tone
+OUTPUT_KEYS = [k for k in DEFAULTS if k.startswith(("sharp_", "vig_", "grain_"))]                            # apply_output
 GRADE = [k for k in DEFAULTS if k.startswith("cg_") and k.endswith(("_s", "_l"))]
+COLOUR_KEYS = {*LIGHT_KEYS, *TONE_STEP, "vibrance", "saturation", "bw", "cal_shadow_tint",                   # apply_global
+               *(k for k in DEFAULTS if k.startswith(("pc_", "curve_", "cg_", "hue_", "sat_", "lum_", "bw_", "nr_")))}
 
 
-def _once(memo, key, make):
-    """make() hoặc kết quả đã nhớ của nó. memo None: luôn tính."""
+def once(memo, key, make):
+    """make() hoặc kết quả đã nhớ của nó. memo None: luôn tính. key: (tên bước, các thiết lập ảnh hưởng tới nó...)."""
     if memo is None:
         return make()
     if key not in memo:
         memo[key] = make()
     return memo[key]
+
+
+class Latest(dict):
+    """Bộ nhớ các bước cho Develop lúc đang kéo thanh: mỗi bước chỉ giữ kết quả gần nhất. Kéo Hue thì bước sáng và Tone ở
+    trước nó không đổi, khỏi tính lại; kéo Exposure thì mọi bước đều đổi, repeats() báo để khỏi mất công giữ."""
+
+    def __init__(self):
+        super().__init__()
+        self._asked = self._image = None
+
+    def __setitem__(self, key, value):
+        for k in [k for k in self if k[0] == key[0]]:
+            del self[k]
+        super().__setitem__(key, value)
+
+    def repeats(self, image, key):
+        """Lần dựng trước cũng hỏi đúng ảnh này, key này. Ảnh khác (vừa xoay, vừa đổi Lens): quên các bước chỉnh màu của ảnh cũ."""
+        same = self._image is image and self._asked == key
+        if self._image is not image:
+            for k in [k for k in self if k[0] in ("light", "soft", "tone")]:
+                del self[k]
+        self._image, self._asked = image, key
+        return same
 
 
 def bands(h, w, px=1 << 18):
@@ -553,7 +582,7 @@ def apply_global(rgb, s, nr_scale=1.0, view=None, memo=None, own=False):
     """Các điều chỉnh toàn ảnh (trước crop). nr_scale = độ phân giải hiện tại / độ phân giải gốc.
     view (region.View): rgb chỉ là một vùng của ảnh; cạnh dài và mức sáng nền lấy theo cả ảnh.
     memo (dict): giữ lại các bước đầu giữa những lần dựng CÙNG một ảnh chỉ khác nhau ở nhóm Tone (Auto Tone dò hàng
-    trăm lần), khỏi tính lại.
+    trăm lần), khỏi tính lại. Latest: các lần dựng được khác nhau ở mọi thanh (preview của Develop).
     own: được ghi đè lên rgb (float32) để đỡ RAM."""
     s = s or {}
     hdr = rawlib.over(rgb)                       # ảnh RAW: còn dữ liệu vùng sáng ngoài khung
@@ -568,14 +597,23 @@ def apply_global(rgb, s, nr_scale=1.0, view=None, memo=None, own=False):
     nr = nrc > 0 or nrl > 0
     p = grade.params(s, pull) if grade.ready() and grade.usable(rgb) else None
     lut = str(get(s, "profile")).startswith("lut:") and get(s, "profile_amount")
+    before = (ev, pull)                          # mọi thứ quyết định bước sáng
+    if isinstance(memo, Latest):
+        before = (pull, *(get(s, k) for k in LIGHT_KEYS))
+        if not p or not memo.repeats(rgb, before):
+            memo = None
     if p and memo is None and not lut and p.dehaze <= 0 and not any(get(s, k) for k in ("highlights", "shadows", "texture", "clarity")):
         lab = grade.run(grade.ALL_LAB if nr else grade.ALL, rgb, rgb if own else np.empty_like(rgb), p)      # một lượt là xong
     else:
-        lab = _once(memo, (ev, pull), lambda: _light(rgb, s, hdr, pull, long, rows, view, memo, rgb if own else None, None if lut else p))
+        lab = once(memo, ("light", *before), lambda: _light(rgb, s, hdr, pull, long, rows, view, memo, rgb if own else None, None if lut else p))
         kept = lab
         if memo is not None and p is None:
             lab = lab.copy()
-        L = _tone(lab, s, long, rows, lambda f: _once(memo, (ev, pull, get(s, "contrast") / 100.0), f), p)
+        tone = tuple(get(s, k) for k in TONE_STEP) if isinstance(memo, Latest) else None
+
+        def toned():
+            return _tone(lab, s, long, rows, lambda f: once(memo, ("soft", *before, get(s, "contrast")), f), p)
+        L = once(memo, ("tone", *before, *tone), toned) if tone else toned()
         if p:
             lab = grade.run(grade.COLOUR_LAB if nr else grade.COLOUR, kept, np.empty_like(kept) if memo is not None else kept, p, lum=L)
             del L
@@ -622,7 +660,7 @@ def _light(rgb, s, hdr, pull, long, rows, view, memo, out, p):
         each(rows, plain)
         return out
     gains = wb_gains(temp, tint) * (2.0 ** ev)
-    whole = None if memo is None or p else _once(memo, "lin", lambda: linear(rgb))
+    whole = None if memo is None or p else once(memo, ("lin",), lambda: linear(rgb))
 
     def lit(y0, y1):
         return (linear(rgb[y0:y1]) if whole is None else whole[y0:y1]) * gains
@@ -656,14 +694,14 @@ def _light(rgb, s, hdr, pull, long, rows, view, memo, out, p):
     return out
 
 
-def _tone(lab, s, long, rows, once, p=None):
+def _tone(lab, s, long, rows, held, p=None):
     """Bước 2, 3 trên kênh sáng của lab (ghi đè): Contrast, Highlights, Shadows, Whites, Blacks, Texture, Clarity.
-    p: thông số cho Rust; khi đó lab giữ nguyên, trả về kênh sáng mới (0..1)."""
+    p: thông số cho Rust; khi đó lab giữ nguyên, trả về kênh sáng mới (0..1). held(f): f() hoặc bản đã nhớ của nó."""
     c, hl, sh, wh, bl, tex, cla = (get(s, k) / 100.0 for k in ("contrast", "highlights", "shadows", "whites", "blacks", "texture", "clarity"))
     L = np.empty(lab.shape[:2], np.float32)
     if p:
         grade.lum(grade.SPLIT, L, p, src=lab)
-        grade.lum(grade.LEVELS, L, p, soft=once(lambda: guided(L, long * 0.015, 0.02)) if hl or sh else None)
+        grade.lum(grade.LEVELS, L, p, soft=held(lambda: guided(L, long * 0.015, 0.02)) if hl or sh else None)
         if tex:
             grade.lum(grade.TEXTURE, L, soft=blur(L, max(0.8, long * 0.0012)), k=tex)
         if cla:
@@ -674,7 +712,7 @@ def _tone(lab, s, long, rows, once, p=None):
         x = lab[y0:y1, :, 0] / 100.0
         L[y0:y1] = x - c * 0.75 * np.sin(2 * np.pi * x) / (2 * np.pi) if c else x
     each(rows, contrast)
-    soft = once(lambda: guided(L, long * 0.015, 0.02)) if hl or sh else None
+    soft = held(lambda: guided(L, long * 0.015, 0.02)) if hl or sh else None
 
     def levels(y0, y1):
         x = L[y0:y1]
@@ -968,6 +1006,21 @@ def _percentiles(x, qs):
 def _tone_stats(rgb, faces=None):
     """Thống kê độ sáng, vùng giữa ảnh (chủ thể) tính gấp đôi — nền tối của ảnh đêm không kéo Auto sáng quá.
     faces: khung mặt chuẩn hoá -> thêm "face" (độ sáng trung vị vùng mặt) cho AI Auto Tone."""
+    fast = native.tone_stats(rgb)
+    if fast:
+        v, light = fast
+        st = dict(zip(("p005", "p25", "med", "p75", "p995", "clip", "C", "hot"), v))
+    else:
+        st, light = _tone_stats_numpy(rgb)
+    if faces:
+        from autoedit.engine.ai_tone import face_lum
+        f, _ = face_lum(light / 100.0, faces)
+        if f is not None:
+            st["face"] = f
+    return st
+
+
+def _tone_stats_numpy(rgb):
     lab = cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
     h, w = lab.shape[:2]
     Lc = lab[h // 4:h * 3 // 4, w // 4:w * 3 // 4, 0].ravel()
@@ -978,12 +1031,7 @@ def _tone_stats(rgb, faces=None):
     st = {"p005": p[0], "p25": p[1], "med": p[2], "p75": p[3], "p995": p[4], "clip": float(np.mean(L > 0.985)),
           "C": _chroma(lab),
           "hot": float(np.mean((top > 0.985) & (low < 0.6)))}     # màu đậm bị cháy một kênh (vàng ngả chanh)
-    if faces:
-        from autoedit.engine.ai_tone import face_lum
-        f, _ = face_lum(lab[..., 0] / 100.0, faces)
-        if f is not None:
-            st["face"] = f
-    return st
+    return st, lab[..., 0]
 
 
 def _chroma(lab):
@@ -1048,7 +1096,7 @@ def auto_tone(rgb, base_edit=None, vibrance=True, targets=None, faces=None):
         seen = {}
 
         def cost(e):
-            return _once(seen, tuple(e.values()), lambda: _tone_cost(_tone_stats(render(e), fc), t, e))
+            return once(seen, tuple(e.values()), lambda: _tone_cost(_tone_stats(render(e), fc), t, e))
         best = cost(e)
         for _ in range(rounds):
             moved = False

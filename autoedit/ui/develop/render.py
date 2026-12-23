@@ -18,17 +18,18 @@ import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap
 
-from autoedit import sysmem
-from autoedit.engine import automask, core, cropping, develop as dv, fastjpeg, flicker, masking, region, smartdn
+from autoedit import quiet, sysmem
+from autoedit.engine import automask, core, cropping, develop as dv, fastjpeg, flicker, masking, native, region, smartdn
 from autoedit.library import pipeline
 from autoedit.ui.common.jobs import FnJob
 from autoedit.ui.common.widgets import ItemRole, rgb_to_qimage as to_qimage
 from autoedit.ui.develop.library import NAV_SIDE
-from autoedit.ui.develop.scope import scope_data
+from autoedit.ui.develop.scope import FULL, scope_data
 
-BASE_SIDE = 1800       # độ phân giải preview khi đứng yên
+BASE_SIDES = (1000, 1250, 1500, 1800)   # độ phân giải preview khi đứng yên: cỡ nhỏ nhất đủ nét cho khung xem đang có
+BASE_SIDE = BASE_SIDES[-1]
 DRAG_SIDE = 1000       # khi đang kéo thanh (tối đa)
-DRAG_SIDES = (1000, 820, 680, 560)   # tự hạ độ phân giải khi kéo nếu máy dựng chậm (giống LrC)
+DRAG_SIDES = (1000, 820, 680, 560, 450)   # tự hạ độ phân giải khi kéo nếu máy dựng chậm (giống LrC)
 ROI_SIDES = (1300, 1000, 760, 560)    # cạnh dài vùng nét khi kéo thanh lúc đang phóng to
 DRAG_TARGET_MS = 45    # thời gian dựng mong muốn cho 1 khung khi kéo
 GEOM_KEYS = ("lens_distort", "upright", "up_rot", "up_v", "up_h", "tr_vertical", "tr_horizontal", "rotate",
@@ -96,14 +97,32 @@ def histogram(rgb):
                      for c in range(3)]).astype(np.float32)
 
 
+def stats(rgb, scope):
+    """-> (histogram, (phần bệt đen, phần cháy), dữ liệu vectorscope hoặc None)."""
+    got = native.stats(rgb, FULL if scope else 0.0)
+    if got is None:
+        light = rgb[::4, ::4].max(axis=2)
+        got = histogram(rgb), (float(np.mean(light <= 0.004)), float(np.mean(light >= 0.995))), scope_data(rgb) if scope else None
+    return got
+
+
 def _rgba(a):
     a = np.ascontiguousarray(a)
     h, w = a.shape[:2]
     return QImage(a.data, w, h, w * 4, QImage.Format_RGBA8888).copy()
 
 
+def _argb(a):
+    """Điểm ảnh ARGB (đã nhân alpha) do Rust tính -> QImage đúng kiểu Qt vẽ nhanh nhất."""
+    h, w = a.shape
+    return QImage(a.data, w, h, w * 4, QImage.Format_ARGB32_Premultiplied).copy()
+
+
 def tint_image(mask, rgb_col, alpha):
     """Mask (0..1) -> lớp màu trong suốt phủ lên ảnh."""
+    fast = native.tint(mask, rgb_col, alpha)
+    if fast is not None:
+        return _argb(fast)
     h, w = mask.shape
     a = np.zeros((h, w, 4), np.uint8)
     a[..., 0], a[..., 1], a[..., 2] = rgb_col
@@ -120,6 +139,9 @@ def _edges(rgb):
 
 def clip_image(out, lo, hi):
     """Cảnh báo cháy (đỏ) / bệt đen (xanh) như phím J của LrC."""
+    fast = native.clip_mask(out, lo, hi)
+    if fast is not None:
+        return _argb(fast)
     a = np.zeros(out.shape[:2] + (4,), np.uint8)
     if hi:
         a[out.max(axis=2) >= 0.995] = (255, 40, 40, 255)
@@ -180,16 +202,17 @@ class Shot:
         t0 = time.perf_counter()                 # không tính thời gian nạp ảnh nền
         sc = max(base.shape[:2]) / (max(self.item.width, self.item.height) or 6000)
         st = pipeline.render_stages(base, self.edit, False, None, self.cfg, self.crop, nr_scale=sc, px_scale=sc / self.out_scale,
-                                    seed=self.seed, logo=False, base_done=True, stop=stop, regions=self.regions)
+                                    seed=self.seed, logo=False, base_done=True, stop=stop, regions=self.regions,
+                                    memo=self.tab.steps_of(base) if self.quick else None)
         if st is None:
             return {"stopped": True}
         out, geom = st["out"], st["geom"]
-        light = out[::4, ::4].max(axis=2)
-        res = {"img": self._image(out), "w": out.shape[1], "h": out.shape[0], "sc": sc, "roi": self.view is not None,
-               "hist": histogram(out), "clip_frac": (float(np.mean(light <= 0.004)), float(np.mean(light >= 0.995))),
+        hist, frac, scope = stats(out, self.scope)
+        res = {"img": self._image(out), "w": out.shape[1], "h": out.shape[0], "sc": sc, "roi": self.view is not None, "side": self.side,
+               "hist": hist, "clip_frac": frac,
                **self._clipped(out), **self._mask_overlay(geom)}
         if self.scope:
-            res["scope"] = scope_data(out)
+            res["scope"] = scope
         self.tab._extra(res, base, self.edit, self.crop, self.quick)
         if self.quick:
             res["ms"] = (time.perf_counter() - t0) * 1000
@@ -249,6 +272,8 @@ class RenderMixin:
         """Hẹn dựng ảnh. view=True: thiết lập không đổi, chỉ đổi zoom / vị trí."""
         if not self.item or not self.isVisible():
             return
+        if dragging or view:
+            quiet.touch()                        # việc nền (dò nháy đèn, nạp sẵn ảnh) nhường máy
         if not view:
             self._base_due = True
             self._ver += 1
@@ -260,6 +285,12 @@ class RenderMixin:
         if not self.timer.isActive():
             self.timer.start(8 if dragging or view else 0)
 
+    def steps_of(self, base):
+        """Các bước đã dựng khi đang kéo thanh, của đúng ảnh nền này (develop.Latest)."""
+        if self._steps is None or self._steps[0] is not base:
+            self._steps = base, dv.Latest()
+        return self._steps[1]
+
     def _view_scale(self):
         """Đang phóng to quá độ nét của ảnh nền -> tỉ lệ dựng vùng nét (1 = điểm ảnh gốc). 0: ảnh nền đủ nét."""
         p, it = self.preview, self.item
@@ -267,8 +298,20 @@ class RenderMixin:
             return 0.0
         fw = p.full_size[0]
         s = p.image_rect().width() * p.devicePixelRatioF() / max(fw, 1)
-        long = max(it.width, it.height) or 6000
-        return min(1.0, s) if long > BASE_SIDE and s > BASE_SIDE / long * 1.05 else 0.0
+        long, base = max(it.width, it.height) or 6000, self._base_side()
+        return min(1.0, s) if long > base and s > base / long * 1.05 else 0.0
+
+    def _base_side(self, it=None):
+        """Cạnh dài ảnh nền vừa đủ nét cho khung xem hiện tại. Màn hình laptop nhỏ cần chưa tới một nửa số điểm ảnh của màn
+        hình lớn, nên dựng nhanh hơn hẳn mà nhìn y như nhau. it: ảnh khác ảnh đang xem (để nạp sẵn)."""
+        p, it = self.preview, it or self.item
+        w, h = it.width or 6000, it.height or 4000
+        x0, y0, x1, y1 = cropping.crop_box(None if self.tool == "crop" else it.crop, w, h)
+        fit = min(p.width() / (x1 - x0), p.height() / (y1 - y0))
+        now = fit if p.zoom == "fit" else max(p.width() / (x1 - x0), p.height() / (y1 - y0)) if p.zoom == "fill" else p.zoom / p.devicePixelRatioF()
+        need = [s * p.devicePixelRatioF() * max(w, h) for s in (now, fit)]
+        need = need[0] if need[0] <= BASE_SIDE * 1.05 else need[1]      # phóng to nữa thì đã có vùng nét dựng riêng
+        return next((s for s in BASE_SIDES if s * 1.02 >= need), BASE_SIDE)
 
     def _view_spec(self, dragging):
         """Vùng cần dựng nét: ((u0, v0, u1, v1), tỉ lệ) hoặc None."""
@@ -316,7 +359,7 @@ class RenderMixin:
         shot = Shot(
             tab=self, item=it, path=it.path, edit=dict(it.edit or {}), quick=quick,
             crop=None if self.tool == "crop" else it.crop,
-            side=self.drag_side if quick else BASE_SIDE,
+            side=min(self.drag_side, self._base_side()) if quick else self._base_side(),
             auto=auto, target=m.target_for(it) if auto else None, target_key=json.dumps(m.target_key_for(it)) if auto else "",
             cam=m.cam_of(it), cfg=m.cfg, clip=self.clip,
             mask_sel=self.mask_sel if self.overlay_shown() else -1,
@@ -398,21 +441,25 @@ class RenderMixin:
         """Nạp sẵn ảnh nền của ảnh kế tiếp / trước (luồng riêng) để chuyển ảnh gần như tức thì."""
         cfg, cache = self.main.cfg, self.base_cache
         it, src = self.item, self.region
+        def later(fn):
+            """Chạy khi người dùng ngơi tay, trừ khi họ đã sang ảnh khác."""
+            def run():
+                quiet.wait()
+                return self.item is it and fn() is not None
+            self.xpool.start(FnJob(0, run, self.nsig, it.path))
         if max(it.width, it.height) > BASE_SIDE and not sysmem.small():          # giải mã sẵn ảnh cỡ gốc: bấm phóng to là nét ngay
             key = (it.path, it.mtime)
-            self.xpool.start(FnJob(0, lambda: self.item is it and src.raw(key) is not None, self.nsig, it.path))
-        for it in self._neighbors():
-            auto = self.auto_of(it)
-            target = self.main.target_for(it) if auto else None
-            tkey = json.dumps(self.main.target_key_for(it)) if auto else ""
-            cam = self.main.cam_of(it)
-            edit = dict(it.edit or {})
-            key = (it.path, BASE_SIDE, auto, tkey, json.dumps(cam),
-                   (flicker.key(dv.effective(edit)), smartdn.key(dv.effective(edit), it.path)))
-            if key in cache:
-                continue
-            self.xpool.start(FnJob(0, lambda p=it.path, a=auto, t=target, k=tkey, c=cam, e=edit:
-                                   get_base(cache, p, BASE_SIDE, a, t, k, cfg, c, e) is not None, self.nsig, it.path))
+            later(lambda: src.raw(key))
+        for n in self._neighbors():
+            auto, side = self.auto_of(n), self._base_side(n)
+            target = self.main.target_for(n) if auto else None
+            tkey = json.dumps(self.main.target_key_for(n)) if auto else ""
+            cam = self.main.cam_of(n)
+            edit = dict(n.edit or {})
+            key = (n.path, side, auto, tkey, json.dumps(cam),
+                   (flicker.key(dv.effective(edit)), smartdn.key(dv.effective(edit), n.path)))
+            if key not in cache:
+                later(lambda p=n.path, s=side, a=auto, t=target, k=tkey, c=cam, e=edit: get_base(cache, p, s, a, t, k, cfg, c, e))
 
     def _start_placeholder(self, it):
         crop = it.crop
@@ -456,6 +503,14 @@ class RenderMixin:
         if self.pending is None:
             self.pending = False
 
+    def _resized(self):
+        """Khung xem vừa đổi cỡ (hoặc đổi mức zoom): dựng lại nếu ảnh đang có không còn đủ nét."""
+        if self.item and self._shown_path == self.item.path:
+            blurry = self._base_side() > self._shown_side
+            self._base_due = self._base_due or blurry
+            if blurry or self._sharp_missing():
+                self.request(False, view=True)
+
     def _sharp_missing(self):
         scale = self._view_scale()
         return bool(scale) and not self.preview.covered(scale)
@@ -475,6 +530,7 @@ class RenderMixin:
             p.sharp = p.sharp_before = p.sharp_clip = None
         p.clip_img, p.mask_img = res.get("clip"), res.get("mask")
         if "out" in res:
+            self._shown_side = res["side"]
             self.last = {k: res.get(k) for k in ("out", "geom", "base", "geom_aspect", "geom_noup")}
             if self.tool == "crop":
                 p.geom_aspect = res["geom_aspect"]

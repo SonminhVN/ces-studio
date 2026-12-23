@@ -33,6 +33,7 @@ from autoedit.ui.culling.ftp_receive import FtpInMixin
 from autoedit.ui.culling.ingest_ops import IngestMixin
 from autoedit.ui.culling.photo_ops import PhotoOpsMixin
 from autoedit.ui.develop.tether import TetherMixin
+from autoedit.ui.edited_thumbs import EditedThumbs
 from autoedit.ui.folder_io import FolderMixin
 from autoedit.ui.main_color import ColorMixin
 from autoedit.ui.main_gpu import GpuMixin
@@ -151,6 +152,7 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.proxy.setSourceModel(self.model)
         self.proxy.sort(0)
         self.thumbs.ready.connect(self.model.changed)
+        self.thumbs.edited = EditedThumbs(self)
 
     def _init_preview(self):
         """Trạng thái của ô preview: ảnh đã nạp, luồng nạp, cửa sổ tách ra."""
@@ -167,6 +169,14 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.float_win = None
         self._restarting = False
         self._ploading: set = set()
+        self._size_wait = QTimer(self)                  # khung xem rộng ra: nạp lại bản nét hơn
+        self._size_wait.setSingleShot(True)
+        self._size_wait.setInterval(250)
+        self._size_wait.timeout.connect(lambda: self.current_path and self.request_preview(self.current_path))
+        self._near_wait = QTimer(self)                  # lật nhanh qua nhiều ảnh thì chưa nạp sẵn gì
+        self._near_wait.setSingleShot(True)
+        self._near_wait.setInterval(150 if (os.cpu_count() or 2) <= 4 else 0)
+        self._near_wait.timeout.connect(self._load_near)
 
     def _start_timers(self):
         """Việc định kỳ: quét thư mục Live Ingest, tự lưu, gom loạt chụp, thanh trạng thái, dọn file tạm."""

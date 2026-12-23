@@ -32,13 +32,12 @@ def _get_net():
     """-> hàm (1, 3, 320, 320) -> (1, 1, 320, 320)."""
     global _net
     if _net is None:
-        data = paths.read_model(MODEL)
         try:
-            s = ort.session(data.tobytes(), threads=ort.spare())
+            s = ort.session(MODEL, threads=ort.spare(), lean=True)
             first, name = [s.get_outputs()[0].name], s.get_inputs()[0].name       # đầu ra chính d0 (đã sigmoid)
             _net = lambda x: s.run(first, {name: x})[0]
         except Exception:  # noqa: BLE001   thiếu onnxruntime
-            n = cv2.dnn.readNetFromONNX(data)
+            n = cv2.dnn.readNetFromONNX(paths.read_model(MODEL))
 
             def _net(x):
                 n.setInput(x)
@@ -174,7 +173,8 @@ def _snap(img, a):
 
 
 def subject(rgb, most=6):
-    """Vùng người trong ảnh, (h, w) float 0..1 ở cạnh dài tối đa WORK; None: không có người hoặc bản Lite không có mô hình."""
+    """Vùng người trong ảnh, (h, w) float 0..1 ở cạnh dài tối đa WORK; None: không có người hoặc bản Lite không có mô hình.
+    most: số lượt chạy riêng cho từng nhóm người (3 lượt thì ảnh đông người có khi chỉ còn trùng 54% với 6 lượt)."""
     if not available():
         return None
     img, _ = _work_size(rgb)

@@ -218,7 +218,8 @@ class PrefsMixin:
         self.model.tips = self.pref("film_tips")
         for d in self.film_delegates():
             d.badges, d.stars = self.pref("film_badges"), self.pref("film_stars")
-        t.film.viewport().update()
+        self.thumbs.edited.on = self.pref("thumb_edits")
+        self.thumbs.edited.refresh()
         t.preview.update()
         if changed is None:
             return
