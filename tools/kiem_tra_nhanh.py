@@ -308,6 +308,19 @@ def _skin():
     return f"góc màu da {angle(rgb):.0f}° -> {angle(new):.0f}° (đích {want:.0f}°)"
 
 
+@step("Quyền dùng app (mã máy, giấy phép)")
+def _():
+    from autoedit.library import access
+    a, b = access.device(), access.device()
+    assert a == b and len(a[0]) == 33 and a[1], a
+    assert not access.signed("x", "1f", (1 << 2047) + 9)
+    if not access.needed():
+        return "bản này không đòi mã"
+    url, n = access.server()
+    assert url.startswith("https://script.google.com/") and n.bit_length() == 2048, "quyen.json không đúng"
+    return "đòi mã thành viên"
+
+
 @step("Máy chủ FTP cho máy ảnh")
 def _cam_ftp():
     import ftplib

@@ -1,4 +1,4 @@
-# CES Studio 1.6.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.7.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -323,6 +323,20 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 - **Tiếp / Quay lại** hoặc phím → ←. Bấm tên công cụ trong bong bóng để nhảy tới công cụ đó. **Mục lục** để chọn phần. **Bỏ qua phần này** khi đã biết.
 - **Esc** hoặc **✕** để nghỉ, lần sau app hỏi học tiếp từ chỗ cũ.
 - Ảnh, chỉnh sửa và thiết lập của bạn không bị đụng tới. Trong lúc học, Live Ingest, FTP và các chế độ tự động tạm tắt; thoát ra app mở lại đúng thư mục, ảnh và tab trước đó.
+
+## Đăng nhập bằng mã thành viên
+
+Ai cũng tải và cài được CES Studio, nhưng cần **mã thành viên** để dùng. Người quản lý cấp mã; gõ hoa hay thường, có gạch hay không đều được.
+
+- Chỉ nhập một lần trên mỗi máy. Sau đó app vào thẳng, kể cả khi không có mạng. Có mạng thì app tự gia hạn, không hỏi gì.
+- Quá số ngày cho phép dùng không mạng (thường là 14) thì app cần nối mạng một lần để vào tiếp.
+- Mỗi mã dùng được trên một số máy. Hết chỗ thì máy mới hiện **chờ duyệt**; cứ để cửa sổ mở, được duyệt là app tự vào.
+- Đổi máy: ở máy cũ vào **Help → Tài khoản... → Đăng xuất khỏi máy này** để trả lại chỗ.
+- Bản Lite trên USB tính chiếc USB là một máy, cắm vào máy tính nào cũng dùng được.
+
+App gửi cho người quản lý: mã thành viên, tên máy, mã máy đã băm, số phiên bản. App không gửi ảnh.
+
+Dành cho người quản lý: cách lập danh sách, cấp và khoá mã ở `tools/quan_ly/HUONG_DAN_CAP_QUYEN.md`.
 
 ## Quy trình làm việc
 
@@ -908,22 +922,20 @@ Action và panel Photoshop chỉ chạy bên trong Photoshop, nên app giao ản
 
 ### Watermark Editor (sửa logo / chữ bản quyền)
 
-Mở từ tab Export → Watermarking → **Sửa...**. Bố cục giống Watermark Editor của Lightroom Classic.
+Mở từ tab Export → Watermarking → **Sửa...**
 
-- **Trên:** ô preset watermark, nút **◀ ▶** để xem trước trên các ảnh đang xuất, và **Watermark Style: Text / Graphic**.
-- **Giữa:** ảnh xem trước có watermark (khung nét đứt quanh watermark). Ô dưới ảnh để gõ chữ, được nhiều dòng, có dấu tiếng Việt.
+- **Kéo thẳng trên ảnh:** nắm logo kéo tới chỗ muốn đặt, kéo ô vuông ở góc để đổi cỡ. Gần giữa ảnh logo tự hút vào giữa, giữ **Alt** để không hút.
+- **Trên:** ô preset watermark, nút **◀ ▶** để xem thử trên các ảnh đang xuất, và **Watermark Style: Text / Graphic** (chữ hay ảnh logo).
+- **Các logo trên ảnh:** một watermark gồm tối đa 8 logo và dòng chữ. **Thêm logo**, **Thêm chữ**, **Nhân đôi**, **Bỏ**. Bấm vào logo nào trên ảnh thì sửa logo đó.
 - **Image Options** (kiểu Graphic): **Choose...** chọn ảnh PNG (nên nền trong suốt) hoặc JPG; nút **Logo CES** dùng logo trong ⚙ Cài đặt.
-- **Text Options** (kiểu Text):
-  - **Font** và **Style** lấy từ các font cài trên máy.
-  - Align Left / Center / Right, **Color**.
-  - **Shadow** (bóng đổ): Opacity, Offset, Radius, Angle.
-- **Watermark Effects:**
-  - **Opacity** (độ mờ).
-  - **Size:** Proportional (theo % bề rộng ảnh) / Fit (vừa khít ảnh) / Fill (phủ kín ảnh).
-  - **Inset** ngang / dọc (khoảng cách tới mép).
-  - **Anchor** 9 điểm (vị trí: góc, cạnh, giữa).
-  - **Rotate** ↶ ↷ (xoay 90°).
-- **Save** đặt tên và lưu watermark. Nó hiện ngay trong danh sách Watermark của tab Export và được nhớ cho lần sau.
+  - **Ảnh dọc:** logo riêng cho ảnh chụp dọc.
+  - **Nền sáng:** logo riêng khi chỗ gắn có nền sáng, ví dụ logo trắng cho nền tối và logo đen cho nền sáng. App tự đo từng ảnh lúc xuất.
+- **Text Options** (kiểu Text): ô dưới ảnh để gõ chữ, được nhiều dòng, có dấu tiếng Việt. Font và Style lấy từ font cài trên máy; căn lề, màu, bóng đổ.
+- **Cỡ:** Proportional (tự chọn) / Fit (vừa khít ảnh) / Fill (phủ kín ảnh). Cỡ tính theo bề rộng, bề cao, **cạnh dài** hoặc **cạnh ngắn**; chọn hai loại sau thì ảnh ngang và ảnh dọc có logo bằng nhau. Đơn vị **%** hoặc **px**; px tính trên ảnh đã đổi cỡ lúc xuất.
+- **Vị trí:** 9 điểm Anchor kèm khoảng cách tới mép, hoặc **Tự do**.
+- **Watermark Effects:** Opacity, **Hoà vào ảnh** (Multiply bỏ nền trắng của logo JPG, Screen bỏ nền đen), **Xoay** góc bất kỳ, xoay 90°.
+- **Lặp kín ảnh:** lặp logo khắp ảnh, chỉnh khoảng hở và hàng so le. Hợp cho ảnh xem trước gửi khách.
+- **Save** đặt tên và lưu watermark. Nó hiện ngay trong danh sách Watermark của tab Export và được nhớ cho lần sau. Watermark đã lưu ở bản cũ vẫn dùng được và ra ảnh y như trước.
 - Watermark có sẵn: **Bản quyền đơn giản (chữ)** "© Ban điều hành Thể thao Nhân văn CES" góc dưới phải; **Logo CES góc dưới phải**.
 - Watermark được gắn **sau khi đổi cỡ và làm nét**, nên luôn đúng tỉ lệ trên ảnh xuất.
 - Ảnh nào đã tắt logo riêng (thao tác nhanh / Quick Develop) thì không bị gắn watermark.

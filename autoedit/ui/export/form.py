@@ -505,13 +505,18 @@ class ExportForm(QWidget):
         m, cur = self.main, self._wm_key
         samples = [i.path for i in (m.selected_items() or m.model.items)[:200]]
         d = WatermarkEditor(wm.from_logo_cfg(m.cfg["logo"]) if cur == "auto" else None, None if cur == "auto" else cur,
-                            m.cfg.get("watermarks") or {}, samples, m.logo_path(), self.window())
+                            m.cfg.get("watermarks") or {}, samples, m.logo_path(), self.window(), self._out_width)
         saved = d.exec() and d.saved_name
         m.cfg["watermarks"] = d.user_wms                  # lưu, sửa hoặc xoá trong Editor
         self._fill_wm(d.saved_name if saved else cur if cur in d.user_wms or cur == "auto" or cur in wm.BUILTIN else "auto")
         if saved:
             self.k_wm.setChecked(True)
         self._update()
+
+    def _out_width(self, path):
+        """Bề rộng (px) của ảnh khi xuất theo Image Sizing đang chọn, chưa tính crop."""
+        w, h = exporter.photo_info(path)[3:]
+        return w and w * exporter.output_scale(w, h, None, exporter.settings(self.value()))
 
     # ======================================================== chọn file / thư mục
     def _choose_app(self):

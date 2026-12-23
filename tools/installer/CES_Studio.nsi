@@ -319,6 +319,7 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   ${If} $KeepData == 0
     Delete "$INSTDIR\config.json"
+    Delete "$INSTDIR\dang_nhap.json"
     Delete "$INSTDIR\splash_logo.png"
     RMDir /r "$INSTDIR\presets"
     RMDir /r "$INSTDIR\logo"

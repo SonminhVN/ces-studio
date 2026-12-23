@@ -254,7 +254,13 @@ def run():
     sp.glide("Đang đánh thức các mô hình AI…", 0.6, lambda: not models.is_alive() or not pf["splash"])
     sp.step("Đang dựng không gian làm việc…", 0.66)
     mw.dark_palette(app)
+    from autoedit.ui import login
+    acc = None if os.environ.get("APD_SMOKE_TEST") else login.allowed()       # chạy thử bản đóng gói: tự thoát ngay, không cần mã
+    if acc is False:
+        return 0
     w = mw.MainWindow()
+    if acc:
+        w.setup_access(acc)
     w.setWindowIcon(app_icon())
     w.cfg["app"]["quotes_seen"] = sp.quotes_seen
     w.save_cfg()
@@ -288,6 +294,20 @@ def again():
         subprocess.Popen([sys.executable, *me, *sys.argv[1:]], env=env, close_fds=True)
 
 
+def _ask_server():
+    """Máy chủ cấp quyền có trả lời đúng cho bản đóng gói này không. Hỏi bằng mã không thể có thật (mã thật không có chữ O), không ghi gì."""
+    from autoedit.library import access
+    if not access.needed():
+        return "bản này không đòi mã"
+    try:
+        access.Access().login("KHONG-CO")
+    except access.Refused as e:
+        if e.kind == "sai":
+            return "máy chủ trả lời đúng"
+        raise
+    raise RuntimeError("máy chủ cấp quyền cho qua một mã không có thật")
+
+
 def _smoke(w, out):
     """Kiểm tra bản đóng gói: mở đủ các tab, chạy AI khử nhiễu ở tiến trình riêng như lúc dùng thật rồi thoát.
     out: file ghi kết quả (app cửa sổ trên Windows không có màn hình dòng lệnh để in)."""
@@ -297,6 +317,7 @@ def _smoke(w, out):
     try:
         from autoedit.ai import faceai, people, segment
         from autoedit.engine import ai_scene, native, raw, smartdn
+        from autoedit.library import access
         for k in tabs.SHOWN:
             w.go(k)
             w.repaint()
@@ -307,9 +328,10 @@ def _smoke(w, out):
         nets = {"mặt": faceai._detector(), "mắt": all(faceai._nets()), "người": people._get_net(), "tách người": LITE or segment._get_net(),
                 "cảnh": ai_scene._net, "phần Rust": native.LIB, "ảnh RAW": raw.available()}
         bad = [k for k, n in nets.items() if n is None or n is False]
-        good = not bad
+        good = not bad and access.device()[0].startswith("m")
+        server = _ask_server()
         face = f"CPU {cpu:.0f} ms, GPU " + (f"{gpu:.0f} ms" if gpu else "không có")
-        text = f"SMOKE {'OK' if good else 'LOI'} tab: {len(tabs.SHOWN)}, Smart Denoise: {dev}, dò mặt: {face}, mô hình lỗi: {bad or 'không'}"
+        text = f"SMOKE {'OK' if good else 'LOI'} tab: {len(tabs.SHOWN)}, Smart Denoise: {dev}, dò mặt: {face}, mô hình lỗi: {bad or 'không'}, quyền: {server}"
     except Exception:   # noqa: BLE001
         good, text = False, "SMOKE LOI\n" + traceback.format_exc()
     print(text, flush=True)

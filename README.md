@@ -15,6 +15,8 @@ Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao tron
 
 Cần Windows 10 hoặc 11, 64 bit, RAM từ 4 GB (nên có 8 GB trở lên). File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**. Cài đè bản mới lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
 
+Từ bản 1.7.0, mở app lần đầu cần nhập **mã thành viên** do người quản lý cấp.
+
 Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling để học trên ảnh demo. Rê chuột lên một công cụ rồi để yên để xem nó làm gì.
 
 ## Tính năng
@@ -58,7 +60,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 
 - JPEG, WebP, AVIF, PNG, TIFF 8 / 16 bit; sRGB, Adobe RGB, Display P3; giới hạn dung lượng; mẫu đặt tên.
 - Xem trước đúng file sẽ xuất, xuất nhiều preset một lượt.
-- **Watermark Editor**: logo và chữ bản quyền. Gửi thẳng **FTP / FTPS**, đứt mạng thì tự gửi lại.
+- **Watermark Editor**: kéo thả nhiều logo và chữ trên ảnh, xoay, lặp kín ảnh, logo riêng cho ảnh dọc và nền sáng. Gửi thẳng **FTP / FTPS**, đứt mạng thì tự gửi lại.
 
 ### Ảnh RAW
 

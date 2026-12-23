@@ -287,7 +287,7 @@ def _export_image(job, side=None):
     if view == 1:
         out = exporter.output_sharpen(out, es, own=True)
     if job.get("watermark"):            # watermark từ Watermark Editor (gắn trên ảnh đã đúng cỡ xuất, như LrC)
-        out, _box = watermark.apply(out, job["watermark"], job.get("logo_path"), own=True)
+        out, _box = watermark.apply(out, watermark.scaled(job["watermark"], view), job.get("logo_path"), own=True)
     return out, exif, icc, es, size
 
 

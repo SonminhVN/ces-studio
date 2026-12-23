@@ -36,6 +36,7 @@ from autoedit.ui.culling.photo_ops import PhotoOpsMixin
 from autoedit.ui.develop.tether import TetherMixin
 from autoedit.ui.edited_thumbs import EditedThumbs
 from autoedit.ui.folder_io import FolderMixin
+from autoedit.ui.login import AccountMixin
 from autoedit.ui.main_color import ColorMixin
 from autoedit.ui.main_gpu import GpuMixin
 from autoedit.ui.main_help import HelpMixin
@@ -71,7 +72,8 @@ def save_config(cfg):
 # ================================================================== cửa sổ chính
 
 class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, LiveMixin, GpuMixin, HelpMixin, JobsMixin, PhotoOpsMixin,
-                 FolderMixin, IngestMixin, FtpInMixin, CamFtpMixin, FileOpsMixin, CollectMixin, TetherMixin, PrefsMixin, QMainWindow):
+                 FolderMixin, IngestMixin, FtpInMixin, CamFtpMixin, FileOpsMixin, CollectMixin, TetherMixin, PrefsMixin, AccountMixin,
+                 QMainWindow):
     APP_TITLE = APP_NAME
 
     def __init__(self):

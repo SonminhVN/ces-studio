@@ -6,6 +6,7 @@ from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QToolButton
 
 from autoedit import APP_NAME
+from autoedit.library import access
 from autoedit.library.catalog import COLOR_NAMES
 from autoedit.ui import tabs
 from autoedit.ui.develop.menus import DevMenus
@@ -149,6 +150,8 @@ class MenusMixin:
         m.addSeparator()
         m.addAction(A["help"])
         item(m, "Phím tắt", self.show_keys)
+        if access.needed():
+            item(m, "Tài khoản...", self.show_account)
         item(m, f"Giới thiệu {APP_NAME}...", self.show_about)
 
     def _shortcuts(self, host=None):

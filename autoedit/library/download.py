@@ -32,10 +32,14 @@ def why(e):
     return str(e)
 
 
+def opener():
+    return urllib.request.build_opener(_SafeRedirect)
+
+
 def fetch(url, dest, progress=None, stop=lambda: False, timeout=30, limit=LIMIT):
     """Tải url vào file dest -> True, hoặc False nếu bị huỷ. progress(đã tải, tổng hoặc 0)."""
     check(url)
-    op = urllib.request.build_opener(_SafeRedirect)
+    op = opener()
     part, ok = dest + ".part", False
     try:
         with op.open(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=timeout) as r, open(part, "wb") as f:
@@ -61,4 +65,4 @@ def fetch(url, dest, progress=None, stop=lambda: False, timeout=30, limit=LIMIT)
             os.remove(part)
 
 
-__all__ = ["fetch", "why", "check"]
+__all__ = ["fetch", "why", "check", "opener"]

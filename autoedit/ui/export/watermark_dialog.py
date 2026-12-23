@@ -1,24 +1,25 @@
 """Watermark Editor kiểu Lightroom Classic (mở từ tab Export → Watermarking → "Sửa...").
 
 Trên: preset watermark · ◀ ▶ đổi ảnh xem trước · Watermark Style (Text / Graphic).
-Giữa: ảnh xem trước có watermark (khung nét đứt quanh watermark). Dưới: ô nhập chữ (kiểu Text).
-Phải: Image Options · Text Options (font, kiểu, căn lề, màu, bóng đổ) · Watermark Effects (opacity, size,
-inset, anchor 9 điểm, xoay). Save / Cancel. Dựng bằng engine/watermark.py — đúng như khi xuất file.
+Giữa: ảnh xem thử (watermark_stage.py), kéo logo để đặt chỗ và đổi cỡ. Dưới: ô nhập chữ (kiểu Text).
+Phải: các logo trên ảnh · ảnh logo · chữ · cỡ · vị trí · hiệu ứng · lặp kín ảnh. Save / Cancel.
+Dựng bằng engine/watermark.py, đúng như khi xuất file. Các ô nhập luôn thuộc về logo đang chọn (self.marks[self.mi]).
 """
 from __future__ import annotations
 
 import os
 
 import numpy as np
-from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor, QPixmap
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout,
                                QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
-                               QRadioButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget)
+                               QRadioButton, QScrollArea, QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
 from autoedit.engine import core, watermark as wm
-from autoedit.ui.export.form import SECTION_CSS, Section
 from autoedit.ui.common.widgets import rgb_to_qimage
+from autoedit.ui.export.form import SECTION_CSS, Section
+from autoedit.ui.export.watermark_stage import Stage
 
 CSS = SECTION_CSS + """
 QDialog#wmDlg { background:#2b2b2b; }
@@ -26,7 +27,6 @@ QLabel { color:#cfcfcf; }
 QLabel#muted { color:#8a8a8a; }
 QCheckBox { color:#d6d6d6; }
 QScrollArea { border:none; background:#2b2b2b; }
-QLabel#preview { background:#1e1e1e; border:1px solid #3e3e3e; }
 QPlainTextEdit { background:#1f1f1f; color:#e8e8e8; border:1px solid #444; }
 QRadioButton { color:#d6d6d6; }
 """
@@ -36,21 +36,59 @@ ANCHOR_TIPS = {"tl": "Trên trái", "tc": "Trên giữa", "tr": "Trên phải", 
                "mr": "Giữa phải", "bl": "Dưới trái", "bc": "Dưới giữa", "br": "Dưới phải"}
 
 
-def _slider(lo, hi, suffix=""):
-    sl = QSlider(Qt.Horizontal)
-    sl.setRange(lo, hi)
-    sp = QSpinBox()
-    sp.setRange(lo, hi)
-    sp.setFixedWidth(64)
-    if suffix:
-        sp.setSuffix(suffix)
-    sl.valueChanged.connect(sp.setValue)
-    sp.valueChanged.connect(sl.setValue)
-    return sl, sp
+MAX_MARKS = 8
+SIDES = [("width", "Bề rộng ảnh"), ("height", "Bề cao ảnh"), ("long", "Cạnh dài"), ("short", "Cạnh ngắn")]
+UNITS = [("%", "%"), ("px", "px")]
+
+
+class Num:
+    """Thanh kéo đi cùng ô số. dec: số chữ số lẻ."""
+
+    def __init__(self, lo, hi, suffix="", dec=0, on=None):
+        self.sl, self.sp = QSlider(Qt.Horizontal), QDoubleSpinBox()
+        self.sp.setFixedWidth(82)
+        self.span(lo, hi, suffix, dec)
+        self.sl.valueChanged.connect(self._slid)
+        self.sp.valueChanged.connect(self._typed)
+        if on:
+            self.sp.valueChanged.connect(on)
+
+    def span(self, lo, hi, suffix="", dec=0):
+        for w in (self.sl, self.sp):
+            w.blockSignals(True)
+        self.dec, self.k = dec, 10 ** dec
+        self.sp.setDecimals(dec)
+        self.sp.setRange(lo, hi)
+        self.sp.setSuffix(suffix)
+        self.sl.setRange(int(lo * self.k), int(hi * self.k))
+        for w in (self.sl, self.sp):
+            w.blockSignals(False)
+
+    def _slid(self, v):
+        if round(self.sp.value() * self.k) != v:
+            self.sp.setValue(v / self.k)
+
+    def _typed(self, v):
+        self.sl.setValue(round(v * self.k))
+
+    def value(self):
+        return round(self.sp.value(), self.dec) if self.dec else int(round(self.sp.value()))
+
+    def setValue(self, v):
+        self.sp.setValue(v)
+
+    def setEnabled(self, on):
+        self.sl.setEnabled(on)
+        self.sp.setEnabled(on)
+
+
+def _pick(box, key):
+    box.setCurrentIndex(max(0, box.findData(key)))
 
 
 class WatermarkEditor(QDialog):
-    def __init__(self, spec=None, name=None, user_wms=None, samples=None, logo_path=None, parent=None):
+    def __init__(self, spec=None, name=None, user_wms=None, samples=None, logo_path=None, parent=None, out_width=None):
+        """out_width(đường dẫn): bề rộng ảnh sẽ xuất (px), để cỡ tính bằng px hiện đúng tỉ lệ trên ảnh xem thử."""
         super().__init__(parent)
         self.setObjectName("wmDlg")
         self.setStyleSheet(CSS)
@@ -61,11 +99,13 @@ class WatermarkEditor(QDialog):
         self.si = 0
         self.logo_path = logo_path
         self.saved_name = None
-        self._img_cache = {}
+        self.out_width = out_width
+        self.marks, self.mi = [wm.spec_of({})], 0
+        self._img_cache, self._wide = {}, {}
         self._loading = False
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
-        self.timer.setInterval(60)
+        self.timer.setInterval(15)
         self.timer.timeout.connect(self._render)
 
         outer = QVBoxLayout(self)
@@ -121,11 +161,11 @@ class WatermarkEditor(QDialog):
     def _ui_preview(self, body):
         """Ảnh xem thử và ô gõ chữ."""
         mid = QVBoxLayout()
-        self.preview = QLabel()
-        self.preview.setObjectName("preview")
-        self.preview.setAlignment(Qt.AlignCenter)
-        self.preview.setMinimumSize(640, 420)
-        self.preview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.preview = Stage()
+        self.preview.picked.connect(self._pick_mark)
+        self.preview.grabbed.connect(self._grab)
+        self.preview.moved.connect(self._drag_to)
+        self.preview.resized.connect(self._drag_size)
         mid.addWidget(self.preview, 1)
         self.e_text = QPlainTextEdit()
         self.e_text.setPlaceholderText("Nội dung watermark chữ (nhiều dòng được), vd: © CES 2026")
@@ -135,19 +175,20 @@ class WatermarkEditor(QDialog):
         body.addLayout(mid, 1)
 
     def _ui_options(self, body):
-        """Cột tuỳ chọn: ảnh logo, chữ, hiệu ứng."""
+        """Cột tuỳ chọn của logo đang chọn."""
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 4, 0)
         rv.setSpacing(0)
-        self._build_image(rv)
-        self._build_text(rv)
-        self._build_effects(rv)
+        for build in (self._build_marks, self._build_image, self._build_text, self._build_size, self._build_place, self._build_effects,
+                      self._build_tile):
+            build(rv)
         rv.addStretch(1)
         sc = QScrollArea()
         sc.setWidgetResizable(True)
         sc.setWidget(right)
-        sc.setFixedWidth(380)
+        sc.setFixedWidth(430)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         body.addWidget(sc)
 
     def _ui_bottom(self, outer):
@@ -167,20 +208,39 @@ class WatermarkEditor(QDialog):
         outer.addLayout(bottom)
 
     # ================================================== các mục bên phải
+    def _button(self, text, tip, fn):
+        b = QPushButton(text)
+        b.setAutoDefault(False)
+        b.setToolTip(tip)
+        b.clicked.connect(lambda _c=False: fn())
+        return b
+
+    def _build_marks(self, rv):
+        s = Section("Các logo trên ảnh")
+        self.c_mark = QComboBox()
+        self.c_mark.setToolTip("Logo đang sửa. Bấm thẳng vào logo trên ảnh cũng chọn được")
+        self.c_mark.activated.connect(self._pick_mark)
+        self.c_mark.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.b_drop = self._button("Bỏ", "Bỏ logo đang sửa", self._drop)
+        s.row("Đang sửa:", self.c_mark, self.b_drop).setStretch(0, 1)
+        self.b_add = self._button("Thêm logo", "Gắn thêm một logo nữa lên ảnh", lambda: self._add({"style": "graphic", "anchor": "br"}))
+        self.b_addt = self._button("Thêm chữ", "Gắn thêm một dòng chữ", lambda: self._add({"style": "text", "anchor": "bl", "size": 18}))
+        self.b_dup = self._button("Nhân đôi", "Thêm một bản giống hệt logo đang sửa", lambda: self._add(self.mark(), 4))
+        s.row(None, self.b_add, self.b_addt, self.b_dup, stretch_last=False)
+        rv.addWidget(s)
+
     def _build_image(self, rv):
         s = self.sec_image = Section("Image Options — Ảnh logo")
-        self.l_img = QLabel()
-        self.l_img.setWordWrap(True)
-        self.l_img.setObjectName("muted")
-        b = QPushButton("Choose...")
-        b.setToolTip("Chọn ảnh PNG (nên có nền trong suốt) hoặc JPG")
-        b.clicked.connect(self._choose_image)
-        b2 = QPushButton("Logo CES")
-        b2.setToolTip("Dùng logo CES trong Cài đặt")
-        b2.clicked.connect(lambda: self._set_image("@logo"))
-        s.row(None, self.l_img)
-        s.row(None, b, b2, stretch_last=False)
-        self._image = "@logo"
+        self._images, self.l_images = {"image": "@logo", "image_tall": "", "image_bright": ""}, {}
+        for key, label, tip in (("image", "Logo:", "Ảnh PNG (nên có nền trong suốt) hoặc JPG"),
+                                ("image_tall", "Ảnh dọc:", "Logo riêng cho ảnh chụp dọc. Để trống thì dùng logo chính"),
+                                ("image_bright", "Nền sáng:", "Logo riêng khi chỗ gắn có nền sáng, ví dụ logo màu tối. Để trống thì dùng logo chính")):
+            lab = self.l_images[key] = QLabel()
+            lab.setObjectName("muted")
+            lab.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            other = self._button("Logo CES", "Dùng logo CES trong Cài đặt", lambda: self._set_image("@logo")) if key == "image" else \
+                self._button("Bỏ", "Dùng lại logo chính", lambda key=key: self._set_image("", key))
+            s.row(label, lab, self._button("Choose...", tip, lambda key=key: self._choose_image(key)), other).setStretch(0, 1)
         rv.addWidget(s)
 
     def _build_text(self, rv):
@@ -213,38 +273,35 @@ class WatermarkEditor(QDialog):
         self.sh = {}
         for key, label, lo, hi, suf in (("shadow_opacity", "Opacity:", 0, 100, ""), ("shadow_offset", "Offset:", 0, 100, ""),
                                         ("shadow_radius", "Radius:", 0, 100, ""), ("shadow_angle", "Angle:", -180, 180, "°")):
-            sl, sp = _slider(lo, hi, suf)
-            sp.valueChanged.connect(self._changed)
-            s.row(label, sl, sp)
-            self.sh[key] = sp
+            n = self.sh[key] = Num(lo, hi, suf, on=self._changed)
+            s.row(label, n.sl, n.sp)
         rv.addWidget(s)
 
-    def _build_effects(self, rv):
-        s = Section("Watermark Effects — Hiệu ứng")
-        sl, self.s_opacity = _slider(0, 100)
-        self.s_opacity.valueChanged.connect(self._changed)
-        s.row("Opacity:", sl, self.s_opacity)
+    def _build_size(self, rv):
+        s = Section("Cỡ")
         self.g_size = QButtonGroup(self)
-        self.r_prop = QRadioButton("Proportional (theo % bề rộng ảnh)")
-        self.r_fit = QRadioButton("Fit (vừa khít ảnh)")
-        self.r_fill = QRadioButton("Fill (phủ kín ảnh)")
+        self.r_prop, self.r_fit, self.r_fill = QRadioButton("Proportional (tự chọn)"), QRadioButton("Fit (vừa khít ảnh)"), QRadioButton("Fill (phủ kín ảnh)")
         for r, k in ((self.r_prop, "proportional"), (self.r_fit, "fit"), (self.r_fill, "fill")):
             r.setProperty("key", k)
             self.g_size.addButton(r)
             r.toggled.connect(self._changed)
         s.row("Size:", self.r_prop)
-        sl, self.s_size = _slider(1, 100, " %")
-        self.s_size.valueChanged.connect(self._changed)
-        s.row("", sl, self.s_size)
+        self.s_size = Num(1, 100, " %", 1, self._changed)
+        s.row("", self.s_size.sl, self.s_size.sp)
+        self.c_by, self.c_unit = QComboBox(), QComboBox()
+        for box, items, tip in ((self.c_by, SIDES, "Cỡ logo tính theo cạnh nào. Cạnh dài / Cạnh ngắn: ảnh ngang và ảnh dọc có logo bằng nhau"),
+                                (self.c_unit, UNITS, "px: cỡ cố định trên ảnh đã đổi cỡ lúc xuất, ảnh to nhỏ gì logo vẫn bằng đó")):
+            for k, t in items:
+                box.addItem(t, k)
+            box.setToolTip(tip)
+            box.activated.connect(self._reunit)
+        s.row("Theo:", self.c_by, self.c_unit, stretch_last=False)
         s.row("", self.r_fit)
         s.row("", self.r_fill)
-        s.row(None, QLabel("Inset (khoảng cách tới mép ảnh)"))
-        sl, self.s_ih = _slider(0, 50, " %")
-        self.s_ih.valueChanged.connect(self._changed)
-        s.row("Horizontal:", sl, self.s_ih)
-        sl, self.s_iv = _slider(0, 50, " %")
-        self.s_iv.valueChanged.connect(self._changed)
-        s.row("Vertical:", sl, self.s_iv)
+        rv.addWidget(s)
+
+    def _build_place(self, rv):
+        s = Section("Vị trí")
         grid = QGridLayout()
         grid.setSpacing(4)
         self.g_anchor = QButtonGroup(self)
@@ -257,16 +314,48 @@ class WatermarkEditor(QDialog):
             grid.addWidget(r, i // 3, i % 3)
         aw = QWidget()
         aw.setLayout(grid)
-        b_l = QPushButton("↶")
-        b_l.setToolTip("Xoay 90° ngược chiều kim đồng hồ")
-        b_r = QPushButton("↷")
-        b_r.setToolTip("Xoay 90° theo chiều kim đồng hồ")
-        for b, d in ((b_l, -90), (b_r, 90)):
-            b.setFixedWidth(36)
-            b.clicked.connect(lambda _c=False, d=d: self._rotate(d))
+        self.r_free = QRadioButton("Tự do")
+        self.r_free.setProperty("key", "free")
+        self.r_free.setToolTip("Đặt vào chỗ bất kỳ. Kéo logo trên ảnh là tự chuyển sang kiểu này")
+        self.g_anchor.addButton(self.r_free)
+        self.r_free.toggled.connect(self._changed)
+        s.row("Anchor:", aw, self.r_free, stretch_last=False)
+        self.s_ih, self.s_iv = Num(0, 50, " %", 1, self._changed), Num(0, 50, " %", 1, self._changed)
+        self.s_x, self.s_y = Num(0, 100, " %", 1, self._changed), Num(0, 100, " %", 1, self._changed)
+        for t, n in (("Cách ngang:", self.s_ih), ("Cách dọc:", self.s_iv), ("Tâm ngang:", self.s_x), ("Tâm dọc:", self.s_y)):
+            s.row(t, n.sl, n.sp)
+        rv.addWidget(s)
+
+    def _build_effects(self, rv):
+        s = Section("Watermark Effects — Hiệu ứng")
+        self.s_opacity = Num(0, 100, " %", on=self._changed)
+        s.row("Opacity:", self.s_opacity.sl, self.s_opacity.sp)
+        self.c_blend = QComboBox()
+        for k, (t, _f) in wm.BLENDS.items():
+            self.c_blend.addItem(t, k)
+        self.c_blend.setToolTip("Cách logo hoà vào ảnh. Multiply bỏ nền trắng của logo JPG, Screen bỏ nền đen")
+        self.c_blend.currentIndexChanged.connect(self._changed)
+        s.row("Hoà vào ảnh:", self.c_blend)
+        self.s_angle = Num(-180, 180, "°", 1, self._changed)
+        s.row("Xoay:", self.s_angle.sl, self.s_angle.sp)
         self._rot = 0
         self.l_rot = QLabel("0°")
-        s.row("Anchor:", aw, QLabel("   Rotate:"), b_l, b_r, self.l_rot, stretch_last=False)
+        s.row("Xoay 90°:", self._button("↶", "Xoay 90° ngược chiều kim đồng hồ", lambda: self._rotate(-90)),
+              self._button("↷", "Xoay 90° theo chiều kim đồng hồ", lambda: self._rotate(90)), self.l_rot, stretch_last=False)
+        rv.addWidget(s)
+
+    def _build_tile(self, rv):
+        s = Section("Lặp kín ảnh")
+        self.k_tile = QCheckBox("Lặp logo này khắp ảnh")
+        self.k_tile.setToolTip("Dùng cho ảnh xem trước gửi khách: khó cắt bỏ logo")
+        self.k_shift = QCheckBox("Hàng so le")
+        for k in (self.k_tile, self.k_shift):
+            k.toggled.connect(self._changed)
+        s.row("", self.k_tile)
+        self.s_gap = Num(0, 400, " %", on=self._changed)
+        self.s_gap.sp.setToolTip("Khoảng hở giữa hai logo, tính theo cỡ logo")
+        s.row("Khoảng hở:", self.s_gap.sl, self.s_gap.sp)
+        s.row("", self.k_shift)
         rv.addWidget(s)
 
     # ================================================== font
@@ -299,57 +388,179 @@ class WatermarkEditor(QDialog):
 
     # ================================================== nạp / đọc
     def load(self, spec):
-        self._loading = True
+        """Nạp cả bộ watermark, chọn cái đầu tiên."""
         s = wm.spec_of(spec)
+        self.marks = [{**wm.spec_of(m), "more": []} for m in (s, *s["more"])]
+        self.mi = 0
+        self._show_mark()
+
+    def _show_mark(self):
+        """Đưa logo đang chọn lên các ô nhập."""
+        self._loading = True
+        s = self.marks[self.mi]
         (self.r_text if s["style"] == "text" else self.r_graphic).setChecked(True)
-        self._set_image(s["image"], refresh=False)
+        for k in self._images:
+            self._set_image(s[k], k, refresh=False)
         self.e_text.setPlainText(s["text"])
         self._fill_fonts(s["font"])
         self._fill_styles(s["font_style"])
-        for b in self.g_align.buttons():
-            b.setChecked(b.property("key") == s["align"])
         self._set_color(s["color"])
         self.k_shadow.setChecked(bool(s["shadow_on"]))
-        for k, sp in self.sh.items():
-            sp.setValue(int(s[k]))
-        self.s_opacity.setValue(int(s["opacity"]))
-        for b in self.g_size.buttons():
-            b.setChecked(b.property("key") == s["size_mode"])
-        self.s_size.setValue(int(round(s["size"])))
-        self.s_ih.setValue(int(round(s["inset_h"])))
-        self.s_iv.setValue(int(round(s["inset_v"])))
-        for b in self.g_anchor.buttons():
-            b.setChecked(b.property("key") == s["anchor"])
+        for group, key in ((self.g_align, "align"), (self.g_size, "size_mode"), (self.g_anchor, "anchor")):
+            for b in group.buttons():
+                b.setChecked(b.property("key") == s[key])
+        for box, key in ((self.c_by, "size_by"), (self.c_unit, "unit"), (self.c_blend, "blend")):
+            _pick(box, s[key])
+        self._spans()
+        for n, key in (*((n, k) for k, n in self.sh.items()), (self.s_opacity, "opacity"), (self.s_size, "size"), (self.s_ih, "inset_h"),
+                       (self.s_iv, "inset_v"), (self.s_x, "pos_x"), (self.s_y, "pos_y"), (self.s_angle, "angle"), (self.s_gap, "tile_gap")):
+            n.setValue(s[key])
+        self.k_tile.setChecked(bool(s["tile"]))
+        self.k_shift.setChecked(bool(s["tile_shift"]))
         self._rot = int(s["rotate"]) % 360
         self._loading = False
         self._changed()
 
-    def spec(self):
-        b = self.g_align.checkedButton()
-        z = self.g_size.checkedButton()
-        a = self.g_anchor.checkedButton()
+    def _spans(self):
+        """Khoảng của các thanh cỡ, khoảng cách theo đơn vị đang chọn."""
+        px = self.c_unit.currentData() == "px"
+        self.s_size.span(*((8, 6000, " px") if px else (1, 100, " %", 1)))
+        for n in (self.s_ih, self.s_iv):
+            n.span(*((0, 2000, " px") if px else (0, 50, " %", 1)))
+
+    def mark(self):
+        """Logo đang sửa, đọc từ các ô nhập."""
+        key = lambda g, d: g.checkedButton().property("key") if g.checkedButton() else d       # noqa: E731
         return wm.spec_of({
-            "style": "text" if self.r_text.isChecked() else "graphic",
-            "image": self._image, "text": self.e_text.toPlainText(),
-            "font": self.c_font.currentData() or "", "font_style": self.c_style.currentData() or "Regular",
-            "align": b.property("key") if b else "center", "color": self._color,
-            "shadow_on": self.k_shadow.isChecked(), **{k: sp.value() for k, sp in self.sh.items()},
-            "opacity": self.s_opacity.value(), "size_mode": z.property("key") if z else "proportional",
-            "size": self.s_size.value(), "inset_h": self.s_ih.value(), "inset_v": self.s_iv.value(),
-            "anchor": a.property("key") if a else "tc", "rotate": self._rot})
+            "style": "text" if self.r_text.isChecked() else "graphic", **self._images,
+            "text": self.e_text.toPlainText(), "font": self.c_font.currentData() or "", "font_style": self.c_style.currentData() or "Regular",
+            "align": key(self.g_align, "center"), "color": self._color,
+            "shadow_on": self.k_shadow.isChecked(), **{k: n.value() for k, n in self.sh.items()},
+            "opacity": self.s_opacity.value(), "blend": self.c_blend.currentData(), "size_mode": key(self.g_size, "proportional"),
+            "size": self.s_size.value(), "size_by": self.c_by.currentData(), "unit": self.c_unit.currentData(),
+            "inset_h": self.s_ih.value(), "inset_v": self.s_iv.value(), "anchor": key(self.g_anchor, "tc"),
+            "pos_x": self.s_x.value(), "pos_y": self.s_y.value(), "rotate": self._rot, "angle": self.s_angle.value(),
+            "tile": self.k_tile.isChecked(), "tile_gap": self.s_gap.value(), "tile_shift": self.k_shift.isChecked()})
+
+    def spec(self):
+        """Cả bộ watermark, để lưu và để xuất."""
+        return {**self.marks[0], "more": [dict(m) for m in self.marks[1:]]}
+
+    # ================================================== nhiều logo
+    def _pick_mark(self, i):
+        if i != self.mi and 0 <= i < len(self.marks):
+            self.mi = i
+            self._show_mark()
+
+    def _add(self, spec, shift=0):
+        """Thêm một logo. shift: dời đi vài % để bản nhân đôi không nằm chồng lên bản gốc."""
+        m = {**wm.spec_of(spec), "more": []}
+        if shift:
+            self._render()                             # khung trên ảnh có thể là của lần dựng trước
+        if shift and self.preview.boxes[self.mi]:
+            x, y, w, h = self.preview.boxes[self.mi]
+            m.update(anchor="free", pos_x=round(min(100, max(0, (x + w / 2) * 100 + shift)), 1), pos_y=round(min(100, max(0, (y + h / 2) * 100 + shift)), 1))
+        self.marks.append(m)
+        self.mi = len(self.marks) - 1
+        self._show_mark()
+
+    def _drop(self):
+        self.marks.pop(self.mi)
+        self.mi = max(0, self.mi - 1)
+        self._show_mark()
+
+    def _list_marks(self):
+        self.c_mark.blockSignals(True)
+        self.c_mark.clear()
+        for i, m in enumerate(self.marks):
+            name = "Chữ: " + (" ".join(m["text"].split()) or "(trống)")[:28] if m["style"] == "text" else self._image_name(m["image"])
+            self.c_mark.addItem(f"{i + 1}. {name}")
+        self.c_mark.setCurrentIndex(self.mi)
+        self.c_mark.blockSignals(False)
+        self.c_mark.setToolTip(self.c_mark.currentText() + "\nBấm thẳng vào logo trên ảnh cũng chọn được")
+        for b in (self.b_add, self.b_addt, self.b_dup):
+            b.setEnabled(len(self.marks) < MAX_MARKS)
+        self.b_drop.setEnabled(len(self.marks) > 1)
+
+    # ================================================== kéo trên ảnh
+    def _grab(self):
+        """Bắt đầu kéo. Fit, Fill không có cỡ riêng, nên đổi góc thì tính từ cỡ đang thấy."""
+        self._size0 = self._seen_size() if not self.r_prop.isChecked() else self.s_size.value()
+
+    def _seen_size(self):
+        """Cỡ đang thấy trên ảnh, theo cạnh và đơn vị đang chọn."""
+        b, (w, h) = self.preview.boxes[self.mi], self._out_size()
+        by = self.c_by.currentData()
+        px = b[3] * h if by == "height" else b[2] * w
+        return px if self.c_unit.currentData() == "px" else px / self._side(by, w, h) * 100
+
+    def _drag_to(self, x, y):
+        self._loading = True
+        self.r_free.setChecked(True)
+        self.s_x.setValue(x)
+        self.s_y.setValue(y)
+        self._loading = False
+        self._changed()
+
+    def _drag_size(self, ratio):
+        self._loading = True
+        self.r_prop.setChecked(True)
+        self.s_size.setValue(self._size0 * ratio)
+        self._loading = False
+        self._changed()
+
+    # ================================================== đơn vị
+    @staticmethod
+    def _side(by, w, h):
+        return {"height": h, "long": max(w, h), "short": min(w, h)}.get(by, w)
+
+    def _out_size(self):
+        """Cỡ (px) của ảnh đang xem khi xuất ra."""
+        h, w = self._sample_rgb().shape[:2]
+        p = self.samples[self.si] if self.samples else None
+        if p and p not in self._wide and self.out_width:
+            self._wide[p] = self.out_width(p)
+        k = (self._wide.get(p) or w) / w
+        return w * k, h * k
+
+    def _reunit(self, _i=0):
+        """Đổi đơn vị hoặc cạnh: đổi số theo để logo trên ảnh không nhảy cỡ."""
+        old, (w, h) = self.marks[self.mi], self._out_size()
+        by, unit = self.c_by.currentData(), self.c_unit.currentData()
+        size, ih, iv = old["size"], old["inset_h"], old["inset_v"]
+        if old["unit"] != "px":
+            size, ih, iv = size / 100 * self._side(old["size_by"], w, h), ih / 100 * w, iv / 100 * h
+        mk = wm.build_mark(old, self.logo_path)
+        if mk is not None and (old["size_by"] == "height") != (by == "height"):
+            size *= mk.shape[0] / mk.shape[1] if by == "height" else mk.shape[1] / mk.shape[0]
+        if unit != "px":
+            size, ih, iv = size / self._side(by, w, h) * 100, ih / w * 100, iv / h * 100
+        self._loading = True
+        self._spans()
+        for n, v in ((self.s_size, size), (self.s_ih, ih), (self.s_iv, iv)):
+            n.setValue(v)
+        self._loading = False
+        self._changed()
 
     # ================================================== thao tác
     def _changed(self, *_a):
         if self._loading:
             return
+        self.marks[self.mi] = self.mark()
+        self._list_marks()
         text = self.r_text.isChecked()
-        self.sec_text.setEnabled(text)
-        self.e_text.setEnabled(text)
-        self.sec_image.setEnabled(not text)
+        self.sec_text.setVisible(text)
+        self.e_text.setVisible(text)
+        self.sec_image.setVisible(not text)
         shadow = self.k_shadow.isChecked()
         for sp in self.sh.values():
             sp.setEnabled(shadow)
-        self.s_size.setEnabled(self.r_prop.isChecked())
+        for w in (self.s_size, self.c_by):
+            w.setEnabled(self.r_prop.isChecked())
+        free = self.r_free.isChecked()
+        for n, on in ((self.s_ih, not free), (self.s_iv, not free), (self.s_x, free), (self.s_y, free), (self.s_gap, self.k_tile.isChecked()),
+                      (self.k_shift, self.k_tile.isChecked())):
+            n.setEnabled(on)
         self.l_rot.setText(f"{self._rot}°")
         if self.c_preset.currentData() != CUSTOM and not self._is_saved_spec():
             self.c_preset.setCurrentIndex(0)          # đã sửa -> "Tuỳ chỉnh" (như LrC: Custom)
@@ -364,19 +575,23 @@ class WatermarkEditor(QDialog):
         self._rot = (self._rot + d) % 360
         self._changed()
 
-    def _set_image(self, path, refresh=True):
-        self._image = path or "@logo"
-        shown = "Logo CES (trong Cài đặt)" if self._image == "@logo" else os.path.basename(self._image)
-        self.l_img.setText(shown)
-        self.l_img.setToolTip("" if self._image == "@logo" else self._image)
+    @staticmethod
+    def _image_name(path):
+        return "Logo CES (trong Cài đặt)" if path in ("", "@logo") else os.path.basename(path)
+
+    def _set_image(self, path, key="image", refresh=True):
+        self._images[key] = path or ("@logo" if key == "image" else "")
+        lab, p = self.l_images[key], self._images[key]
+        lab.setText(lab.fontMetrics().elidedText(self._image_name(p) if p else "(như logo chính)", Qt.ElideMiddle, 150))
+        lab.setToolTip("" if p in ("", "@logo") else p)
         if refresh:
             self._changed()
 
-    def _choose_image(self):
+    def _choose_image(self, key="image"):
         p, _ = QFileDialog.getOpenFileName(self, "Chọn ảnh PNG hoặc JPG làm watermark", "",
                                            "Ảnh (*.png *.jpg *.jpeg)")
         if p:
-            self._set_image(p)
+            self._set_image(p, key)
 
     def _set_color(self, c):
         self._color = QColor(c).name() if QColor(c).isValid() else "#ffffff"
@@ -406,31 +621,17 @@ class WatermarkEditor(QDialog):
         return self._img_cache[p]
 
     def _render(self):
-        rgb = self._sample_rgb()
-        out, box = wm.apply(rgb, self.spec(), self.logo_path)
-        pm = QPixmap.fromImage(rgb_to_qimage(out))
-        avail = self.preview.size()
-        f = min(avail.width() / pm.width(), avail.height() / pm.height(), 1.0)
-        pm = pm.scaled(int(pm.width() * f), int(pm.height() * f), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        if box:
-            p = QPainter(pm)
-            pen = QPen(QColor(255, 255, 255, 220), 1, Qt.DashLine)
-            p.setPen(pen)
-            x, y, w, h = (v * f for v in box)
-            p.drawRect(QRectF(x, y, w, h))
-            p.end()
-        self.preview.setPixmap(pm)
+        rgb = self._sample_rgb().copy()
+        h, w = rgb.shape[:2]
+        boxes = wm.put(rgb, wm.scaled(self.spec(), w / self._out_size()[0]), self.logo_path)
+        self.preview.show_image(QPixmap.fromImage(rgb_to_qimage(rgb)), [b and (b[0] / w, b[1] / h, b[2] / w, b[3] / h) for b in boxes], self.mi)
         n = len(self.samples)
         self.l_count.setText(f"{self.si + 1}/{n}" if n else "")
         self.b_prev.setEnabled(n > 1)
         self.b_next.setEnabled(n > 1)
         self.l_info.setText(os.path.basename(self.samples[self.si]) if n else "Không có ảnh xem trước")
-        if not box:
+        if not boxes[self.mi]:
             self.l_info.setText(self.l_info.text() + " · (watermark trống: chưa có chữ / chưa chọn ảnh)")
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self.timer.start()
 
     # ================================================== preset
     def _reload_presets(self, select=None):

@@ -108,6 +108,7 @@ autoedit/
     ingest.py         đọc thẻ, gộp RAW + JPG + XMP thành một tấm, lập kế hoạch chép, sổ ảnh đã nhập (presets/da_nhap.txt)
     ftp_in.py         nhận ảnh từ máy chủ FTP: Remote (kết nối, liệt kê), Puller (luồng nền, tải tiếp, chờ file ghi xong)
     ftp_server.py     máy chủ FTP nhỏ cho máy ảnh gửi ảnh thẳng vào app
+    access.py         quyền dùng app: đăng nhập bằng mã thành viên, giấy phép có chữ ký
     rename.py         đổi tên / chuyển ảnh hàng loạt kèm mọi file đi theo, hoàn tác
     naming.py         quy tắc tên file chung: legal() theo Windows, tidy() theo cài đặt của người dùng (bỏ dấu, khoảng trắng)
     exporter.py       thiết lập xuất ảnh: tên file, thư mục, định dạng, cỡ, làm nét, metadata
@@ -134,7 +135,7 @@ autoedit/
     develop/          tab Develop: develop_tab (DevelopTab) và các mixin (bảng ở mục 5); preview (vùng xem ảnh), navigator, scope (vectorscope),
                       widgets (thanh kéo, panel, histogram), glide (chuyển động khi chỉnh thanh bằng phím / con lăn), copy_dialog, get_more
     retouch/          tab Retouch: retouch_tab (kế thừa DevelopTab)
-    export/           tab Export: export_tab, form (các mục thiết lập), watermark_dialog
+    export/           tab Export: export_tab, form (các mục thiết lập), watermark_dialog, watermark_stage
     learn/            chế độ Learn: session, player, picker, demo + bài học l_import / l_develop / l_retouch / l_export
     edit/             tab Edit, đang tạm gỡ: không đóng gói, không nạp. Tài liệu riêng ở ui/edit/README.md
   models/           yolox_nano.onnx, u2net_human_seg.onnx (fp16), restore_srvgg.onnx, face_detection_yunet.onnx, face_landmarks / face_blendshapes.tflite
@@ -252,7 +253,8 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
   - `export_job` gắn sau `output_sharpen`.
   - Watermark người dùng ở `cfg["watermarks"]`; watermark có sẵn ở `watermark.BUILTIN`.
   - `es["watermark"] == "auto"` là logo CES (cách gắn cũ, `core.apply_logo` trong `render`).
-  - Giao diện: `ui/export/watermark_dialog.py` (`WatermarkEditor`).
+  - Nhiều logo: spec đầu giữ khoá `more` = danh sách spec còn lại. `put()` gắn tất cả và trả khung từng cái, `apply()` là bản dùng lúc xuất. Cỡ tính trước khi xoay `angle`, nên kéo thanh xoay thì logo không đổi cỡ.
+  - Giao diện: `ui/export/watermark_dialog.py` (`WatermarkEditor`, các ô nhập luôn thuộc về logo đang chọn), `watermark_stage.py` (ảnh xem thử, kéo thả). Đơn vị px được đổi sang tỉ lệ ảnh xem thử qua `out_width`.
 
 ### Ảnh RAW (`engine/raw.py`)
 
@@ -350,6 +352,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 - Máy chủ không dùng UTF-8: `Remote` đọc tên theo `latin-1` (giữ nguyên từng byte, ghi vào `encoding` của dict kết nối dùng chung); chỗ hiện tên hoặc đặt tên ở máy đi qua `readable` / `local_name`.
 - `ftp_in.Puller`: một kết nối liệt kê, `conns` kết nối tải. File chỉ được tải khi dung lượng đứng yên giữa hai lần liệt kê; tải dở thì tiếp bằng `REST`. Danh sách đã tải nằm trong thư mục ảnh (`load_seen` / `save_seen`). Không có lệnh ghi hay xoá nào gửi lên máy chủ.
 - Máy ảnh gửi thẳng vào app: `ftp_server.Box` là máy chủ FTP (pyftpdlib) chạy ở một luồng nền, `ui/culling/cam_ftp.py` là cửa sổ và `CamFtpMixin`. Ảnh ghi vào `.autoedit/nhan_ftp/*.part`, đủ byte mới đổi tên vào thư mục đích, rồi Live Ingest nhặt lên như mọi ảnh khác. Tài khoản chỉ có quyền gửi vào và tạo thư mục (`CMDS`); `nearby()` chỉ cho mạng nội bộ.
+- Quyền dùng app: `library/access.py` (mã máy, kiểm giấy phép, hỏi máy chủ), `ui/login.py` (cửa sổ đăng nhập, Tài khoản, gia hạn nền), máy chủ là Google Apps Script `tools/quan_ly/may_chu.gs`. Có `assets/quyen.json` thì app mới đòi mã; ghi file đó bằng `tools/quan_ly/ket_noi.py`. `splash.run()` hỏi trước khi dựng cửa sổ chính. Giấy phép là chuỗi JSON ký RSA-SHA256, app kiểm bằng `pow(s, 65537, n)`, không cần thư viện. Web app của Google không có "bảng tính đang mở" nên máy chủ mở bảng theo mã ghi lúc cài đặt.
 - Ba chỗ `ftp_server` phải bọc lại pyftpdlib 2.x: (1) mất kết nối giữa chừng bị báo là "đã nhận xong", nên `_Transfer` tự phân biệt và trả lỗi 426; (2) ở chế độ Active, đối tượng cũ đóng nhầm socket của máy ảnh vừa nối sau, nên `_Active` nhớ là đã giao socket đi; (3) thư viện trả lời 226 rồi mới giao file, nên `_Transfer.handle_close` cất ảnh vào chỗ thật trước, không cất được thì trả lỗi 451. Nâng cấp thư viện thì chạy lại các ca này trước khi bỏ phần bọc.
 - `FtpBrowser(server, remote)` là widget độc lập (đăng nhập + cây thư mục nạp dần), dùng lại được ở cửa sổ khác.
 

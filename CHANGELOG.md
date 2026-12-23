@@ -2,6 +2,13 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.7.0 (24/12/2026)
+
+### Mới
+
+- **Đăng nhập bằng mã thành viên.** Ai cũng tải và cài được app, nhưng cần mã do người quản lý cấp để dùng. Nhập một lần trên mỗi máy, sau đó dùng được cả khi không có mạng. Danh sách người và máy nằm trong một Google Sheet của người quản lý: thêm người, khoá người, khoá máy, duyệt máy mới. Xem `tools/quan_ly/HUONG_DAN_CAP_QUYEN.md`.
+- **Watermark Editor linh hoạt hơn.** Kéo logo thẳng trên ảnh để đặt chỗ và đổi cỡ; gắn nhiều logo và chữ cùng lúc; xoay góc bất kỳ; lặp kín ảnh; hoà vào ảnh (Multiply, Screen...); cỡ theo cạnh dài, cạnh ngắn hoặc px; logo riêng cho ảnh dọc và cho nền sáng. Watermark cũ ra ảnh y như trước.
+
 ## 1.6.0 (23/12/2026)
 
 ### Mới

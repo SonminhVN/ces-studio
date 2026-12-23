@@ -14,6 +14,7 @@ splash_logo.png
 
 # mật khẩu, khoá: app ghi vào config.json trên máy người dùng, đừng đẩy bản đó lên
 config.local.json
+dang_nhap.json
 *.key
 .env
 

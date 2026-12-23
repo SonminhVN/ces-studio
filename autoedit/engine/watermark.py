@@ -3,9 +3,13 @@
 Một watermark là dict `spec` (khoá xem DEFAULT):
   style "text"  : chữ (nhiều dòng), font (family + style), căn lề, màu, bóng đổ (opacity / offset / radius / angle)
   style "graphic": ảnh PNG (giữ nền trong suốt) hoặc JPG; image "@logo" = logo CES trong Cài đặt
-  hiệu ứng chung : opacity, size (proportional % bề rộng ảnh | fit | fill), inset ngang / dọc (% cạnh ảnh),
-                   anchor 9 điểm (tl tc tr / ml mc mr / bl bc br), rotate (0 / 90 / 180 / 270 độ, theo chiều kim đồng hồ)
-apply(rgb, spec) -> (ảnh đã gắn, khung (x, y, w, h)).
+  hiệu ứng chung : opacity, blend (cách hoà vào ảnh), size (proportional % cạnh ảnh chọn ở size_by, hoặc px | fit | fill),
+                   inset ngang / dọc (% cạnh ảnh hoặc px), anchor 9 điểm (tl tc tr / ml mc mr / bl bc br) hoặc "free" (tâm đặt ở
+                   pos_x, pos_y % ảnh), rotate (0 / 90 / 180 / 270 độ) cộng angle (độ, tuỳ ý), đều theo chiều kim đồng hồ
+  lặp kín ảnh    : tile, tile_gap (khoảng hở, % cỡ watermark), tile_shift (hàng chẵn lệch nửa bước)
+  chọn theo ảnh  : image_tall (logo riêng cho ảnh dọc), image_bright (logo riêng cho chỗ nền sáng); trống = dùng image
+  nhiều cái      : more = danh sách spec gắn thêm, lần lượt từ dưới lên
+apply(rgb, spec) -> (ảnh đã gắn, khung (x, y, w, h) của cái đầu tiên).
 """
 from __future__ import annotations
 
@@ -42,6 +46,14 @@ DEFAULT = {
     "inset_v": 3,                # % chiều cao ảnh
     "anchor": "tc",
     "rotate": 0,
+    "blend": "normal",
+    "size_by": "width",          # width | height | long | short: % của cạnh nào
+    "unit": "%",                 # % | px, cho size và inset
+    "pos_x": 50.0, "pos_y": 50.0,
+    "angle": 0.0,
+    "tile": False, "tile_gap": 60, "tile_shift": True,
+    "image_tall": "", "image_bright": "",
+    "more": [],
 }
 ANCHORS = ["tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br"]
 # Watermark có sẵn (ngoài "Logo CES theo Cài đặt" = cách gắn logo cũ, khoá "auto" trong thiết lập xuất)
@@ -51,6 +63,16 @@ BUILTIN = {
     "Logo CES góc dưới phải": {"style": "graphic", "image": "@logo", "size": 12, "anchor": "br",
                                "inset_h": 2.5, "inset_v": 2.5},
 }
+# Cách hoà màu logo m vào nền b (cả hai 0..1)
+BLENDS = {
+    "normal": ("Bình thường", None),
+    "multiply": ("Làm tối (Multiply)", lambda b, m: b * m),
+    "screen": ("Làm sáng (Screen)", lambda b, m: 1 - (1 - b) * (1 - m)),
+    "overlay": ("Overlay", lambda b, m: np.where(b < .5, 2 * b * m, 1 - 2 * (1 - b) * (1 - m))),
+    "soft": ("Soft Light", lambda b, m: (1 - 2 * m) * b * b + 2 * m * b),
+}
+BRIGHT = 0.62                    # nền dưới logo sáng hơn mức này thì dùng image_bright
+MAX_TILES = 4000                 # logo quá nhỏ mà lặp kín ảnh lớn: tăng khoảng hở thay vì chạy mãi
 TEXT_BASE = 160                  # cỡ chữ dựng gốc (px) trước khi co theo ảnh
 
 
@@ -58,6 +80,15 @@ def spec_of(spec):
     out = dict(DEFAULT)
     out.update({k: v for k, v in (spec or {}).items() if k in DEFAULT})
     return out
+
+
+def scaled(spec, k):
+    """Bộ watermark cho ảnh xem thử nhỏ bằng `k` lần ảnh thật: cỡ và khoảng cách tính bằng px phải nhỏ theo."""
+    s = spec_of(spec)
+    if s["unit"] == "px":
+        s.update({key: s[key] * k for key in ("size", "inset_h", "inset_v")})
+    s["more"] = [scaled(m, k) for m in s["more"]]
+    return s
 
 
 def from_logo_cfg(logo_cfg):
@@ -177,13 +208,14 @@ def _text_mark(s):
     return np.dstack([rgb, a])
 
 
-def build_mark(spec, logo_path=None):
-    """Watermark ở cỡ gốc (RGBA float), đã xoay. None nếu không có gì để gắn."""
+def build_mark(spec, logo_path=None, image=None):
+    """Watermark ở cỡ gốc (RGBA float), đã xoay theo `rotate`. image: logo dùng thay cho spec["image"]. None nếu không có gì để gắn."""
     s = spec_of(spec)
     if s["style"] == "text":
         mark = _text_mark(s)
     else:
-        p = logo_path if s["image"] in ("", "@logo") else s["image"]
+        image = image or s["image"]
+        p = logo_path if image in ("", "@logo") else image
         if not p or not os.path.isfile(p):
             return None
         mark = _load_graphic(p, os.path.getmtime(p))
@@ -195,42 +227,127 @@ def build_mark(spec, logo_path=None):
     return mark
 
 
+def _turned(w, h, angle):
+    """Khung bao của hình w x h sau khi xoay `angle` độ."""
+    if not angle % 360:
+        return w, h
+    c, s = abs(math.cos(math.radians(angle))), abs(math.sin(math.radians(angle)))
+    return w * c + h * s, w * s + h * c
+
+
+def _scale(img_w, img_h, mark_w, mark_h, s):
+    """Hệ số phóng watermark. Cỡ tính trước khi xoay `angle`, nên kéo thanh xoay thì logo không to nhỏ theo."""
+    if s["size_mode"] in ("fit", "fill"):
+        bw, bh = _turned(mark_w, mark_h, s["angle"])
+        return (min if s["size_mode"] == "fit" else max)(img_w / bw, img_h / bh)
+    side = {"width": img_w, "height": img_h, "long": max(img_w, img_h), "short": min(img_w, img_h)}.get(s["size_by"], img_w)
+    want = s["size"] if s["unit"] == "px" else max(1e-4, s["size"] / 100.0) * side
+    f = max(1.0, want) / (mark_h if s["size_by"] == "height" else mark_w)
+    return img_h / mark_h if mark_h * f > img_h else f                   # không cao quá ảnh
+
+
 def place(img_w, img_h, mark_w, mark_h, spec):
-    """-> (x, y, w, h) của watermark trên ảnh img_w x img_h."""
+    """-> (x, y, w, h) khung của watermark trên ảnh img_w x img_h."""
     s = spec_of(spec)
-    mode = s["size_mode"]
-    if mode == "fit":
-        f = min(img_w / mark_w, img_h / mark_h)
-    elif mode == "fill":
-        f = max(img_w / mark_w, img_h / mark_h)
-    else:
-        f = max(1e-4, s["size"] / 100.0) * img_w / mark_w
-        if mark_h * f > img_h:                  # không cao quá ảnh
-            f = img_h / mark_h
-    w, h = max(1, round(mark_w * f)), max(1, round(mark_h * f))
-    ih, iv = s["inset_h"] / 100.0 * img_w, s["inset_v"] / 100.0 * img_h
+    f = _scale(img_w, img_h, mark_w, mark_h, s)
+    w, h = _turned(mark_w * f, mark_h * f, s["angle"])
+    w, h = max(1, round(w)), max(1, round(h))
+    if s["anchor"] == "free":
+        return round(s["pos_x"] / 100.0 * img_w - w / 2), round(s["pos_y"] / 100.0 * img_h - h / 2), w, h
+    px = s["unit"] == "px"
+    ih, iv = (s["inset_h"], s["inset_v"]) if px else (s["inset_h"] / 100.0 * img_w, s["inset_v"] / 100.0 * img_h)
     a = s["anchor"] if s["anchor"] in ANCHORS else "tc"
     x = {"l": ih, "c": (img_w - w) / 2, "r": img_w - w - ih}[a[1]]
     y = {"t": iv, "m": (img_h - h) / 2, "b": img_h - h - iv}[a[0]]
     return int(round(x)), int(round(y)), w, h
 
 
-def apply(rgb, spec, logo_path=None, own=False):
-    """Gắn watermark lên rgb (float 0..1). -> (ảnh mới, (x, y, w, h)) hoặc (rgb, None) nếu không có gì."""
-    mark = build_mark(spec, logo_path)
-    if mark is None:
-        return rgb, None
-    s = spec_of(spec)
-    H, W = rgb.shape[:2]
-    x, y, w, h = place(W, H, mark.shape[1], mark.shape[0], s)
-    interp = cv2.INTER_AREA if w < mark.shape[1] else cv2.INTER_CUBIC
-    mk = np.clip(cv2.resize(mark, (w, h), interpolation=interp), 0, 1)
+def _fitted(mark, img_w, img_h, w, h, s):
+    """Watermark ở đúng cỡ gắn lên ảnh, đã xoay `angle`."""
+    if not s["angle"] % 360:
+        interp = cv2.INTER_AREA if w < mark.shape[1] else cv2.INTER_CUBIC
+        return np.clip(cv2.resize(mark, (w, h), interpolation=interp), 0, 1)
+    f = _scale(img_w, img_h, mark.shape[1], mark.shape[0], s)
+    size = max(1, round(mark.shape[1] * f)), max(1, round(mark.shape[0] * f))
+    m = np.dstack([mark[..., :3] * mark[..., 3:4], mark[..., 3]])        # nhân trước với độ trong: mép xoay không bị viền đen
+    m = cv2.resize(m, size, interpolation=cv2.INTER_AREA if size[0] < mark.shape[1] else cv2.INTER_CUBIC)
+    M = cv2.getRotationMatrix2D(((size[0] - 1) / 2, (size[1] - 1) / 2), -s["angle"], 1.0)
+    M[:, 2] += (w - size[0]) / 2, (h - size[1]) / 2
+    m = np.clip(cv2.warpAffine(m, M, (w, h), flags=cv2.INTER_LINEAR), 0, 1)
+    m[..., :3] = np.clip(m[..., :3] / np.maximum(m[..., 3:4], 1e-4), 0, 1)
+    return m
+
+
+def _spots(img_w, img_h, x, y, w, h, s):
+    """Các chỗ gắn (góc trên trái). Lặp kín ảnh thì lưới đi qua đúng chỗ của cái đầu tiên. w, h: cỡ chưa làm tròn, để sai số không dồn
+    lại qua từng ô."""
+    if not s["tile"]:
+        return [(x, y)]
+    gap = max(0.0, s["tile_gap"] / 100.0)
+    dx, dy = w * (1 + gap), h * (1 + gap)
+    more = math.sqrt(max(1.0, (img_w / dx + 2) * (img_h / dy + 2) / MAX_TILES))
+    dx, dy = dx * more, dy * more
+    out = []
+    for j in range(math.floor(-(y + h) / dy), math.ceil((img_h - y) / dy) + 1):
+        x0 = x + (dx / 2 if s["tile_shift"] and j % 2 else 0)
+        for i in range(math.floor(-(x0 + w) / dx), math.ceil((img_w - x0) / dx) + 1):
+            out.append((round(x0 + i * dx), round(y + j * dy)))
+    return out
+
+
+def _put(out, mk, x, y, s):
+    """Gắn một cái vào `out`, phần thò ra ngoài ảnh thì bỏ."""
+    H, W = out.shape[:2]
+    h, w = mk.shape[:2]
     x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + w), min(H, y + h)
     if x1 <= x0 or y1 <= y0:
-        return rgb, (x, y, w, h)
+        return
     part = mk[y0 - y:y1 - y, x0 - x:x1 - x]
     alpha = part[..., 3:4] * (s["opacity"] / 100.0)
+    roi, col = out[y0:y1, x0:x1], part[..., :3]
+    how = BLENDS.get(s["blend"], BLENDS["normal"])[1]
+    if how:
+        col = np.clip(how(np.clip(roi, 0, 1), col), 0, 1)
+    out[y0:y1, x0:x1] = roi * (1 - alpha) + col * alpha
+
+
+def _behind(rgb, x, y, w, h):
+    """Độ sáng của ảnh ngay dưới watermark."""
+    H, W = rgb.shape[:2]
+    part = rgb[max(0, y):min(H, y + h), max(0, x):min(W, x + w)]
+    part = part[::max(1, part.shape[0] // 64), ::max(1, part.shape[1] // 64)]
+    return float((np.clip(part, 0, 1) @ np.float32([.299, .587, .114])).mean()) if part.size else 0.0
+
+
+def _one(out, s, logo_path):
+    """Gắn một watermark vào `out`. -> khung, None nếu không có gì để gắn."""
+    H, W = out.shape[:2]
+    mark = build_mark(s, logo_path, s["image_tall"]) if s["image_tall"] and H > W else None
+    if mark is None:                                                     # không khai logo ảnh dọc, hoặc file đã mất
+        mark = build_mark(s, logo_path)
+    if mark is None:
+        return None
+    x, y, w, h = place(W, H, mark.shape[1], mark.shape[0], s)
+    if s["style"] == "graphic" and s["image_bright"] and _behind(out, x, y, w, h) > BRIGHT:
+        other = build_mark(s, logo_path, s["image_bright"])
+        if other is not None:
+            mark = other
+            x, y, w, h = place(W, H, mark.shape[1], mark.shape[0], s)
+    mk = _fitted(mark, W, H, w, h, s)
+    f = _scale(W, H, mark.shape[1], mark.shape[0], s)
+    for tx, ty in _spots(W, H, x, y, *_turned(mark.shape[1] * f, mark.shape[0] * f, s["angle"]), s):
+        _put(out, mk, tx, ty, s)
+    return x, y, w, h
+
+
+def put(out, spec, logo_path=None):
+    """Gắn mọi watermark thẳng vào `out`. -> khung từng cái, None ở chỗ không có gì để gắn."""
+    s = spec_of(spec)
+    return [_one(out, spec_of(x), logo_path) for x in (s, *s["more"])]
+
+
+def apply(rgb, spec, logo_path=None, own=False):
+    """Gắn watermark lên rgb (float 0..1). -> (ảnh mới, (x, y, w, h)) hoặc (rgb, None) nếu không có gì."""
     out = rgb if own else rgb.copy()
-    roi = out[y0:y1, x0:x1]
-    out[y0:y1, x0:x1] = roi * (1 - alpha) + part[..., :3] * alpha
-    return out, (x, y, w, h)
+    boxes = [b for b in put(out, spec, logo_path) if b]
+    return (out, boxes[0]) if boxes else (rgb, None)
