@@ -23,7 +23,8 @@ from autoedit.ui.common.jobs import FnSignal
 from autoedit.ui.develop.widgets import SliderRow
 from autoedit.ui.prefs import ops
 
-KEYS = ("sd_amt", "sd_sharp", "flicker_amt")
+KEYS = ("sd_amt", "sd_sharp", "flicker_amt", "flicker_even")
+EVEN = 60.0                     # mức "Đều sáng" khi tích Smart Deflicker
 IDLE = 60_000                   # hết việc bấy lâu thì đóng tiến trình, trả lại RAM và bộ nhớ card đồ hoạ
 NEED = 600                      # MB: RAM cần cho một ảnh 24 MP lúc cao nhất
 LEVEL = 80.0                    # mức khử lần đầu; sau đó nhớ mức dùng gần nhất
@@ -304,8 +305,9 @@ class SmartBox(QWidget):
         h = QHBoxLayout()
         h.setContentsMargins(6, 4, 6, 0)
         self.k_fl = QCheckBox(fl.NAME)
-        self.k_fl.setToolTip("Khử nháy đèn (flicker) trước khi khử nhiễu.\nApp tự dò: ảnh có nháy thì được đưa về độ sáng, màu chung của loạt và san phẳng "
-                             "sọc đèn LED;\nảnh không nháy thì bỏ qua. Sân nhiều đèn lệch pha: khử riêng từng vùng (cần từ 2 ảnh chụp liên tiếp).")
+        self.k_fl.setToolTip("Làm đều ánh sáng đèn sân, trước khi khử nhiễu.\n"
+                             "Khử nháy: đưa cả loạt chụp về một độ sáng, một màu, san phẳng sọc đèn LED. App tự dò, ảnh không nháy thì bỏ qua.\n"
+                             "Đều sáng: trong từng ảnh, chỗ tối được nâng lên, chỗ chói dịu xuống. Ảnh lẻ cũng dùng được.")
         self.k_fl.clicked.connect(self.deflicker)
         h.addWidget(self.k_fl, 1)
         if menu is not None:
@@ -320,6 +322,8 @@ class SmartBox(QWidget):
         self.l_fl = self._note(lay)
         self._row(lay, "flicker_amt", "Khử nháy", 200, label_w, "100 = đúng mức đo được, thấp hơn = giữ lại một phần, cao hơn = bù mạnh tay.\n"
                   "Kéo thanh ở ảnh chưa thấy nháy: app dò lại kỹ hơn.")
+        self._row(lay, "flicker_even", "Đều sáng", 100, label_w, "Cân ánh sáng trong từng ảnh: sân bên sáng bên tối, bên xanh bên vàng thì về gần nhau.\n"
+                  "So cỏ với cỏ, tường với tường, áo với áo. Nền trời đêm giữ nguyên. 0 = không cân.")
         main.__dict__.setdefault("_smart_boxes", []).append(self)
 
     def _note(self, lay):
@@ -361,7 +365,7 @@ class SmartBox(QWidget):
 
     def deflicker(self, on):
         items = self.items()
-        self.write(items, {"flicker_amt": 100.0 if on else 0.0}, fl.NAME if on else f"Tắt {fl.NAME}", False)
+        self.write(items, {"flicker_amt": 100.0 if on else 0.0, "flicker_even": EVEN if on else 0.0}, fl.NAME if on else f"Tắt {fl.NAME}", False)
         if on:
             self.main.flicker.fill(items)
         self.refresh()
@@ -371,13 +375,13 @@ class SmartBox(QWidget):
         if not items:
             return
         row = self.rows[key]
-        name = fl.NAME if key == "flicker_amt" else "Smart Denoise"
+        name = fl.NAME if key.startswith("flicker") else "Smart Denoise"
         self.write(items, {key: value}, f"{name}: {row.lab.text()} {value:g}", dragging)
         if dragging:
             return
         if key == "flicker_amt":
             self.main.flicker.fill(items, "high")
-        else:
+        elif key.startswith("sd_"):
             if value:
                 self._ui()[key] = value                 # lần sau bấm nút là dùng mức này
             self.main.sdn.fill(items, again=True)
@@ -399,8 +403,8 @@ class SmartBox(QWidget):
         self.b_dn.setText("Smart Denoise" + n)
         self.b_dn.setChecked(on)
         self.rows["sd_sharp"].setEnabled(on)
-        self.k_fl.setChecked(dv.get(e, "flicker_amt") > 0)
-        for w in (self.b_dn, self.k_fl, self.rows["sd_amt"], self.rows["flicker_amt"]):
+        self.k_fl.setChecked(dv.get(e, "flicker_amt") > 0 or dv.get(e, "flicker_even") > 0)
+        for w in (self.b_dn, self.k_fl, self.rows["sd_amt"], self.rows["flicker_amt"], self.rows["flicker_even"]):
             w.setEnabled(ref is not None)
         self._say(self.l_dn, *self.main.sdn.describe(ref))
         self._say(self.l_fl, *self.main.flicker.describe(ref))

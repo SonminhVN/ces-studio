@@ -170,7 +170,7 @@ class FlickerService(QObject):
             return "Chưa dò nháy đèn.", "#9a9a9a"
         text = fl.describe(r) + "."
         if not r["kind"]:
-            return text + (" Bỏ qua ảnh này." if fl.missing(it.edit) else ""), "#9a9a9a"
+            return text + (" Chỉ cân sáng đều." if fl.evening(it.edit) else " Bỏ qua ảnh này." if fl.missing(it.edit) else ""), "#9a9a9a"
         text += f" So với {r['n'] - 1} ảnh cùng loạt." if r["n"] > 1 else ""
         return ("✓ Đã khử. " + text, "#7fc08a") if fl.active(it.edit) else (text, "#e0a84a")
 

@@ -54,11 +54,11 @@ def _u16(a):
 def _pre_edit(edit):
     """Phần thiết lập đứng trước chỉnh màu; None nếu không dùng (lúc đó vùng cắt thẳng từ ảnh gốc)."""
     g = develop.get
-    if not (retouch.active(edit) or flicker.active(edit) or devlocal.geometry_active(edit) or g(edit, "spots") or g(edit, "redeye") or
+    if not (retouch.active(edit) or flicker.changes(edit) or devlocal.geometry_active(edit) or g(edit, "spots") or g(edit, "redeye") or
             any(g(edit, k) for k in ("lens_ca", "defringe_purple", "defringe_green", "lens_vig"))):
         return None
     return {k: v for k, v in edit.items() if k.startswith(("rt_", "lens_", "defringe_", "tr_", "up_"))
-            or k in ("rotate", "spots", "redeye", "flicker", "flicker_amt")}
+            or k in ("rotate", "spots", "redeye", "flicker", "flicker_amt", "flicker_even")}
 
 
 class _Mix:

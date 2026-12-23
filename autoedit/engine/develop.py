@@ -49,6 +49,7 @@ DEFAULTS: dict = {
     "nr_color": 0.0, "nr_color_detail": 50.0, "nr_color_smooth": 50.0,
     "sd_amt": 0.0, "sd_sharp": 50.0,     # Smart Denoise: mức khử, phục hồi nét (engine/smartdn.py)
     "flicker_amt": 0.0,      # khử nháy đèn, % (100 = đúng mức đo được, xem engine/flicker.py)
+    "flicker_even": 0.0,     # cân sáng đều trong từng ảnh, % (engine/evenlight.py)
     "flicker": None,         # số đo nháy đèn của riêng ảnh này: không copy / sync, tự đo lại khi thiếu
     "lens_ca": False, "lens_distort": 0.0, "lens_vig": 0.0, "lens_vig_mid": 50.0,
     "defringe_purple": 0.0, "defringe_green": 0.0,
@@ -91,7 +92,7 @@ GROUPS = {
     "grading": ("Color Grading", [k for k in DEFAULTS if k.startswith("cg_")]),
     "detail": ("Detail (nét, khử nhiễu, khử nháy đèn)", ["sharp_amount", "sharp_radius", "sharp_detail", "sharp_masking", "nr_lum",
                                             "nr_lum_detail", "nr_lum_contrast", "nr_color", "nr_color_detail",
-                                            "nr_color_smooth", "sd_amt", "sd_sharp", "flicker_amt"]),
+                                            "nr_color_smooth", "sd_amt", "sd_sharp", "flicker_amt", "flicker_even"]),
     "lens": ("Lens Corrections", ["lens_ca", "lens_distort", "lens_vig", "lens_vig_mid", "defringe_purple",
                                   "defringe_green"]),
     "transform": ("Transform (Upright, phối cảnh, xoay)", ["upright", "up_rot", "up_v", "up_h", "tr_vertical",
@@ -124,7 +125,7 @@ COPY_ITEMS = {
     "nr_lum": [k for k in GROUPS["detail"][1] if k.startswith("nr_lum")],
     "nr_color": [k for k in GROUPS["detail"][1] if k.startswith("nr_color")],
     "smart_dn": ["sd_amt", "sd_sharp"],
-    "flicker_rm": ["flicker_amt"],
+    "flicker_rm": ["flicker_amt", "flicker_even"],
     "lens_ca": ["lens_ca", "defringe_purple", "defringe_green"],
     "lens_distort": ["lens_distort"],
     "lens_vig": ["lens_vig", "lens_vig_mid"],
@@ -145,7 +146,7 @@ COPY_LAYOUT = [
     [("mixer", "Color Mixer", [("hsl", "Mixer (HSL)"), ("bwmix", "B&W Mix")]),
      ("grading", "Color Grading", []),
      ("detail", "Detail", [("sharpen", "Sharpening"), ("smart_dn", "Smart Denoise"), ("nr_lum", "Luminance Noise Reduction"),
-                           ("nr_color", "Color Noise Reduction"), ("flicker_rm", "Smart Deflicker (khử nháy đèn)")]),
+                           ("nr_color", "Color Noise Reduction"), ("flicker_rm", "Smart Deflicker (khử nháy, đều sáng)")]),
      ("lens", "Lens Corrections", [("lens_ca", "Remove Chromatic Aberration"), ("lens_distort", "Manual Distortion"),
                                    ("lens_vig", "Manual Vignetting")]),
      ("transform", "Transform", [("upright_mode", "Upright Mode"), ("upright_tr", "Upright Transforms"),

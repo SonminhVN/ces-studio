@@ -6,7 +6,7 @@
     devlocal      chỉnh cục bộ: mask (brush / gradient / chủ thể / bầu trời), spot, mắt đỏ
     denoise       đo nhiễu, khử nhiễu thường (+ smart_params cho Smart Denoise khi nhiễu nhẹ)
     smartdn       Smart Denoise: AI khử nhiễu + phục hồi nét, lưu bản đã khử cạnh ảnh
-    flicker       Smart Deflicker: dò và khử nháy đèn (flickermap: phần lệch theo vùng)
+    flicker       Smart Deflicker: dò và khử nháy đèn (flickermap: phần lệch theo vùng; evenlight: cân sáng đều trong từng ảnh)
     colormatch    khớp màu theo ảnh mẫu + auto_balance (nút AUTO của Color Mixer)
     watermark     watermark chữ / ảnh khi xuất
     merge         Photo Merge: HDR (AlignMTB + Mertens), Panorama (cv2.Stitcher), HDR Panorama

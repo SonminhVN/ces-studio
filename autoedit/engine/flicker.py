@@ -9,7 +9,8 @@ Mô hình cho mỗi ảnh, từng kênh màu, đơn vị EV, u = 0..1 dọc hư�
     là nháy đèn. Mọi ảnh của loạt chung một f.
   - Trong một ảnh: cảnh khác nhau giữa các cột, còn sọc nháy thì mọi cột cùng pha, cùng biên độ, đều suốt chiều đọc.
   - Sân có nhiều đèn lệch pha: mỗi vùng lệch một kiểu, khử theo hàng không đủ -> thêm bản đồ theo vùng (flickermap.py).
-Kết quả lưu trong edit["flicker"], áp ở đầu pipeline (trước auto màu), file gốc không đổi."""
+Kết quả lưu trong edit["flicker"], áp ở đầu pipeline (trước auto màu), file gốc không đổi. Cùng chỗ đó áp luôn phần cân
+sáng đều trong từng ảnh (thanh "Đều sáng", evenlight.py)."""
 from __future__ import annotations
 
 import os
@@ -19,7 +20,7 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
-from autoedit.engine import core
+from autoedit.engine import core, evenlight
 from autoedit.engine import flickermap as fmap
 from autoedit.engine import raw as rawlib
 from autoedit.engine.flickermap import LOG, LUM, overlap, shift
@@ -574,9 +575,19 @@ def flagged(it):
     return bool(r.get("kind")) and r.get("sens") == "medium" and not active(it.edit)
 
 
+def evening(edit):
+    """Mức "Đều sáng", 0..1."""
+    return float((edit or {}).get("flicker_even") or 0) / 100.0
+
+
+def changes(edit):
+    """Có việc gì phải làm với ánh sáng ở đầu pipeline không (khử nháy hoặc cân đều)."""
+    return active(edit) or evening(edit) > 0
+
+
 def key(edit):
-    """Khoá cache của phần khử nháy (None = không dùng)."""
-    return repr((edit["flicker_amt"], edit["flicker"])) if active(edit) else None
+    """Khoá cache của phần khử nháy + cân sáng đều (None = không dùng)."""
+    return repr([edit.get(k) for k in ("flicker_amt", "flicker", "flicker_even")]) if changes(edit) else None
 
 
 def curve(fix, u):
@@ -590,35 +601,56 @@ def curve(fix, u):
 
 
 def apply(rgb, edit, own=False):
-    """Khử nháy theo edit["flicker"]. Vùng cháy sáng giữ nguyên trắng, không ngả màu. own: được ghi đè lên rgb."""
-    if not active(edit):
+    """Khử nháy theo edit["flicker"] rồi cân sáng đều theo edit["flicker_even"], trong một lượt. own: được ghi đè lên rgb."""
+    if not changes(edit):
         return rgb
+    ax, rows, area = _deflicker_ev(edit)
+    if evening(edit):
+        side = (evenlight.W * 4, evenlight.H * 4)
+        small = cv2.resize(rgb, side if rgb.shape[1] >= rgb.shape[0] else side[::-1], interpolation=cv2.INTER_AREA)
+        if rows or area is not None:                       # đo trên ảnh đã khử nháy, kẻo bù hai lần
+            small = _relight(small, ax, rows and rows(small.shape[ax]), area)
+        even = evening(edit) * evenlight.cached_field(small)
+        if area is not None:
+            even = cv2.resize(even, area.shape[1::-1], interpolation=cv2.INTER_LINEAR) + area
+        area = even
+    own = own and rgb.dtype == np.float32 and rgb.flags.writeable and rgb.flags.c_contiguous
+    return _relight(rgb, ax, rows and rows(rgb.shape[ax]), area, rgb if own else None)
+
+
+def _deflicker_ev(edit):
+    """-> (hướng đọc cảm biến, hàm n -> EV theo hàng (n, 3) hoặc None, bản đồ EV theo vùng hoặc None), đã nhân mức khử."""
+    if not active(edit):
+        return 0, None, None
     fix, k = edit["flicker"], edit["flicker_amt"] / 100.0
-    ax = fix.get("ax", 0)
+    ax, area = fix.get("ax", 0), None
+    if fix.get("map"):
+        area = k * fmap.unpack(fix["map"])
+        area = cv2.transpose(area) if ax else area
+    return ax, lambda n: k * curve(fix, (np.arange(n) + .5) / n), area
+
+
+def _relight(rgb, ax, rows, area, out=None):
+    """Bớt đi `rows` (EV theo hàng) và `area` (bản đồ EV nhỏ) khỏi ánh sáng của ảnh. Vùng cháy giữ nguyên trắng, không ngả màu."""
     h, w = rgb.shape[:2]
-    n = rgb.shape[ax]
 
     def gain(ev):
-        return np.exp2(-k * np.clip(ev, -2.5, 2.5)).astype(np.float32)
-    row = gain(curve(fix, (np.arange(n) + .5) / n))
-    row = row[:, None] if ax == 0 else row[None]
-    area = gain(fmap.unpack(fix["map"])) if fix.get("map") else None
+        return np.exp2(-np.clip(ev, -2.5, 2.5)).astype(np.float32)
+    if rows is not None:
+        rows = gain(rows)
+        rows = rows[:, None] if ax == 0 else rows[None]
     if area is not None:
-        area = cv2.transpose(area) if ax else area
+        area = gain(area)
         sx, sy = area.shape[1] / w, area.shape[0] / h
-    out = rgb if own and rgb.dtype == np.float32 and rgb.flags.writeable and rgb.flags.c_contiguous else np.empty_like(rgb, np.float32)
+    out = np.empty(rgb.shape, np.float32) if out is None else out
 
     def part(tops):                                       # từng dải, dùng lại bộ đệm: ảnh 24 MP không tốn thêm bộ nhớ
         x, t, idx, g = (np.empty((STRIP, w, 3), d) for d in (np.float32, np.float32, np.uint16, np.float32))
         for a in tops:
             m = min(STRIP, h - a)
             X, T, I, G = x[:m], t[:m], idx[:m], g[:m]
-            np.clip(rgb[a:a + m], 0, 1, out=T)
-            T *= 65535
-            T += .5
-            I[...] = T
-            core.lut16(I, _TO_LIN, X)
-            G[...] = row[a:a + m] if ax == 0 else row
+            core.lut16(_index(rgb[a:a + m], T, I), _TO_LIN, X)
+            G[...] = 1 if rows is None else rows[a:a + m] if ax == 0 else rows
             if area is not None:
                 M = np.float64([[sx, 0, sx / 2 - .5], [0, sy, (a + .5) * sy - .5]])
                 cv2.warpAffine(area, M, (w, m), dst=T, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
@@ -630,11 +662,7 @@ def apply(rgb, edit, own=False):
             T += 1
             X *= G
             X /= T
-            X *= 65535
-            X += .5
-            np.clip(X, 0, 65535, out=X)
-            I[...] = X
-            core.lut16(I, _TO_SRGB, out[a:a + m])
+            core.lut16(_index(X, T, I), _TO_SRGB, out[a:a + m])
     tops = range(0, h, STRIP)
     jobs = min(4, os.cpu_count() or 1, len(tops))
     if jobs < 2 or h * w < 1e6:
@@ -643,3 +671,12 @@ def apply(rgb, edit, own=False):
         with ThreadPoolExecutor(jobs) as ex:
             list(ex.map(part, (tops[i::jobs] for i in range(jobs))))
     return out
+
+
+def _index(v, tmp, idx):
+    """Giá trị 0..1 -> chỉ số bảng tra 16 bit (ghi vào idx, tmp là chỗ tính tạm)."""
+    np.clip(v, 0, 1, out=tmp)
+    tmp *= 65535
+    tmp += .5
+    idx[...] = tmp
+    return idx
