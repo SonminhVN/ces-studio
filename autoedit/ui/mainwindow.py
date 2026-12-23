@@ -22,23 +22,30 @@ from autoedit.engine import accel, core, develop, fastjpeg, smartdn
 from autoedit.library import cull, ftpup, pipeline
 from autoedit.library.catalog import COLOR_NAMES, Catalog, read_meta
 from autoedit.ui.culling.color_dialogs import CameraDialog, PresetDialog
+from autoedit.ui.culling.collect import CollectMixin
+from autoedit.ui.culling.file_ops import FileOpsMixin
+from autoedit.ui.culling.ftp_receive import FtpInMixin
+from autoedit.ui.culling.ingest_ops import IngestMixin
 from autoedit.ui.culling.caption import CaptionBar
 from autoedit.ui.culling.cull_panel import CullPanel
 from autoedit.ui.culling.photo_ops import PhotoOpsMixin
 from autoedit.ui.common import smooth
-from autoedit.ui.common.dialogs import ASPECT_LABELS, SettingsDialog
+from autoedit.ui.common.dialogs import ASPECT_LABELS
 from autoedit.ui.culling.big_preview import BigPreview
 from autoedit.ui.develop.develop_tab import DevelopTab
 from autoedit.ui.develop.flicker_ui import FlickerService
+from autoedit.ui.develop.menus import DevMenus
 from autoedit.ui.develop.smartdn_ui import DenoiseService
+from autoedit.ui.develop.tether import TetherMixin
 from autoedit.ui.common.hovercard import HoverCards
 from autoedit.ui.common.icons import icon
 from autoedit.ui.folder_io import FolderMixin
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.export.export_tab import ExportPage
 from autoedit.ui.main_jobs import JobsMixin
+from autoedit.ui.prefs.ops import PrefsMixin
 from autoedit.ui.culling.quick_develop import QuickDevelop
-from autoedit.ui.common.shell import ActionButton, IngestDialog, ModuleHeader, PMPanel, PM_CSS, PanelColumn, RatingColorFilter
+from autoedit.ui.common.shell import ActionButton, ModuleHeader, PMPanel, PM_CSS, PanelColumn, RatingColorFilter
 from autoedit.ui.common.widgets import (FilterProxy, ItemRole, LoadTask, PhotoModel, PreviewWidget, ThumbCache,
                                         ThumbDelegate, _Sig, pil_to_qimage, rgb_to_qimage)
 
@@ -48,7 +55,8 @@ CONFIG_PATH = paths.CONFIG_PATH
 MODES = [("manual", "Thủ công"), ("partial", "Auto 1 phần"), ("full", "Full Auto")]
 SHOW = [("all", "Tất cả"), ("tagged", "Đã Tag"), ("untagged", "Chưa Tag"), ("good", "Ảnh đạt (không bị loại)"),
         ("rejected", "Bị loại"), ("groups", "Nhóm ảnh lặp / loạt chụp"),
-        ("flicker", "Bị nháy đèn (flicker), chưa khử"), ("exported", "Đã xuất"), ("notexported", "Chưa xuất"), ("error", "Lỗi")]
+        ("flicker", "Bị nháy đèn (flicker), chưa khử"), ("exported", "Đã xuất"), ("notexported", "Chưa xuất"), ("error", "Lỗi"),
+        ("quick", "Quick Collection")]          # sau mục này là các bộ sưu tập của thư mục (CollectMixin)
 SORTS = [("capture", "Giờ chụp"), ("name", "Tên file"), ("ingest", "Thứ tự nhận"), ("score", "Điểm chất lượng")]
 
 
@@ -68,7 +76,7 @@ def save_config(cfg):
 
 # lệnh -> biểu tượng trên nút ở cột trái
 ACT_ICONS = {
-    "open": "folder", "ingest": "ingest", "live": "live", "live_dir": "folder", "live_set": "tune",
+    "open": "folder", "ingest": "ingest", "live": "live", "live_dir": "folder", "live_set": "tune", "ftp_get": "ftp_in",
     "copyto": "copy_to", "caption": "pencil", "export": "export", "export_prev": "export", "del_rej": "trash",
     "export_tag": "flag_on", "ftp_up": "cloud_up", "ftp_set": "tune", "cull": "filter", "eyes": "eye",
     "preset": "palette", "camcal": "camera", "settings": "gear"}
@@ -76,7 +84,8 @@ ACT_ICONS = {
 
 # ================================================================== cửa sổ chính
 
-class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
+class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin, FileOpsMixin, CollectMixin, TetherMixin, PrefsMixin,
+                 QMainWindow):
     APP_TITLE = APP_NAME
 
     def __init__(self):
@@ -140,6 +149,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.show_edited = False
         self.big = None
         self.float_win = None
+        self._restarting = False
         self._ploading: set = set()
 
         self._build_ui()
@@ -147,10 +157,13 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.apply_mode_ui()
         self._fill_ingest_preset()
         accel.configure(self.cfg["app"].get("gpu", False))
+        self.apply_prefs()
         QTimer.singleShot(2500, self.auto_gpu)
         smooth.install(QApplication.instance())     # ô chọn / ô số / thanh trượt không "nuốt" nấc lăn
         smooth.apply_all(self)                       # cuộn mượt cho lưới, filmstrip, mọi panel
 
+        self.setup_ingest()
+        self.setup_ftp_in()
         self.ingest_timer = QTimer(self)
         self.ingest_timer.timeout.connect(self.poll_ingest)
         self.save_timer = QTimer(self)
@@ -164,7 +177,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.status_timer.start(700)
 
         inc = self.cfg["app"].get("incoming")
-        if inc and os.path.isdir(inc):
+        if inc and self.pref("start") == "last" and os.path.isdir(inc):
             QTimer.singleShot(100, lambda: self.open_folder(inc))
 
     # ------------------------------------------------------------ UI
@@ -216,16 +229,35 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             tip="Chọn thư mục để theo dõi ảnh mới (vd thư mục máy chủ FTP nhận ảnh từ máy ảnh)")
         act("live_set", "Cài đặt Live Ingest...", self.live_settings,
             tip="Thư mục con (nhiều máy ảnh), ảnh trùng tên, preset áp khi nhập")
+        act("ftp_get", "Nhận ảnh từ máy chủ FTP...", self.receive_ftp,
+            tip="Kết nối máy chủ FTP, chọn thư mục, ảnh mới trên đó tự tải về và hiện ngay trong lưới")
+        self.act_ftp_in = act("ftp_live", "Đang nhận ảnh từ FTP", self.toggle_ftp_in, checkable=True,
+                              tip="Bật / tắt nhận ảnh FTP theo thiết lập lần trước")
         act("close", "Đóng thư mục", self.close_folder, "Ctrl+W")
-        act("copyto", "Chép ảnh sang thư mục...", lambda: self.copy_dialog(), "Ctrl+Y",
-            tip="Chép file gốc của ảnh đang chọn / ảnh đạt sau khi lọc / ảnh đã Tag sang thư mục khác")
+        act("ingest_sel", "Ingest từ ảnh đang chọn...", self.ingest_selection,
+            tip="Chép các ảnh đang chọn trong lưới sang thư mục khác bằng cửa sổ Ingest: thư mục theo ngày, đổi tên, mẫu caption, hai bản sao")
+        act("slides", "Trình chiếu ảnh (Live Slide Show)...", self.slide_show, "Ctrl+Alt+L",
+            tip="Chiếu toàn màn hình. Đang Live Ingest thì ảnh vừa chụp hiện lên ngay")
+        act("rename", "Đổi tên ảnh...\tCtrl+M", self.rename_photos,
+            tip="Đổi tên hàng loạt theo mẫu có số thứ tự, ngày chụp. RAW, JPG và .xmp cùng tên đổi theo")
+        act("rename_undo", "Hoàn tác đổi tên / chuyển ảnh", self.undo_rename, tip="Đưa file về tên và thư mục trước lần đổi tên hoặc chuyển gần nhất")
+        act("copyto", "Chép / chuyển ảnh sang thư mục...", lambda: self.copy_dialog(), "Ctrl+Y",
+            tip="Chép hoặc chuyển hẳn file gốc của ảnh đang chọn / ảnh đạt sau khi lọc / ảnh đã Tag sang thư mục khác")
+        act("del_sel", "Xoá ảnh đang chọn...", self.delete_photos, "Ctrl+Delete",
+            tip="Chuyển ảnh đang chọn vào Thùng rác, hoặc chỉ bỏ khỏi danh sách. App hỏi trước khi làm")
+        act("save_as", "Lưu ảnh thành...", self.save_as, "Ctrl+S",
+            tip="Lưu ảnh đang chọn thành file mới (đã chỉnh màu, crop, logo) ở nơi và với tên bạn đặt")
+        act("page_setup", "Thiết lập trang in...", self.print_setup, "Ctrl+Shift+P", tip="Chọn máy in, khổ giấy, hướng giấy")
+        act("print", "In ảnh...", self.print_photos, "Ctrl+P", tip="In ảnh đang chọn, 1 đến 30 ảnh mỗi trang, hoặc lưu thành PDF")
         act("caption", "Caption và thông tin ảnh...\tI", self.edit_caption,
             tip="Sửa caption, tiêu đề, từ khoá, bản quyền... cho một hoặc nhiều ảnh")
-        act("export", "Xuất... (tab Export)\tCtrl+Alt+Shift+E", lambda: self.open_export())
+        act("edit_ext", "Mở bằng app khác...", self.edit_outside, "Ctrl+Alt+E",
+            tip="Dựng bản đã chỉnh của ảnh đang chọn, đặt cạnh ảnh gốc, rồi mở bằng Photoshop, Affinity Photo... Chọn ứng dụng trong Cài đặt")
+        act("export", "Xuất... (tab Export)", lambda: self.open_export(), "Ctrl+Alt+X")
         act("export_prev", "Xuất ngay theo thiết lập lần trước\tCtrl+Shift+E", self.export_previous)
         act("del_rej", "Xoá ảnh bị loại...\tDelete", self.delete_rejected,
             tip="Xoá các ảnh bị loại (cờ ✕) khỏi danh sách hoặc chuyển vào Thùng rác")
-        act("export_tag", "Xuất tất cả ảnh đã Tag", self.export_tagged, "Ctrl+Alt+X")
+        act("export_tag", "Xuất tất cả ảnh đã Tag", self.export_tagged, "Ctrl+Alt+Shift+X")
         act("ftp_up", "FTP: upload ảnh đang chọn\tCtrl+U", lambda: self.upload_items(self.selected_items()))
         act("ftp_set", "Cài đặt FTP...", self.ftp_settings)
         act("cull", "Lọc hỗ trợ (mặt, độ nét, mắt, ảnh lặp)", self.show_cull_panel, "Ctrl+Alt+C",
@@ -244,6 +276,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         act("camcal", "Hiệu chỉnh màu theo máy...", lambda: CameraDialog(self).exec())
         act("settings", "Cài đặt...", self.settings)
         act("fullscreen", "Toàn màn hình (ẩn cả thanh Windows)", self.toggle_window_fs, "F11")
+        act("help", "Sách hướng dẫn đầy đủ", lambda: self.open_help(), "F1")
         act("quit", "Thoát", self.close, "Ctrl+Q")
 
     def _ui_modules(self):
@@ -416,7 +449,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             lay.addWidget(b)
             return b
         sl_in = qsection("import", "Nhập ảnh")
-        for k in ("open", "ingest", "live", "live_dir", "live_set"):
+        for k in ("open", "ingest", "live", "live_dir", "live_set", "ftp_get"):
             qbtn(k, sl_in)
         pw = QWidget()
         ph = QHBoxLayout(pw)
@@ -559,6 +592,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         return fb
 
     def _grid_filter(self, **kw):
+        if self.proxy.off:                 # đổi bộ lọc khi đang tạm tắt: bật lại
+            self.toggle_filters()
         self.proxy.set_filter(**kw)
         rc = self.rc_filter
         rc.b_del.setVisible(self.c_show.currentData() == "rejected" or any(f.key == "reject" and f.isChecked() for f in rc.flags))
@@ -672,26 +707,14 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             return ac
         m = mb.addMenu("&File")
         m.addAction(A["open"])
-        self.m_recent = m.addMenu("Mở gần đây")
-        self.m_recent.aboutToShow.connect(self.fill_recent)
-        m.addAction(A["close"])
-        m.addSeparator()
-        m.addAction(A["ingest"])
-        m.addAction(A["live"])
-        m.addSeparator()
-        m.addAction(A["copyto"])
-        m.addSeparator()
-        m.addAction(A["lr_import"])
-        m.addAction(A["lr_read"])
-        m.addSeparator()
-        m.addAction(A["ftp_up"])
-        m.addAction(A["export"])
-        m.addAction(A["export_prev"])
-        m.addAction(A["export_tag"])
-        m.addSeparator()
-        m.addAction(A["del_rej"])
-        m.addSeparator()
-        m.addAction(A["quit"])
+        for text, key in (("Mở gần đây", "recent"), ("Thư mục hay dùng", "favorites")):
+            sm = m.addMenu(text)
+            sm.setToolTipsVisible(True)
+            sm.aboutToShow.connect(lambda sm=sm, key=key: self.fill_folders(sm, key))
+        for k in ("close", None, "ingest", "ingest_sel", "live", "ftp_get", "ftp_live", "slides", None, "rename", "copyto", "rename_undo",
+                  "del_sel", "del_rej", "save_as", "edit_ext", None, "ftp_up", "export", "export_prev", "export_tag", None, "lr_import", "lr_read", None,
+                  "page_setup", "print", None, "quit"):
+            m.addAction(A[k]) if k else m.addSeparator()
         m = mb.addMenu("&Edit")
         item(m, "Chọn tất cả\tCtrl+A", lambda: self.view.selectAll())
         item(m, "Bỏ chọn", lambda: self.view.clearSelection(), "Ctrl+Shift+A")
@@ -707,7 +730,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         m = mb.addMenu("&Image")
         pm = m.addMenu("Photo Merge (ghép ảnh)")
         item(pm, "HDR...\tCtrl+H", lambda: self.photo_merge("hdr"))
-        item(pm, "Panorama...\tCtrl+M", lambda: self.photo_merge("pano"))
+        item(pm, "Panorama...", lambda: self.photo_merge("pano"))
         item(pm, "HDR Panorama...", lambda: self.photo_merge("hdrpano"))
         sm = m.addMenu("Stack (ảnh trùng)")
         item(sm, "Mở / gộp stack\tS", lambda: self.toggle_stack())
@@ -768,7 +791,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         item(m, "Hướng dẫn nhanh cho module đang mở", lambda: self.start_tour())
         item(m, "Hiện lại hướng dẫn cho người mới (mọi module)", self.reset_tours)
         m.addSeparator()
-        item(m, "Sách hướng dẫn đầy đủ", self.open_help, "F1")
+        m.addAction(A["help"])
         item(m, "Phím tắt", self.show_keys)
         item(m, f"Giới thiệu {APP_NAME}...", self.show_about)
         b = QToolButton()
@@ -777,6 +800,8 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         b.setToolTip("Hiện / ẩn ô preview bên phải (P)")
         self.pm_bar.addWidget(b)
         self.set_preview_pane(self.act_pane.isChecked())
+        self.main_menus = mb.actions()              # ở Develop thay bằng bộ menu riêng kiểu LrC
+        self.dev_menus = DevMenus(self)
 
     def _shortcuts(self, host=None):
         host = host or self
@@ -820,12 +845,16 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         sc("Ctrl+Shift+E", self.export_shortcut)        # xuất ngay theo thiết lập lần trước (không hỏi)
         sc("Ctrl+Alt+Shift+E", lambda: self.open_export())
         sc("Ctrl+Backspace", self._ctrl_backspace)
+        pick = lambda fn: lambda: fn() if self.in_culling() or self.in_edit() else None      # noqa: E731
+        for key, fn in (("B", self.toggle_quick), ("Ctrl+B", self.show_quick), ("Ctrl+Alt+B", self.save_quick), ("Ctrl+Shift+B", self.clear_quick),
+                        ("Ctrl+L", self.toggle_filters)):
+            sc(key, pick(fn))
         sc("S", lambda: self.toggle_stack() if (self.in_culling() or self.in_edit()) else None)
         sc("I", lambda: self.edit_caption() if self.in_culling() else None)
         sc("Ctrl+I", lambda: self.focus_caption() if self.in_culling() else None)
         sc("Ctrl+K", lambda: self.stack_selected() if self.in_culling() else None)
         sc("Ctrl+H", lambda: self.photo_merge("hdr") if (self.in_culling() or self.in_edit()) else None)
-        sc("Ctrl+M", lambda: self.photo_merge("pano") if (self.in_culling() or self.in_edit()) else None)
+        sc("Ctrl+M", lambda: self.rename_photos() if self.in_culling() else self.photo_merge("pano") if self.in_edit() else None)
         sc("Ctrl+Shift+K", lambda: self.unstack() if self.in_culling() else None)
         if not LITE:
             sc("Ctrl+E", self.open_in_edit)      # như LrC "Edit in Photoshop": mở ảnh ở module Edit
@@ -1087,6 +1116,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             self.edit_module.set_active_module(em)
         if dev:
             self._dev_keys(True)        # sau khi module Edit trả phím (cùng QAction)
+        self.dev_menus.show(dev)
+        for a in self.main_menus:
+            a.setVisible(not dev)
         if self.tabs.widget(idx) is self.develop_tab:
             self.develop_tab.load_item(self.current_item())
             self.develop_tab.film.setFocus()
@@ -1219,25 +1251,13 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         return read_meta(path).get("camera", "")
 
     # ------------------------------------------------------------ thư mục / ingest
-    def choose_folder(self):
-        p = QFileDialog.getExistingDirectory(self, "Chọn thư mục ảnh Incoming", self.cfg["app"].get("incoming", ""))
-        if p:
-            self.open_folder(p)
-
-    def fill_recent(self):
-        self.m_recent.clear()
-        rec = [f for f in self.cfg["app"].get("recent", []) if os.path.isdir(f)]
-        if not rec:
-            self.m_recent.addAction("(chưa có)").setEnabled(False)
-        for f in rec:
-            self.m_recent.addAction(f).triggered.connect(lambda _=False, f=f: self.open_folder(f))
-
     def close_folder(self):
         opening = self._opening is not None
         self.stop_folder_io()
         self.drop_analysis()
         if not self.catalog and not opening:
             return
+        self.stop_tether()
         self.act_live.setChecked(False)
         self.caption_bar.save()
         self.edit_module.flush_save()
@@ -1257,14 +1277,6 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.refresh_preview()
         self.setWindowTitle(APP_NAME)
         self.log("Đã đóng thư mục")
-
-    def open_ingest(self):
-        dest = self.catalog.folder if self.catalog else self.cfg["app"].get("incoming", "")
-        if not dest:
-            dest = QFileDialog.getExistingDirectory(self, "Chọn thư mục làm việc (nơi chép ảnh vào)")
-            if not dest:
-                return
-        IngestDialog(self, dest).exec()
 
     def select_tagged(self):
         sm = self.view.selectionModel()
@@ -1361,10 +1373,13 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             "G  Culling   ·   D  Develop   ·   P  bật/tắt ô preview   ·   Space  xem ảnh lớn\n"
             "T  Tag   ·   X  loại   ·   0–5  sao   ·   6–9, `  nhãn màu\n"
             "C  crop   ·   E  xem bản chỉnh   ·   ← →  ảnh trước/sau\n"
-            "Ctrl+O  mở thư mục   ·   Ctrl+G  Ingest   ·   Ctrl+Alt+G  Live Ingest\n"
-            "Ctrl+E  xuất ảnh chọn   ·   Ctrl+Alt+X  xuất ảnh Tag   ·   Ctrl+U  FTP\n"
-            "I  caption và thông tin ảnh   ·   Ctrl+I  sửa nhanh caption   ·   Ctrl+Y  chép ảnh sang thư mục\n"
-            "Ctrl+Shift+C / V  copy / paste chỉnh màu   ·   Ctrl+Alt+S  Quick Sync"))
+            "Ctrl+O  mở thư mục   ·   Ctrl+G  Ingest   ·   Ctrl+Alt+G  Live Ingest   ·   Ctrl+Alt+L  trình chiếu\n"
+            "Ctrl+M  đổi tên ảnh   ·   Ctrl+Y  chép / chuyển sang thư mục   ·   Ctrl+S  lưu thành file mới   ·   Ctrl+P  in\n"
+            "Delete  xoá ảnh bị loại   ·   Ctrl+Delete  xoá ảnh đang chọn\n"
+            "Ctrl+Shift+E  xuất ngay   ·   Ctrl+Alt+X  tab Export   ·   Ctrl+Alt+Shift+X  xuất ảnh Tag   ·   Ctrl+U  FTP\n"
+            "Ctrl+Alt+E  mở bằng app khác" + ("" if LITE else "   ·   Ctrl+E  mở ở tab Edit") + "\n"
+            "I  caption và thông tin ảnh   ·   Ctrl+I  sửa nhanh caption\n"
+            "Ctrl+Shift+C / V  copy / paste chỉnh màu   ·   Ctrl+Alt+S  Quick Sync   ·   Ctrl+,  Cài đặt"))
 
     def toggle_live(self, on):
         if on and not self.catalog:
@@ -1627,6 +1642,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             self.big = BigPreview(self)
         self.preview_host.removeWidget(self.preview)
         self.big.attach()
+        self.put_on_screen(self.big, self.pref("screen_big"))
         if self.cfg["app"].get("big_maximized", True) and QApplication.platformName() != "offscreen":
             self.big.showMaximized()
         else:
@@ -1849,30 +1865,40 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             if key in self.preview_cache:
                 self.show_preview()
                 return
-            opts = self.effective()
-            auto = self.item_auto(it, opts)
-            target = self.target_for(it) if auto else None
-            cfg = json.loads(json.dumps(self.cfg))
-            cfg["output"]["max_long_edge"] = 0
-            crop = self.item_crop(it, opts)
-            logo = self.item_logo(it, opts)
-            path, side = it.path, min(self.preview_side(), 2000)
-            edit = dict(it.edit or {})
-            sc = side / max(it.width, it.height, 1)
-            cam = self.cam_of(it)
-
-            def make():
-                out = pipeline.render(pipeline.load(path, side, edit, light=True), edit, auto, target, cfg, crop, nr_scale=sc,
-                                      px_scale=sc, seed=pipeline.seed_of(path), logo=logo, cam=cam)
-                return rgb_to_qimage(out), None
+            make = self.photo_fn(it, min(self.preview_side(), 2000), sharp=False)
             self.preview.set_message("Đang tạo bản xem trước đã chỉnh...")
-            self.preview_pool.start(LoadTask(json.dumps(list(key)), path, None, self.psig, fn=make))
+            self.preview_pool.start(LoadTask(json.dumps(list(key)), it.path, None, self.psig, fn=lambda: (make(), None)))
         else:
             if self.request_preview(it.path) is not None:
                 self.show_preview()
             else:
                 self.preview.set_message("Đang tải...")
         self.update_info()
+
+    def photo_fn(self, it, side, edited=True, sharp=True):
+        """Hàm (chạy ở luồng nền) trả QImage cạnh dài khoảng side px: bản đã chỉnh, crop, gắn logo; edited=False: ảnh gốc.
+        sharp: ảnh crop hẹp thì đọc lớn hơn để phần còn lại vẫn đủ nét."""
+        path = it.path
+        if not edited:
+            return lambda: pil_to_qimage(core.fast_load(path, side))
+        opts = self.effective()
+        auto = self.item_auto(it, opts)
+        target = self.target_for(it) if auto else None
+        cfg = json.loads(json.dumps(self.cfg))
+        cfg["output"]["max_long_edge"] = 0
+        crop, logo = self.item_crop(it, opts), self.item_logo(it, opts)
+        edit, cam = dict(it.edit or {}), self.cam_of(it)
+        long = max(it.width, it.height, 1)
+        if crop and sharp:
+            side = round(side / max(.05, min(1.0, max(crop[2] * it.width, crop[3] * it.height) / long)))
+        side = min(side, long) if long > 1 else side
+        sc = side / long
+
+        def make():
+            out = pipeline.render(pipeline.load(path, side, edit, light=True), edit, auto, target, cfg, crop, nr_scale=sc,
+                                  px_scale=sc, seed=pipeline.seed_of(path), logo=logo, cam=cam)
+            return rgb_to_qimage(out)
+        return make
 
     def toggle_edited(self, on):
         self.show_edited = on
@@ -1997,29 +2023,6 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         self.log("Xét mắt nhắm (AI): " + ("BẬT — ảnh nét ngang nhau thì tấm chớp mắt xếp sau" if on else
                                           "TẮT — chỉ xét độ nét, bỏ qua mắt") + " (áp dụng ở lần lọc tiếp theo)")
 
-    # ------------------------------------------------------------ cài đặt
-    def settings(self):
-        d = SettingsDialog(self.cfg, self)
-        if d.exec():
-            gpu_before = bool(self.cfg["app"].get("gpu", False))
-            self.cfg = d.result_config()
-            if bool(self.cfg["app"].get("gpu")) != gpu_before:
-                self.cfg["app"]["gpu_by_user"] = True
-            if self.cfg["app"].get("gpu") and not gpu_before:
-                self.cfg["app"]["gpu"] = self.enable_gpu()
-            elif not self.cfg["app"].get("gpu"):
-                accel.configure(False)
-            self.save_cfg()
-            self.act_eyes.blockSignals(True)
-            self.act_eyes.setChecked(bool(self.cfg["cull"].get("eyes_check", True)))
-            self.act_eyes.blockSignals(False)
-            self.cull_panel.load_from_cfg()
-            self.target = None
-            self.cards.apply_cfg()
-            self.log("Đã lưu cài đặt")
-            self.color_changed()
-            self.refresh_preview()
-
     # ------------------------------------------------------------ định kỳ
     def autosave(self, final=False):
         """Tự lưu định kỳ (ghi nền, không khựng giao diện); final=True khi đóng thư mục / thoát: ghi đủ và chờ xong."""
@@ -2046,7 +2049,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
         live = "BẬT" if timer is not None and timer.isActive() else "tắt"
         folder = self.catalog.folder if self.catalog else "(chưa mở thư mục)"
         self.l_status.setText(f"Chọn {len(sel)} / {n}  ({mb:.1f} MB)   |   Tag {tags} · Loại {rej} · Đã xuất {exp}   |   "
-                              f"Live Ingest: {live}   |   {folder}")
+                              f"Live Ingest: {live}   |   {folder}" + (f"   |   FTP: {self.ftp_state}" if self.ftp_state else ""))
         self.cull_panel.set_rejected(rej)
         self._task("an", done, n, f"{done}/{n}" + (f"  (đang {self.n_analyzing})" if self.n_analyzing else ""))
         self._task("ex", self.n_exporting, 0, f"đang xuất {self.n_exporting} · đã xuất {exp}")
@@ -2075,6 +2078,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
     # ------------------------------------------------------------------ mở / đóng cửa sổ
     def open_window(self):
         """Mở app: đầy màn hình; lần trước đang bật F11 (ẩn cả thanh Windows) thì mở lại đúng như vậy."""
+        self.put_on_screen(self, self.pref("screen_main"))
         self.showFullScreen() if self.cfg["app"].get("fullscreen") else self.showMaximized()
 
     def toggle_window_fs(self):
@@ -2087,7 +2091,9 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
 
     def confirm_exit(self):
         """Hỏi trước khi thoát, kèm việc đang chạy dở sẽ bị dừng. -> True nếu thoát."""
-        left = [f"{n} ảnh {t}" for n, t in ((self.n_files("cp"), "đang chép"), (self.n_exporting, "đang xuất"), (self.n_ftp, "chờ gửi FTP")) if n]
+        left = [f"{n} ảnh {t}" for n, t in ((self.n_files("cp") + self.ingest_left(), "đang chép"), (self.n_exporting, "đang xuất"), (self.n_ftp, "chờ gửi FTP")) if n]
+        if not left and (self._restarting or not self.pref("ask_exit")):
+            return True
         box = QMessageBox(QMessageBox.Warning if left else QMessageBox.Question, f"Thoát {APP_NAME}", "Bạn có chắc muốn thoát?", parent=self)
         box.setInformativeText("Còn " + ", ".join(left) + ". Thoát bây giờ thì phần này dừng lại." if left else
                                "Ảnh đã chọn, chỉnh màu và thiết kế đều được tự lưu.")
@@ -2106,6 +2112,10 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, QMainWindow):
             self.learn.end(restore_folder=False)          # trả thiết lập thật trước khi lưu
         self.caption_bar.save()
         self.stop_files("cp")
+        self.stop_tether()
+        self.card_watch.stop()
+        self.stop_ftp_in(wait=True)
+        self.stop_ingest(wait=True)
         if "file_pool" in self.__dict__:
             self.file_pool.waitForDone(60000)           # ghi nốt caption và ảnh đang chép dở
         self.develop_tab.ai_learn_flush()

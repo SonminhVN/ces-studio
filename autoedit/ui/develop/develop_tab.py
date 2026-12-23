@@ -503,6 +503,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         for wdg in (self.l_overlay, self.c_overlay, self.b_done):
             wdg.setVisible(False)
         lay.addWidget(tb)
+        self.center = w                    # thanh Tethered Capture nằm dưới cùng cột này
         return w
 
     # ------------------------------------------------------------ phải
@@ -520,6 +521,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
                              "Nhấp tam giác ở góc (hoặc J) để hiện vùng cháy / bệt đen.")
         self.hist.dragged.connect(self._hist_drag)
         self.hist.clipToggled.connect(self._clip_toggled)
+        self.preview.probed.connect(self.hist.set_probe)
         rl.addWidget(self.hist)
         self.scope = VectorScope(self.main.cfg["app"].setdefault(self.scope_key, {"show": self.scope_show}))
         self.scope.changed.connect(self._scope_changed)
@@ -1680,10 +1682,10 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
         self._clip_toggled(on, on)
 
     # ============================================================ zoom / navigator
-    def set_zoom(self, z, anchor=None):
+    def set_zoom(self, z, anchor=None, center=False):
         if isinstance(z, float):
             self.click_zoom = z              # mức phóng to khi nhấp chuột lên ảnh (như Navigator của LrC)
-        self.preview.zoom_at(z, anchor)
+        self.preview.zoom_at(z, anchor, center=center)
         i = self.c_zoom.findData(z)
         if i >= 0:
             self.c_zoom.setCurrentIndex(i)
@@ -1699,7 +1701,7 @@ class DevelopTab(ToolsMixin, LibraryMixin, LrImportMixin, KeysMixin, ColorMatchM
 
     def _zoom_request(self, z, pos):
         """Nhấp chuột lên ảnh: z None = phóng to tại điểm nhấp, "fit" = thu về vừa khung."""
-        self.set_zoom(getattr(self, "click_zoom", 1.0) if z is None else z, pos)
+        self.set_zoom(getattr(self, "click_zoom", 1.0) if z is None else z, pos, z is None and self.preview.center_zoom)
 
     def zoom_step(self, d):
         """Ctrl + / Ctrl - (như LrC): tăng / giảm một nấc zoom."""

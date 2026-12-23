@@ -19,6 +19,7 @@ from PIL import Image, features
 
 from autoedit.engine import icc as iccs
 from autoedit.engine import raw
+from autoedit.library import naming
 
 EXPORT_DEFAULTS = {
     # Export Location
@@ -150,8 +151,7 @@ def export_dir(es, default_dir, src):
     return d
 
 
-def safe_name(s):
-    return re.sub(r'[\\/:*?"<>|]+', "_", s).strip(" .") or "anh"
+safe_name = naming.tidy
 
 
 def photo_info(path):

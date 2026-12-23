@@ -56,6 +56,11 @@ autoedit/
     pipeline.py       analyze_job (phân tích 1 ảnh), dup_sig_job, render / export_job (dựng ảnh cuối)
     iptc.py           đọc / ghi caption, từ khoá... (IPTC-IIM + XMP) vào JPG, không nén lại
     copier.py         chép file gốc an toàn (.part, trùng tên), dùng cho Ingest / Live Ingest / Ctrl+Y
+    cards.py          nhận ra thẻ nhớ đang cắm (thư mục DCIM, ổ tháo được)
+    ingest.py         đọc thẻ, gộp RAW + JPG + XMP thành một tấm, lập kế hoạch chép, sổ ảnh đã nhập (presets/da_nhap.txt)
+    ftp_in.py         nhận ảnh từ máy chủ FTP: Remote (kết nối, liệt kê), Puller (luồng nền, tải tiếp, chờ file ghi xong)
+    rename.py         đổi tên / chuyển ảnh hàng loạt kèm mọi file đi theo, hoàn tác
+    naming.py         quy tắc tên file chung: legal() theo Windows, tidy() theo cài đặt của người dùng (bỏ dấu, khoảng trắng)
     exporter.py       thiết lập xuất ảnh: tên file, thư mục, định dạng, cỡ, làm nét, metadata
     ftpup.py          upload FTP
   design/           file thiết kế của tab Edit
@@ -70,9 +75,11 @@ autoedit/
     folder_io.py      mixin của MainWindow: mở thư mục, thêm ảnh, quét Live Ingest ở luồng nền
     main_jobs.py      mixin của MainWindow: phân tích nền, lọc, Full Auto, xuất, FTP
     common/           dùng chung: theme, widgets, shell, dialogs, jobs, tour (lớp phủ hướng dẫn) + tours (nội dung), hovercard + hovertext (thẻ mô tả khi rê chuột), quotes (câu nói ở màn hình khởi động)
-    culling/          tab Culling: cull_panel, quick_develop, big_preview, color_dialogs, merge_dialog,
-                      photo_ops (mixin của MainWindow), copy_dialog, caption
-    develop/          tab Develop: develop_tab (DevelopTab) + tools, library, keys, colormatch_ui, flicker_ui, smartdn_ui, lr_import (mixin), get_more, ai_panel, preview, widgets
+    prefs/            cửa sổ Cài đặt: __init__ (DEFAULTS, get), window (PrefsDialog), ops (PrefsMixin của MainWindow: áp dụng, âm báo, mở app ngoài, khởi động lại)
+    culling/          tab Culling: cull_panel, quick_develop, big_preview, color_dialogs, merge_dialog, copy_dialog, caption,
+                      ingest_dialog, rename_dialog, print_dialog, slideshow, ftp_browser (cây thư mục FTP);
+                      mixin của MainWindow: photo_ops, file_ops (menu File), ingest_ops, ftp_receive, collect (Quick Collection, bộ sưu tập, bộ lọc)
+    develop/          tab Develop: develop_tab (DevelopTab) + menus (thanh menu riêng), tether (chụp nối máy), tools, library, keys, colormatch_ui, flicker_ui, smartdn_ui, lr_import (mixin), get_more, ai_panel, preview, widgets
     edit/             tab Edit: edit_module (EditModule) + 10 mixin, canvas, paint, liquify, controls, toolbar, options_bar, layers_panel, props_panel, layer_style, qtdraw, param_form, dialogs, taskbar, subject_dialog
     retouch/          tab Retouch: retouch_tab (kế thừa DevelopTab)
     export/           tab Export: export_tab, form (các mục thiết lập), watermark_dialog
@@ -269,6 +276,22 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 - **Giữ yên ảnh đang chọn** (`ui/culling/photo_ops.py`): mọi hàm chạy do việc nền (ảnh mới, phân tích xong, xuất xong, FTP) phải có `@steady` hoặc nằm trong `with self.hold_view()`. Hàm này ghim ảnh hiện tại (`FilterProxy.pinned`: vẫn hiện dù không còn hợp bộ lọc / stack, tới khi người dùng sang ảnh khác hoặc tự đổi bộ lọc) và bù thanh cuộn của lưới, các filmstrip để ảnh mốc đứng yên.
 - Preset tự áp: đọc bằng `ingest_preset()`, đổi bằng `set_ingest_preset(name, on)` (tự đồng bộ mọi ô chọn). Preset theo ảnh mẫu đi qua `_match_new` -> `DevelopTab.color_match`, chờ nếu loạt trước chưa xong.
 - `Catalog.ignored`: ảnh "Chỉ bỏ khỏi danh sách" (Ctrl+Backspace), lưu trong `catalog.json`, `scan` bỏ qua.
+
+### Ingest và nhận FTP (`library/{cards,ingest,ftp_in}.py`, `ui/culling/{ingest_dialog,ingest_ops,ftp_browser,ftp_receive}.py`)
+- `cards.CardWatch` là luồng nền xem ổ mới mỗi 2 giây; thấy thẻ thì gọi `ingest_ops`, app mở `IngestDialog` hoặc tự chép nếu `cfg["ingest"]["auto"]`. `open_folder` hỏi `cards.card_of(path)` trước, nên mở nhầm thẻ cũng ra cửa sổ này.
+- `ingest.scan` gộp RAW + JPG + XMP cùng tên thành một `Shot`; mọi file của một `Shot` nhận chung một tên mới. `ingest.Job` chép `COPIES` tấm cùng lúc qua file `.part`, ghi `Ledger` khi xong.
+- `ftp_in.Puller`: một kết nối liệt kê, `conns` kết nối tải. File chỉ được tải khi dung lượng đứng yên giữa hai lần liệt kê; tải dở thì tiếp bằng `REST`. Danh sách đã tải nằm trong thư mục ảnh (`load_seen` / `save_seen`). Không có lệnh ghi hay xoá nào gửi lên máy chủ.
+- `FtpBrowser(server, remote)` là widget độc lập (đăng nhập + cây thư mục nạp dần), dùng lại được ở cửa sổ khác.
+
+### Cài đặt (`ui/prefs/`)
+- Tuỳ chọn mới nằm ở `cfg["prefs"]`, mặc định trong `prefs.DEFAULTS`; đọc bằng `prefs.get(cfg, key)` hoặc `main.pref(key)`. Thẻ dựng bằng `Section` + `bind(widget, "đường.dẫn")`, nên thêm một mục chỉ cần một dòng.
+- Bấm OK: `PrefsDialog.changes()` trả về những khoá đã đổi, `apply_prefs(changed)` áp ngay. Mục cần mở lại app (cỡ chữ, màn hình chào) được đọc sớm ở `splash._early_prefs()`, trước khi có QApplication.
+- `restart_app()` đặt `splash.AGAIN`; `run_gui.py` mở tiến trình mới sau khi app cũ đã đóng hẳn.
+- `edit_outside()` dựng bản đã chỉnh cạnh ảnh gốc, mở app ngoài rồi theo dõi file (`_watch_outside`). Bản JPEG vào danh sách qua `add_photos` với `edit` tắt mọi bước tự động, để màu không bị áp hai lần.
+
+### Chụp nối máy và Quick Collection (`ui/develop/tether.py`, `ui/culling/collect.py`)
+- `main.tether` là một buổi chụp đang chạy (None khi không chụp). Ảnh vào bằng Live Ingest hoặc `ftp_in`, `Tether` chỉ gom vào bộ sưu tập, áp màu và chuyển ảnh đang xem. Đang kéo thanh hoặc crop thì chờ.
+- Quick Collection và bộ sưu tập ghi ngay trên từng ảnh (`Item.extra`), nên đổi tên hay chuyển thư mục vẫn giữ.
 
 ### Chép ảnh và caption (`library/copier.py`, `library/iptc.py`, `ui/culling/photo_ops.py`)
 - `_run_files(key, jobs, each, finish)`: chạy việc với file lần lượt ở một luồng nền, đếm trên thanh Activity (`cp` chép ảnh, `cap` ghi caption). `each` trả về chuỗi = lỗi.

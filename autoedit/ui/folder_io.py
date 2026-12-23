@@ -47,6 +47,7 @@ class FolderMixin:
 
     # ------------------------------------------------------------ mở thư mục
     def open_folder(self, folder):
+        self.stop_tether()
         self.caption_bar.save()
         self.retouch_tab.drop_session()
         old, self.catalog = self.catalog, None
@@ -54,8 +55,7 @@ class FolderMixin:
         gen, prev = self._fgen, self._fthread
         self.drop_analysis()
         self.cfg["app"]["incoming"] = folder
-        rec = [f for f in self.cfg["app"].get("recent", []) if f != folder]
-        self.cfg["app"]["recent"] = [folder] + rec[:7]
+        self.remember_folder(folder)
         if not self.cfg["app"].get("output"):
             self.cfg["app"]["output"] = os.path.join(folder, "_XUAT")
         self.save_cfg()
@@ -139,6 +139,7 @@ class FolderMixin:
             for it in self.catalog.items:              # ảnh chưa phân tích xong lần trước
                 if it.status == "new" or not it.analysis:
                     self.submit_analysis(it)
+            self.fill_collections()
             self.apply_live_mode()
             self._show_opening()
         elif kind == "chunk" and op is not None and self.catalog:
@@ -207,6 +208,8 @@ class FolderMixin:
         if items:
             with self.hold_view():                     # không đổi ảnh đang chọn, không cuộn
                 self.model.append(items)
+            if self.tag_later:
+                self._tag_locked()
             gone, cat.replaced = cat.replaced, []
             if gone:                                   # RAW vừa tới thay chỗ tấm JPG cùng tên
                 self.remove_items(gone)
@@ -234,6 +237,7 @@ class FolderMixin:
         if not self.catalog or self._opening is not None or (self._poll_thread and self._poll_thread.is_alive()):
             return
         lc, cat, gen, out = dict(self.live_cfg()), self.catalog, self._fgen, self.cfg["app"].get("output")
+        trusted, self.ftp_ready = self.ftp_ready, set()          # vừa tải từ FTP: chắc chắn đã đủ
         pend = getattr(cat, "pending", None)
         pend = {} if pend is None else pend
         cat.pending = pend
@@ -243,7 +247,7 @@ class FolderMixin:
                 sz = os.path.getsize(p)
             except OSError:
                 return False
-            if sz > 0 and (not settle or pend.get(key) == sz):
+            if sz > 0 and (not settle or p in trusted or pend.get(key) == sz):
                 pend.pop(key, None)
                 return True
             pend[key] = sz
@@ -281,6 +285,8 @@ class FolderMixin:
             self.log(f"Live Ingest: {it.name} vừa được chép đè (ảnh mới cùng tên) — cập nhật và phân tích lại")
         if ready:
             items = self.ingest([], ready)
+            if self.tether is not None:
+                self.tether.arrived(items)
             if items:
                 self.copy_new([i.path for i in items])
                 if self.live_cfg().get("ai_tone"):     # Quick Develop: "Tự AI Auto Tone cho ảnh Live Ingest"

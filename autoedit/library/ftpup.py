@@ -9,9 +9,12 @@ import threading
 import time
 
 
+TIMEOUT = [30]          # giây chờ máy chủ (Cài đặt > Mạng)
+
+
 def connect(cfg):
     cls = ftplib.FTP_TLS if cfg.get("tls") else ftplib.FTP
-    ftp = cls(timeout=cfg.get("timeout", 30))
+    ftp = cls(timeout=TIMEOUT[0])
     ftp.encoding = "utf-8"
     ftp.connect(cfg["host"], int(cfg.get("port", 21) or 21))
     ftp.login(cfg.get("user") or "anonymous", cfg.get("password") or "")
@@ -53,7 +56,7 @@ def test_connection(cfg):
 class Uploader(threading.Thread):
     """on_status(key, status, message): status = uploading / done / error."""
 
-    def __init__(self, get_cfg, on_status, retries=3):
+    def __init__(self, get_cfg, on_status, retries=2):
         super().__init__(daemon=True)
         self.get_cfg = get_cfg
         self.on_status = on_status
@@ -137,7 +140,7 @@ class Uploader(threading.Thread):
                 self.on_status(key, "error", "Không tìm thấy file: " + path)
                 continue
             err = None
-            for attempt in range(self.retries):
+            for attempt in range(1 + self.retries):
                 try:
                     self._upload(path, subdir)
                     err = None
@@ -145,6 +148,7 @@ class Uploader(threading.Thread):
                 except Exception as e:  # noqa: BLE001
                     err = f"{type(e).__name__}: {e}"
                     self._close()
-                    time.sleep(1.5 * (attempt + 1))
+                    if attempt < self.retries:
+                        time.sleep(1.5 * (attempt + 1))
             self.on_status(key, "error" if err else "done", err or "")
         self._close()

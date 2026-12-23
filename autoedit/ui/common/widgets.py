@@ -157,6 +157,7 @@ class PhotoModel(QAbstractListModel):
         super().__init__()
         self.items: list[Item] = []
         self.row_of: dict[str, int] = {}
+        self.tips = True                 # Cài đặt: hiện thông tin ảnh khi rê chuột
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.items)
@@ -169,7 +170,7 @@ class PhotoModel(QAbstractListModel):
             return it
         if role == Qt.DisplayRole:
             return it.name
-        if role == Qt.ToolTipRole:
+        if role == Qt.ToolTipRole and self.tips:
             t = datetime.fromtimestamp(it.capture).strftime("%H:%M:%S.%f")[:-4] if it.capture else ""
             lines = [it.name, f"{it.camera}  {t}  {it.width}x{it.height}"]
             if (it.extra.get("iptc") or {}).get("caption"):
@@ -230,6 +231,7 @@ class FilterProxy(QSortFilterProxyModel):
         self.sort_key = "capture"
         self.pinned = None             # ảnh đang xem: vẫn hiện dù việc nền vừa làm nó không còn hợp bộ lọc / stack
         self.holding = False
+        self.off = False               # Ctrl+L: tạm bỏ qua mọi điều kiện lọc bên dưới (trừ tab phiên và stack)
         self.setDynamicSortFilter(True)
 
     def set_filter(self, **kw):
@@ -246,7 +248,18 @@ class FilterProxy(QSortFilterProxyModel):
         return it is self.pinned or self.accepts(it)
 
     def accepts(self, it):
-        s = self.show
+        if self.subfolder is not None and (it.name.split(os.sep)[0] if os.sep in it.name else "") != self.subfolder:
+            return False
+        s = "all" if self.off else self.show
+        if (self.stacks_on and s != "groups" and it.extra.get("group_n") and not it.extra.get("stack_top")
+                and it.extra.get("group") not in self.expanded):
+            return False                       # ảnh trong stack đang gộp: chỉ hiện ảnh đầu
+        if self.off:
+            return True
+        if s == "quick" and not it.extra.get("quick"):
+            return False
+        if s.startswith("col:") and s[4:] not in it.extra.get("cols", ()):
+            return False
         if s == "tagged" and not it.tag:
             return False
         if s == "untagged" and it.tag:
@@ -271,11 +284,6 @@ class FilterProxy(QSortFilterProxyModel):
             return False
         if self.colors and (it.color or 0) not in self.colors:
             return False
-        if self.subfolder is not None and (it.name.split(os.sep)[0] if os.sep in it.name else "") != self.subfolder:
-            return False
-        if (self.stacks_on and s != "groups" and it.extra.get("group_n") and not it.extra.get("stack_top")
-                and it.extra.get("group") not in self.expanded):
-            return False                       # ảnh trong stack đang gộp: chỉ hiện ảnh đầu
         if self.flag_filter and ("reject" if it.rejected else "tag" if it.tag else "none") not in self.flag_filter:
             return False
         if self.color >= 0 and it.color != self.color:
@@ -319,6 +327,7 @@ class ThumbDelegate(QStyledItemDelegate):
         self.is_expanded = lambda key: False
         self._stack_hit = {}
         self.style = style
+        self.badges = self.stars = True          # filmstrip: dấu đã chỉnh / crop / stack, sao (Cài đặt > Giao diện)
         self.thumbs = thumbs
         self.on_toggle_tag = on_toggle_tag
         self.size = 180
@@ -417,22 +426,27 @@ class ThumbDelegate(QStyledItemDelegate):
             p.setBrush(QColor(col))
             p.drawEllipse(QPointF(x_right - 3, r.top() + 9), 4, 4)
             x_right -= 12
+        if it.extra.get("quick"):          # Quick Collection: vòng tròn như LrC
+            p.setPen(QPen(ink, 1.3))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(QPointF(x_right - 3, r.top() + 9), 3.2, 3.2)
+            x_right -= 12
         # dấu đã chỉnh (±) như LrC
         p.setFont(self.f_badge)
-        if it.edit and develop.is_edited(it.edit):
+        if self.badges and it.edit and develop.is_edited(it.edit):
             p.setPen(ink)
             p.drawText(QRectF(x_right - 12, r.top() + 2, 12, 14), Qt.AlignCenter, "±")
             x_right -= 14
-        if it.crop:
+        if self.badges and it.crop:
             p.setPen(ink)
             p.drawText(QRectF(x_right - 12, r.top() + 2, 12, 14), Qt.AlignCenter, "✂")
             x_right -= 14
-        if it.extra.get("group_n"):
+        if self.badges and it.extra.get("group_n"):
             p.setPen(ink)
             txt = f"⧉{it.extra['group_n']}" + ("★" if it.extra.get("group_best") else "")
             p.drawText(QRectF(x_right - 30, r.top() + 2, 30, 14), Qt.AlignRight | Qt.AlignVCenter, txt)
         # sao (đáy ô) — chỉ hiện khi có sao, như LrC
-        if it.rating:
+        if self.stars and it.rating:
             p.setFont(self.f_small)
             p.setPen(ink)
             p.drawText(QRectF(r.left(), r.bottom() - 11, r.width(), 10), Qt.AlignCenter, "★" * int(it.rating))
@@ -445,6 +459,8 @@ class ThumbDelegate(QStyledItemDelegate):
         b = []
         if it.rejected:
             b.append(("LOẠI", "#9e2f2f"))
+        if it.extra.get("quick"):
+            b.append(("●", "#5a5a5a"))
         if it.status in ("analyzing", "new"):
             b.append(("…", "#555555"))
         if it.status == "exporting":

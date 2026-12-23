@@ -2,6 +2,28 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.3.0 (23/12/2026)
+
+### Mới
+
+- **Ingest làm lại**: cắm thẻ nhớ là cửa sổ tự mở, lỡ mở thẻ bằng Mở thư mục cũng được nhận ra.
+  - Xem trước ảnh trên thẻ, chép nhiều thẻ một lượt, ghi bản sao sang nơi thứ hai.
+  - Chia thư mục theo ngày hoặc tự đặt tên, đổi tên theo mẫu, điền caption theo mẫu.
+  - Chỉ lấy ảnh đã khoá trong máy, chỉ RAW, chỉ JPG, hoặc chỉ ảnh chưa nhập lần nào.
+- **Nhận ảnh từ máy chủ FTP** thẳng vào app, không cần phần mềm riêng: chọn thư mục trên máy chủ, ảnh mới tự tải về và hiện trong lưới. Đứt mạng thì tải tiếp phần còn thiếu. App chỉ đọc, không xoá gì trên máy chủ.
+- **Menu File của Culling**: đổi tên hàng loạt (hoàn tác được), chuyển ảnh sang thư mục khác, lưu thành file mới, xoá ảnh đang chọn, in, trình chiếu toàn màn hình, thư mục hay dùng.
+- **Develop có menu riêng** xếp như Lightroom Classic, kèm **Quick Collection** (phím B), bộ sưu tập, bật tắt bộ lọc bằng Ctrl+L, Match Total Exposures.
+- **Chụp nối máy** (Ctrl+T): ảnh vừa chụp hiện ngay trong Develop, tự áp preset hoặc giống ảnh chụp trước. Nhận qua phần mềm của hãng máy ảnh hoặc qua FTP. App không bấm máy và không có live view.
+- **Cửa sổ Cài đặt 9 thẻ** (Ctrl+,): âm báo khi xong việc, preset riêng cho từng máy ảnh, quy tắc tên file (có bỏ dấu tiếng Việt), cỡ chữ và nút, màu nền quanh ảnh, GPU, màn hình thứ hai, proxy.
+- **Mở bằng app khác** (Ctrl+Alt+E): gửi bản đã chỉnh sang Photoshop, Affinity Photo... Lưu ở app kia thì ảnh trong lưới tự cập nhật.
+- **Số R G B** của điểm dưới con trỏ hiện ngay dưới histogram.
+
+### Thay đổi
+
+- Ở Culling, **Ctrl+M** giờ là Đổi tên ảnh. Panorama nằm ở menu Image, trong Develop vẫn là Ctrl+M.
+- **Ctrl+Alt+X** mở tab Export. Xuất mọi ảnh đã Tag là **Ctrl+Alt+Shift+X**.
+- Upload FTP có thể đổi thời gian chờ và số lần thử lại trong Cài đặt → Mạng.
+
 ## 1.2.0 (23/12/2026)
 
 ### Mới

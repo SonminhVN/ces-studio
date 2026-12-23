@@ -55,6 +55,7 @@ BG_COLORS = [("Đen", "#000000"), ("Xám tối", "#262626"), ("Xám vừa", "#3d
 class DevPreview(QWidget):
     navigate = Signal(int)
     picked = Signal(float, float)                 # ống hút WB: toạ độ trên ảnh đang xem (0..1)
+    probed = Signal(object)                       # (r, g, b) dưới con trỏ, None khi ra khỏi ảnh
     spotAdd = Signal(float, float)
     spotSelect = Signal(int)
     spotChanged = Signal(int, bool)               # chỉ số, đang kéo?
@@ -91,6 +92,8 @@ class DevPreview(QWidget):
         self.sharp_clip = None
         self.zc = [0.5, 0.5]
         self.bg = QColor("#262626")
+        self.probing, self.center_zoom = True, False     # Cài đặt: số RGB dưới con trỏ, nhấp phóng to đưa điểm vào giữa
+        self._probe_key = self._probe_img = None
         self.tool = None              # None | crop | spot | redeye | mask | wb | tat | guided
         self.view_crop = (0.0, 0.0, 1.0, 1.0)
         self.clip_img = None
@@ -192,11 +195,29 @@ class DevPreview(QWidget):
         self.zoomChanged.emit()
         self.update()
 
-    def zoom_at(self, z, pos=None, animate=True):
+    def color_at(self, pos):
+        """(r, g, b) 0..255 của ảnh đã chỉnh tại vị trí chuột; None nếu ngoài ảnh."""
+        if self.after is None:
+            return None
+        for k, a in self._areas():
+            r = self.image_rect(a)
+            if a.contains(pos) and r.contains(pos) and k in ("main", "after"):
+                if self._probe_key != self.after.cacheKey():
+                    self._probe_key, self._probe_img = self.after.cacheKey(), self.after.toImage()
+                im = self._probe_img
+                x, y = int((pos.x() - r.left()) / r.width() * im.width()), int((pos.y() - r.top()) / r.height() * im.height())
+                return im.pixelColor(min(x, im.width() - 1), min(y, im.height() - 1)).getRgb()[:3]
+        return None
+
+    def leaveEvent(self, e):
+        self.probed.emit(None)
+        super().leaveEvent(e)
+
+    def zoom_at(self, z, pos=None, animate=True, center=False):
         """Đổi zoom, giữ điểm ảnh dưới `pos` nằm yên dưới con trỏ (như LrC); có hiệu ứng phóng / thu mượt."""
         main = [a for k, a in self._areas() if k in ("main", "after")][0]
         r0 = self.image_rect(main) if (animate and self.after is not None) else QRectF()
-        self._zoom_at(z, pos)
+        self._zoom_at(z, pos, center)
         if r0.isEmpty() or len(self._areas()) != 1 or self.tool == "crop":
             return
         r1 = self.image_rect(main)
@@ -213,7 +234,7 @@ class DevPreview(QWidget):
     def _zoom_anim_rect(self):
         return zoom_lerp_rect(self._zfrom, self._zto, float(self._zanim.currentValue() or 0.0))
 
-    def _zoom_at(self, z, pos=None):
+    def _zoom_at(self, z, pos=None, center=False):
         if pos is None or self.after is None or z in ("fit", "fill"):
             self.set_zoom(z)
             return
@@ -229,6 +250,9 @@ class DevPreview(QWidget):
         r = self.image_rect(area, pix)
         u = min(max((pos.x() - r.left()) / max(r.width(), 1), 0.0), 1.0)
         v = min(max((pos.y() - r.top()) / max(r.height(), 1), 0.0), 1.0)
+        if center:                       # điểm nhấp ra giữa khung
+            self.set_zoom(z, (u, v))
+            return
         old = self.zoom
         self.zoom = z
         s = self._scale(area, pix)
@@ -349,6 +373,8 @@ class DevPreview(QWidget):
         pos = e.position()
         self._mouse = pos
         d = self._drag
+        if self.probing:
+            self.probed.emit(self.color_at(pos))
         if d is None:
             self._hover_cursor(pos)
             if self.tool in ("spot", "mask"):

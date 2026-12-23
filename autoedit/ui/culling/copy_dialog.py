@@ -1,4 +1,4 @@
-"""Hộp "Chép ảnh sang thư mục": chọn nhóm ảnh, nơi chép, thư mục con (không bắt buộc) và cách xử lý khi trùng tên."""
+"""Hộp "Chép / chuyển ảnh sang thư mục": chọn nhóm ảnh, thư mục đích, thư mục con (không bắt buộc) và cách xử lý khi trùng tên."""
 from __future__ import annotations
 
 import os
@@ -6,25 +6,33 @@ import os
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QPushButton, QVBoxLayout)
 
+from autoedit.ui.common import theme
+
 EXISTING = [("both", "Giữ cả hai (thêm _1), bỏ qua nếu là cùng một file"), ("skip", "Bỏ qua"),
             ("overwrite", "Ghi đè file cũ")]
 
 
 class CopyDialog(QDialog):
-    def __init__(self, main, scopes, scope):
+    def __init__(self, main, scopes, scope, move=False):
         super().__init__(main)
         self.main = main
         self.scopes = {k: items for k, _t, items in scopes}
-        self.setWindowTitle("Chép ảnh sang thư mục")
-        self.setMinimumWidth(600)
+        self.setWindowTitle("Chép hoặc chuyển ảnh sang thư mục")
+        theme.style_dialog(self)
+        self.setMinimumWidth(620)
         a = main.cfg["app"]
         lay = QVBoxLayout(self)
         f = QFormLayout()
+        self.c_how = QComboBox()
+        self.c_how.addItem("Chép: ảnh ở đây giữ nguyên", "copy")
+        self.c_how.addItem("Chuyển hẳn: ảnh rời khỏi thư mục này", "move")
+        self.c_how.setCurrentIndex(1 if move else 0)
+        f.addRow("Cách làm:", self.c_how)
         self.c_scope = QComboBox()
         for k, t, items in scopes:
             self.c_scope.addItem(f"{t}  ({len(items)})", k)
         self.c_scope.setCurrentIndex(max(0, self.c_scope.findData(scope)))
-        f.addRow("Chép:", self.c_scope)
+        f.addRow("Nhóm ảnh:", self.c_scope)
         self.c_dir = QComboBox()
         self.c_dir.setEditable(True)
         self.c_dir.addItems(a.get("copy_recent", []))
@@ -44,10 +52,10 @@ class CopyDialog(QDialog):
         self.c_exist.setCurrentIndex(max(0, self.c_exist.findData(a.get("copy_existing", "both"))))
         f.addRow("Nếu trùng tên:", self.c_exist)
         lay.addLayout(f)
-        self.k_open = QCheckBox("Mở thư mục sau khi chép xong")
+        self.k_open = QCheckBox("Mở thư mục khi xong")
         self.k_open.setChecked(bool(a.get("copy_open", False)))
         lay.addWidget(self.k_open)
-        note = QLabel("Chép file gốc (kèm caption đã ghi). Muốn lấy ảnh đã chỉnh màu, crop, gắn logo thì dùng Xuất.")
+        self.note = note = QLabel("")
         note.setWordWrap(True)
         note.setStyleSheet("color:#8a8a8a")
         lay.addWidget(note)
@@ -57,12 +65,13 @@ class CopyDialog(QDialog):
         lay.addWidget(self.warn)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.b_ok = bb.button(QDialogButtonBox.Ok)
-        self.b_ok.setText("Chép")
+        self.b_ok.setObjectName("primary")
         bb.button(QDialogButtonBox.Cancel).setText("Huỷ")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
         self.c_scope.currentIndexChanged.connect(self._check)
+        self.c_how.currentIndexChanged.connect(self._check)
         self.c_dir.editTextChanged.connect(self._check)
         self._check()
 
@@ -70,6 +79,10 @@ class CopyDialog(QDialog):
         d = QFileDialog.getExistingDirectory(self, "Chọn thư mục đích", self.c_dir.currentText())
         if d:
             self.c_dir.setEditText(d)
+
+    @property
+    def moving(self):
+        return self.c_how.currentData() == "move"
 
     @property
     def items(self):
@@ -85,6 +98,11 @@ class CopyDialog(QDialog):
         return os.path.join(self.base, sub) if sub else self.base
 
     def _check(self, *_):
+        self.b_ok.setText("Chuyển" if self.moving else "Chép")
+        self.c_exist.setEnabled(not self.moving)
+        self.note.setText("Chuyển file gốc cùng sao, cờ, chỉnh màu và thiết kế của ảnh. Trùng tên thì thêm _1, không đè ảnh nào. "
+                          "Chuyển nhầm thì dùng File → Hoàn tác đổi tên / chuyển ảnh." if self.moving else
+                          "Chép file gốc (kèm caption đã ghi). Muốn lấy ảnh đã chỉnh màu, crop, gắn logo thì dùng Xuất.")
         self.b_ok.setEnabled(bool(self.base and self.items))
         self.warn.setText("" if self.items else "Không có ảnh nào trong nhóm này.")
 

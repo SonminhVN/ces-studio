@@ -6,7 +6,8 @@ if __name__ == "__main__":
     multiprocessing.freeze_support()
     from autoedit import portable
     portable.start()                        # chỉ bản Lite: file tạm nằm trong thư mục app
-    from autoedit.ui.splash import run      # splash logo CES hiện ngay, rồi mới nạp phần nặng
-    code = run()
+    from autoedit.ui import splash          # logo CES hiện ngay, rồi mới nạp phần nặng
+    code = splash.run()
     portable.clean()
+    splash.again()
     sys.exit(code)

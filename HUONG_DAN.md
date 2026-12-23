@@ -1,4 +1,4 @@
-# CES Studio 1.2.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.3.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -11,6 +11,14 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 ## Có gì mới trong bản này
 
 Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mục Releases trên GitHub.
+
+**1.3.0**
+- **Ingest** làm lại (xem mục *Ingest (chép ảnh từ thẻ nhớ)*): cắm thẻ là cửa sổ tự mở, mở nhầm thẻ bằng Mở thư mục cũng được nhận ra; xem trước ảnh trên thẻ, đổi tên, caption theo mẫu, bản sao, chỉ lấy ảnh khoá hoặc ảnh mới.
+- **Nhận ảnh từ máy chủ FTP** thẳng vào app, không cần phần mềm FTP riêng (xem mục *Nhận ảnh từ máy chủ FTP*).
+- **Menu File của Culling**: đổi tên hàng loạt, chuyển ảnh, lưu thành file mới, in, trình chiếu, thư mục hay dùng (xem mục *Đổi tên, lưu, in, trình chiếu (menu File)*).
+- **Menu riêng cho Develop**, Quick Collection, **chụp nối máy** (xem các mục cùng tên trong phần *Tab Develop*).
+- **Cửa sổ Cài đặt** 9 thẻ như Preferences của Lightroom (xem mục *Cài đặt (⚙)*), mở ảnh bằng app ngoài (Ctrl+Alt+E), số R G B dưới con trỏ.
+- **Ctrl+M** ở Culling giờ là *Đổi tên ảnh*. Panorama vẫn ở menu Image, và vẫn là Ctrl+M trong Develop. **Ctrl+Alt+X** mở tab Export; xuất mọi ảnh đã Tag là **Ctrl+Alt+Shift+X**.
 
 **1.2.0**
 - **Ảnh RAW** (xem mục *Ảnh RAW*): mở, lọc, chỉnh và xuất RAW của mọi hãng máy phổ biến. Lướt ảnh dùng JPG nhúng nên nhẹ; Develop, Edit, Retouch và Export dùng dữ liệu RAW thật.
@@ -209,11 +217,11 @@ Panel **Trợ lý AI (Claude)** ở đầu cột phải tab Develop (nhấp tiê
 Tab Culling dùng giao diện tối giống Library của LrC (cùng tông với tab Develop): panel xám đậm, nút bo góc, ô chọn không viền, thanh cuộn mảnh. Cách thao tác và phím tắt vẫn như Photo Mechanic. Cửa sổ xem ảnh lớn (Space) cũng dùng giao diện tối.
 
 
-- **Menu** (File / Edit / Image / View / Tools / Help) giống Photo Mechanic. File có: Mở thư mục (Ctrl+O), Mở gần đây, Ingest (Ctrl+G), Live Ingest (Ctrl+Alt+G), Chép ảnh sang thư mục (Ctrl+Y), FTP (Ctrl+U), Xuất... (Ctrl+Alt+Shift+E, mở tab Export), Xuất ngay theo thiết lập lần trước (Ctrl+Shift+E), Xoá ảnh bị loại (Delete), Xuất ảnh đã Tag (Ctrl+Alt+X). **Ctrl+E** mở ảnh đang chọn ở module Edit (như "Edit in Photoshop" của LrC).
+- **Menu** (File / Edit / Image / View / Tools / Help) giống Photo Mechanic. File có mọi việc với file ảnh: mở, Ingest, nhận từ FTP, trình chiếu, đổi tên, chép / chuyển, xoá, lưu thành file mới, mở bằng app khác, upload, xuất, in (xem mục *Đổi tên, lưu, in, trình chiếu*). Sang tab Develop thì thanh menu đổi sang bộ riêng của Develop. **Ctrl+E** mở ảnh đang chọn ở module Edit (như "Edit in Photoshop" của LrC).
 - **Cột trái gồm các panel thu gọn được như Library của Lightroom**: nhấp thanh tiêu đề (▾ / ▸) để mở hoặc thu gọn; panel thu gọn chỉ còn thanh tiêu đề. Panel đang mở luôn hiện đủ các dòng; cột dài hơn màn hình thì lăn chuột để cuộn cả cột. App nhớ panel nào đang mở. Thứ tự: Thao tác nhanh · **Lọc hỗ trợ (Assisted Culling)** · Quick Develop · Tác vụ.
 - **Panel "Thao tác nhanh"** (cột trái) gồm các mục thu gọn được (nhấp ▾ / ▸ ở tên mục, app nhớ trạng thái):
-  - **NHẬP ẢNH**: Mở thư mục, **Ingest**, **Live Ingest** (nút sáng lên khi đang chạy).
-  - **XUẤT & GỬI**: Xuất ảnh đang chọn, Xuất ảnh Tag, **FTP Upload**, Cài đặt FTP.
+  - **NHẬP ẢNH**: Mở thư mục, **Ingest**, **Live Ingest** (nút sáng lên khi đang chạy), **Nhận ảnh từ máy chủ FTP**.
+  - **XUẤT & GỬI**: tab Export, Xuất ảnh Tag, Chép / chuyển ảnh, **FTP Upload**, Cài đặt FTP.
   - **CHẾ ĐỘ XỬ LÝ**: Thủ công / Auto 1 phần / Full Auto và các tuỳ chọn auto.
   - **CÀI ĐẶT**.
 - Mục **LỌC & MÀU** cũ đã gộp vào panel **Lọc hỗ trợ** (mục con **▸ Màu**: đích Auto màu, Bù màu theo máy, Preset màu..., Hiệu chỉnh màu theo máy...).
@@ -257,9 +265,48 @@ Mọi phím tắt lọc ảnh (T, X, 0–5, 6–9, `, C, E, Z, ← →, Ctrl+Shi
 
 ### Ingest (chép ảnh từ thẻ nhớ)
 
-File → Ingest (Ctrl+G) hoặc nút **Ingest** ở bảng trắng. Chọn thư mục nguồn (thẻ nhớ) và thư mục đích (mặc định là thư mục đang mở). Tuỳ chọn: chia thư mục con theo ngày chụp, bỏ qua ảnh đã chép, mở thư mục đích và bật Live Ingest. Ảnh được chép nền (ghi file tạm `.part` rồi đổi tên), nên ảnh hiện dần vào lưới trong lúc đang chép và không bao giờ đọc phải file chép dở.
+**Ảnh đã có trên máy** thì dùng **Mở thư mục làm việc** (Ctrl+O). **Ảnh trên thẻ nhớ** thì dùng **Ingest** (Ctrl+G) để chép vào máy trước. Cắm thẻ vào là cửa sổ Ingest tự mở. Lỡ chọn thẻ bằng Mở thư mục, app cũng nhận ra và mở Ingest; muốn xem thẳng trên thẻ thì bấm nút mở thẻ trong cửa sổ đó.
 
-Tích **Chép thêm một bản sang** để sao lưu ngay lúc chép thẻ (vd sang ổ cứng ngoài). Nếu một nơi bị lỗi (đầy ổ, rút ổ), nơi kia vẫn được chép tiếp và app báo số lỗi.
+| Mục | Làm gì |
+|---|---|
+| **Nguồn** | Thẻ nhớ (tự liệt kê, tích nhiều thẻ một lúc được), thư mục bất kỳ, hoặc ảnh đang chọn trong lưới (**File → Ingest từ ảnh đang chọn**) |
+| **Chỉ chép ảnh chưa nhập lần nào** | App nhớ ảnh đã nhập, cắm lại thẻ cũ thì chỉ chép phần chụp thêm |
+| **Tự chép ngay khi cắm thẻ** | Không hỏi, chép theo đúng các mục đang đặt. Mặc định tắt |
+| **Thư mục con trên thẻ** | Gộp hết vào một chỗ, hoặc giữ nguyên như trên thẻ |
+| **Chép ảnh** | Thẳng vào thư mục đích, vào thư mục theo ngày chụp, thư mục tự đặt tên, hoặc ngày + tên |
+| **Nơi lưu** | Thư mục chính và **Bản sao** (vd ổ cứng ngoài). Một nơi lỗi thì nơi kia vẫn chép tiếp, app báo số lỗi |
+| **Lọc file** | Chỉ ảnh đã khoá trong máy (Protect), chỉ ảnh không khoá; chỉ RAW, chỉ JPG. Ảnh khoá vào app được Tag sẵn |
+| **Ghi caption theo mẫu** | Điền caption, tên giải, người chụp... cho mọi ảnh bằng mẫu đã lưu ở cửa sổ Caption |
+| **Đổi tên ảnh thành** | Mẫu có biến `{ten}` `{so}` `{ngay}` `{nam}` `{thang}` `{ngaythang}` `{gio}` `{may}` `{thumuc}`. RAW, JPG, XMP của một tấm luôn chung một tên |
+| **Áp preset Develop** | Màu áp ngay cho ảnh vừa vào |
+
+Phần **Sẽ chép** đếm số ảnh, dung lượng và kiểm tra ổ đích còn đủ chỗ không. Ảnh được chép nền ba tấm một lúc (ghi file tạm `.part` rồi đổi tên), nên hiện dần vào lưới trong lúc đang chép và không bao giờ đọc phải file chép dở. Tiến độ và nút huỷ ở thanh Activity.
+
+Không muốn cửa sổ tự mở: **Cài đặt → Chung**, bỏ tích **Tự mở cửa sổ Ingest khi cắm thẻ nhớ**.
+
+### Nhận ảnh từ máy chủ FTP
+
+**File → Nhận ảnh từ máy chủ FTP...** (cũng ở cột trái, mục Nhập ảnh). Dùng khi máy ảnh gửi ảnh lên máy chủ, hoặc người khác đẩy ảnh lên đó. App nối thẳng tới máy chủ, không cần FileZilla hay phần mềm nào khác.
+
+1. Điền máy chủ, cổng, tên đăng nhập, mật khẩu, tích **FTPS** nếu máy chủ yêu cầu, rồi bấm nối. Cây thư mục trên máy chủ hiện ra.
+2. Chọn thư mục có ảnh và chọn nơi **Lưu vào** trên máy.
+3. Chọn tải mọi ảnh đang có hay chỉ ảnh mới từ lúc này, bao lâu xem một lần (mặc định 3 giây), tải mấy ảnh cùng lúc.
+4. Bấm bắt đầu. Ảnh về tới đâu hiện trong lưới tới đó, có áp preset nếu bạn chọn.
+
+- App **chỉ đọc** máy chủ: không xoá, không đổi tên gì trên đó.
+- Ảnh máy ảnh đang gửi dở thì app chờ đủ rồi mới lấy. Mất mạng thì tự nối lại và tải tiếp phần còn thiếu.
+- Bật / tắt nhanh theo thiết lập lần trước: **File → Đang nhận ảnh từ FTP**.
+- Mật khẩu lưu dạng chữ thường trong `config.json` trên máy.
+
+### Đổi tên, lưu, in, trình chiếu (menu File)
+
+- **Đổi tên ảnh** (Ctrl+M): đổi hàng loạt theo mẫu, xem trước tên mới trước khi làm. RAW, JPG và `.xmp` cùng tên đổi chung; sao, cờ, chỉnh màu, thiết kế đi theo. Đổi nhầm thì **Hoàn tác đổi tên / chuyển ảnh**.
+- **Lưu ảnh thành...** (Ctrl+S): lưu bản đã chỉnh, crop, có logo thành file mới, tự chọn tên và nơi lưu.
+- **Mở bằng app khác...** (Ctrl+Alt+E): dựng bản đã chỉnh đặt cạnh ảnh gốc rồi mở bằng Photoshop, Affinity Photo... Chọn ứng dụng, định dạng, tên file ở **Cài đặt → Mở app ngoài**. Bản JPEG hiện luôn trong lưới, xếp chung stack với ảnh gốc và tự cập nhật khi bạn lưu ở app kia.
+- **Trình chiếu** (Ctrl+Alt+L): chiếu toàn màn hình. Space dừng / chạy, ← → chuyển ảnh, 1–5 chấm sao, T để Tag, Esc thoát. Đang Live Ingest thì ảnh vừa chụp hiện lên ngay.
+- **In ảnh** (Ctrl+P): 1 đến 30 ảnh mỗi trang, có xem trước, kèm tên file hoặc caption, hoặc lưu thành PDF. **Thiết lập trang in** (Ctrl+Shift+P) chọn máy in và khổ giấy.
+- **Thư mục hay dùng** và **Mở gần đây**: mở lại nhanh.
+- **Xoá ảnh đang chọn** (Ctrl+Delete) khác với **Xoá ảnh bị loại** (Delete): cả hai đều hỏi trước rồi mới chuyển vào Thùng rác.
 
 ### Chép ảnh sang thư mục khác
 
@@ -267,8 +314,9 @@ Tích **Chép thêm một bản sang** để sao lưu ngay lúc chép thẻ (vd 
 - **Chép**: ảnh đang chọn, ảnh đạt sau khi lọc, ảnh đã Tag, ảnh có sao, hoặc ảnh đang hiện trong lưới (theo bộ lọc). Có số ảnh của từng nhóm.
 - **Vào thư mục**: chọn mới hoặc lấy từ danh sách gần đây; có thể tạo thêm thư mục con.
 - **Nếu trùng tên**: giữ cả hai (thêm `_1`), bỏ qua, hoặc ghi đè.
+- **Chuyển hẳn**: đưa file sang thư mục mới thay vì chép, hoàn tác được ở menu File.
 
-App chép **file gốc**, không chép bản đã chỉnh màu (dùng Xuất cho việc đó). Việc chép chạy nền, xem tiến độ và huỷ ở thanh Activity. File ở thư mục cũ vẫn còn nguyên.
+App chép **file gốc**, không chép bản đã chỉnh màu (dùng Xuất cho việc đó). Việc chép chạy nền, xem tiến độ và huỷ ở thanh Activity. Khi chọn Chép, file ở thư mục cũ vẫn còn nguyên.
 
 ### Caption và thông tin ảnh
 
@@ -384,17 +432,25 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 | **Space** hoặc nhấp đúp | mở / đóng cửa sổ xem ảnh lớn |
 | **C** | bật crop; **Enter** áp dụng, **Esc** huỷ, nhấp đúp trong khung cũng là áp dụng |
 | **I** · **Ctrl+I** | cửa sổ Caption và thông tin ảnh · sửa nhanh caption dưới ảnh |
-| **Ctrl+Y** | chép ảnh sang thư mục khác |
+| **Ctrl+Y** | chép / chuyển ảnh sang thư mục khác |
+| **Ctrl+M** | đổi tên ảnh |
+| **Ctrl+S** · **Ctrl+P** | lưu thành file mới · in |
+| **Ctrl+Alt+L** | trình chiếu |
+| **Ctrl+Alt+E** | mở bằng app khác |
+| **B** · **Ctrl+B** | đưa vào Quick Collection · chỉ hiện Quick Collection |
+| **Ctrl+L** | tắt / bật bộ lọc đang đặt |
 | **E** | xem trước bản đã chỉnh (crop + màu + chỉnh tay + logo) |
 | **D** / **G** | sang module Develop / về Culling |
 | **Ctrl+Alt+1 / 2 / 3 / 4 / 5** | Culling / Develop / Edit / Retouch / Export |
 | **P** | bật/tắt ô preview bên phải |
 | **Z** | zoom 100% / về vừa khung (nhấp đúp vào ảnh cũng được) |
 | **Ctrl+Shift+E** | xuất ngay theo thiết lập lần trước (lần đầu thì mở tab Export) |
-| **Ctrl+Alt+Shift+E** | mở tab **Export** cho các ảnh đang chọn |
+| **Ctrl+Alt+X** hoặc **Ctrl+Alt+Shift+E** | mở tab **Export** cho các ảnh đang chọn |
+| **Ctrl+Alt+Shift+X** | xuất mọi ảnh đã Tag |
 | **Delete** (hoặc **Ctrl+Backspace**) | xoá các ảnh bị loại (Thùng rác / chỉ bỏ khỏi danh sách) |
+| **Ctrl+Delete** | xoá ảnh đang chọn (có hỏi) |
 | **S** · **Ctrl+K** · **Ctrl+Shift+K** | mở / gộp stack · gom ảnh đang chọn thành stack · unstack |
-| **Ctrl+H** · **Ctrl+M** | Photo Merge: HDR · Panorama |
+| **Ctrl+H** | Photo Merge: HDR (Panorama ở menu Image) |
 | **Ctrl+E** | mở ảnh ở module Edit |
 | **Ctrl+U** | upload FTP các ảnh đang chọn (đã xuất) |
 | **F11** | ẩn / hiện thanh Windows (toàn màn hình) |
@@ -426,6 +482,40 @@ Bấm **Develop** trên thanh module (phím **D**; phím **G** để quay lại 
 
 Mọi panel đều mở/đóng được bằng cách nhấp vào tiêu đề. Chuột phải lên tiêu đề để bật **Solo Mode** (mở panel này thì panel khác tự đóng). Công tắc nhỏ ở đầu panel tắt tạm tác dụng của cả panel để so sánh.
 
+### Menu của Develop
+
+Sang tab Develop, thanh menu đổi sang bộ riêng xếp như Lightroom Classic. Các mục về Import và Catalog không có, vì app làm việc thẳng trên thư mục.
+
+- **File**: chụp nối máy, nhập preset Lightroom, xuất theo preset, Quick Collection, bộ sưu tập, bộ lọc ảnh, in.
+- **Edit**: hoàn tác, chọn ảnh theo sao / nhãn màu / Tag, Cài đặt.
+- **Develop**: preset, snapshot, đặt thiết lập hiện tại làm preset tự áp khi nhập, xoá History.
+- **Photo**: mở ở tab Edit, mở bằng app khác, Photo Merge, stack, cờ, sao, nhãn màu, caption.
+- **Settings**: mọi lệnh Copy / Paste / Sync / Reset, **Match Total Exposures** (Ctrl+Alt+Shift+M: dựa vào tốc độ, khẩu độ, ISO để đưa cả loạt về cùng độ sáng với ảnh đang xem).
+- **Tools**: từng công cụ, và kéo trên ảnh cho Hue / Saturation / Luminance (Ctrl+Alt+Shift+H / S / L).
+- **View**, **Window**: cách xem, zoom, mở từng panel.
+
+### Quick Collection và bộ sưu tập
+
+Gom tạm vài ảnh mà không đụng tới cờ và sao.
+
+- **B**: đưa ảnh đang chọn vào hoặc lấy ra. Ảnh trong bộ có vòng tròn nhỏ ở góc ô.
+- **Ctrl+B**: chỉ hiện các ảnh đó, bấm lại để hiện tất cả.
+- **Ctrl+Alt+B**: lưu thành bộ sưu tập có tên. Mở lại bằng ô **Hiện** trên lưới hoặc menu File.
+- **Ctrl+Shift+B**: bỏ hết ảnh khỏi Quick Collection.
+- **Ctrl+L**: tắt tạm mọi bộ lọc đang đặt, bấm lại để bật.
+
+### Chụp nối máy (Tethered Capture)
+
+**Ctrl+T** hoặc **File → Tethered Capture**: ảnh vừa chụp hiện ngay trong Develop.
+
+- **Dây USB**: mở phần mềm của hãng (Canon EOS Utility, Nikon NX Tether, Sony Imaging Edge...), cho nó lưu ảnh vào một thư mục, rồi chọn đúng thư mục đó trong app.
+- **Máy ảnh gửi qua FTP**: app nhận theo thiết lập ở *Nhận ảnh từ máy chủ FTP*.
+- **Chỉnh màu ảnh mới**: không áp gì, một preset, hoặc **Giống ảnh chụp trước** (chép mọi chỉnh sửa của tấm chụp ngay trước, không chép crop). Chỉnh một tấm cho đẹp, các tấm sau tự giống.
+- **Tự xem**: chuyển sang ảnh vừa chụp. Đang kéo thanh hoặc crop dở thì app chờ bạn xong.
+- Ảnh của buổi chụp được gom vào một bộ sưu tập mang tên buổi đó. Thanh dưới ảnh ghi tốc độ, khẩu độ, ISO của tấm vừa về. Ctrl+T ẩn / hiện thanh, **Dừng** để kết thúc.
+
+App nhận và hiện ảnh. App **không** bấm máy, không đổi thông số máy và không có live view: mấy việc đó làm trên máy ảnh hoặc phần mềm của hãng.
+
 ### Panel trái
 
 - **Navigator:** ảnh nhỏ của bản đang chỉnh. Các nút FIT / FILL / 1:1 / 2:1 để đổi mức zoom. Khi đang zoom, nhấp hoặc kéo trên Navigator để di chuyển vùng xem. Rê chuột lên một preset, snapshot hoặc bước History thì Navigator hiện **xem trước** kết quả.
@@ -437,7 +527,7 @@ Mọi panel đều mở/đóng được bằng cách nhấp vào tiêu đề. Ch
 
 - **Kéo ngang trên histogram** để chỉnh trực tiếp Blacks, Shadows, Exposure, Highlights, Whites (vùng đang trỏ được tô sáng).
 - Nhấp hai tam giác ở góc, hoặc bấm **J**, để hiện cảnh báo: đỏ là vùng cháy sáng, xanh là vùng bệt đen.
-- Dòng dưới histogram ghi ISO, tiêu cự, khẩu, tốc từ EXIF.
+- Dòng dưới histogram ghi ISO, tiêu cự, khẩu, tốc từ EXIF. Rê chuột trên ảnh thì dòng này đổi thành số **R G B** (phần trăm) của điểm dưới con trỏ, tiện xem chỗ trắng có bị ám không. Tắt ở Cài đặt → Hiệu năng.
 
 **Vectorscope** (ngay dưới histogram): mỗi điểm là một màu có trong ảnh. Hướng là sắc màu (R, Y, G, C, B, M), càng xa tâm càng đậm.
 - **Cân bằng trắng**: chỗ trắng, xám phải nằm ở tâm. Cả đám lệch về một phía là ảnh ám màu phía đó.
@@ -900,7 +990,7 @@ Preset **không phải** một bộ thông số cộng cố định. Với mỗi
 - Có giới hạn an toàn: tối đa ±12° sắc độ và ±25% độ bão hoà cho mỗi dải.
 - Dải nào ảnh mới không có, hoặc có quá ít, thì không bị kéo. Ví dụ ảnh cận mặt không có tường xanh thì không bị nhuộm xanh.
 - Vùng gần như không màu (trắng, xám) được giữ nguyên.
-- Mức khớp chỉnh trong **⚙ Cài đặt → Chỉnh màu**: mức khớp dải màu, mức kéo màu da, mức kéo vùng màu chuẩn.
+- Mức khớp chỉnh trong **⚙ Cài đặt → Tự động**: mức khớp dải màu, mức kéo màu da, mức kéo vùng màu chuẩn.
 
 Preset lưu trong thư mục `presets/` cạnh `config.json` (mỗi preset gồm một file .json và một ảnh thu nhỏ .jpg). Có thể copy thư mục này sang máy khác để dùng chung.
 
@@ -931,12 +1021,23 @@ Bấm **FTP...** để nhập máy chủ, cổng, tài khoản, mật khẩu, th
 
 ## Cài đặt (⚙)
 
-- **Chung**: thư mục xuất, logo (vị trí, cỡ, lề), chất lượng JPG, cạnh dài tối đa, số tiến trình xử lý.
-  Mẹo: đặt cạnh dài tối đa **2048–3000px** khi đăng thư viện web; xuất sẽ nhanh hơn nhiều so với để nguyên 24MP (khoảng 1.3 giây/ảnh trên máy 4 nhân).
-- **Chỉnh màu**: mức giống màu mẫu, mức khử ám, mức căn sáng mặt, đồng bộ bão hoà, khớp dải màu / màu da / vùng màu chuẩn.
-- **Auto crop & lọc**: tỉ lệ auto crop, diện tích giữ tối thiểu, ngưỡng độ nét, mức cháy sáng tối đa, có loại ảnh không có mặt hay không, khoảng cách loạt chụp, số ảnh giữ lại mỗi loạt.
+Mở bằng **Ctrl+,**, nút **Cài đặt** ở cột trái hoặc menu Edit. Rê chuột vào một mục để xem giải thích. Mục nào cần mở lại app thì có ghi chú, và nút **Khởi động lại app** ở góc dưới làm việc đó.
 
-Phần mềm lưu trạng thái lọc (tag, sao, crop, đã xuất, đã upload) tại `<thư mục Incoming>/.autoedit/catalog.json`. Tắt phần mềm rồi mở lại vẫn còn nguyên.
+| Thẻ | Có gì |
+|---|---|
+| **Chung** | Mở lại thư mục lần trước hay không, màn hình chào, hỏi khi thoát; tự mở Ingest khi cắm thẻ; chụp RAW + JPG thì hiện file nào; **âm báo** khi nhập, tether, xuất, chỉnh AI xong (tiếng bíp, âm Windows hoặc file .wav); hiện lại mọi lời nhắc |
+| **Preset** | Preset tự áp cho ảnh mới, và **preset riêng cho từng máy ảnh**; mở thư mục chứa preset |
+| **Tự động** | Mức của Auto màu (theo độ sáng, khử ám màu, căn mặt, khớp dải màu, màu da), Auto crop (tỉ lệ, giữ ít nhất bao nhiêu diện tích), logo (file, vị trí, cỡ) |
+| **Mở app ngoài** | Ứng dụng mở bằng Ctrl+Alt+E, định dạng gửi đi (JPEG, TIFF, PNG 8 / 16 bit, file gốc), không gian màu, ppi, tên file, xếp chung stack |
+| **File** | Thư mục xuất mặc định; quy tắc tên file (thay ký tự cấm, thay khoảng trắng, **bỏ dấu tiếng Việt**) dùng chung cho xuất, đổi tên và Ingest; dung lượng bản khử nhiễu đã tính và nút xoá |
+| **Giao diện** | Cỡ chữ và nút (80–150 %); màu nền quanh ảnh, nền toàn màn hình; màu và mức che của Lights Out; dấu, sao, thông tin trên dải phim; cách phóng to khi nhấp; thẻ mô tả khi rê chuột |
+| **Hiệu năng** | GPU tự động / bật / tắt, tên card đang thấy, GPU cho Smart Denoise, **Thông tin hệ thống** (chép được, dùng khi báo lỗi); số tiến trình; số ảnh nhỏ giữ trong bộ nhớ; số R G B dưới con trỏ; xem thử khi rê chuột |
+| **Màn hình** | Mở app và cửa sổ xem ảnh lớn ở màn hình nào, có toàn màn hình không |
+| **Mạng** | Proxy (theo Windows, không dùng, tự nhập); FTP chờ bao lâu, thử lại mấy lần; mở cài đặt máy chủ gửi và nhận |
+
+- Định dạng, chất lượng JPG và cỡ ảnh xuất đặt ở tab **Export**.
+- Auto màu không cần ảnh mẫu: số đo mặc định nằm sẵn trong app. Muốn theo ảnh của bạn thì tạo **Preset màu**.
+- Mọi cài đặt lưu trong `config.json` cạnh app. Trạng thái lọc (Tag, sao, crop, đã xuất, đã upload) lưu ở `<thư mục ảnh>/.autoedit/catalog.json`, tắt app rồi mở lại vẫn còn nguyên.
 
 ## Chạy không cần giao diện (dòng lệnh)
 
@@ -998,7 +1099,7 @@ Mở bằng tên **Export** ở thanh trên, **Ctrl+Alt+5**, hoặc **Ctrl+Alt+S
 - **Ctrl+Shift+E** ở bất cứ tab nào xuất ngay ảnh đang chọn theo thiết lập này.
 - Khi **tự bấm xuất** mà file đã có và mục Existing Files là "Hỏi tôi", app hỏi: Đặt tên mới / Ghi đè / Bỏ qua các file đó / Huỷ.
 - **Xuất tự động** (tự xuất lại ảnh đã xuất sau khi chỉnh) không hỏi: ảnh đã xuất được ghi đè lên đúng file cũ của nó.
-- Hai ô "Chất lượng JPG" và "Cạnh dài tối đa" trong ⚙ Cài đặt dùng chung với tab Export.
+- Đăng thư viện web thì đặt cạnh dài **2048–3000 px**: file nhẹ và xuất nhanh hơn nhiều so với để nguyên 24 MP.
 - Đăng web hoặc gửi điện thoại thì để **sRGB**. Adobe RGB xem trên web hay điện thoại thường bị nhạt màu.
 
 ### Watermark Editor (sửa logo / chữ bản quyền)

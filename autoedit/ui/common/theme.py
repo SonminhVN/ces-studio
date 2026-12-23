@@ -161,6 +161,14 @@ def flat_css(root):
 {root} QLineEdit:hover, {root} QSpinBox:hover, {root} QDoubleSpinBox:hover {{ border-color:#555555; }}
 {root} QLineEdit:focus, {root} QSpinBox:focus, {root} QDoubleSpinBox:focus {{ border-color:{ACCENT}; }}
 {root} QLineEdit:disabled, {root} QSpinBox:disabled, {root} QDoubleSpinBox:disabled {{ color:#6a6a6a; border-color:#2e2e2e; }}
+{root} QSpinBox::up-button, {root} QDoubleSpinBox::up-button, {root} QSpinBox::down-button, {root} QDoubleSpinBox::down-button {{
+  subcontrol-origin:border; width:18px; border:none; background:transparent; }}
+{root} QSpinBox::up-button, {root} QDoubleSpinBox::up-button {{ subcontrol-position:top right; margin-top:2px; }}
+{root} QSpinBox::down-button, {root} QDoubleSpinBox::down-button {{ subcontrol-position:bottom right; margin-bottom:2px; }}
+{root} QSpinBox::up-arrow, {root} QDoubleSpinBox::up-arrow {{ image:url("{_u('chev_up.png')}"); width:9px; height:9px; }}
+{root} QSpinBox::down-arrow, {root} QDoubleSpinBox::down-arrow {{ image:url("{_u('chev.png')}"); width:9px; height:9px; }}
+{root} QSpinBox::up-arrow:hover, {root} QDoubleSpinBox::up-arrow:hover {{ image:url("{_u('chev_up_hover.png')}"); }}
+{root} QSpinBox::down-arrow:hover, {root} QDoubleSpinBox::down-arrow:hover {{ image:url("{_u('chev_hover.png')}"); }}
 
 {root} QCheckBox {{ color:#d2d2d2; spacing:7px; }}
 {root} QCheckBox:hover {{ color:#ffffff; }}
@@ -199,6 +207,37 @@ def flat_css(root):
 """
 
 
+def style_dialog(d):
+    """Khoác kiểu của Culling mới lên một hộp thoại lớn (Ingest, Cài đặt, Nhận ảnh từ FTP)."""
+    d.setObjectName("flatDialog")
+    root = "#flatDialog"
+    d.setStyleSheet(flat_css(root) + f"""
+{root} {{ background:#262626; }}
+{root} QGroupBox {{ border:1px solid #363636; border-radius:8px; margin-top:20px; padding:8px 6px 4px 6px; }}
+{root} QGroupBox::title {{ subcontrol-origin:margin; left:2px; top:0px; color:#f0f0f0; font-weight:600; }}
+{root} QTableWidget {{ background:{WELL}; border:1px solid #3a3a3a; border-radius:6px; }}
+{root} QHeaderView::section {{ background:#2e2e2e; color:#b8b8b8; border:none; border-bottom:1px solid #3a3a3a; padding:5px 8px; }}
+{root} QRadioButton {{ color:#d2d2d2; spacing:7px; }}
+{root} QRadioButton:hover {{ color:#ffffff; }}
+{root} QRadioButton:disabled {{ color:#686868; }}
+{root} QRadioButton::indicator {{ width:14px; height:14px; border:1px solid #6a6a6a; border-radius:8px; background:{WELL}; }}
+{root} QRadioButton::indicator:hover {{ border-color:#a8a8a8; }}
+{root} QRadioButton::indicator:checked {{ border-color:{ACCENT}; background:qradialgradient(cx:.5, cy:.5, radius:.5, fx:.5, fy:.5,
+  stop:0 #ffffff, stop:.38 #ffffff, stop:.46 {ACCENT}, stop:1 {ACCENT}); }}
+{root} QRadioButton::indicator:disabled {{ border-color:#3e3e3e; background:#262626; }}
+{root} QListWidget, {root} QTreeWidget, {root} QPlainTextEdit {{ background:{WELL}; border:1px solid #3a3a3a; border-radius:6px; padding:3px;
+  color:#e4e4e4; }}
+{root} QListWidget::item, {root} QTreeWidget::item {{ padding:3px 2px; }}
+{root} QTreeWidget::branch:selected {{ background-color:{ACCENT}; }}
+{root} QPushButton {{ padding:4px 10px; }}
+{root} QTabWidget::pane {{ border:none; border-top:1px solid #3a3a3a; }}
+{root} QTabBar {{ background:transparent; }}
+{root} QTabBar::tab {{ background:transparent; border:none; border-bottom:2px solid transparent; color:#a8a8a8; padding:8px 12px 7px 12px; margin:0; }}
+{root} QTabBar::tab:hover {{ color:#ffffff; }}
+{root} QTabBar::tab:selected {{ color:#ffffff; border-bottom:2px solid {ACCENT}; }}
+""")
+
+
 def triangle_pixmap(open_, size=9, color="#9a9a9a"):
     """Tam giác đầu panel: ▼ mở, ◀ đóng (vẽ mịn thay cho ký tự)."""
     pm = QPixmap(size * 2, size * 2)
@@ -217,4 +256,4 @@ def triangle_pixmap(open_, size=9, color="#9a9a9a"):
     return pm
 
 
-__all__ = ["dev_css", "icon", "triangle_pixmap", "BG", "PANEL", "HEAD", "TEXT", "TEXT_DIM", "TEXT_HI"]
+__all__ = ["dev_css", "icon", "style_dialog", "triangle_pixmap", "BG", "PANEL", "HEAD", "TEXT", "TEXT_DIM", "TEXT_HI"]

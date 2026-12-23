@@ -31,9 +31,14 @@ SHORTCUT_HELP = [
                  ("Tab", "Ẩn / hiện 2 cột bên"), ("Shift+Tab", "Ẩn / hiện mọi panel"), ("← / →", "Ảnh trước / sau")]),
     ("Đánh dấu", [("P", "Chọn (Pick = Tag)"), ("X", "Loại (Reject)"), ("U", "Bỏ đánh dấu"), ("0 – 5", "Số sao"),
                   ("6 / 7 / 8 / 9", "Nhãn đỏ / vàng / xanh lá / xanh dương")]),
+    ("Quick Collection và lọc", [("B", "Đưa vào / bỏ khỏi Quick Collection"), ("Ctrl+B", "Chỉ hiện Quick Collection"),
+                                 ("Ctrl+Alt+B", "Lưu Quick Collection thành bộ sưu tập"), ("Ctrl+Shift+B", "Bỏ hết ảnh khỏi Quick Collection"),
+                                 ("Ctrl+L", "Tắt / bật bộ lọc ảnh đang đặt")]),
     ("Chỉnh ảnh", [(", / .", "Chọn thanh Basic trước / sau"), ("+ / -", "Tăng / giảm thanh đang chọn (Shift: bước lớn)"),
                    ("Ctrl+U", "Auto Tone"), ("Ctrl+Shift+U", "Auto White Balance"), ("W", "Ống hút cân bằng trắng"),
-                   ("V", "Đen trắng"), ("Ctrl+Shift+R", "Reset"), ("Ctrl+Z / Ctrl+Shift+Z", "Hoàn tác / làm lại")]),
+                   ("V", "Đen trắng"), ("Ctrl+Shift+R", "Reset"), ("Ctrl+Alt+R", "Bỏ crop"),
+                   ("Ctrl+Alt+Shift+M", "Match Total Exposures: đưa cả loạt về cùng độ sáng với ảnh đang xem"),
+                   ("Ctrl+Alt+Shift+H / S / L", "Kéo trên ảnh để đổi Hue / Saturation / Luminance (N: thôi)"), ("Ctrl+Z / Ctrl+Shift+Z", "Hoàn tác / làm lại")]),
     ("Công cụ", [("R", "Crop"), ("Q", "Spot Removal"), ("Shift+W", "Masking"), ("M / Shift+M / K",
                  "Mask Linear / Radial / Brush"), ("O", "Hiện lớp phủ mask"), ("H", "Ẩn / hiện ghim"),
                  ("[ / ]", "Cỡ cọ nhỏ / lớn")]),
@@ -44,16 +49,17 @@ SHORTCUT_HELP = [
                      ("Ctrl+Alt+V", "Sync thiết lập gần nhất (Previous)"), ("Ctrl+Shift+S", "Sync... (chọn mục)"),
                      ("Ctrl+Alt+S", "Quick Sync (ảnh chọn trước → chọn sau)"), ("Ctrl+N", "Tạo Snapshot"),
                      ("Ctrl+Shift+N", "Tạo preset mới")]),
-    ("Tệp", [("Ctrl+Shift+E", "Xuất ngay theo thiết lập lần trước"), ("Ctrl+Alt+Shift+E", "Mở tab Export"), ("Ctrl+R", "Mở thư mục chứa ảnh"), ("Ctrl+/", "Bảng phím tắt này")]),
+    ("Tệp", [("Ctrl+Shift+E", "Xuất ngay theo thiết lập lần trước"), ("Ctrl+Alt+X", "Mở tab Export"), ("Ctrl+Alt+E", "Mở bằng app khác"),
+             ("Ctrl+T", "Chụp nối máy (Tethered Capture) · đang chụp: ẩn / hiện thanh"), ("Ctrl+R", "Mở thư mục chứa ảnh"), ("Ctrl+,", "Cài đặt"), ("Ctrl+/", "Bảng phím tắt này")]),
 ]
 
 
 class _LightsOut(QWidget):
-    """Lớp phủ đen lên cả cửa sổ trừ vùng ảnh (Lights Dim / Lights Off của LrC). Không chặn chuột."""
+    """Lớp phủ lên cả cửa sổ trừ vùng ảnh (Lights Dim / Lights Off của LrC). Không chặn chuột."""
 
     def __init__(self, host, hole):
         super().__init__(host)
-        self.hole, self.alpha = hole, 0
+        self.hole, self.alpha, self.color = hole, 0, QColor("#000000")
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WA_NoSystemBackground, True)
         host.installEventFilter(self)
@@ -77,7 +83,8 @@ class _LightsOut(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         r = QRect(self.hole.mapTo(self.parentWidget(), self.hole.rect().topLeft()), self.hole.size())
-        col = QColor(0, 0, 0, self.alpha)
+        col = QColor(self.color)
+        col.setAlpha(self.alpha)
         full = self.rect()
         p.fillRect(QRect(full.left(), full.top(), full.width(), r.top() - full.top()), col)
         p.fillRect(QRect(full.left(), r.bottom() + 1, full.width(), full.bottom() - r.bottom()), col)
@@ -159,7 +166,12 @@ class KeysMixin:
             ("Ctrl+0", self.collapse_right_panels),
             ("Ctrl+R", self.reveal_in_folder),
             ("Ctrl+/", self.show_shortcuts),
+            ("Ctrl+T", lambda: self.main.tether.toggle_bar() if self.main.tether else self.main.start_tether()),
+            ("Ctrl+Shift+A", lambda: self.main._reselect(self.main.current_item())),
+            ("Ctrl+Alt+R", lambda: self.main.dev_menus.drop("Bỏ crop", ("rotate",), crop=True) if self.item else None),
+            ("Ctrl+Alt+Shift+M", lambda: self.main.dev_menus.match_exposure()),
         ]
+        m += [(f"Ctrl+Alt+Shift+{k}", lambda v=v: self.main.dev_menus.target(v)) for k, v in (("H", "hue"), ("S", "sat"), ("L", "lum"), ("N", ""))]
         m += [(f"Ctrl+{n}", lambda t=t: self.toggle_panel(t)) for n, t in PANEL_KEYS.items()]
         m += [(f"Ctrl+Shift+{n}", lambda t=t: self.toggle_panel(t, left=True)) for n, t in LEFT_KEYS.items()]
         return m
@@ -230,22 +242,21 @@ class KeysMixin:
         st = getattr(self, "_fs_state", None)
         if st is None:
             ws = [w for w in self._chrome() + [mw.menuBar()] if w is not None]
-            self._fs_state = ([w for w in ws if w.isVisible()], mw.isFullScreen(), mw.isMaximized(),
-                              self.preview.bg)
+            self._fs_state = ([w for w in ws if w.isVisible()], mw.isFullScreen(), mw.isMaximized())
             for w in ws:
                 w.hide()
-            self.preview.bg = QColor("#000000")
+            self.preview.bg = QColor(mw.pref("bg_full"))
             if not mw.isFullScreen():
                 mw.showFullScreen()
             self._esc = QShortcut(QKeySequence("Esc"), mw)
             self._esc.setContext(Qt.WindowShortcut)
             self._esc.activated.connect(self.toggle_fullscreen)
         else:
-            vis, was_fs, was_max, bg = st
+            vis, was_fs, was_max = st
             self._fs_state = None
             for w in vis:
                 w.show()
-            self.preview.bg = bg
+            self.preview.bg = QColor(mw.pref("bg"))
             if not was_fs:
                 mw.showMaximized() if was_max else mw.showNormal()
             if getattr(self, "_esc", None) is not None:
@@ -255,11 +266,12 @@ class KeysMixin:
         self.preview.update()
 
     def cycle_lights(self):
-        """L: Lights Dim (mờ 80%) → Lights Off (đen) → bình thường, như LrC."""
+        """L: Lights Dim (mờ một phần) → Lights Off (che kín) → bình thường, như LrC. Màu và mức che ở Cài đặt > Giao diện."""
         if getattr(self, "_lights", None) is None:
             self._lights = _LightsOut(self.main, self.preview)
-        a = {0: 204, 204: 255}.get(self._lights.alpha, 0)
-        self._lights.set_alpha(a)
+        dim = round(self.main.pref("lights_dim") * 2.55)
+        self._lights.color = QColor(self.main.pref("lights_color"))
+        self._lights.set_alpha({0: dim, 255: 0}.get(self._lights.alpha, 255))
 
     # ------------------------------------------------------------ thanh Basic bằng bàn phím
     def select_basic(self, d):

@@ -203,20 +203,23 @@ class PhotoOpsMixin:
                 ("star", "Ảnh có sao", [i for i in every if i.rating]),
                 ("shown", "Ảnh đang hiện trong lưới", shown)]
 
-    def copy_dialog(self, scope=None):
+    def copy_dialog(self, scope=None, move=False):
         if not self.catalog:
             return
         from autoedit.ui.culling.copy_dialog import CopyDialog
         if scope is None:
             scope = "sel" if len(self.selected_items()) > 1 else "good"
-        d = CopyDialog(self, self.copy_scopes(), scope)
+        d = CopyDialog(self, self.copy_scopes(), scope, move)
         if not d.exec():
             return
         a = self.cfg["app"]
         a["copy_recent"] = [d.base] + [p for p in a.get("copy_recent", []) if p != d.base][:7]
         a["copy_existing"], a["copy_open"] = d.c_exist.currentData(), d.k_open.isChecked()
         self.save_cfg()
-        self.copy_items(d.items, d.folder, a["copy_existing"], a["copy_open"])
+        if d.moving:
+            self.move_items(d.items, d.folder, a["copy_open"])
+        else:
+            self.copy_items(d.items, d.folder, a["copy_existing"], a["copy_open"])
 
     # ------------------------------------------------------------ caption (IPTC / XMP)
     def iptc_of(self, it):
@@ -290,9 +293,15 @@ class PhotoOpsMixin:
         self._fill_ingest_preset()
 
     def _apply_ingest_preset(self, items):
-        name = self.ingest_preset()
-        if not name or not items:
-            return
+        """Áp preset cho ảnh vừa vào: preset chung, hoặc preset đặt riêng cho máy ảnh đó (Cài đặt > Preset)."""
+        by, groups = self.live_cfg().get("by_camera") or {}, {}
+        for it in items or []:
+            groups.setdefault(by.get(it.camera) or self.ingest_preset(), []).append(it)
+        for name, part in groups.items():
+            if name and name != "-":
+                self._apply_preset_new(name, part)
+
+    def _apply_preset_new(self, name, items):
         dt = self.develop_tab
         d = dt._find_preset(name)
         if not d:

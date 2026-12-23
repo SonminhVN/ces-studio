@@ -534,7 +534,7 @@ class LibraryMixin:
 
     def _hover_render(self, edit, crop, name):
         base = self.last.get("base")
-        if base is None:
+        if base is None or not self.main.pref("hover_preview"):
             return
         import cv2
         s = NAV_SIDE / max(base.shape[:2])

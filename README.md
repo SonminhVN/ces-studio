@@ -1,6 +1,6 @@
 # CES Studio
 
-Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao trong một cửa sổ: nhận ảnh, lọc ảnh, chỉnh màu, khử nhiễu, ghép thiết kế, retouch, xuất và gửi FTP. Đọc ảnh **JPG và RAW**. Làm cho Ban điều hành Thể thao Nhân văn CES, dùng cá nhân.
+Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao trong một cửa sổ: nhận ảnh từ thẻ nhớ, máy ảnh hoặc máy chủ FTP, lọc ảnh, chỉnh màu, khử nhiễu, ghép thiết kế, retouch, xuất và gửi FTP. Đọc ảnh **JPG và RAW**. Làm cho Ban điều hành Thể thao Nhân văn CES, dùng cá nhân.
 
 [**Tải bản mới nhất**](https://github.com/SonminhVN/ces-studio/releases/latest) · [Nhật ký thay đổi](CHANGELOG.md) · [Sách hướng dẫn](HUONG_DAN.md)
 
@@ -22,13 +22,15 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 ### Culling: nhận ảnh và lọc ảnh
 
 - **Mở thư mục** hàng nghìn ảnh: thông tin ảnh đọc bằng Rust, hình nhỏ và xem trước lấy từ JPG máy ảnh nhúng sẵn trong file, nên lật ảnh không phải chờ giải mã.
-- **Ingest** chép ảnh từ thẻ vào máy, chép thêm bản thứ hai, chia thư mục theo ngày, bỏ qua ảnh đã chép.
+- **Ingest**: cắm thẻ nhớ là cửa sổ tự mở, có xem trước ảnh trên thẻ. Chia thư mục theo ngày, đổi tên và điền caption theo mẫu, ghi bản sao sang ổ khác, chỉ lấy ảnh đã khoá trong máy hoặc ảnh chưa nhập.
+- **Nhận ảnh từ máy chủ FTP**: chọn thư mục trên máy chủ, ảnh mới tự tải về và hiện trong lưới. Không cần phần mềm FTP riêng.
 - **Live Ingest** theo dõi thư mục nhận ảnh lúc đang chụp. Nhiều máy ảnh thì gộp theo giờ chụp hoặc mỗi máy một tab. Ảnh mới tự nhận preset hoặc AI Auto Tone, ảnh đang xem không bị nhảy.
 - **Đánh dấu** bằng phím: Tag, Loại, 0–5 sao, nhãn màu, tự sang ảnh kế. Lọc lưới theo mọi dấu đó.
 - **AI lọc ảnh**: đo nét của chủ thể và khuôn mặt, nhận mắt nhắm, cháy sáng, ảnh trùng trong một loạt bấm máy, rồi xếp ảnh trùng thành stack với tấm tốt nhất nằm trên. Chỉ lọc theo tiêu chí bạn tích.
 - **Ba chế độ**: Thủ công, Auto 1 phần, Full Auto. Crop gợi ý hiện khung vàng, ảnh nào không ưng thì bỏ.
 - **Quick Develop**: preset, AI Auto Tone, Auto của Color Mixer, Smart Denoise, Smart Deflicker cho cả loạt đang chọn.
 - **Caption** chuẩn IPTC / XMP ghi vào file JPG hoặc ra `.xmp` cạnh ảnh RAW.
+- **Quản lý file**: đổi tên hàng loạt có hoàn tác, chép hoặc chuyển thư mục, in, trình chiếu toàn màn hình, mở bằng app khác.
 - **Photo Merge**: HDR, panorama, HDR panorama.
 
 ### Develop: chỉnh màu
@@ -38,7 +40,9 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 - **Smart Denoise**: một nút khử nhiễu ảnh ISO cao rồi phục hồi nét, có hai thanh để chỉnh mạnh nhẹ.
 - **Smart Deflicker**: dò và khử sọc, lệch màu do đèn LED nháy.
 - **Mask**: cọ, chuyển sắc, chủ thể, bầu trời, dải màu, dải sáng. Heal, Clone, Red Eye, Crop có gợi ý.
-- **Copy / Paste / Sync / Quick Sync** với cửa sổ chọn mục cần chép.
+- **Copy / Paste / Sync / Quick Sync** với cửa sổ chọn mục cần chép. Match Total Exposures đưa cả loạt về cùng độ sáng.
+- **Chụp nối máy**: ảnh vừa chụp hiện ngay trong Develop, tự áp preset hoặc giống ảnh chụp trước. Cần phần mềm của hãng máy ảnh hoặc máy ảnh gửi qua FTP; app không bấm máy và không có live view.
+- **Quick Collection** và bộ sưu tập để gom ảnh mà không đụng cờ, sao.
 - **Preset**: đọc preset Lightroom (`.xmp`, `.lrtemplate`, `.dng`, `.zip`) kể cả bảng màu trong Profile; kèm 24 preset thể thao giấy phép mở.
 - **Đồng nhất màu nhiều máy ảnh**: đo ảnh mẫu, bù màu riêng cho từng đời máy.
 - **Trợ lý AI (Claude)**: gõ yêu cầu bằng lời để chỉnh các thanh. Cần khoá API của bạn.
@@ -67,6 +71,11 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 - Lưới và xem trước dùng JPG nhúng cho nhẹ; chỉnh và xuất dùng dữ liệu RAW thật, 16 bit.
 - File RAW gốc không bao giờ bị ghi.
 
+### Cài đặt
+
+- 9 thẻ, xếp như Preferences của Lightroom: khởi động và âm báo, preset theo từng máy ảnh, mức tự động, app mở ngoài, quy tắc tên file, giao diện, GPU, màn hình thứ hai, mạng.
+- GPU được đo thử ở lần chạy đầu và chỉ bật khi nhanh hơn CPU.
+
 ## Phím hay dùng
 
 | Phím | Việc |
@@ -74,12 +83,17 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 | G / D, Ctrl+Alt+1 … 5 | Đổi tab |
 | Space | Xem ảnh lớn |
 | T, X, 0–5 | Tag, Loại, chấm sao |
+| Ctrl+G | Ingest từ thẻ nhớ |
+| Ctrl+M | Đổi tên ảnh (Culling) |
 | Delete | Xoá ảnh đã bị loại (có hỏi) |
+| B, Ctrl+B | Đưa vào Quick Collection, chỉ hiện Quick Collection |
 | R | Crop |
 | Ctrl+U | AI Auto Tone |
 | Ctrl+Shift+C / V | Copy / Paste thiết lập |
 | Ctrl+Alt+S | Quick Sync |
+| Ctrl+T | Chụp nối máy (Develop) |
 | Ctrl+Shift+E | Xuất ngay theo thiết lập lần trước |
+| Ctrl+, | Cài đặt |
 | F1 | Sách hướng dẫn |
 
 ## Dùng thử và báo lỗi
@@ -88,12 +102,13 @@ Gặp lỗi hoặc có góp ý, mở một mục mới ở [Issues](https://gith
 
 ## Riêng tư
 
-Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi FTP, dùng trợ lý AI, hoặc tải preset ở mục Get more. Mật khẩu FTP và khoá API lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
+Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi hoặc nhận FTP, dùng trợ lý AI, hoặc tải preset ở mục Get more. Mật khẩu FTP và khoá API lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
 
 ## Phiên bản
 
 | Bản | Điểm chính |
 |---|---|
+| **1.3.0** | Ingest tự nhận thẻ nhớ, nhận ảnh từ máy chủ FTP, chụp nối máy, menu riêng cho Develop, cửa sổ Cài đặt 9 thẻ |
 | **1.2.0** | Ảnh RAW, bản Lite chạy từ USB, giao diện Culling mới, tab Edit và mở thư mục nhanh hơn nhờ Rust |
 | **1.1.0** | Vectorscope, xoá ảnh loại, Quick Sync chọn mục, AI Auto Tone đo toàn khung, tên CES Studio |
 | **1.0.1** | Smart Denoise, Smart Deflicker, tab Export, Learn, preset Lightroom |

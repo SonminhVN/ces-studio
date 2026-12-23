@@ -3,22 +3,18 @@ thanh lọc sao/nhãn màu, hộp thoại Ingest (chép ảnh từ thẻ nhớ).
 from __future__ import annotations
 
 import os
-import threading
-import time
-from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import QObject, QPointF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
                                QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from autoedit.library import copier
-from autoedit.library.catalog import COLORS, EXTS, read_meta
+from autoedit.library.catalog import COLORS
 from autoedit.ui.common import theme
 from autoedit.ui.common.icons import icon
 
-COPIES = 3          # Ingest: số ảnh chép cùng lúc
 
 # ------------------------------------------------------------------ giao diện tab Culling
 
@@ -504,12 +500,7 @@ class RatingColorFilter(QWidget):
         self.changed.emit(r, c, {f.key for f in self.flags if f.isChecked()})
 
 
-# ------------------------------------------------------------------ Ingest (chép ảnh từ thẻ nhớ)
-
-class _ISig(QObject):
-    progress = Signal(int, int, str)
-    finished = Signal(int, int, str)
-
+# ------------------------------------------------------------------ nhận ảnh mới (Live Ingest)
 
 LIVE_SUBDIRS = [("merge_time", "Gộp chung — sắp theo giờ chụp"),
                 ("merge_name", "Gộp chung — sắp theo tên file"),
@@ -591,12 +582,6 @@ class CopyToRow(QWidget):
         return ""
 
 
-def with_photo(files):
-    """Bỏ các file .xmp không đi cùng ảnh nào."""
-    stems = {os.path.splitext(f)[0].lower() for f in files if not f.lower().endswith(".xmp")}
-    return [f for f in files if os.path.splitext(f)[0].lower() in stems]
-
-
 class LiveIngestDialog(QDialog):
     """Cài đặt Live Ingest: thư mục theo dõi, thư mục con (vd 2 máy ảnh cùng đẩy FTP), ảnh bị chép đè cùng tên,
     tên file khi xuất, preset Develop áp ngay khi nhập."""
@@ -668,171 +653,3 @@ class LiveIngestDialog(QDialog):
         return {"copy_on": on, "copy_to": to, "folder": self.e_dir.text().strip(), "subdirs": self.c_sub.currentData(),
                 "raw_jpg": self.c_pair.currentData(), "dup": self.c_dup.currentData(), "export_prefix": self.k_prefix.isChecked(),
                 "preset": self.c_preset.currentData()}
-
-
-class IngestDialog(QDialog):
-    """Chép ảnh (JPG, RAW) từ thẻ nhớ / thư mục nguồn sang thư mục làm việc (Incoming), như Ingest của PM.
-    Chép ra file .part rồi đổi tên nên Live Ingest không đọc phải ảnh dở dang."""
-
-    def __init__(self, main, dest=""):
-        super().__init__(main)
-        self.main = main
-        self.setWindowTitle("Ingest — chép ảnh từ thẻ nhớ")
-        self.setMinimumWidth(620)
-        self.stop = False
-        self.sig = _ISig()
-        self.sig.progress.connect(self._progress)
-        self.sig.finished.connect(self._finished)
-        lay = QVBoxLayout(self)
-        lay.addWidget(QLabel("Nguồn (thẻ nhớ, ví dụ E:\\DCIM):"))
-        self.e_src = QLineEdit(main.cfg["app"].get("ingest_src", ""))
-        lay.addLayout(self._row(self.e_src, "Chọn nguồn"))
-        lay.addWidget(QLabel("Chép vào thư mục làm việc:"))
-        self.e_dst = QLineEdit(dest or main.cfg["app"].get("incoming", ""))
-        lay.addLayout(self._row(self.e_dst, "Chọn đích"))
-        self.copy_row = CopyToRow("Chép thêm một bản sang (không bắt buộc)", "Sao lưu ngay lúc chép từ thẻ nhớ: mỗi ảnh "
-                                  "được ghi vào cả hai nơi", main.cfg["app"].get("ingest_copy_on"),
-                                  main.cfg["app"].get("ingest_copy_to"))
-        lay.addWidget(self.copy_row)
-        self.k_date = QCheckBox("Tạo thư mục con theo ngày chụp (YYYY-MM-DD)")
-        self.k_date.setChecked(bool(main.cfg["app"].get("ingest_by_date", False)))
-        lay.addWidget(self.k_date)
-        self.k_skip = QCheckBox("Bỏ qua ảnh đã có (trùng tên và dung lượng)")
-        self.k_skip.setChecked(True)
-        lay.addWidget(self.k_skip)
-        self.k_open = QCheckBox("Mở thư mục đích và bật Live Ingest để xem ảnh ngay trong lúc chép")
-        self.k_open.setChecked(True)
-        lay.addWidget(self.k_open)
-        hp = QHBoxLayout()
-        hp.addWidget(QLabel("Áp preset Develop cho ảnh mới:"))
-        self.c_preset = preset_combo(main, main.ingest_preset())
-        self.c_preset.activated.connect(lambda _i: main.set_ingest_preset(self.c_preset.currentData()))
-        hp.addWidget(self.c_preset, 1)
-        lay.addLayout(hp)
-        self.bar = QProgressBar()
-        self.bar.setValue(0)
-        lay.addWidget(self.bar)
-        self.status = QLabel("")
-        lay.addWidget(self.status)
-        hb = QHBoxLayout()
-        hb.addStretch(1)
-        self.b_go = QPushButton("Ingest")
-        self.b_go.setDefault(True)
-        self.b_go.clicked.connect(self.start)
-        self.b_close = QPushButton("Đóng")
-        self.b_close.clicked.connect(self.close_or_stop)
-        hb.addWidget(self.b_go)
-        hb.addWidget(self.b_close)
-        lay.addLayout(hb)
-
-    def _row(self, edit, title):
-        h = QHBoxLayout()
-        h.addWidget(edit)
-        b = QPushButton("...")
-        b.setFixedWidth(32)
-        b.clicked.connect(lambda: self._pick(edit, title))
-        h.addWidget(b)
-        return h
-
-    def _pick(self, edit, title):
-        p = QFileDialog.getExistingDirectory(self, title, edit.text())
-        if p:
-            edit.setText(p)
-
-    def start(self):
-        src, dst = self.e_src.text().strip(), self.e_dst.text().strip()
-        if not os.path.isdir(src):
-            self.status.setText("Thư mục nguồn không tồn tại.")
-            return
-        if not dst:
-            self.status.setText("Chưa chọn thư mục đích.")
-            return
-        if os.path.abspath(src) == os.path.abspath(dst):
-            self.status.setText("Nguồn và đích trùng nhau.")
-            return
-        msg = self.copy_row.problem(dst)
-        if msg:
-            self.status.setText(msg)
-            return
-        two, dst2 = self.copy_row.value()
-        try:
-            for d in (dst, dst2) if two else (dst,):
-                os.makedirs(d, exist_ok=True)
-        except OSError as e:
-            self.status.setText(f"Không tạo được thư mục: {e}")
-            return
-        a = self.main.cfg["app"]
-        a["ingest_copy_on"], a["ingest_copy_to"] = two, dst2
-        a["ingest_src"], a["ingest_by_date"] = src, self.k_date.isChecked()
-        self.main.save_cfg()
-        files = []
-        self.stop = False
-        for root, _, fs in os.walk(src):
-            for f in sorted(fs):
-                if f.lower().endswith(EXTS + (".xmp",)) and not f.startswith("."):
-                    files.append(os.path.join(root, f))
-        files = with_photo(files)
-        if not files:
-            self.status.setText("Không có ảnh JPG hay RAW nào trong nguồn.")
-            return
-        self.b_go.setEnabled(False)
-        self.b_close.setText("Dừng")
-        self.bar.setMaximum(len(files))
-        if self.k_open.isChecked():
-            self.main.open_folder(dst)
-        threading.Thread(target=self._copy, args=(files, [dst] + ([dst2] if two else []), self.k_date.isChecked(),
-                                                  self.k_skip.isChecked(), self.main._copy_guard() if two else None),
-                         daemon=True).start()
-
-    def _copy(self, files, dests, by_date, skip, guard=None):
-        """dests[0] = thư mục làm việc; dests[1] (nếu có) = nơi giữ bản sao. Lỗi ở một nơi không làm hỏng nơi kia."""
-        n_ok = n_skip = 0
-        errs = []
-
-        def one(f):
-            if self.stop:
-                return None
-            sub, src, res = "", f, []
-            if by_date:
-                sub = time.strftime("%Y-%m-%d", time.localtime(read_meta(f).get("capture") or os.path.getmtime(f)))
-            for k, d in enumerate(dests):
-                try:
-                    done, out = copier.copy(src, os.path.join(d, sub) if sub else d, os.path.basename(f),
-                                            existing="both" if skip else "always", before=guard if k else None)
-                    res.append(done)
-                    src = out if done else f          # bản sao thứ hai chép từ ổ đích, không đọc thẻ nhớ thêm lần nữa
-                except OSError as e:
-                    res.append(f"{'bản sao' if k else 'ảnh'} {os.path.basename(f)}: {e}")
-            return res
-
-        # vài ảnh cùng lúc: thẻ nhớ đọc ảnh sau trong khi ổ đích đang ghi ảnh trước
-        with ThreadPoolExecutor(COPIES, thread_name_prefix="ingest") as ex:
-            for i, (f, res) in enumerate(zip(files, ex.map(one, files)), 1):
-                if res is None:                        # đã bấm Dừng
-                    continue
-                errs += [r for r in res if isinstance(r, str)]
-                n_ok += res[0] is True
-                n_skip += res[0] is False
-                self.sig.progress.emit(i, len(files), os.path.basename(f))
-        self.sig.finished.emit(n_ok, n_skip, f"{len(errs)} lỗi, gần nhất: {errs[-1]}" if errs else "")
-
-    def _progress(self, i, n, name):
-        self.bar.setValue(i)
-        self.status.setText(f"{i}/{n}  {name}")
-
-    def _finished(self, n_ok, n_skip, err):
-        self.b_go.setEnabled(True)
-        self.b_close.setText("Đóng")
-        msg = f"Đã chép {n_ok} ảnh" + (f", bỏ qua {n_skip} ảnh đã có" if n_skip else "")
-        if err:
-            msg += f". Có {err}"
-        if self.stop:
-            msg += " (đã dừng)"
-        self.status.setText(msg)
-        self.main.log("Ingest: " + msg)
-
-    def close_or_stop(self):
-        if not self.b_go.isEnabled():
-            self.stop = True
-        else:
-            self.accept()

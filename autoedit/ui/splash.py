@@ -5,7 +5,9 @@ các phần mềm đồ hoạ. Chỉ dùng PySide6 để hiện ngay, trước k
 nếu không có thì dùng logo đóng kèm (autoedit/assets/club_logo.png)."""
 from __future__ import annotations
 
+import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -16,10 +18,12 @@ from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIcon, QLinearGradien
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
 from autoedit import APP_NAME, APP_SUB, APP_VERSION, LITE, paths
+from autoedit.ui import prefs
 from autoedit.ui.common import quotes
 
 ASSETS = paths.ASSETS_DIR
 W, H = 760, 440
+AGAIN = False               # Cài đặt > Khởi động lại app: thoát xong thì again() mở bản mới
 READ_SECONDS = 3.0          # giữ màn hình khởi động ít nhất chừng này để đọc câu nói (nhấp chuột để vào ngay)
 
 
@@ -225,12 +229,18 @@ def _load_models():
 
 def run():
     """Điểm vào của giao diện: splash -> nạp module -> cửa sổ chính."""
+    pf = _early_prefs()
+    if pf["scale"] != 100:
+        os.environ["QT_SCALE_FACTOR"] = str(pf["scale"] / 100)       # Qt chỉ đọc lúc khởi động
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts, True)
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(app_icon())
     sp = Splash()
-    sp.show()
+    if pf["splash"]:
+        sp.show()
+    else:
+        sp.skip = True
     app.processEvents()
     sp.step("Đang nạp thư viện xử lý ảnh…", 0.06)
     __import__("numpy")
@@ -239,7 +249,7 @@ def run():
     from autoedit.ui import mainwindow as mw
     models = threading.Thread(target=_load_models, daemon=True)
     models.start()
-    sp.glide("Đang đánh thức các mô hình AI…", 0.6, lambda: not models.is_alive())
+    sp.glide("Đang đánh thức các mô hình AI…", 0.6, lambda: not models.is_alive() or not pf["splash"])
     sp.step("Đang dựng không gian làm việc…", 0.66)
     mw.dark_palette(app)
     w = mw.MainWindow()
@@ -256,6 +266,24 @@ def run():
     if os.environ.get("APD_SMOKE_TEST"):
         QTimer.singleShot(800, lambda: app.exit(_smoke(w, os.environ["APD_SMOKE_TEST"])))
     return app.exec()
+
+
+def _early_prefs():
+    """Vài cài đặt cần biết trước khi có cửa sổ nào (chưa nạp phần nặng của app)."""
+    try:
+        with open(paths.CONFIG_PATH, encoding="utf-8") as f:
+            return {**prefs.DEFAULTS, **(json.load(f).get("prefs") or {})}
+    except (OSError, ValueError, AttributeError):
+        return prefs.DEFAULTS
+
+
+def again():
+    """Người dùng bấm "Khởi động lại app" trong Cài đặt: mở một bản mới sau khi bản này đã dọn xong."""
+    if AGAIN:
+        env = {k: v for k, v in os.environ.items() if k != "QT_SCALE_FACTOR"}
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"               # bản .exe: coi như mở mới, không phải tiến trình phụ
+        me = [] if getattr(sys, "frozen", False) else [os.path.abspath(sys.argv[0])]
+        subprocess.Popen([sys.executable, *me, *sys.argv[1:]], env=env, close_fds=True)
 
 
 def _smoke(w, out):

@@ -75,18 +75,25 @@ def chapters(m):
         ]},
         {"title": "Đưa ảnh vào app", "steps": [
             {"title": "Mục Nhập ảnh", "target": lambda: quick_box(m, "import"), "prepare": lambda: quick(m, "import"), "hands": False,
-             "text": "Có ba cách đưa ảnh vào, tuỳ lúc chụp xong hay đang chụp.", "learn": "Ingest (chép ảnh từ thẻ nhớ)", "items": [
-                 ("Mở thư mục", "Mở thư mục ảnh (JPG, RAW) đã có trên máy (<b>Ctrl+O</b>). App nhớ cờ, sao, chỉnh màu của từng thư mục, lần sau mở lại còn nguyên.",
+             "text": "Ảnh đã có trên máy thì mở thư mục, ảnh trên thẻ nhớ thì Ingest, đang chụp thì Live Ingest hoặc nhận từ FTP.", "learn": "Ingest (chép ảnh từ thẻ nhớ)", "items": [
+                 ("Mở thư mục", "Mở thư mục ảnh (JPG, RAW) đã có trên máy (<b>Ctrl+O</b>). App nhớ cờ, sao, chỉnh màu của từng thư mục, lần sau mở lại còn nguyên. "
+                                "Lỡ chọn thư mục nằm trên thẻ nhớ thì app nhận ra và mở cửa sổ Ingest.",
                   lambda: btn("open")),
-                 ("Ingest", "Chép từ thẻ nhớ vào máy (<b>Ctrl+G</b>). Ảnh hiện dần trong lúc chép. Có thể chép thêm một bản sang ổ khác để sao lưu, "
-                            "chia thư mục theo ngày.", lambda: btn("ingest")),
+                 ("Ingest", "Chép từ thẻ nhớ vào máy (<b>Ctrl+G</b>). Cắm thẻ là cửa sổ tự mở, có xem trước ảnh trên thẻ. Chia thư mục theo ngày, đổi tên, "
+                            "điền caption theo mẫu, chép thêm bản sao, chỉ lấy ảnh khoá hoặc ảnh chưa nhập. Ảnh hiện dần trong lúc chép.", lambda: btn("ingest")),
                  ("Live Ingest", "Theo dõi thư mục (<b>Ctrl+Alt+G</b>): máy ảnh gửi ảnh qua FTP hay cáp vào thư mục nào thì ảnh tự hiện lên lưới, "
-                                 "ô xem trước nhảy tới ảnh mới nhất.", lambda: btn("live")),
+                                 "ảnh bạn đang xem vẫn đứng yên.", lambda: btn("live")),
                  ("Chọn thư mục Live", "Chọn thư mục mà máy ảnh hoặc máy chủ FTP đang đổ ảnh vào.", lambda: btn("live_dir")),
                  ("Cài đặt Live Ingest", "Nhiều máy ảnh, mỗi máy một thư mục con: gộp chung theo giờ chụp, hoặc mỗi máy một tab riêng. "
                                          "Chọn cách xử lý khi ảnh trùng tên.", lambda: btn("live_set")),
+                 ("Nhận ảnh từ máy chủ FTP", "Nối thẳng tới máy chủ FTP, chọn thư mục trên đó. Ảnh mới tự tải về và hiện trong lưới, không cần phần mềm FTP riêng. "
+                                             "App chỉ đọc, không xoá gì trên máy chủ.", lambda: btn("ftp_get")),
                  ("Preset khi nhập", "Chọn một preset màu ở đây, mọi ảnh mới vào được áp ngay. Hợp khi cả buổi chụp cùng một điều kiện ánh sáng.",
                   lambda: m.c_ingest_preset)]},
+            {"title": "Menu File", "target": lambda: m.menuBar(), "hands": False,
+             "text": "Các việc với file ảnh nằm ở đây: đổi tên hàng loạt (<b>Ctrl+M</b>, hoàn tác được), chép hoặc chuyển sang thư mục khác (<b>Ctrl+Y</b>), "
+                     "lưu thành file mới (<b>Ctrl+S</b>), in (<b>Ctrl+P</b>), trình chiếu toàn màn hình (<b>Ctrl+Alt+L</b>), mở bằng app khác (<b>Ctrl+Alt+E</b>).",
+             "learn": "Đổi tên, lưu, in, trình chiếu (menu File)"},
         ]},
         {"title": "Lưới ảnh", "steps": [
             {"title": "Lưới ảnh", "target": grid, "prepare": lambda: shot(m, "ok"),
@@ -191,5 +198,8 @@ def chapters(m):
                      "<b>Ctrl+Shift+E</b> xuất ngay theo thiết lập lần trước.", "learn": "Chép ảnh sang thư mục khác"},
             {"title": "Tác vụ", "target": lambda: m.lp_tasks, "prepare": lambda: expand(m.lp_tasks), "hands": False,
              "text": "Tiến độ phân tích, xuất, FTP và nhật ký. Có gì trục trặc thì xem dòng cuối ở đây trước."},
+            {"title": "Cài đặt", "target": lambda: quick_box(m, "settings"), "prepare": lambda: quick(m, "settings"), "hands": False,
+             "text": "Cửa sổ <b>Cài đặt</b> (<b>Ctrl+,</b>) có 9 thẻ: khởi động, âm báo, preset tự áp theo từng máy ảnh, app mở ngoài, quy tắc tên file, "
+                     "giao diện, GPU, màn hình, mạng. Rê chuột vào một mục để xem giải thích.", "learn": "Cài đặt (⚙)"},
         ]},
     ]

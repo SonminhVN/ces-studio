@@ -68,7 +68,12 @@ def follow(cfg, here=paths.APP_ROOT):
 
 def to_disk(cfg):
     """Bản cài đặt để ghi ra file. USB dễ thất lạc: mật khẩu FTP chỉ ghi khi người dùng tích "Nhớ mật khẩu"."""
-    f = cfg.get("ftp") or {}
-    if LITE and f.get("password") and not f.get("keep"):
-        return {**cfg, "ftp": {**f, "password": ""}}
-    return cfg
+    if not LITE:
+        return cfg
+
+    def strip(f):
+        return {**f, "password": ""} if f.get("password") and not f.get("keep") else f
+    out, got = {**cfg, "ftp": strip(cfg.get("ftp") or {})}, cfg.get("ftp_in") or {}
+    if got.get("server"):
+        out["ftp_in"] = {**got, "server": strip(got["server"])}
+    return out

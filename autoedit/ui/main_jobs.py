@@ -56,6 +56,8 @@ class JobsMixin:
     def refresh_activity(self):
         av = self.header.activity
         for key, running, verb, done_verb, can in (
+                ("ing", len(self.ing_jobs), "Ingest: đang chép", "Ingest: đã xong", True),
+                ("fin", self._act("fin")["total"] - self._act("fin")["done"], "Đang nhận ảnh từ FTP", "Đã nhận từ FTP", True),
                 ("an", self.n_analyzing, "Đang phân tích ảnh", "Đã phân tích", True),
                 ("ex", self.n_exporting, "Đang xuất ảnh", "Đã xuất", True),
                 ("ftp", self.n_ftp, "Đang upload FTP", "Đã upload FTP", True),
@@ -79,6 +81,8 @@ class JobsMixin:
                 msg = " · ".join(parts)
                 msg = msg[0].upper() + msg[1:]
                 av.finish(key, msg)
+                if ok:
+                    self.done_sound(key)
                 c.update(total=0, done=0, err=0, cancel=0)
 
     def cancel_task(self, key):
@@ -98,6 +102,11 @@ class JobsMixin:
         elif key == "sdn":
             n, stopped = self.sdn.cancel()
             self.log(f"Huỷ Smart Denoise: bỏ {n} ảnh chưa khử" + (", dừng luôn lượt xuất đang chờ" if stopped else ""))
+        elif key == "ing":
+            self.stop_ingest()
+            self.log("Dừng Ingest: chép nốt ảnh đang dở, bỏ các ảnh còn lại")
+        elif key == "fin":
+            self.stop_ftp_in()
         elif key == "cp":
             self.stop_files("cp")
             self.log("Huỷ chép ảnh: bỏ các ảnh chưa chép")
@@ -353,7 +362,9 @@ class JobsMixin:
 
     def stack_selected(self):
         """Ctrl+K: gom các ảnh đang chọn thành 1 stack (ảnh tốt nhất lên đầu)."""
-        items = [it for it in self.selected_items() if it]
+        self.stack_items([it for it in self.selected_items() if it])
+
+    def stack_items(self, items):
         if len(items) < 2:
             return
         for it in items:
@@ -589,13 +600,20 @@ class JobsMixin:
             return
         shown = {id(self.proxy.index(r, 0).data(ItemRole)) for r in range(self.proxy.rowCount())}
         hidden = sum(id(it) not in shown for it in rej)
-        mates = {it.path: self.catalog.mates(it.path) for it in rej}      # RAW + JPG, .xmp: đi cùng ảnh
+        self.delete_items(rej, "Xoá ảnh bị loại", f"Có {len(rej)} ảnh bị loại (cờ ✕)"
+                          + (f", trong đó {hidden} ảnh đang ẩn do bộ lọc hoặc stack" if hidden else ""), "bị loại")
+
+    def delete_items(self, items, title, count, which):
+        """Hỏi rồi chuyển items vào Thùng rác hoặc bỏ khỏi danh sách. count: câu cho biết đang xoá bao nhiêu ảnh."""
+        if not items or not self.catalog:
+            return
+        win = QApplication.activeWindow() or self
+        mates = {it.path: self.catalog.mates(it.path) for it in items}      # RAW + JPG, .xmp: đi cùng ảnh
         extra = sum(map(len, mates.values()))
         m = QMessageBox(win)
-        m.setWindowTitle("Xoá ảnh bị loại")
+        m.setWindowTitle(title)
         m.setIcon(QMessageBox.Warning)
-        m.setText(f"Có {len(rej)} ảnh bị loại (cờ ✕)" + (f", trong đó {hidden} ảnh đang ẩn do bộ lọc hoặc stack" if hidden else "")
-                  + (f". Kèm theo là {extra} file cùng tên (RAW / JPG / .xmp)" if extra else "") + ". Bạn muốn xoá thế nào?")
+        m.setText(count + (f". Kèm theo là {extra} file cùng tên (RAW / JPG / .xmp)" if extra else "") + ". Bạn muốn xoá thế nào?")
         m.setInformativeText("• Chuyển vào Thùng rác: xoá file khỏi thư mục, khôi phục được từ Thùng rác.\n"
                              "• Chỉ bỏ khỏi danh sách: file vẫn còn trên ổ, chỉ không hiện trong app nữa.")
         b_trash = m.addButton("Chuyển vào Thùng rác", QMessageBox.DestructiveRole)
@@ -610,11 +628,11 @@ class JobsMixin:
         if c is b_trash:
             from PySide6.QtCore import QFile
             spare = os.path.join(self.catalog.folder, ".autoedit", "thung_rac")
-            dlg = QProgressDialog("Đang chuyển ảnh bị loại vào Thùng rác...", "Dừng", 0, len(rej), win)
-            dlg.setWindowTitle("Xoá ảnh bị loại")
+            dlg = QProgressDialog(f"Đang chuyển ảnh {which} vào Thùng rác...", "Dừng", 0, len(items), win)
+            dlg.setWindowTitle(title)
             dlg.setWindowModality(Qt.ApplicationModal)
             dlg.setMinimumDuration(500)
-            for n, it in enumerate(rej):
+            for n, it in enumerate(items):
                 dlg.setValue(n)
                 if dlg.wasCanceled():                      # ảnh chưa tới lượt vẫn nguyên chỗ cũ
                     break
@@ -631,17 +649,17 @@ class JobsMixin:
                 (failed if os.path.exists(it.path) else done).append(it)
             dlg.close()
             if fallback:
-                QMessageBox.information(win, "Xoá ảnh bị loại",
+                QMessageBox.information(win, title,
                                         f"{len(fallback)} file nằm trên ổ không có Thùng rác nên được chuyển vào:\n"
                                         f"{spare}\n(khôi phục: chép ngược ra thư mục ảnh).")
         else:
-            done = rej
+            done = items
         self.remove_items(done, ignore=c is b_list)
         verb = "chuyển vào Thùng rác" if c is b_trash else "bỏ khỏi danh sách"
-        self.log(f"Đã {verb} {len(done)} ảnh bị loại" + (f", {len(failed)} ảnh không xoá được" if failed else ""))
-        self.statusBar().showMessage(f"Đã {verb} {len(done)} ảnh bị loại", 6000)
+        self.log(f"Đã {verb} {len(done)} ảnh {which}" + (f", {len(failed)} ảnh không xoá được" if failed else ""))
+        self.statusBar().showMessage(f"Đã {verb} {len(done)} ảnh {which}", 6000)
         if failed:
-            QMessageBox.warning(win, "Xoá ảnh bị loại", f"{len(failed)} ảnh không chuyển được vào Thùng rác "
+            QMessageBox.warning(win, title, f"{len(failed)} ảnh không chuyển được vào Thùng rác "
                                 f"(file đang mở hoặc ổ không có Thùng rác), vd: {failed[0].name}")
 
     def remove_items(self, items, ignore=False):

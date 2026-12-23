@@ -107,6 +107,7 @@ def chapters(m):
         {"title": "Histogram", "steps": [
             {"title": "Histogram", "target": lambda: dt.hist, "also": pv, "prepare": lambda: (dt.set_tool(None), shot(m, "dark")),
              "text": "Biểu đồ độ sáng: trái là tối, phải là sáng. Dồn hết sang trái là thiếu sáng, chạm mép phải là cháy. Kéo ngang trên biểu đồ để chỉnh trực tiếp. "
+                     "Rê chuột trên ảnh thì dòng dưới hiện số R G B của điểm đó. "
                      "Phím <b>J</b> tô đỏ chỗ cháy, xanh chỗ mất chi tiết tối.", "learn": "Histogram"},
             {"title": "Vectorscope", "target": lambda: dt.scope, "also": pv, "prepare": lambda: (dt.scope.show_scope(True), shot(m, "warm")),
              "text": "Mỗi điểm là một màu trong ảnh: hướng là sắc màu, càng xa tâm càng đậm. Ảnh demo này ám đèn vàng nên cả đám lệch về phía <b>Y</b>. "
@@ -333,5 +334,16 @@ def chapters(m):
                   lambda: [dt.b_sync, dt.b_sync_more]),
                  ("Auto Sync", "Bật lên thì mỗi lần kéo thanh, mọi ảnh đang chọn cùng đổi. Nhớ tắt khi xong.", lambda: dt.k_autosync),
                  ("Reset", "Xoá hết chỉnh sửa của các ảnh đang chọn (<b>Ctrl+Shift+R</b>).", lambda: dt.b_reset)]},
+        ]},
+        {"title": "Menu, Quick Collection, chụp nối máy", "steps": [
+            {"title": "Menu của Develop", "target": lambda: m.menuBar(), "hands": False, "learn": "Menu của Develop",
+             "text": "Ở Develop, thanh menu đổi sang bộ riêng xếp như Lightroom Classic: File, Edit, Develop, Photo, Settings, Tools, View, Window, Help. "
+                     "Lệnh nào có phím tắt thì ghi ngay bên cạnh."},
+            {"title": "Quick Collection", "target": lambda: dt.film, "hands": False, "learn": "Quick Collection và bộ sưu tập",
+             "text": "Gom tạm vài ảnh mà không đụng tới cờ và sao. Phím <b>B</b> đưa ảnh vào hoặc lấy ra, <b>Ctrl+B</b> chỉ hiện các ảnh đó, "
+                     "<b>Ctrl+Alt+B</b> lưu lại thành bộ sưu tập có tên."},
+            {"title": "Chụp nối máy (Tethered Capture)", "target": lambda: m.menuBar(), "hands": False, "learn": "Chụp nối máy (Tethered Capture)",
+             "text": "<b>Ctrl+T</b> bắt đầu một buổi chụp: ảnh từ máy ảnh về tới đâu hiện ngay trong Develop tới đó, tự áp preset hoặc giống ảnh chụp trước. "
+                     "Cần phần mềm của hãng máy ảnh, hoặc máy ảnh gửi qua FTP. App không bấm máy thay bạn."},
         ]},
     ]

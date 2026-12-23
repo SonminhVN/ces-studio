@@ -6,7 +6,7 @@ import math
 import re
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPolygonF, QRadialGradient)
 from PySide6.QtWidgets import (QAbstractButton, QHBoxLayout, QLabel, QLineEdit, QMenu, QSizePolicy, QSlider,
@@ -443,7 +443,14 @@ class HistogramWidget(QWidget):
         self.clip_frac = (0.0, 0.0)
         self.hover = None
         self.values = {}
+        self.probe = None
         self._drag = None
+
+    def set_probe(self, rgb):
+        """Màu điểm ảnh dưới con trỏ, hiện ở dòng chữ dưới histogram (phần trăm như LrC)."""
+        if rgb != self.probe:
+            self.probe = rgb
+            self.update(QRect(0, self.height() - 20, self.width(), 20))
 
     def set_hist(self, hist, info="", clip=None):
         self.hist = hist
@@ -568,6 +575,11 @@ class HistogramWidget(QWidget):
                     v = self.values.get(k, 0.0)
                     txt = f"{name}   {v:+.2f}" if k == "exposure" else f"{name}   {v:+.0f}"
                     p.drawText(QRectF(0, self.height() - 20, self.width(), 18), Qt.AlignCenter, txt)
+        elif self.probe is not None:
+            w = self.width() / 3
+            for i, (n, c) in enumerate((("R", "#ff8a80"), ("G", "#8fd694"), ("B", "#8ab4ff"))):
+                p.setPen(QColor(c))
+                p.drawText(QRectF(i * w, self.height() - 20, w, 18), Qt.AlignCenter, f"{n}  {self.probe[i] / 2.55:.1f} %")
         else:
             p.drawText(QRectF(6, self.height() - 20, self.width() - 12, 18), Qt.AlignCenter, self.exif or self.info)
 
