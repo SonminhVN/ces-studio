@@ -1,6 +1,6 @@
 yolox_nano.onnx — mô hình nhận diện người YOLOX-Nano (Megvii, giấy phép Apache-2.0)
 Nguồn: https://github.com/Megvii-BaseDetection/YOLOX (bản phát hành 0.1.1rc0)
-Dùng để: tìm người trong ảnh (auto crop, lọc ảnh quay lưng). Nếu thiếu file này phần mềm tự dùng HOG của OpenCV.
+Dùng để: tìm người trong ảnh (auto crop, lọc ảnh quay lưng). Chạy bằng onnxruntime, không có thì OpenCV DNN. Nếu thiếu file này phần mềm tự dùng HOG của OpenCV.
 
 u2net_human_seg.onnx — mô hình tách người U²-Net (bản huấn luyện cho người), giấy phép Apache-2.0
 Nguồn: U²-Net (https://github.com/xuebinqin/U-2-Net), file ONNX từ bản phát hành v0.0.0 của rembg
@@ -12,7 +12,7 @@ nhận diện người + GrabCut (kém hơn).
 
 face_detection_yunet.onnx — mô hình dò mặt YuNet (libfacedetection, Shiqi Yu), giấy phép BSD-3-Clause
 Nguồn: https://github.com/ShiqiYu/libfacedetection.train (onnx/yunet_n_320_320.onnx)
-Dùng để: dò mặt (lọc ảnh, auto crop). Chạy bằng cv2.FaceDetectorYN. Thiếu file -> dùng Haar cũ.
+Dùng để: dò mặt (lọc ảnh, auto crop). Chạy bằng onnxruntime (Windows: GPU qua DirectML khi máy đo thấy có lợi), không có thì cv2.FaceDetectorYN. Thiếu file -> dùng Haar cũ.
 
 face_landmarks.tflite, face_blendshapes.tflite — MediaPipe Face Landmarker (Google), giấy phép Apache-2.0
 Nguồn: gói face_landmarker.task (float16, v1) của MediaPipe:
