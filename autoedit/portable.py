@@ -73,7 +73,9 @@ def to_disk(cfg):
 
     def strip(f):
         return {**f, "password": ""} if f.get("password") and not f.get("keep") else f
-    out, got = {**cfg, "ftp": strip(cfg.get("ftp") or {})}, cfg.get("ftp_in") or {}
+    out, got, ing = {**cfg, "ftp": strip(cfg.get("ftp") or {})}, cfg.get("ftp_in") or {}, (cfg.get("ingest") or {}).get("ftp") or {}
     if got.get("server"):
         out["ftp_in"] = {**got, "server": strip(got["server"])}
+    if ing.get("server"):
+        out["ingest"] = {**cfg["ingest"], "ftp": {**ing, "server": strip(ing["server"])}}
     return out

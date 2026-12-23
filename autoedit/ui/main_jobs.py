@@ -69,7 +69,7 @@ class JobsMixin:
                 ("cap", self.n_files("cap"), "Đang ghi caption", "Đã ghi caption", False)):
             c = self._act(key)
             if running:
-                part = self.sdn.fraction() if key == "sdn" else 0       # việc dài: thanh chạy cả trong từng ảnh
+                part = self.sdn.fraction() if key == "sdn" else self.ingest_part() if key == "ing" else 0       # việc dài: thanh chạy cả trong từng ảnh
                 av.set_task(key, f"{verb}   {c['done']} / {c['total']}", round(100 * (c["done"] + part)), 100 * c["total"], cancellable=can)
             elif c["total"]:
                 ok = c["done"] - c["err"] - c["cancel"]
@@ -104,7 +104,7 @@ class JobsMixin:
             self.log(f"Huỷ Smart Denoise: bỏ {n} ảnh chưa khử" + (", dừng luôn lượt xuất đang chờ" if stopped else ""))
         elif key == "ing":
             self.stop_ingest()
-            self.log("Dừng Ingest: chép nốt ảnh đang dở, bỏ các ảnh còn lại")
+            self.log("Dừng Ingest: bỏ các ảnh chưa chép")
         elif key == "fin":
             self.stop_ftp_in()
         elif key == "cp":

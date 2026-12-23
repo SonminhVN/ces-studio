@@ -79,14 +79,14 @@ def chapters(m):
                  ("Mở thư mục", "Mở thư mục ảnh (JPG, RAW) đã có trên máy (<b>Ctrl+O</b>). App nhớ cờ, sao, chỉnh màu của từng thư mục, lần sau mở lại còn nguyên. "
                                 "Lỡ chọn thư mục nằm trên thẻ nhớ thì app nhận ra và mở cửa sổ Ingest.",
                   lambda: btn("open")),
-                 ("Ingest", "Chép từ thẻ nhớ vào máy (<b>Ctrl+G</b>). Cắm thẻ là cửa sổ tự mở, có xem trước ảnh trên thẻ. Chia thư mục theo ngày, đổi tên, "
+                 ("Ingest", "Chép ảnh vào máy (<b>Ctrl+G</b>) từ thẻ nhớ, thư mục khác hoặc máy chủ FTP. Cắm thẻ là cửa sổ tự mở. Chia thư mục theo ngày, đổi tên, "
                             "điền caption theo mẫu, chép thêm bản sao, chỉ lấy ảnh khoá hoặc ảnh chưa nhập. Ảnh hiện dần trong lúc chép.", lambda: btn("ingest")),
                  ("Live Ingest", "Theo dõi thư mục (<b>Ctrl+Alt+G</b>): máy ảnh gửi ảnh qua FTP hay cáp vào thư mục nào thì ảnh tự hiện lên lưới, "
                                  "ảnh bạn đang xem vẫn đứng yên.", lambda: btn("live")),
                  ("Chọn thư mục Live", "Chọn thư mục mà máy ảnh hoặc máy chủ FTP đang đổ ảnh vào.", lambda: btn("live_dir")),
                  ("Cài đặt Live Ingest", "Nhiều máy ảnh, mỗi máy một thư mục con: gộp chung theo giờ chụp, hoặc mỗi máy một tab riêng. "
                                          "Chọn cách xử lý khi ảnh trùng tên.", lambda: btn("live_set")),
-                 ("Nhận ảnh từ máy chủ FTP", "Nối thẳng tới máy chủ FTP, chọn thư mục trên đó. Ảnh mới tự tải về và hiện trong lưới, không cần phần mềm FTP riêng. "
+                 ("Nhận ảnh từ máy chủ FTP", "Nối thẳng tới máy chủ FTP, chọn thư mục trên đó. Ảnh mới tự tải về và hiện trong lưới suốt buổi chụp. Chỉ cần tải một lượt thì dùng Ingest. "
                                              "App chỉ đọc, không xoá gì trên máy chủ.", lambda: btn("ftp_get")),
                  ("Preset khi nhập", "Chọn một preset màu ở đây, mọi ảnh mới vào được áp ngay. Hợp khi cả buổi chụp cùng một điều kiện ánh sáng.",
                   lambda: m.c_ingest_preset)]},

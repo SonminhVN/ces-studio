@@ -12,10 +12,10 @@ import time
 TIMEOUT = [30]          # giây chờ máy chủ (Cài đặt > Mạng)
 
 
-def connect(cfg):
+def connect(cfg, encoding="utf-8"):
     cls = ftplib.FTP_TLS if cfg.get("tls") else ftplib.FTP
     ftp = cls(timeout=TIMEOUT[0])
-    ftp.encoding = "utf-8"
+    ftp.encoding = encoding
     ftp.connect(cfg["host"], int(cfg.get("port", 21) or 21))
     ftp.login(cfg.get("user") or "anonymous", cfg.get("password") or "")
     if cfg.get("tls"):

@@ -10,12 +10,13 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDia
                                QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
                                QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QVBoxLayout)
 
-from autoedit.library import cards, copier, ingest, iptc
+from autoedit.library import cards, copier, ftp_in, ingest, iptc
 from autoedit.ui.common import theme
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.shell import preset_combo
+from autoedit.ui.culling.ftp_browser import FtpBrowser
 
-FROM = [("disks", "Thẻ nhớ"), ("folders", "Thư mục"), ("sel", "Ảnh đang chọn")]
+FROM = [("disks", "Thẻ nhớ"), ("folders", "Thư mục"), ("ftp", "Máy chủ FTP"), ("sel", "Ảnh đang chọn")]
 OPEN = [("during", "Mở lưới ngay khi bắt đầu chép"), ("after", "Mở lưới sau khi chép xong"), ("no", "Không mở lưới")]
 DATE_LABEL = {"%Y%m%d": "20261223", "%Y-%m-%d": "2026-12-23", "%d-%m-%Y": "23-12-2026", "%Y/%m/%d": "2026 / 12 / 23"}
 DEFAULTS = {"from": "disks", "folders": [], "structure": "flat", "into": "dated", "date_fmt": "%Y%m%d", "folder_name": "", "dest": "",
@@ -35,7 +36,8 @@ def fill_combo(c, rows, cur):
 
 
 class _Sig(QObject):
-    done = Signal(int, object, object)
+    done = Signal(int, object, object)           # lượt đếm, [Shot], số ảnh cũ được bỏ qua hoặc chuỗi lỗi
+    seen = Signal(int, int)                      # lượt đếm, số ảnh đã thấy
 
 
 class TemplateDialog(QDialog):
@@ -92,10 +94,12 @@ class IngestDialog(QDialog):
         super().__init__(main)
         self.main, self.card, self.sel_files = main, card, files or []
         self.shots, self.old, self.gen, self.counting, self.open_card = [], 0, 0, True, False
+        self.server, self.at, self.fail = None, "", ""   # khi nguồn là FTP: máy chủ, thư mục đang chọn, lỗi lúc đếm
         self.setWindowTitle("Ingest: chép ảnh vào máy")
         theme.style_dialog(self)
         self.sig = _Sig(self)
         self.sig.done.connect(self._counted)
+        self.sig.seen.connect(lambda gen, n: gen == self.gen and self.counting and self.l_size.setText(f"Đang đếm ảnh trên máy chủ: {n}"))
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(200)
@@ -119,7 +123,7 @@ class IngestDialog(QDialog):
             o["from"] = "disks" if card and copier.inside(card, source) else "folders"
             if o["from"] == "folders":
                 o["folders"] = [source]
-        elif o["from"] == "sel" or (o["from"] == "folders" and not o["folders"]):
+        elif card or o["from"] == "sel" or (o["from"] == "folders" and not o["folders"]):
             o["from"] = "disks"
         self.folders = [d for d in o["folders"] if os.path.isdir(d)]
         self.r_from[o["from"]].setChecked(True)
@@ -170,6 +174,18 @@ class IngestDialog(QDialog):
             h.addWidget(b)
         h.addStretch(1)
         gl.addLayout(h)
+        c, up = o.get("ftp") or {}, self.main.cfg.get("ftp") or {}
+        self.br = FtpBrowser(c.get("server") or self.main.ftp_in_cfg().get("server") or up, c.get("remote", "/"), compact=True)
+        self.br.changed.connect(self._ftp_moved)
+        self.k_deep = QCheckBox("Lấy cả ảnh trong thư mục con")
+        self.k_deep.setChecked(c.get("deep", True))
+        self.k_deep.toggled.connect(lambda _c: self.recount())
+        self.l_pw = QLabel("Mật khẩu lưu dạng chữ thường trong config.json")
+        self.l_pw.setToolTip("File cài đặt trên máy này. Đừng gửi file đó cho người khác. App chỉ đọc máy chủ, không xoá hay sửa gì trên đó.")
+        self.l_pw.setStyleSheet("color:#8a8a8a")
+        gl.addWidget(self.br, 1)
+        gl.addWidget(self.l_pw)
+        gl.addWidget(self.k_deep)
         self.k_new = QCheckBox("Chỉ chép ảnh chưa nhập lần nào")
         self.k_new.setToolTip("App nhớ ảnh đã nhập, nên cắm lại thẻ cũ thì chỉ chép phần chụp thêm.")
         self.k_new.setChecked(o["only_new"])
@@ -182,7 +198,7 @@ class IngestDialog(QDialog):
         v.addWidget(g, 1)
         f = QFormLayout()
         self.c_struct = fill_combo(QComboBox(), ingest.STRUCT, o["structure"])
-        f.addRow("Thư mục con trên thẻ:", self.c_struct)
+        f.addRow("Thư mục con ở nguồn:", self.c_struct)
         self.c_into = fill_combo(QComboBox(), ingest.INTO, o["into"])
         f.addRow("Chép ảnh:", self.c_into)
         self.c_date = fill_combo(QComboBox(), [(k, DATE_LABEL[k]) for k in ingest.DATE_FORMATS], o["date_fmt"])
@@ -347,7 +363,8 @@ class IngestDialog(QDialog):
                 self.list.item(0).setFlags(Qt.NoItemFlags)
         else:
             rows = []
-            self.list.addItem(f"{len(self.sel_files)} file của ảnh đang chọn trong lưới")
+            if kind == "sel":
+                self.list.addItem(f"{len(self.sel_files)} file của ảnh đang chọn trong lưới")
         for path, text, on in rows:
             it = QListWidgetItem(text)
             it.setData(Qt.UserRole, path)
@@ -358,7 +375,24 @@ class IngestDialog(QDialog):
         self.list.blockSignals(False)
         for b in (self.b_add, self.b_del):
             b.setEnabled(kind == "folders")
+        ftp = kind == "ftp"
+        for w in (self.list, self.b_add, self.b_del, self.k_auto):
+            w.setVisible(not ftp)
+        for w in (self.br, self.l_pw, self.k_deep):
+            w.setVisible(ftp)
+        if ftp and not self.br.online and not self.br.opening() and self.br.server()["host"]:
+            self.br.connect_now()
         self.recount()
+
+    def _ftp_moved(self):
+        """Chọn thư mục khác trên máy chủ, hoặc vừa nối / ngắt."""
+        at = "" if self.br.opening() else self.br.selected()
+        if at != self.at:
+            self.at = at
+            if self._from() == "ftp":
+                self.recount()
+        else:
+            self._sync()
 
     def cards_changed(self):
         """Thẻ vừa cắm thêm lúc cửa sổ đang mở."""
@@ -387,6 +421,7 @@ class IngestDialog(QDialog):
     # ------------------------------------------------------------ đếm ảnh (luồng nền)
     def recount(self):
         """Nguồn hoặc bộ lọc vừa đổi: đếm lại sau một nhịp (gõ, bấm liên tiếp chỉ đếm một lần)."""
+        self.gen += 1                                    # kết quả lượt đếm trước không còn đúng
         self.counting = True
         self.timer.start()
         self._sync()
@@ -394,30 +429,48 @@ class IngestDialog(QDialog):
     def _count(self):
         self.gen += 1
         gen, src, kind, lock, new = self.gen, self.sources(), self.c_kind.currentData(), self.c_lock.currentData(), self.k_new.isChecked()
-        ledger = self.main.ingest_ledger()
-        self.shots, self.old = [], 0
+        ledger, main, at, deep = self.main.ingest_ledger(), self.main, self.at, self.k_deep.isChecked()
+        self.shots, self.old, self.fail = [], 0, ""
+        self.server = server = self.br.server() if self._from() == "ftp" else None
+        if server and not at:
+            self.counting = False
+            self._sync()
+            return
 
-        def work():
-            shots = ingest.scan(src, kind, lock, stop=lambda: gen != self.gen)
-            keep = ingest.only_new(shots, ledger) if new else shots
-            if keep:
-                ingest.read_times(keep[:1])
+        def send(sig, *a):
             try:
-                self.sig.done.emit(gen, keep, len(shots) - len(keep))
+                sig.emit(gen, *a)
             except RuntimeError:                         # cửa sổ đã đóng
                 pass
+
+        def work():
+            if server:
+                try:
+                    shots = ingest.scan_ftp(server, at, kind, deep, lambda: gen != self.gen, lambda n: send(self.sig.seen, n))
+                except Exception as e:  # noqa: BLE001  (mọi lỗi mạng: báo ra màn hình)
+                    send(self.sig.done, [], ftp_in.friendly(e))
+                    return
+                have = ingest.received(server, main.ftp_book())
+            else:
+                shots, have = ingest.scan(src, kind, lock, stop=lambda: gen != self.gen), lambda f: False
+            keep = ingest.only_new(shots, ledger, have) if new else shots
+            if keep and not server:
+                ingest.read_times(keep[:1])
+            send(self.sig.done, keep, len(shots) - len(keep))
         threading.Thread(target=work, daemon=True, name="ingest-scan").start()
 
     def _counted(self, gen, shots, old):
         if gen == self.gen:
-            self.shots, self.old, self.counting = shots, old, False
+            self.fail, self.old = (old, 0) if isinstance(old, str) else ("", old)
+            self.shots, self.counting = shots, False
             self._sync()
 
     # ------------------------------------------------------------ đồng bộ giao diện
     def _sync(self, *_a):
         if not hasattr(self, "b_go"):                    # đang dựng cửa sổ
             return
-        into = self.c_into.currentData()
+        into, ftp = self.c_into.currentData(), self._from() == "ftp"
+        self.c_lock.setEnabled(not ftp)                  # máy chủ không cho biết ảnh nào được khoá trong máy ảnh
         self.c_date.setEnabled(into in ("dated", "dated_named"))
         self.e_name.setEnabled(into in ("named", "dated_named"))
         for w in (self.e_dst2, self.b_dst2):
@@ -430,10 +483,15 @@ class IngestDialog(QDialog):
         n, size = len(self.shots), sum(x.size for x in self.shots)
         self.l_ren.setText(f"vd: {ingest.new_stem(s, o, 0, n or 1)}.jpg" if self.k_ren.isChecked() else "")
         path = os.path.join(o["dest"], ingest.subfolder(s, o, o["start"])) if o["dest"] else ""
-        self.l_path.setText(os.path.normpath(path) if path else "Chưa chọn nơi lưu")
+        dated = ftp and path and into in ("dated", "dated_named")
+        self.l_path.setText((os.path.normpath(path) if path else "Chưa chọn nơi lưu")
+                            + ("   (tải về rồi chia lại theo ngày chụp ghi trong từng ảnh)" if dated else ""))
         old = f"  ·  {self.old} ảnh đã nhập trước đó được bỏ qua" if self.old else ""
-        if self.counting:
-            self.l_size.setText("Đang đếm ảnh...")
+        wait = "Đang đếm ảnh..." if self.counting else ""
+        if ftp and not self.at:
+            wait = "Đang nối máy chủ..." if self.br.opening() else "Nối máy chủ rồi chọn thư mục có ảnh"
+        if wait or self.fail:
+            self.l_size.setText(wait or f"Không đọc được thư mục này: {self.fail}")
             self.b_go.setEnabled(False)
             return
         text = f"{n} ảnh, {gb(size)}" if n else ("Không còn ảnh mới" if old else "Chưa có ảnh nào")
@@ -538,17 +596,25 @@ class IngestDialog(QDialog):
         self.open_card = True
         self.reject()
 
-    def _close(self):
-        self.main.ingest_cfg().update(self.values())
+    def _keep(self):
+        """Nhớ mọi mục cho lần sau. Máy chủ để riêng, không nằm trong bộ thiết lập."""
+        c, server = self.main.ingest_cfg(), self.br.server()
+        c.update(self.values())
+        if server["host"]:
+            server.pop("encoding", None)
+            c["ftp"] = {"server": server, "remote": self.at or (c.get("ftp") or {}).get("remote", "/"), "deep": self.k_deep.isChecked()}
         self.main.save_cfg()
+
+    def _close(self):
+        self._keep()
         self.reject()
 
     def accept(self):
         if self.b_go.isEnabled():
-            self.main.ingest_cfg().update(self.values())
-            self.main.save_cfg()
+            self._keep()
             super().accept()
 
     def done(self, r):
         self.gen += 1                                    # dừng lượt đếm còn dở
+        self.br.closing()
         super().done(r)

@@ -2,6 +2,21 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.3.2 (23/12/2026)
+
+### Mới
+
+- **Ingest từ máy chủ FTP**: ở cửa sổ Ingest (Ctrl+G), mục Nguồn có thêm **Máy chủ FTP**. Nối xong thì cây thư mục hiện ra, chọn đúng thư mục có ảnh là app đếm số ảnh, dung lượng rồi tải về. Chia thư mục theo ngày chụp, đổi tên, caption theo mẫu, bản sao, preset và "Chỉ chép ảnh chưa nhập" đều dùng được như với thẻ nhớ.
+  - Tải nhiều ảnh cùng lúc. Đứt mạng thì tự nối lại và tải tiếp phần dở.
+  - App nhớ máy chủ và thư mục, lần sau mở cửa sổ là nối sẵn tới đó.
+  - App chỉ đọc máy chủ, không xoá hay sửa gì.
+
+### Sửa
+
+- Nhận ảnh từ FTP: máy chủ cũ không ghi tên file theo UTF-8 giờ đọc được. Trước đây app đứng im, không báo lỗi. Một thư mục con không có quyền đọc cũng không còn chặn các thư mục khác.
+- Cắm thẻ nhớ thì cửa sổ Ingest luôn chọn sẵn thẻ đó. Trước đây nó giữ nguồn của lần trước.
+- Nút chính trong cửa sổ Ingest, Nhận ảnh FTP và Cài đặt mờ đi khi chưa bấm được.
+
 ## 1.3.1 (23/12/2026)
 
 ### Nhanh hơn

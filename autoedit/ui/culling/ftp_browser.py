@@ -5,7 +5,7 @@ import queue
 import threading
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QTreeWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from autoedit import LITE
@@ -23,14 +23,17 @@ class FtpBrowser(QWidget):
     """changed: thư mục đang chọn hoặc tình trạng kết nối vừa đổi."""
     changed = Signal()
 
-    def __init__(self, server, remote="/"):
+    def __init__(self, server, remote="/", compact=False):
+        """compact: nối xong thì giấu phần điền máy chủ, nhường chỗ cho cây thư mục."""
         super().__init__()
-        self.gen, self.want, self.online = 0, remote or "/", False
-        self.q, self.sig = queue.Queue(), _Sig(self)
+        self.gen, self.want, self.online, self.compact = 0, remote or "/", False, compact
+        self.q, self.sig, self.live = queue.Queue(), _Sig(self), {}
         self.sig.got.connect(self._got)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        g = QGridLayout()
+        self.form = QWidget()
+        g = QVBoxLayout(self.form)
+        g.setContentsMargins(0, 2, 0, 0)
         self.host, self.port, self.user, self.pw = QLineEdit(), QSpinBox(), QLineEdit(), QLineEdit()
         self.host.setPlaceholderText("vd: ftp.toasoan.vn hoặc 192.168.1.20")
         self.port.setRange(1, 65535)
@@ -42,33 +45,35 @@ class FtpBrowser(QWidget):
         self.b_go = QPushButton("Kết nối")
         self.b_go.setAutoDefault(False)
         self.b_go.clicked.connect(self.toggle)
-        g.addWidget(QLabel("Máy chủ:"), 0, 0)
-        g.addWidget(self.host, 0, 1, 1, 3)
-        g.addWidget(QLabel("Cổng:"), 0, 4)
-        g.addWidget(self.port, 0, 5)
-        g.addWidget(QLabel("Tài khoản:"), 1, 0)
-        g.addWidget(self.user, 1, 1)
-        g.addWidget(QLabel("Mật khẩu:"), 1, 2)
-        g.addWidget(self.pw, 1, 3, 1, 3)
-        g.setColumnStretch(1, 1)
-        g.setColumnStretch(3, 1)
-        lay.addLayout(g)
+        heads = QLabel("Máy chủ:"), QLabel("Tài khoản:")
+        for row in ((heads[0], self.host, QLabel("Cổng:"), self.port), (heads[1], self.user, QLabel("Mật khẩu:"), self.pw)):
+            h = QHBoxLayout()
+            for w in row:
+                h.addWidget(w, isinstance(w, QLineEdit))
+            g.addLayout(h)
+        for w in heads:
+            w.setMinimumWidth(heads[1].sizeHint().width())
+        self.l_on = QLabel()
+        lay.addWidget(self.form)
         h = QHBoxLayout()
-        for w in (self.tls, self.pasv, *((self.keep,) if LITE else ())):
+        for w in (self.tls, self.pasv, *((self.keep,) if LITE else ()), self.l_on):
             h.addWidget(w)
         h.addStretch(1)
         h.addWidget(self.b_go)
         lay.addLayout(h)
+        self._fold()
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.setMinimumHeight(150)
         self.tree.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.tree.itemExpanded.connect(self._expand)
+        self.tree.itemClicked.connect(lambda *_: setattr(self, "want", "/"))      # đã tự chọn: thôi lần theo thư mục cũ
         self.tree.currentItemChanged.connect(lambda *_: self.changed.emit())
         lay.addWidget(self.tree, 1)
         self.status = QLabel("Chưa kết nối")
         self.status.setWordWrap(True)
-        self.status.setMinimumHeight(20)
+        self.status.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.status.setMinimumHeight(34)                 # câu báo lỗi dài hai dòng
         self.status.setStyleSheet("color:#9a9a9a")
         lay.addWidget(self.status)
         self.set_server(server)
@@ -86,8 +91,9 @@ class FtpBrowser(QWidget):
         self.keep.setChecked(bool(s.get("keep")))
 
     def server(self):
-        return {"host": self.host.text().strip(), "port": self.port.value(), "user": self.user.text().strip(), "password": self.pw.text(),
-                "tls": self.tls.isChecked(), "passive": self.pasv.isChecked(), "timeout": 20, **({"keep": self.keep.isChecked()} if LITE else {})}
+        now = {"host": self.host.text().strip(), "port": self.port.value(), "user": self.user.text().strip(), "password": self.pw.text(),
+               "tls": self.tls.isChecked(), "passive": self.pasv.isChecked(), "timeout": 20, **({"keep": self.keep.isChecked()} if LITE else {})}
+        return {**now, "encoding": self.live["encoding"]} if self.live.get("encoding") and self.live["host"] == now["host"] else now
 
     def toggle(self):
         if self.online or self.b_go.text() == "Huỷ":
@@ -98,7 +104,9 @@ class FtpBrowser(QWidget):
     def connect_now(self):
         self.disconnect_now()
         self.gen += 1
+        self.live = {}
         gen, server, q = self.gen, self.server(), queue.Queue()
+        self.live = server                               # Remote ghi vào đây nếu máy chủ không dùng UTF-8
         self.q = q
         self.b_go.setText("Huỷ")
         self._say("Đang kết nối...")
@@ -131,10 +139,20 @@ class FtpBrowser(QWidget):
         self.gen += 1
         self.q.put(None)
         self.online = False
+        self._fold()
         self.tree.clear()
         self.b_go.setText("Kết nối")
         self._say("Chưa kết nối")
         self.changed.emit()
+
+    def _fold(self):
+        """Đang nối thì ở dạng gọn chỉ còn tên máy chủ và nút Ngắt."""
+        slim = self.compact and self.online
+        for w in (self.form, self.tls, self.pasv, *((self.keep,) if LITE else ())):
+            w.setVisible(not slim)
+        self.l_on.setVisible(slim)
+        s = self.server() if slim else {}
+        self.l_on.setText(f"{s['user'] or 'khách'} @ {s['host']}" if slim else "")
 
     def _say(self, text, bad=False):
         self.status.setText(text)
@@ -142,7 +160,7 @@ class FtpBrowser(QWidget):
 
     # ------------------------------------------------------------ cây thư mục
     def _item(self, parent, name, path):
-        it = QTreeWidgetItem(parent, [name])
+        it = QTreeWidgetItem(parent, [ftp_in.readable(name)])
         it.setIcon(0, icon("folder", 16))
         it.setData(0, PATH, path)
         it.setChildIndicatorPolicy(QTreeWidgetItem.ShowIndicator)
@@ -151,7 +169,7 @@ class FtpBrowser(QWidget):
     def _expand(self, it):
         if not it.data(0, LOADED):
             it.setData(0, LOADED, True)
-            self._say("Đang đọc " + it.data(0, PATH))
+            self._say("Đang đọc " + ftp_in.readable(it.data(0, PATH)))
             self.q.put(it.data(0, PATH))
 
     def _find(self, path):
@@ -171,6 +189,7 @@ class FtpBrowser(QWidget):
                 self._say(str(res), True)
                 return
             self.online = True
+            self._fold()
             self.b_go.setText("Ngắt")
             root = self._item(self.tree, self.host.text().strip(), "/")
             if self.want == "/" and res != "/":
@@ -184,7 +203,9 @@ class FtpBrowser(QWidget):
         if isinstance(res, str):
             it.setData(0, LOADED, False)
             it.setExpanded(False)
-            self._say(f"Không đọc được {path}: {res}", True)
+            self.want = "/"
+            self._say(f"Không đọc được {ftp_in.readable(path)}: {res}", True)
+            self.changed.emit()
             return
         for e in res:
             if e.is_dir and not e.name.startswith("."):
@@ -210,11 +231,16 @@ class FtpBrowser(QWidget):
                     self.want = "/"
                 c.setExpanded(True)
                 return
+        self.want = "/"                                  # thư mục cũ không còn
 
     def selected(self):
         """Thư mục đang chọn trên máy chủ, "" khi chưa kết nối."""
         it = self.tree.currentItem()
         return it.data(0, PATH) if self.online and it is not None else ""
+
+    def opening(self):
+        """Còn đang nối, hoặc đang lần tới thư mục đã chọn lần trước."""
+        return self.b_go.text() == "Huỷ" or self.online and self.want != "/"
 
     def closing(self):
         self.gen += 1

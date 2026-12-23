@@ -166,6 +166,10 @@ class FtpInMixin:
     def _ftp_book(self):
         return os.path.join(self.preset_dir, "da_nhan_ftp.txt")
 
+    def ftp_book(self):
+        """Sổ ảnh đã nhận từ máy chủ {khoá: file ở máy}."""
+        return dict(self.ftp_in.seen) if self.ftp_in is not None else ftp_in.load_seen(self._ftp_book())
+
     def receive_ftp(self, _checked=False):
         """Menu File > Nhận ảnh từ máy chủ FTP..."""
         d = FtpReceiveDialog(self)

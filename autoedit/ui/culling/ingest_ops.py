@@ -24,7 +24,7 @@ class IngestMixin:
         self.ing_sig.begin.connect(self._ingest_begin)
         self.ing_sig.step.connect(self._ingest_step)
         self.ing_sig.end.connect(self._ingest_end)
-        self.ing_jobs, self.ing_dialog, self.ing_part = [], None, 0.0
+        self.ing_jobs, self.ing_dialog = [], None
         self.tag_later = set()                           # ảnh khoá (Protect) sắp vào lưới: Tag sẵn
         self.card_watch = cards.CardWatch(self.ing_sig.card.emit)
         self.card_watch.start()
@@ -95,7 +95,7 @@ class IngestMixin:
         if d.open_card:
             self.open_folder(source)
         elif ok:
-            self.run_ingest(d.shots, d.options())
+            self.run_ingest(d.shots, d.options(), d.server)
 
     def on_card(self, root):
         """Có thẻ nhớ vừa cắm vào."""
@@ -124,7 +124,8 @@ class IngestMixin:
             self.log(f"Thẻ {cards.label(root)} không có ảnh mới")
 
     # ------------------------------------------------------------ chép
-    def run_ingest(self, shots, o):
+    def run_ingest(self, shots, o, server=None):
+        """server: máy chủ FTP chứa các ảnh này, None khi ảnh ở thẻ nhớ hoặc trong máy."""
         try:
             for d in filter(None, (o["dest"], o.get("dest2"))):
                 os.makedirs(d, exist_ok=True)
@@ -133,19 +134,15 @@ class IngestMixin:
             return
         if not self.ing_jobs:
             self._act("ing").update(total=0, done=0, err=0, cancel=0)
-            self.ing_part = 0.0
         sig = self.ing_sig
-        job = ingest.Job(shots, o, ledger=self.ingest_ledger(), guard=self._copy_guard())
+        job = ingest.Job(shots, o, ledger=self.ingest_ledger(), guard=self._copy_guard(), server=server, conns=self.ftp_in_cfg().get("conns", 3))
+        job.begin = lambda folder: sig.begin.emit(job, folder)
         job.progress = lambda n, total, b, size, _name: sig.step.emit(job, n, total, b / max(size, 1))
         job.shown, job.frac = 0, 0.0
         self.ing_jobs.append(job)
         self._act("ing")["total"] += len(shots)
 
         def work():
-            ingest.read_times(shots)
-            subs = {ingest.subfolder(s, o).split(os.sep)[0] for s in shots}
-            top = subs.pop() if len(subs) == 1 else ""   # mọi ảnh vào cùng một thư mục: mở đúng thư mục đó
-            sig.begin.emit(job, os.path.join(o["dest"], top) if top else o["dest"])
             job.run()
             sig.end.emit(job)
         job.thread = threading.Thread(target=work, daemon=True, name="ingest")
@@ -193,7 +190,8 @@ class IngestMixin:
             self.poll_ingest(settle=False)
         self._tag_locked()
         if len(job.errors) > 0:
-            QMessageBox.warning(self, "Ingest", ingest.summary(job) + "\n\nẢnh trên thẻ vẫn còn nguyên. Hãy kiểm tra ổ đĩa rồi Ingest lại, "
+            where, what = ("máy chủ", "mạng và ổ đĩa") if job.pool else ("thẻ", "ổ đĩa")
+            QMessageBox.warning(self, "Ingest", f"{ingest.summary(job)}\n\nẢnh trên {where} vẫn còn nguyên. Hãy kiểm tra {what} rồi Ingest lại, "
                                 "app chỉ chép phần còn thiếu.")
 
     def _tag_locked(self):
@@ -206,6 +204,10 @@ class IngestMixin:
             self.model.changed(p)
         if got:
             cat.dirty = True
+
+    def ingest_part(self):
+        """Phần của các ảnh đang chép dở (tính theo dung lượng), để thanh tiến trình không đứng yên khi tải ảnh nặng."""
+        return sum(min(max(0.0, j.frac * len(j.shots) - j.shown), len(j.shots) - j.shown) for j in self.ing_jobs)
 
     def ingest_left(self):
         """Số ảnh chưa chép xong."""

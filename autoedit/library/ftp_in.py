@@ -1,10 +1,12 @@
 """Nhận ảnh từ máy chủ FTP / FTPS vào máy. Không đụng tới giao diện, không bao giờ xoá hay sửa gì trên máy chủ.
 
 Remote   một kết nối: liệt kê thư mục (MLSD, máy chủ cũ thì LIST), tải một file
+Pool     vài kết nối dùng chung để tải nhiều file cùng lúc, tự nối lại (nguồn của cửa sổ Ingest)
 Puller   luồng nền: cứ vài giây xem thư mục trên máy chủ, tải ảnh mới về bằng nhiều kết nối cùng lúc"""
 from __future__ import annotations
 
 import calendar
+import errno
 import ftplib
 import os
 import posixpath
@@ -20,6 +22,7 @@ from autoedit.library.catalog import EXTS
 
 NEED = EXTS + (".xmp",)
 SPARE = 300_000_000                             # chừa lại trên ổ đích
+DEPTH = 12                                      # số cấp thư mục con: liên kết vòng trên máy chủ không làm đi mãi
 RESERVED = {"con", "prn", "aux", "nul", *(f"{a}{i}" for a in ("com", "lpt") for i in range(1, 10))}
 UNIX = re.compile(r"^([dl\-])\S{9,}\s+\S+\s+\S+\s+\S+\s+(\d+)\s+(\w{3}\s+\d{1,2}\s+[\d:]{4,5})\s(.+)$")
 UNIX3 = re.compile(r"^([dl\-])\S{9,}\s+\S+\s+\S+\s+(\d+)\s+(\w{3}\s+\d{1,2}\s+[\d:]{4,5})\s(.+)$")      # máy chủ không in nhóm
@@ -34,9 +37,17 @@ class Entry:
     stamp: str = ""                              # giờ sửa YYYYMMDDHHMMSS (UTC), "" nếu máy chủ không cho biết
 
 
+def readable(name):
+    """Tên đọc theo từng byte (xem Remote.listdir) mà thật ra là UTF-8 thì trả lại chữ có dấu."""
+    try:
+        return name.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        return name
+
+
 def local_name(name):
     """Tên file trên máy chủ -> tên an toàn trên Windows (không thể thoát ra ngoài thư mục đích)."""
-    s = naming.legal(name) or "anh"
+    s = naming.legal(readable(name)) or "anh"
     return "_" + s if s.split(".")[0].lower() in RESERVED else s
 
 
@@ -62,7 +73,11 @@ class Remote:
     def open(self):
         if not self.cfg.get("host"):
             raise OSError("Chưa nhập địa chỉ máy chủ")
-        self.ftp = ftpup.connect(self.cfg)
+        try:
+            self.ftp = ftpup.connect(self.cfg, self.cfg.get("encoding", "utf-8"))
+        except UnicodeDecodeError:                         # lời chào của máy chủ đã không phải UTF-8
+            self.cfg["encoding"] = "latin-1"
+            self.ftp = ftpup.connect(self.cfg, "latin-1")
         try:
             self.ftp.sendcmd("OPTS UTF8 ON")
         except ftplib.Error:
@@ -93,6 +108,15 @@ class Remote:
 
     def listdir(self, path):
         """Thư mục trước, rồi tới file, theo tên."""
+        try:
+            return self._list(path)
+        except UnicodeDecodeError:                         # máy chủ cũ không ghi tên theo UTF-8: đọc từng byte, tên có thể lạ mà vẫn tải được
+            self.cfg["encoding"] = "latin-1"               # cfg dùng chung, các kết nối tải cũng đọc theo cách này
+            self.ftp.close()
+            self.open()
+            return self._list(path)
+
+    def _list(self, path):
         self.ftp.cwd(path or "/")
         out = None
         if self.mlsd:
@@ -105,19 +129,27 @@ class Remote:
             rows = []
             self.ftp.retrlines("LIST", rows.append)
             out = [e for e in map(parse_list, rows) if e]
+        out = [e for e in out if not re.search(r"[\0\r\n/]", e.name)]
         return sorted(out, key=lambda e: (not e.is_dir, e.name.lower()))
 
-    def walk(self, path, deep=True, stop=lambda: False):
-        """[(thư mục con tính từ path, Entry)] mọi ảnh trong thư mục."""
+    def walk(self, path, deep=True, stop=lambda: False, tell=lambda n: None):
+        """[(thư mục con tính từ path, Entry)] mọi ảnh trong thư mục. tell(số ảnh đã thấy) gọi sau mỗi thư mục."""
         todo, out = [""], []
         while todo and not stop():
             sub = todo.pop()
-            for e in self.listdir(posixpath.join(path, sub) if sub else path):
+            try:
+                rows = self.listdir(posixpath.join(path, sub) if sub else path)
+            except ftplib.error_perm:
+                if not sub:
+                    raise
+                continue                                   # thư mục con không có quyền đọc hoặc vừa bị xoá: bỏ qua, lấy các thư mục khác
+            for e in rows:
                 if e.is_dir:
-                    if deep and not e.name.startswith("."):
+                    if deep and not e.name.startswith(".") and sub.count("/") < DEPTH:
                         todo.append(posixpath.join(sub, e.name))
                 elif e.size and not e.name.startswith(".") and e.name.lower().endswith(NEED):
                     out.append((sub, e))
+            tell(len(out))
         return out
 
     def fetch(self, remote, part, size, step=lambda n: None, stop=lambda: False):
@@ -150,11 +182,82 @@ class Stopped(Exception):
     pass
 
 
+def book_key(server, path, size, stamp):
+    """Tên một ảnh trong sổ đã tải."""
+    return f"{server.get('host', '')}:{server.get('port', 21)}{path}|{size}|{stamp}"
+
+
 def mtime_of(stamp):
     try:
         return calendar.timegm(time.strptime(stamp[:14], "%Y%m%d%H%M%S"))
     except ValueError:
         return None
+
+
+class DiskFull(OSError):
+    pass
+
+
+class Pool:
+    """Vài kết nối tới một máy chủ, mỗi luồng tải mượn một cái. Máy chủ giới hạn số kết nối thì tự bớt lại."""
+
+    def __init__(self, server, conns=3):
+        self.server, self.size, self.lock = server, max(1, min(5, int(conns))), threading.Lock()
+        self.all = [Remote(server) for _ in range(self.size)]
+        self.free, self.quit, self.lost = queue.Queue(), threading.Event(), 0
+        for r in self.all:
+            self.free.put(r)
+
+    def _take(self):
+        while True:
+            r = self.free.get()
+            try:
+                if not self.quit.is_set():
+                    r.alive()
+                return r
+            except (OSError, EOFError, ftplib.Error):
+                r.close()
+                with self.lock:
+                    if self.size > 1 and any(x.ftp is not None for x in self.all if x is not r):
+                        self.size -= 1                     # các kết nối khác vẫn tốt: máy chủ không cho mở thêm
+                        self.all.remove(r)
+                        continue
+                self.free.put(r)
+                raise
+
+    def fetch(self, path, part, size, step=lambda n: None):
+        """Tải một file, đứt thì nối lại và tải tiếp. Báo lỗi bằng OSError, bị dừng thì Stopped."""
+        for k in range(4):
+            r = None
+            try:
+                r = self._take()
+                r.fetch(path, part, size, step, self.quit.is_set)
+                self.free.put(r)
+                self.lost = 0
+                return
+            except (Stopped, OSError, EOFError, ftplib.Error, ValueError) as e:
+                if r is not None:
+                    r.close()
+                    self.free.put(r)
+                if isinstance(e, Stopped) or self.quit.is_set():
+                    raise Stopped from None
+                if getattr(e, "errno", 0) == errno.ENOSPC:
+                    raise DiskFull("ổ lưu ảnh đã đầy") from None
+                err = friendly(e)
+                if r is not None and isinstance(e, ftplib.error_perm):
+                    break                                  # file không còn hoặc không có quyền đọc: thử lại cũng vậy
+            if self.quit.wait(1.5 * (k + 1)):
+                raise Stopped
+        else:
+            self.lost += 1                                 # hỏng vì mạng, không phải vì file
+        raise OSError(err)
+
+    def stop(self):
+        self.quit.set()
+
+    def close(self):
+        for r in self.all:
+            r.close()
 
 
 class Puller(threading.Thread):
@@ -169,7 +272,6 @@ class Puller(threading.Thread):
         super().__init__(daemon=True, name="ftp-in")
         self.cfg, self.on_event = cfg, on_event
         self.seen = {} if seen is None else seen
-        self.key0 = f"{cfg['server'].get('host', '')}:{cfg['server'].get('port', 21)}"
         self.q, self.lock = queue.Queue(), threading.Lock()
         self.busy, self.last = set(), {}
         self.done = self.total = self.bytes = self.failed = 0
@@ -185,7 +287,7 @@ class Puller(threading.Thread):
         return self._quit.is_set()
 
     def _key(self, path, e):
-        return f"{self.key0}{path}|{e.size}|{e.stamp}"
+        return book_key(self.cfg["server"], path, e.size, e.stamp)
 
     # ------------------------------------------------------------ vòng chính: xem có ảnh mới không
     def run(self):
@@ -201,7 +303,7 @@ class Puller(threading.Thread):
                 r.alive()
                 files = r.walk(root, c.get("deep", True), self.stopped)
                 wait = 2.0
-            except (OSError, EOFError, ftplib.Error) as e:
+            except (OSError, EOFError, ftplib.Error, ValueError) as e:
                 r.close()
                 self.on_event("state", f"Mất kết nối, thử lại sau {wait:.0f} giây ({friendly(e)})")
                 told = ""
@@ -264,7 +366,7 @@ class Puller(threading.Thread):
                     break
                 except Stopped:
                     break
-                except (OSError, EOFError, ftplib.Error) as x:
+                except (OSError, EOFError, ftplib.Error, ValueError) as x:
                     err = friendly(x)
                     r.close()
                     self._quit.wait(1.5 * (k + 1))
@@ -313,7 +415,8 @@ class Puller(threading.Thread):
         if t:
             os.utime(part, (t, t))
         with self.lock:
-            mine = {v for k, v in self.seen.items() if v and k.startswith(f"{self.key0}{path}|")}
+            head = book_key(self.cfg["server"], path, "", "")[:-1]
+            mine = {v for k, v in self.seen.items() if v and k.startswith(head)}
             base, ext = os.path.splitext(out)
             k = 0
             while os.path.exists(out) and out not in mine:   # file khác trùng tên có sẵn ở máy: giữ cả hai

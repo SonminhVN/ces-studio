@@ -46,7 +46,7 @@ def culling(m):
                  "<b>Retouch</b> da mặt · <b>Export</b> xuất ảnh.<br>Chuyển nhanh: phím <b>G</b> / <b>D</b> hoặc <b>Ctrl+Alt+1…5</b>.",
          "learn": "Giao diện Culling (tối"},
         {"target": lambda: _qbox(m, "import"), "prepare": lambda: _qsec(m, "import"), "title": "Nhập ảnh",
-         "text": "<b>Mở thư mục</b> ảnh có sẵn trên máy. <b>Ingest</b> chép từ thẻ nhớ, cắm thẻ là cửa sổ tự mở. Đang chụp thì bật <b>Live Ingest</b> "
+         "text": "<b>Mở thư mục</b> ảnh có sẵn trên máy. <b>Ingest</b> chép từ thẻ nhớ hoặc máy chủ FTP, cắm thẻ là cửa sổ tự mở. Đang chụp thì bật <b>Live Ingest</b> "
                  "hoặc <b>Nhận ảnh từ máy chủ FTP</b> để ảnh mới tự hiện vào lưới.",
          "learn": "Ingest (chép ảnh từ thẻ nhớ)"},
         {"target": lambda: m.view, "title": "Lưới ảnh",

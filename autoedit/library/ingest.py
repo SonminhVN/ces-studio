@@ -1,33 +1,36 @@
-"""Ingest: chép ảnh từ thẻ nhớ / thư mục vào máy như Photo Mechanic. Không đụng tới giao diện.
+"""Ingest: chép ảnh từ thẻ nhớ / thư mục / máy chủ FTP vào máy như Photo Mechanic. Không đụng tới giao diện.
 
 Mỗi tấm (Shot) gồm mọi file cùng tên trong một thư mục (RAW, JPG, XMP): luôn đi cùng nhau và giữ chung một tên mới.
-Thẻ nhớ chỉ được đọc, không bao giờ bị ghi hay xoá."""
+Thẻ nhớ và máy chủ chỉ được đọc, không bao giờ bị ghi hay xoá."""
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import stat
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+import zlib
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field, replace
 
 from autoedit import paths
 from autoedit.engine import raw
-from autoedit.library import copier, iptc, naming
+from autoedit.library import copier, ftp_in, iptc, naming
 from autoedit.library.catalog import EXTS, read_metas
 
 COPIES = 3                                    # số tấm chép cùng lúc
+TMP = ".dang_tai"                             # trong nơi lưu: chỗ để tạm file tải từ máy chủ, trước khi biết ngày chụp để đặt tên
 LEDGER = os.path.join(paths.APP_ROOT, "presets", "da_nhap.txt")
 LEDGER_MAX = 200_000                          # số dòng nhớ lại; cũ hơn thì quên
 DATE_FORMATS = ("%Y%m%d", "%Y-%m-%d", "%d-%m-%Y", "%Y/%m/%d")
 KIND = [("all", "Chép cả RAW và JPG"), ("raw", "Chỉ chép RAW"), ("jpg", "Chỉ chép JPG")]
 LOCK = [("all", "Chép cả ảnh khoá và không khoá"), ("locked", "Chỉ ảnh đã khoá trong máy (Protect)"), ("unlocked", "Chỉ ảnh không khoá")]
-STRUCT = [("flat", "Bỏ qua, gộp mọi ảnh vào một chỗ"), ("keep", "Giữ nguyên thư mục con như trên thẻ")]
+STRUCT = [("flat", "Bỏ qua, gộp mọi ảnh vào một chỗ"), ("keep", "Giữ nguyên thư mục con như ở nguồn")]
 INTO = [("direct", "Thẳng vào thư mục đích"), ("dated", "Vào thư mục theo ngày chụp"), ("named", "Vào thư mục tự đặt tên"),
         ("dated_named", "Vào thư mục ngày + tên")]
 VARS = [("{ten}", "Tên file trong máy ảnh"), ("{so}", "Số thứ tự"), ("{ngay}", "Ngày chụp, 20261223"), ("{nam}", "Năm"), ("{thang}", "Tháng"),
-        ("{ngaythang}", "Ngày trong tháng"), ("{gio}", "Giờ phút giây, 153012"), ("{may}", "Tên máy ảnh"), ("{thumuc}", "Thư mục trên thẻ, 100MSDCF")]
+        ("{ngaythang}", "Ngày trong tháng"), ("{gio}", "Giờ phút giây, 153012"), ("{may}", "Tên máy ảnh"), ("{thumuc}", "Thư mục chứa ảnh ở nguồn, 100MSDCF")]
 
 
 @dataclass
@@ -90,16 +93,26 @@ def _locked(st):
     return not st.st_mode & stat.S_IWRITE      # máy ảnh khoá ảnh (Protect) = file chỉ đọc
 
 
+def _wanted(name, kind):
+    low = name.lower()
+    if name.startswith(".") or not low.endswith(EXTS + (".xmp",)):
+        return False
+    return kind == "all" or low.endswith(".xmp") or raw.is_raw(low) == (kind == "raw")
+
+
+def _tidy(shots):
+    """Bỏ các nhóm chỉ có .xmp, xếp theo thư mục rồi tên."""
+    return sorted((s for s in shots.values() if any(not f[0].lower().endswith(".xmp") for f in s.files)),
+                  key=lambda s: (s.folder.lower(), s.stem.lower()))
+
+
 def scan(sources, kind="all", lock="all", stop=lambda: False):
     """-> [Shot] sắp theo thư mục rồi tên. sources: thư mục hoặc file."""
     shots = {}
 
     def add(path, st, root):
         name = os.path.basename(path)
-        low = name.lower()
-        if name.startswith(".") or not low.endswith(EXTS + (".xmp",)):
-            return
-        if not low.endswith(".xmp") and ((kind == "raw" and not raw.is_raw(low)) or (kind == "jpg" and raw.is_raw(low))):
+        if not _wanted(name, kind):
             return
         folder, stem = os.path.dirname(path), os.path.splitext(name)[0]
         key = os.path.normcase(folder), stem.lower()
@@ -128,14 +141,39 @@ def scan(sources, kind="all", lock="all", stop=lambda: False):
                             add(e.path, e.stat(), root)
             except OSError:
                 continue
-    out = [s for s in shots.values() if any(not f[0].lower().endswith(".xmp") for f in s.files)]
-    if lock != "all":
-        out = [s for s in out if s.locked == (lock == "locked")]
-    return sorted(out, key=lambda s: (s.folder.lower(), s.stem.lower()))
+    return [s for s in _tidy(shots) if lock == "all" or s.locked == (lock == "locked")]
 
 
-def only_new(shots, ledger):
-    return [s for s in shots if not all(ledger.has(f) for f in s.files)]
+def scan_ftp(server, path, kind="all", deep=True, stop=lambda: False, tell=lambda n: None):
+    """-> [Shot] trong thư mục path của máy chủ. Đường dẫn trong Shot.files là trên máy chủ, giờ là giờ máy chủ ghi (0 nếu không có)."""
+    r, shots = ftp_in.Remote(server).open(), {}
+    try:
+        for sub, e in r.walk(path, deep, stop, tell):
+            if "_XUAT" in sub.split("/") or not _wanted(e.name, kind):
+                continue
+            stem = os.path.splitext(ftp_in.local_name(e.name))[0]
+            s = shots.get((sub, stem.lower()))
+            if s is None:
+                s = shots[sub, stem.lower()] = Shot(posixpath.join(path, ftp_in.readable(sub)), stem,
+                                                    os.path.join("", *(ftp_in.local_name(p) for p in sub.split("/") if p)))
+            t = ftp_in.mtime_of(e.stamp) or 0
+            s.files.append((posixpath.join(path, sub, e.name), e.size, t))
+            s.time = min(s.time or t, t)
+    finally:
+        r.close()
+    return _tidy(shots)
+
+
+def only_new(shots, ledger, have=lambda f: False):
+    return [s for s in shots if not all(ledger.has(f) or have(f) for f in s.files)]
+
+
+def received(server, seen):
+    """-> hàm have cho only_new: file trên máy chủ đã về máy qua "Nhận ảnh từ máy chủ FTP" (seen là sổ của phần đó)."""
+    def have(f):
+        path, size, t = f
+        return bool(seen.get(ftp_in.book_key(server, path, size, time.strftime("%Y%m%d%H%M%S", time.gmtime(t)) if t else "")))
+    return have
 
 
 def read_times(shots):
@@ -205,33 +243,107 @@ class _Names:
 
 # ------------------------------------------------------------------ chép
 class Job:
-    """Một lượt Ingest chạy nền. progress(xong, tổng tấm, byte xong, tổng byte, tên) gọi từ luồng chép."""
+    """Một lượt Ingest chạy nền. progress(xong, tổng tấm, byte xong, tổng byte, tên) gọi từ luồng chép.
+    begin(thư mục) gọi một lần khi đã biết ảnh sẽ nằm ở đâu.
+    server: máy chủ FTP (dict kết nối) khi shots lấy từ scan_ftp; mỗi tấm được tải về chỗ tạm, đọc ngày chụp rồi mới đặt tên."""
 
-    def __init__(self, shots, options, progress=lambda *a: None, ledger=None, guard=None):
-        self.shots, self.o, self.progress, self.ledger, self.guard = shots, options, progress, ledger, guard
+    def __init__(self, shots, options, progress=lambda *a: None, ledger=None, guard=None, server=None, begin=lambda d: None, conns=COPIES):
+        self.shots, self.o, self.progress, self.ledger, self.guard, self.begin = shots, options, progress, ledger, guard, begin
+        self.pool = ftp_in.Pool(server, conns) if server else None
         self.stopped = False
-        self.done = self.skipped = self.bytes = 0
+        self.done = self.skipped = self.bytes = self.count = 0
+        self.total, self.size, self.told, self.tops = len(shots), sum(s.size for s in shots), 0.0, set()
         self.errors, self.out, self.locked = [], [], []
         self._names, self._names2, self._lock = _Names(), _Names(), threading.Lock()
 
     def stop(self):
         self.stopped = True
+        if self.pool:
+            self.pool.stop()
 
     def run(self):
         """Chép tất cả. -> self (done, skipped, errors, out: file ảnh ở đích, locked: những file vốn bị khoá)."""
-        read_times(self.shots)
-        shots = sorted(self.shots, key=lambda s: (s.time, s.stem.lower()))      # số thứ tự theo giờ chụp
-        total, size, n = len(shots), sum(s.size for s in shots), 0
-        with ThreadPoolExecutor(COPIES, thread_name_prefix="ingest") as ex:
-            for f in [ex.submit(self._one, s, i, total) for i, s in enumerate(shots)]:
-                name = f.result()
-                n += 1
-                self.progress(n, total, self.bytes, size, name)
+        if self.pool:
+            shots = self.shots                                                  # số thứ tự theo tên file trên máy chủ
+            todo = sorted(range(self.total), key=lambda i: (i and i != self.total - 1, i))      # tấm đầu, tấm cuối trước: biết cả loạt có cùng ngày không
+        else:
+            read_times(self.shots)
+            shots, todo = sorted(self.shots, key=lambda s: (s.time, s.stem.lower())), range(self.total)      # số thứ tự theo giờ chụp
+            self.tops = {subfolder(s, self.o).split(os.sep)[0] for s in shots}
+            self._begin()
+        with ThreadPoolExecutor(self.pool.size if self.pool else COPIES, thread_name_prefix="ingest") as ex:
+            for f in as_completed([ex.submit(self._one, shots[i], i, self.total) for i in todo]):
+                self.count += 1
+                if self.pool and self.tops and self.count >= min(2, self.total):
+                    self._begin()
+                self._tell(f.result())
+        if self.pool:
+            self.pool.close()
+            try:
+                os.rmdir(os.path.join(self.o["dest"], TMP))
+            except OSError:
+                pass
         return self
+
+    def _begin(self):
+        """Mọi ảnh vào cùng một thư mục con: báo đúng thư mục đó, không thì báo nơi lưu."""
+        begin, self.begin = self.begin, lambda d: None
+        with self._lock:
+            tops = list(self.tops)
+        begin(os.path.join(self.o["dest"], tops[0]) if len(tops) == 1 and tops[0] else self.o["dest"])
+
+    def _tell(self, name=""):
+        self.told = time.monotonic()
+        self.progress(self.count, self.total, self.bytes, self.size, name)
 
     def _one(self, shot, i, total):
         if self.stopped:
             return shot.stem
+        if not self.pool:
+            return self._copy(shot, shot, i, total)
+        got, tmp = [0], []
+
+        def step(n):
+            with self._lock:
+                got[0] += n
+                self.bytes += n
+            if time.monotonic() - self.told > .3:
+                self._tell(shot.stem)
+        try:
+            return self._copy(self._fetch(shot, step, tmp), shot, i, total)
+        except ftp_in.Stopped:
+            return shot.stem
+        except OSError as e:
+            with self._lock:
+                self.errors.append(f"{shot.stem}: {e}")
+                if self.pool.lost >= 3 or isinstance(e, ftp_in.DiskFull):       # hết chỗ, hoặc mấy tấm liền hỏng vì mạng: thôi, không thử hết cả loạt
+                    self.stop()
+            return shot.stem
+        finally:
+            with self._lock:
+                self.bytes += shot.size - got[0]                                # tải lại từ đầu hoặc tải tiếp phần dở: tính đúng một lần
+            for p in tmp:
+                if os.path.exists(p):
+                    os.remove(p)
+
+    def _fetch(self, shot, step, tmp):
+        """Tải cả nhóm file của một tấm về chỗ tạm. -> Shot trong máy, đã đọc ngày chụp. tmp: nhận tên các file tạm để dọn."""
+        folder, files = os.path.join(self.o["dest"], TMP), []
+        os.makedirs(folder, exist_ok=True)
+        for p, size, t in shot.files:
+            out = os.path.join(folder, f"{zlib.crc32(f'{p}|{size}|{t}'.encode()):08x}" + os.path.splitext(p)[1])
+            tmp += [out, out + ".part"]
+            self.pool.fetch(p, out + ".part", size, step)
+            if t:
+                os.utime(out + ".part", (t, t))
+            os.replace(out + ".part", out)
+            files.append((out, size, t or time.time()))
+        here = replace(shot, files=files, time=0.0)
+        read_times([here])
+        return here
+
+    def _copy(self, shot, origin, i, total):
+        """Đặt tấm này vào nơi lưu và bản sao. origin: tấm ở nguồn, để ghi sổ đã nhập."""
         try:
             sub, stem = subfolder(shot, self.o, int(self.o.get("start", 1)) + i), new_stem(shot, self.o, i, total)
             made = self._put(shot, os.path.join(self.o["dest"], sub), stem, self._names, None)
@@ -240,7 +352,9 @@ class Job:
                 self.errors.append(f"{shot.stem}: {e}")
             return shot.stem
         with self._lock:
-            self.bytes += shot.size
+            self.tops.add(sub.split(os.sep)[0])
+            if not self.pool:
+                self.bytes += shot.size
             if made is None:
                 self.skipped += 1
             else:
@@ -249,7 +363,7 @@ class Job:
                 if shot.locked:
                     self.locked += made
         if self.ledger is not None:
-            self.ledger.add(shot.files)
+            self.ledger.add(origin.files)
         if self.o.get("dest2"):
             try:                                          # bản sao: chép từ ổ đích, không bắt thẻ nhớ đọc thêm lần nữa
                 self._put(shot, os.path.join(self.o["dest2"], sub), stem, self._names2, made)
@@ -279,8 +393,9 @@ class Job:
                     data = iptc.embed(data, self._fields(fields, shot))
                 except ValueError:                                         # JPG lạ: giữ nguyên file gốc
                     data = None
-            _new, dst = copier.copy(src, folder, name + ext, "both", self.guard if ready else None, data)
-            if data is None and os.path.getsize(dst) != os.path.getsize(src):
+            move = bool(self.pool) and not ready
+            _new, dst = copier.copy(src, folder, name + ext, "both", self.guard if ready else None, data, move)
+            if data is None and os.path.getsize(dst) != (size if move else os.path.getsize(src)):
                 raise OSError(f"{os.path.basename(p)} chép thiếu dữ liệu")
             if _locked(os.stat(dst)):
                 os.chmod(dst, stat.S_IWRITE | stat.S_IREAD)                # bản trong máy không khoá, để còn ghi caption

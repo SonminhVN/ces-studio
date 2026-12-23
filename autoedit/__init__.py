@@ -13,7 +13,7 @@ Các gói con:
 import os as _os
 
 APP_NAME = "CES Studio"          # tên hiển thị (cửa sổ, splash, file cài đặt); đổi thì chạy lại tools/installer/ve_hinh.py
-APP_VERSION = "1.3.1"            # phiên bản; đổi bằng tools/doi_phien_ban.py (sửa lỗi: số cuối, thêm tính năng: số giữa)
+APP_VERSION = "1.3.2"            # phiên bản; đổi bằng tools/doi_phien_ban.py (sửa lỗi: số cuối, thêm tính năng: số giữa)
 APP_SUB = "Ban điều hành Thể thao Nhân văn CES"   # dòng chữ nhỏ phía trên tên app ở góc trên trái (logo chữ 2 dòng)
 
 # bản Lite chạy từ USB (xem portable.py); CES_LITE=0 / 1 để thử

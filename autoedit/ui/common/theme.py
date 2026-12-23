@@ -144,6 +144,7 @@ def flat_css(root):
 {root} QPushButton#primary {{ background:{ACCENT}; color:#ffffff; font-weight:600; }}
 {root} QPushButton#primary:hover {{ background:{ACCENT_HI}; }}
 {root} QPushButton#primary:pressed {{ background:#2a6cbd; }}
+{root} QPushButton#primary:disabled {{ background:#2e3946; color:#7c8590; }}
 
 {root} QComboBox {{ background:{CTL}; color:#e0e0e0; border:1px solid transparent; border-radius:6px; padding:2px 17px 2px 8px;
   min-height:18px; }}

@@ -32,11 +32,12 @@ def inside(path, folder):
     return a == b or a.startswith(b.rstrip(os.sep) + os.sep)
 
 
-def copy(src, folder, name=None, existing="both", before=None, data=None):
+def copy(src, folder, name=None, existing="both", before=None, data=None, move=False):
     """-> (đã chép?, đường dẫn đích). Khi đích đã có file cùng tên:
     existing="both": cùng dung lượng thì bỏ qua, khác thì giữ cả hai (thêm _1, _2...) · "always": luôn chép thêm bản mới
     · "skip": bỏ qua · "overwrite": thay file cũ.
     data: nội dung cần ghi nếu khác file gốc (vd đã thêm caption).
+    move: src là file tạm vừa tải về, chuyển thẳng sang tên mới thay vì chép.
     before(đích): gọi ngay trước khi file xuất hiện ở thư mục đích."""
     first = os.path.join(folder, name or os.path.basename(src))
     base, ext = os.path.splitext(first)
@@ -57,7 +58,9 @@ def copy(src, folder, name=None, existing="both", before=None, data=None):
             return False, out
         tmp = out + ".part"
         try:
-            if data is None:
+            if data is None and move:
+                shutil.move(src, tmp)
+            elif data is None:
                 shutil.copy2(src, tmp)
             else:
                 with open(tmp, "wb") as f:

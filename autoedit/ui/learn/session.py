@@ -50,6 +50,7 @@ class Session(QObject):
         m.stop_ftp_in()
         m.cfg = copy.deepcopy(m.cfg)
         m.cfg.pop("ftp_in", None)
+        (m.cfg.get("ingest") or {}).pop("ftp", None)
         m.cfg["app"].update(auto_advance=False, mode="partial", auto_crop=False, auto_color=False, auto_logo=False, auto_ftp=False,
                             export_on_tag=False, output=os.path.join(folder(), "_XUAT"), ingest_preset="")
         m.cfg["ftp"] = {**m.cfg.get("ftp", {}), "host": "", "user": "", "password": ""}      # bài học không gửi gì ra ngoài

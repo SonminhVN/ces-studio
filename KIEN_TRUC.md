@@ -284,6 +284,8 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 ### Ingest và nhận FTP (`library/{cards,ingest,ftp_in}.py`, `ui/culling/{ingest_dialog,ingest_ops,ftp_browser,ftp_receive}.py`)
 - `cards.CardWatch` là luồng nền xem ổ mới mỗi 2 giây; thấy thẻ thì gọi `ingest_ops`, app mở `IngestDialog` hoặc tự chép nếu `cfg["ingest"]["auto"]`. `open_folder` hỏi `cards.card_of(path)` trước, nên mở nhầm thẻ cũng ra cửa sổ này.
 - `ingest.scan` gộp RAW + JPG + XMP cùng tên thành một `Shot`; mọi file của một `Shot` nhận chung một tên mới. `ingest.Job` chép `COPIES` tấm cùng lúc qua file `.part`, ghi `Ledger` khi xong.
+- Nguồn FTP: `ingest.scan_ftp` liệt kê bằng `ftp_in.Remote`, trả về `Shot` có đường dẫn trên máy chủ. `Job(server=...)` tải từng tấm về `TMP` trong nơi lưu qua `ftp_in.Pool` (vài kết nối dùng chung, tự nối lại, tự bớt khi máy chủ giới hạn), đọc ngày chụp rồi mới đặt tên và chuyển vào chỗ. Vì chưa biết ngày chụp, số thứ tự theo tên file và `begin` chỉ gọi sau khi tải xong hai tấm. Máy chủ lưu ở `cfg["ingest"]["ftp"]`, tách khỏi bộ thiết lập để mật khẩu không bị chép theo.
+- Máy chủ không dùng UTF-8: `Remote` đọc tên theo `latin-1` (giữ nguyên từng byte, ghi vào `encoding` của dict kết nối dùng chung); chỗ hiện tên hoặc đặt tên ở máy đi qua `readable` / `local_name`.
 - `ftp_in.Puller`: một kết nối liệt kê, `conns` kết nối tải. File chỉ được tải khi dung lượng đứng yên giữa hai lần liệt kê; tải dở thì tiếp bằng `REST`. Danh sách đã tải nằm trong thư mục ảnh (`load_seen` / `save_seen`). Không có lệnh ghi hay xoá nào gửi lên máy chủ.
 - `FtpBrowser(server, remote)` là widget độc lập (đăng nhập + cây thư mục nạp dần), dùng lại được ở cửa sổ khác.
 

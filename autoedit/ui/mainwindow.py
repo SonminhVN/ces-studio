@@ -227,7 +227,7 @@ class MainWindow(JobsMixin, PhotoOpsMixin, FolderMixin, IngestMixin, FtpInMixin,
 
         act("open", "Mở thư mục làm việc...", self.choose_folder, "Ctrl+O")
         act("ingest", "Ingest (chép từ thẻ nhớ)...", self.open_ingest, "Ctrl+G",
-            tip="Chép ảnh từ thẻ nhớ vào thư mục làm việc, ảnh hiện ngay khi đang chép")
+            tip="Chép ảnh từ thẻ nhớ, thư mục khác hoặc máy chủ FTP vào thư mục làm việc, ảnh hiện ngay khi đang chép")
         self.act_live = act("live", "Live Ingest", self.toggle_live, "Ctrl+Alt+G", checkable=True,
                             tip="Theo dõi thư mục làm việc, ảnh mới (từ máy ảnh/FTP/thẻ) tự vào hàng chờ")
         act("live_dir", "Chọn thư mục Live Ingest...", self.choose_live_folder,

@@ -22,8 +22,8 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 ### Culling: nhận ảnh và lọc ảnh
 
 - **Mở thư mục** hàng nghìn ảnh: thông tin ảnh đọc bằng Rust, hình nhỏ và xem trước lấy từ JPG máy ảnh nhúng sẵn trong file, nên lật ảnh không phải chờ giải mã.
-- **Ingest**: cắm thẻ nhớ là cửa sổ tự mở, có xem trước ảnh trên thẻ. Chia thư mục theo ngày, đổi tên và điền caption theo mẫu, ghi bản sao sang ổ khác, chỉ lấy ảnh đã khoá trong máy hoặc ảnh chưa nhập.
-- **Nhận ảnh từ máy chủ FTP**: chọn thư mục trên máy chủ, ảnh mới tự tải về và hiện trong lưới. Không cần phần mềm FTP riêng.
+- **Ingest**: cắm thẻ nhớ là cửa sổ tự mở. Lấy ảnh từ thẻ, từ thư mục bất kỳ hoặc từ máy chủ FTP. Chia thư mục theo ngày, đổi tên và điền caption theo mẫu, ghi bản sao sang ổ khác, chỉ lấy ảnh đã khoá trong máy hoặc ảnh chưa nhập.
+- **Nhận ảnh từ máy chủ FTP** lúc đang chụp: chọn thư mục trên máy chủ, ảnh mới tự tải về và hiện trong lưới. Không cần phần mềm FTP riêng.
 - **Live Ingest** theo dõi thư mục nhận ảnh lúc đang chụp. Nhiều máy ảnh thì gộp theo giờ chụp hoặc mỗi máy một tab. Ảnh mới tự nhận preset hoặc AI Auto Tone, ảnh đang xem không bị nhảy.
 - **Đánh dấu** bằng phím: Tag, Loại, 0–5 sao, nhãn màu, tự sang ảnh kế. Lọc lưới theo mọi dấu đó.
 - **AI lọc ảnh**: đo nét của chủ thể và khuôn mặt, nhận mắt nhắm, cháy sáng, ảnh trùng trong một loạt bấm máy, rồi xếp ảnh trùng thành stack với tấm tốt nhất nằm trên. Chỉ lọc theo tiêu chí bạn tích.
@@ -83,7 +83,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 | G / D, Ctrl+Alt+1 … 5 | Đổi tab |
 | Space | Xem ảnh lớn |
 | T, X, 0–5 | Tag, Loại, chấm sao |
-| Ctrl+G | Ingest từ thẻ nhớ |
+| Ctrl+G | Ingest từ thẻ nhớ, thư mục, máy chủ FTP |
 | Ctrl+M | Đổi tên ảnh (Culling) |
 | Delete | Xoá ảnh đã bị loại (có hỏi) |
 | B, Ctrl+B | Đưa vào Quick Collection, chỉ hiện Quick Collection |
@@ -108,6 +108,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.3.2** | Ingest lấy ảnh thẳng từ máy chủ FTP, chọn thư mục trên cây |
 | **1.3.1** | AI Auto Tone nhanh gần 3 lần, phân tích nhanh hơn, dò mặt chạy được bằng GPU |
 | **1.3.0** | Ingest tự nhận thẻ nhớ, nhận ảnh từ máy chủ FTP, chụp nối máy, menu riêng cho Develop, cửa sổ Cài đặt 9 thẻ |
 | **1.2.0** | Ảnh RAW, bản Lite chạy từ USB, giao diện Culling mới, tab Edit và mở thư mục nhanh hơn nhờ Rust |

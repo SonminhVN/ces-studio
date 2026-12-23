@@ -1,4 +1,4 @@
-# CES Studio 1.3.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.3.2: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -12,13 +12,16 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 
 Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mục Releases trên GitHub.
 
+**1.3.2**
+- **Ingest từ máy chủ FTP**: cửa sổ Ingest có thêm nguồn **Máy chủ FTP**, nối xong chọn thư mục có ảnh trên cây thư mục (xem mục *Ingest (chép ảnh từ thẻ nhớ)*).
+
 **1.3.1**
 - **AI Auto Tone nhanh gần 3 lần**, và được tính trước khi app còn đang phân tích ảnh khác.
 - **Phân tích ảnh nhanh hơn** khoảng 1,4 lần. **Dò mặt dùng được GPU**: app tự đo và tự chọn, xem ở ⚙ Cài đặt → *Hiệu năng*.
 - Một tiến trình nền bị sập thì app tự mở lại và làm tiếp, không còn báo lỗi hàng loạt.
 
 **1.3.0**
-- **Ingest** làm lại (xem mục *Ingest (chép ảnh từ thẻ nhớ)*): cắm thẻ là cửa sổ tự mở, mở nhầm thẻ bằng Mở thư mục cũng được nhận ra; xem trước ảnh trên thẻ, đổi tên, caption theo mẫu, bản sao, chỉ lấy ảnh khoá hoặc ảnh mới.
+- **Ingest** làm lại (xem mục *Ingest (chép ảnh từ thẻ nhớ)*): cắm thẻ là cửa sổ tự mở, mở nhầm thẻ bằng Mở thư mục cũng được nhận ra; xem trước nơi ảnh sẽ nằm, đổi tên, caption theo mẫu, bản sao, chỉ lấy ảnh khoá hoặc ảnh mới.
 - **Nhận ảnh từ máy chủ FTP** thẳng vào app, không cần phần mềm FTP riêng (xem mục *Nhận ảnh từ máy chủ FTP*).
 - **Menu File của Culling**: đổi tên hàng loạt, chuyển ảnh, lưu thành file mới, in, trình chiếu, thư mục hay dùng (xem mục *Đổi tên, lưu, in, trình chiếu (menu File)*).
 - **Menu riêng cho Develop**, Quick Collection, **chụp nối máy** (xem các mục cùng tên trong phần *Tab Develop*).
@@ -276,10 +279,10 @@ Mọi phím tắt lọc ảnh (T, X, 0–5, 6–9, `, C, E, Z, ← →, Ctrl+Shi
 
 | Mục | Làm gì |
 |---|---|
-| **Nguồn** | Thẻ nhớ (tự liệt kê, tích nhiều thẻ một lúc được), thư mục bất kỳ, hoặc ảnh đang chọn trong lưới (**File → Ingest từ ảnh đang chọn**) |
+| **Nguồn** | Thẻ nhớ (tự liệt kê, tích nhiều thẻ một lúc được), thư mục bất kỳ, **máy chủ FTP** (xem bên dưới), hoặc ảnh đang chọn trong lưới (**File → Ingest từ ảnh đang chọn**) |
 | **Chỉ chép ảnh chưa nhập lần nào** | App nhớ ảnh đã nhập, cắm lại thẻ cũ thì chỉ chép phần chụp thêm |
 | **Tự chép ngay khi cắm thẻ** | Không hỏi, chép theo đúng các mục đang đặt. Mặc định tắt |
-| **Thư mục con trên thẻ** | Gộp hết vào một chỗ, hoặc giữ nguyên như trên thẻ |
+| **Thư mục con ở nguồn** | Gộp hết vào một chỗ, hoặc giữ nguyên như trên thẻ / máy chủ |
 | **Chép ảnh** | Thẳng vào thư mục đích, vào thư mục theo ngày chụp, thư mục tự đặt tên, hoặc ngày + tên |
 | **Nơi lưu** | Thư mục chính và **Bản sao** (vd ổ cứng ngoài). Một nơi lỗi thì nơi kia vẫn chép tiếp, app báo số lỗi |
 | **Lọc file** | Chỉ ảnh đã khoá trong máy (Protect), chỉ ảnh không khoá; chỉ RAW, chỉ JPG. Ảnh khoá vào app được Tag sẵn |
@@ -288,6 +291,18 @@ Mọi phím tắt lọc ảnh (T, X, 0–5, 6–9, `, C, E, Z, ← →, Ctrl+Shi
 | **Áp preset Develop** | Màu áp ngay cho ảnh vừa vào |
 
 Phần **Sẽ chép** đếm số ảnh, dung lượng và kiểm tra ổ đích còn đủ chỗ không. Ảnh được chép nền ba tấm một lúc (ghi file tạm `.part` rồi đổi tên), nên hiện dần vào lưới trong lúc đang chép và không bao giờ đọc phải file chép dở. Tiến độ và nút huỷ ở thanh Activity.
+
+**Nguồn là máy chủ FTP**
+
+1. Ở mục Nguồn chọn **Máy chủ FTP**, điền máy chủ, cổng, tài khoản, mật khẩu (tích **FTPS** nếu máy chủ yêu cầu) rồi bấm **Kết nối**.
+2. Cây thư mục hiện ra. Bấm mũi tên để mở nhánh, bấm vào thư mục có ảnh. App đếm ảnh trong đó, tính cả thư mục con nếu ô **Lấy cả ảnh trong thư mục con** đang tích.
+3. Chọn nơi lưu và các mục còn lại như khi chép từ thẻ, rồi bấm **Ingest**.
+
+- Ngày chụp chỉ đọc được sau khi ảnh về máy. Vì vậy dòng **Tới** tạm lấy ngày ghi trên máy chủ, còn ảnh được xếp vào thư mục theo ngày chụp thật. Số thứ tự khi đổi tên đi theo tên file, không theo giờ chụp.
+- Đứt mạng thì app tự nối lại và tải tiếp phần dở. Mất hẳn máy chủ thì app dừng và báo; bấm Ingest lại là chỉ tải phần còn thiếu.
+- Máy chủ không cho biết ảnh nào được khoá trong máy ảnh, nên mục lọc ảnh khoá bị mờ.
+- App chỉ đọc, không xoá hay sửa gì trên máy chủ. Lần sau mở cửa sổ, app nối sẵn tới thư mục cũ.
+- Muốn ảnh **tự về liên tục** trong lúc đang chụp thì dùng mục *Nhận ảnh từ máy chủ FTP* bên dưới. Ingest là tải một lượt.
 
 Không muốn cửa sổ tự mở: **Cài đặt → Chung**, bỏ tích **Tự mở cửa sổ Ingest khi cắm thẻ nhớ**.
 
