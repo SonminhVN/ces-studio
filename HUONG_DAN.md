@@ -1,4 +1,4 @@
-# CES Studio 1.4.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.4.2: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -505,9 +505,10 @@ Khử nhiễu ảnh ISO cao như Denoise của Lightroom, nhưng dùng được 
 3. **Copy / Paste / Sync:** ví dụ ảnh 1 đã chỉnh màu và để Mức khử 30, chọn 100 ảnh rồi bấm **Sync**. App chép màu, ánh sáng trước, sau đó khử nhiễu lần lượt từng ảnh với mức 30.
 
 **Nên biết:**
-- Xuất ảnh khi chưa khử xong: app tự khử nốt rồi mới xuất.
+- Xuất ảnh khi chưa khử xong: app tự khử nốt rồi mới xuất. Cần ảnh gấp thì tích **Bỏ qua Smart Denoise** dưới nút Xuất ở tab Export: app xuất ngay với ảnh chưa khử nhiễu, thiết lập của ảnh vẫn giữ nguyên để lần sau xuất bản đã khử.
 - Kết quả lưu ở `.autoedit/denoise` cạnh ảnh, nên mở lại không phải chạy lại. Ảnh gốc không bị sửa. Muốn cất ở ổ khác, đặt dung lượng tối đa (mặc định 10 GB) hoặc xoá bớt: ⚙ Cài đặt → *Hiệu năng* → **Cache trên ổ đĩa**. Ảnh nào cần thì app khử lại.
-- App dùng card đồ hoạ (DirectML, Windows) nếu chạy nhanh hơn CPU, tắt ở ⚙ Cài đặt. Nhật ký ghi rõ đang chạy bằng gì và mất bao nhiêu giây mỗi ảnh. Máy không có card rời thì ảnh 24 MP mất vài phút.
+- App dùng card đồ hoạ (DirectML, Windows) nếu chạy nhanh hơn CPU, tắt ở ⚙ Cài đặt. Nhật ký ghi rõ đang chạy bằng gì và mất bao nhiêu giây mỗi ảnh. Máy không có card rời thì ảnh 24 MP ISO cao mất khoảng nửa phút với CPU 4 nhân, máy yếu thì lâu hơn.
+- Đang kéo thanh, cuộn hay lật ảnh thì AI tạm dừng nhường máy, ngơi tay là chạy tiếp.
 - AI dựng lại cạnh dựa trên những gì còn trong ảnh. Chữ rất nhỏ đã nhoè hẳn có thể ra hình dạng không đúng: giảm **Phục hồi nét** hoặc **Mức khử** nếu gặp.
 
 ### Smart Deflicker
@@ -804,7 +805,7 @@ Mở bằng tên **Export** ở thanh trên, **Ctrl+Alt+5**, hoặc **Ctrl+Alt+S
 | **File Settings** | **JPEG** (chất lượng, giới hạn dung lượng, giữ đủ màu 4:4:4 hoặc 4:2:0, progressive) · **WebP** · **AVIF** · **PNG** và **TIFF** 8 / 16 bit. **Color Space**: như ảnh gốc / sRGB / Adobe RGB (1998) / Display P3, có nhúng hồ sơ màu |
 | **Image Sizing** | Cạnh dài / cạnh ngắn / rộng & cao / megapixel / phần trăm. Nút **Cỡ hay dùng**: Facebook, Instagram, Story, Zalo, Full HD, 4K, in 10 × 15, in A4. **Không phóng to**. **Resolution** (ppi), kèm cỡ in tính ra cm |
 | **Output Sharpening** | Làm nét cho Màn hình / Giấy mờ / Giấy bóng, mức Nhẹ / Vừa / Mạnh |
-| **Nội dung ảnh** | Chọn áp phần nào vào ảnh xuất: chỉnh màu + retouch + khử nhiễu + khử nháy đèn · crop · khung và lớp thiết kế (ảnh đã làm ở tab Edit của bản trước). Bỏ hết để xuất ảnh như gốc |
+| **Nội dung ảnh** | Chọn áp phần nào vào ảnh xuất: chỉnh màu + retouch + khử nháy đèn · Smart Denoise (bỏ tích để xuất ngay, không chờ khử nhiễu) · crop · khung và lớp thiết kế (ảnh đã làm ở tab Edit của bản trước). Bỏ hết để xuất ảnh như gốc |
 | **Retouch** | Retouch da mặt cả loạt khi xuất, xem mục *Retouch khi xuất* |
 | **Watermarking** | Logo CES (theo Cài đặt) · watermark có sẵn · watermark của bạn · **Sửa...** mở Watermark Editor. Bỏ tích = không gắn gì |
 | **Metadata** | Tất cả EXIF / chỉ bản quyền / không. Bỏ tên người, vị trí GPS, caption và từ khoá. Điền **Tác giả**, **Bản quyền** cho cả loạt |

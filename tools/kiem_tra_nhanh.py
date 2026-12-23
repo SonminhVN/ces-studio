@@ -78,6 +78,22 @@ def _native():
     return f"{len(native.BLEND_IDS)} kiểu hoà trộn khớp bản numpy"
 
 
+@step("Phần Rust: Smart Denoise")
+def _native_restore():
+    import numpy as np
+    from autoedit.engine import smartdn
+    fast = smartdn._rust()
+    if fast is None:
+        return "CPU không có AVX2 hoặc chưa biên dịch, dùng onnxruntime"
+    tile = np.random.default_rng(1).random((133, 102, 3)).astype(np.float32)
+    got, d = fast.run(tile), []
+    for slow in (smartdn._onnx(False), smartdn._opencv()):
+        if slow is not None:
+            d.append(float(np.abs(got - slow.run(tile)).max()))
+    assert d and max(d) < 1e-3, d
+    return f"khớp {len(d)} bộ chạy khác, lệch tối đa {max(d):.0e}"
+
+
 @step("Phần Rust: chỉnh màu Develop")
 def _native_develop():
     import numpy as np

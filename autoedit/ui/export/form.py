@@ -264,12 +264,14 @@ class ExportForm(QWidget):
 
     def _content(self):
         s = self._add("content", "Nội dung ảnh: áp những chỉnh sửa nào")
-        self.k_edit = QCheckBox("Chỉnh màu, retouch, khử nhiễu, khử nháy đèn")
+        self.k_edit = QCheckBox("Chỉnh màu, retouch, khử nháy đèn")
+        self.k_sdn = QCheckBox("Smart Denoise")
+        self.k_sdn.setToolTip("Bỏ tích: xuất ngay với ảnh chưa khử nhiễu, không phải chờ AI. Thiết lập của ảnh giữ nguyên")
         self.k_crop = QCheckBox("Crop")
         self.k_design = QCheckBox("Khung và lớp thiết kế đã làm ở tab Edit")
-        for label, k in (("Áp vào ảnh:", self.k_edit), ("", self.k_crop), ("", self.k_design)):
+        for label, k in (("Áp vào ảnh:", self.k_edit), ("", self.k_sdn), ("", self.k_crop), ("", self.k_design)):
             s.row(label, k)
-        self._watch(self.k_edit, self.k_crop, self.k_design)
+        self._watch(self.k_edit, self.k_sdn, self.k_crop, self.k_design)
 
     def _retouch(self):
         s = self._add("retouch", "Retouch: da mặt")
@@ -345,7 +347,7 @@ class ExportForm(QWidget):
                 ("resize_on", self.k_resize), ("resize_mode", self.c_resize), ("resize_w", self.s_w), ("resize_h", self.s_h),
                 ("resize_mp", self.s_mp), ("resize_pct", self.s_pct), ("no_enlarge", self.k_enlarge), ("ppi", self.s_ppi),
                 ("sharpen_on", self.k_sharp), ("sharpen_for", self.c_sharp), ("sharpen_amount", self.c_amount),
-                ("use_edit", self.k_edit), ("use_crop", self.k_crop), ("use_design", self.k_design),
+                ("use_edit", self.k_edit), ("use_sdn", self.k_sdn), ("use_crop", self.k_crop), ("use_design", self.k_design),
                 ("retouch_on", self.k_rt), ("retouch_keep", self.k_rt_keep), ("watermark_on", self.k_wm),
                 ("metadata", self.c_meta), ("strip_person", self.k_person), ("strip_gps", self.k_gps), ("strip_caption", self.k_nocap),
                 ("artist", self.e_artist), ("copyright", self.e_copy), ("after", self.c_after), ("app_path", self.e_app),
@@ -431,10 +433,11 @@ class ExportForm(QWidget):
         self.c_sharp.setEnabled(es["sharpen_on"])
         self.c_amount.setEnabled(es["sharpen_on"])
         sm("sharpen", f"{self.c_sharp.currentText()}, {self.c_amount.currentText()}" if es["sharpen_on"] else "Tắt")
-        off = [n for k, n in (("use_edit", "chỉnh màu"), ("use_crop", "crop"), ("use_design", "thiết kế")) if not es[k]]
+        off = [n for k, n in (("use_edit", "chỉnh màu"), ("use_sdn", "Smart Denoise"), ("use_crop", "crop"), ("use_design", "thiết kế")) if not es[k]]
         sm("content", "Không áp " + ", ".join(off) if off else "Đầy đủ như trong app")
         rt = retouch.export_summary(es) or "Chưa chọn công cụ nào"
         self.k_rt.setEnabled(es["use_edit"])
+        self.k_sdn.setEnabled(es["use_edit"])
         for w in (*self.k_rt_tools.values(), self.k_rt_keep):
             w.setEnabled(es["retouch_on"] and es["use_edit"])
         self.l_rt.setText(rt)

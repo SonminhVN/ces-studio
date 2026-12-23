@@ -1,4 +1,4 @@
-//! Phần tính nặng của CES Studio: chỉnh màu Develop (dev.rs), Masking (mask.rs), khung hình ra màn hình (show.rs), khử nhiễu (nr.rs), ghép lớp, tra bảng màu, thu nhỏ, đổi kiểu điểm ảnh; đọc nhanh
+//! Phần tính nặng của CES Studio: chỉnh màu Develop (dev.rs), Masking (mask.rs), khung hình ra màn hình (show.rs), khử nhiễu (nr.rs), mô hình AI của Smart Denoise (restore.rs), ghép lớp, tra bảng màu, thu nhỏ, đổi kiểu điểm ảnh; đọc nhanh
 //! đầu file ảnh (head.rs).
 //! Mọi hàm nhận con trỏ + bước dòng (byte) của mảng numpy, chạy song song nhiều nhân và cho cùng kết quả với bản numpy
 //! trong autoedit/design/compose.py (bản đó vẫn dùng khi máy không có thư viện này). Ảnh: RGBA float32 đã nhân alpha.
@@ -8,6 +8,7 @@ mod dev;
 mod head;
 mod mask;
 mod nr;
+mod restore;
 mod show;
 mod tone;
 
@@ -15,7 +16,7 @@ use rayon::prelude::*;
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
 /// Tăng mỗi khi đổi chữ ký hàm: native.py so số này trước khi dùng.
-const ABI: i32 = 5;
+const ABI: i32 = 6;
 
 #[no_mangle]
 pub extern "C" fn ces_abi() -> i32 {

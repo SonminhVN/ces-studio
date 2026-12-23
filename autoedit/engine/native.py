@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-ABI = 5
+ABI = 6
 NAME = {"win32": "ces_core.dll", "darwin": "libces_core.dylib"}.get(sys.platform, "libces_core.so")
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "native", NAME)
 BLEND_IDS = {k: i for i, k in enumerate((
@@ -52,9 +52,10 @@ def _declare(lib):
                        "ces_dev_vignette": (p, s, p, p, n, n, f, f, f, f, f, i),
                        "ces_screen": (p, s, p, s, n, n), "ces_clip": (p, s, p, s, n, n, i, i), "ces_stats": (p, s, n, n, p, p, p, f),
                        "ces_mask": (p, s, p, s, n, n, i, p, i, i), "ces_mask_mix": (p, s, p, s, p, s, n, n),
-                       "ces_tint": (p, s, p, s, n, n, C.c_uint32, f), "ces_tone_stats": (p, s, p, n, n, p)}.items():
+                       "ces_tint": (p, s, p, s, n, n, C.c_uint32, f), "ces_tone_stats": (p, s, p, n, n, p),
+                       "ces_restore_new": (p, n, n), "ces_restore": (p, p, n, n, n, p, i, p)}.items():
         fn = getattr(lib, name)
-        fn.argtypes, fn.restype = args, {"ces_over": i, "ces_embedded": n, "ces_head_size": n, "ces_params_size": n}.get(name)
+        fn.argtypes, fn.restype = args, {"ces_over": i, "ces_embedded": n, "ces_head_size": n, "ces_params_size": n, "ces_restore_new": p, "ces_restore": i}.get(name)
     return lib.ces_head_size() == HEAD.itemsize
 
 
@@ -257,3 +258,21 @@ def brush(orig, buf, acc, color, op, kind):
         return False
     LIB.ces_brush(*_ps(orig), *_ps(buf), *_ps(acc), buf.shape[1], buf.shape[0], *(float(c) for c in color[:3]), float(op), kind)
     return True
+
+
+class Restore:
+    """Mô hình phục hồi ảnh của Smart Denoise (native/src/restore.rs). ok = False: CPU không đủ hoặc trọng số không khớp."""
+    def __init__(self, weights, layers):
+        raw = np.ascontiguousarray(weights, np.float32)
+        self.net = LIB.ces_restore_new(raw.ctypes.data, raw.size, layers) if LIB else None
+        self.ok = bool(self.net)
+
+    def __call__(self, img, pad, ctl=None, wide=True):
+        """img: float32 h x w x 3 (0..1), w chia hết cho 6 -> ảnh to gấp đôi của phần trong lề pad. Chạy ở luồng đang gọi.
+        ctl: số nguyên ctypes dùng chung giữa các tiến trình: 0 chạy, 1 bỏ (kết quả None), 2 tạm dừng tới khi đổi lại 0."""
+        img = np.ascontiguousarray(img, np.float32)
+        h, w = img.shape[:2]
+        assert w % 6 == 0 and min(h, w) > 2 * pad
+        out = np.empty((2 * (h - 2 * pad), 2 * (w - 2 * pad), 3), np.float32)
+        done = LIB.ces_restore(self.net, img.ctypes.data, w, h, pad, out.ctypes.data, wide, C.addressof(ctl) if ctl is not None else None)
+        return out if done else None

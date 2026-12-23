@@ -2,6 +2,22 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.4.2 (23/12/2026)
+
+### Nhanh hơn
+
+- **Smart Denoise nhanh gấp hơn 4 lần trên máy không có card rời.** Mô hình AI chạy bằng bộ tính viết riêng bằng Rust, chia ảnh cho mọi nhân CPU. Ảnh 12 MP ISO 25600 trên máy 4 nhân 2,1 GHz: 63 giây còn 14 giây. Mô hình và kết quả giữ nguyên, ảnh đã khử ở bản trước vẫn dùng được.
+- **Kéo thanh trong lúc Smart Denoise chạy nền không bị giật.** App tạm dừng AI ngay khi bạn thao tác, ngơi tay thì chạy tiếp.
+- Bấm ✕ huỷ Smart Denoise thì dừng ngay, không phải chờ hết đoạn đang tính.
+
+### Mới
+
+- **Xuất bỏ qua Smart Denoise.** Cần gửi ảnh gấp thì tích ô này dưới nút Xuất ở tab Export (hoặc bỏ tích Smart Denoise ở mục Nội dung ảnh): app xuất ngay với ảnh chưa khử nhiễu. Thiết lập của ảnh giữ nguyên, lần sau xuất lại vẫn có bản đã khử. Lưu được theo từng preset xuất.
+
+### Sửa lỗi
+
+- Nút Dừng ở tab Export giờ dừng được cả lúc app còn đang khử nhiễu, dò nháy đèn hay tìm chủ thể trước khi xuất.
+
 ## 1.4.1 (23/12/2026)
 
 Bản này dành cho máy yếu: phần lớn đoạn tính nặng lúc xem và chỉnh ảnh chuyển sang Rust, và app không tính thừa nữa.

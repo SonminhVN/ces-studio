@@ -98,6 +98,10 @@ class JobsMixin:
             self.log(f"Huỷ phân tích: bỏ {n} ảnh chưa xử lý (bấm Chạy lọc để phân tích tiếp)")
         elif key == "ex":
             self.__dict__.get("_ex_queue", []).clear()
+            if self.__dict__.get("_ex_measuring"):          # đang chờ dò nháy, khử nhiễu, tìm chủ thể: thôi chờ, việc đó cứ chạy nền
+                self._ex_measuring = False
+                for svc in (self.flicker, self.sdn, self.masks):
+                    svc.waiters = []
             n = sum(1 for f in list(self.__dict__.get("_ex_futs", {}).values()) if f.cancel())
             self.log(f"Huỷ xuất: bỏ {n} ảnh chưa xử lý" + (" (ảnh đang xử lý dở sẽ xuất nốt)" if self.n_exporting > n else ""))
         elif key in ("tone", "mix"):
@@ -785,6 +789,8 @@ class JobsMixin:
         """Gói việc xuất một ảnh cho pipeline (dùng chung cho xuất thật và xem trước ở tab Export)."""
         opts = opts or self.effective()
         edit = it.edit if es["use_edit"] else {}
+        if not es["use_sdn"]:
+            edit = {k: v for k, v in (edit or {}).items() if k != "sd_amt"}
         auto = es["use_edit"] and self.item_auto(it, opts)
         mark, logo = None, False
         if es["watermark_on"]:
@@ -818,7 +824,7 @@ class JobsMixin:
         opts = opts or self.effective()
         es = exporter.settings(es, self.cfg["output"]) if es else self.export_settings()
         for svc, todo, what in ((self.flicker, self.flicker.unmeasured(items), "Dò nháy đèn"),
-                                (self.sdn, self.sdn.pending(items), "Smart Denoise"),
+                                (self.sdn, self.sdn.pending(items) if es["use_sdn"] else [], "Smart Denoise"),
                                 (self.masks, self.masks.pending(items), "Tìm chủ thể (Masking)")) if es["use_edit"] else ():
             if todo:                               # đã bật (copy, sync, preset) nhưng chưa chạy: làm xong mới xuất
                 self.log(f"{what} {len(todo)} ảnh trước khi xuất")

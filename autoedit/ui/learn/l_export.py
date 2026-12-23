@@ -75,7 +75,8 @@ def chapters(m):
         ]},
         {"title": "Nội dung ảnh, Retouch, logo", "steps": [
             {"title": "Nội dung ảnh", "target": body("content"), "also": out, "prepare": sec("content"), "learn": learn,
-             "text": "Chọn phần nào được áp vào file: chỉnh màu, crop, thiết kế đã ghép. Bỏ tích hết để xuất ảnh gốc đổi cỡ."},
+             "text": "Chọn phần nào được áp vào file: chỉnh màu, Smart Denoise, crop, thiết kế đã ghép. Cần gửi ảnh gấp thì bỏ tích <b>Smart Denoise</b>: "
+                     "app xuất ngay, không chờ khử nhiễu. Bỏ tích hết để xuất ảnh gốc đổi cỡ."},
             {"title": "Retouch", "target": body("retouch"), "also": out, "prepare": sec("retouch"), "learn": "Retouch khi xuất",
              "text": "Bật để mọi ảnh trong nhóm được làm da khi xuất. Tích công cụ muốn dùng, bấm <b>Cài đặt...</b> để sang tab Retouch chỉnh mức trên ảnh thật, "
                      "bấm xác nhận thì app đưa bạn về lại đây."},

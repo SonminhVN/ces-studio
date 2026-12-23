@@ -16,6 +16,7 @@ from concurrent.futures.process import BrokenProcessPool
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
+from autoedit import quiet
 from autoedit.engine import develop as dv, flicker as fl, photocache, smartdn
 from autoedit.library import pipeline
 from autoedit.ui.common.icons import icon
@@ -29,12 +30,12 @@ IDLE = 60_000                   # hết việc bấy lâu thì đóng tiến tr�
 NEED = 600                      # MB: RAM cần cho một ảnh 24 MP lúc cao nhất
 LEVEL = 80.0                    # mức khử lần đầu; sau đó nhớ mức dùng gần nhất
 
-_prog = _stop = None
+_prog = _ctl = None
 
 
-def _init(prog, stop):
-    global _prog, _stop
-    _prog, _stop = prog, stop
+def _init(prog, ctl):
+    global _prog, _ctl
+    _prog, _ctl = prog, ctl
     pipeline.worker_init()
 
 
@@ -43,10 +44,10 @@ def _job(path, gpu, cfg):
 
     def step(x):
         _prog.value = x
-        return bool(_stop.value)
+        return _ctl.value == smartdn.STOP
     t = time.time()
     _prog.value = 0
-    got = smartdn.make(path, gpu, step)
+    got = smartdn.make(path, gpu, step, _ctl)
     dev = smartdn.device(gpu) if smartdn._net else ""
     return got, time.time() - t, dev
 
@@ -73,6 +74,9 @@ class DenoiseService(QObject):
         self.tick = QTimer(self)
         self.tick.setInterval(300)
         self.tick.timeout.connect(self._tick)
+        self.give = QTimer(self)                # nhường CPU trong lúc người dùng kéo thanh, cuộn, lật ảnh
+        self.give.setInterval(60)
+        self.give.timeout.connect(self._give)
         self.idle = QTimer(self)
         self.idle.setSingleShot(True)
         self.idle.setInterval(IDLE)
@@ -122,7 +126,7 @@ class DenoiseService(QObject):
         c["done"] += len(self.queue)
         self.queue.clear()
         if self.pool is not None:
-            self.stop.value = 1
+            self.ctl.value = smartdn.STOP
         stopped, self.waiters = bool(self.waiters), []
         if stopped:
             self.main.__dict__["_ex_measuring"] = False
@@ -149,7 +153,7 @@ class DenoiseService(QObject):
 
     def _close(self):
         if self.pool is not None:
-            self.stop.value = 1
+            self.ctl.value = smartdn.STOP
             self.pool.shutdown(wait=False, cancel_futures=True)
             self.pool = None
 
@@ -158,6 +162,9 @@ class DenoiseService(QObject):
         if self.now is not None or not self.queue:
             return
         self.idle.stop()
+        if self.main.n_exporting and not self.waiters:      # đang xuất ảnh khác: xuất xong mới khử tiếp
+            self.wait.start()
+            return
         if self.seat is None:
             self.seat = self.main.pool.join(NEED)
             if self.seat is None:                # đang phân tích / xuất và RAM không đủ cho cả hai: chờ
@@ -168,9 +175,9 @@ class DenoiseService(QObject):
         del self.queue[p]
         if self.pool is None:
             ctx = mp.get_context("spawn")
-            self.prog, self.stop = ctx.Value("d", 0.0, lock=False), ctx.Value("i", 0, lock=False)
-            self.pool = ProcessPoolExecutor(1, mp_context=ctx, initializer=_init, initargs=(self.prog, self.stop))
-        self.stop.value, self.prog.value = 0, 0.0
+            self.prog, self.ctl = ctx.Value("d", 0.0, lock=False), ctx.Value("i", 0, lock=False)
+            self.pool = ProcessPoolExecutor(1, mp_context=ctx, initializer=_init, initargs=(self.prog, self.ctl))
+        self.ctl.value, self.prog.value = 0, 0.0
         self.now, gen = p, self.gen
         gpu = self.gpu and self.main.cfg["app"].get("ai_gpu", True)
         try:
@@ -180,6 +187,7 @@ class DenoiseService(QObject):
             return
         fut.add_done_callback(lambda f: self._report(gen, f, p))
         self.tick.start()
+        self.give.start()
         self.main.smart_kick()
 
     def _report(self, gen, fut, path):
@@ -241,6 +249,13 @@ class DenoiseService(QObject):
         self._next()
         if self.now is None:
             self.idle.start()
+
+    def _give(self):
+        """Người dùng đang thao tác thì tạm dừng AI, ngơi tay thì chạy tiếp. Đang chờ khử xong để xuất thì chạy luôn."""
+        if self.now is None or self.pool is None:
+            self.give.stop()
+        elif self.ctl.value != smartdn.STOP:
+            self.ctl.value = smartdn.PAUSE if quiet.wanted() and not self.waiters else 0
 
     def _tick(self):
         self.main._act_kick()

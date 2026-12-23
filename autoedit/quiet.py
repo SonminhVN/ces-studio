@@ -33,8 +33,13 @@ def asked():
         _asked -= 1
 
 
+def wanted():
+    """Lúc này máy đang dành cho người dùng: họ đang thao tác, hoặc đang chờ việc vừa bấm."""
+    return busy() or _asked > 0
+
+
 def wait():
     """Chờ tới khi người dùng ngơi tay và việc họ bấm đã xong."""
     end = time.monotonic() + MOST
-    while (busy() or _asked) and time.monotonic() < end:
+    while wanted() and time.monotonic() < end:
         time.sleep(.04)

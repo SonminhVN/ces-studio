@@ -69,6 +69,7 @@ EXPORT_DEFAULTS = {
     "copyright": "",
     # Nội dung ảnh
     "use_edit": True,               # chỉnh màu, retouch, khử nháy ở Culling / Develop / Retouch
+    "use_sdn": True,                # Smart Denoise; tắt: xuất ngay, không chờ khử nhiễu (thiết lập của ảnh giữ nguyên)
     "use_crop": True,
     "use_design": True,             # khung / lớp thiết kế của tab Edit
     # Watermarking

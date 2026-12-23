@@ -102,6 +102,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.4.2** | Smart Denoise nhanh gấp hơn 4 lần khi chạy bằng CPU, không làm giật lúc đang chỉnh ảnh, có ô xuất bỏ qua Smart Denoise |
 | **1.4.1** | Chạy mượt trên máy yếu: Develop, Masking, histogram và Auto Tone viết tiếp bằng Rust, Culling và Develop mở ảnh nhanh gấp đôi, ảnh nhỏ đổi theo thông số đã chỉnh |
 | **1.4.0** | Masking chủ thể / nền, cân sáng đều, đồng bộ màu cả loạt, cột thanh kéo rộng, mở thư mục nhẹ hơn hẳn |
 | **1.3.3** | Hết lỗi tràn bộ nhớ khi xuất nhiều ảnh, chạy được trên máy 4 GB RAM, chọn giới hạn RAM và nơi đặt cache |

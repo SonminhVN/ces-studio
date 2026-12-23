@@ -41,8 +41,8 @@ dùng lut3d_fivek.npz (bản v1).
 restore_srvgg.onnx — SRVGGNetCompact của Real-ESRGAN (Xintao Wang), giấy phép BSD-3-Clause (toàn văn: assets/giay_phep.txt)
 Nguồn: https://github.com/xinntao/Real-ESRGAN, bản phát hành v0.2.5.0: realesr-general-x4v3 và realesr-general-wdn-x4v3
 trộn trọng số 50/50 (đúng cách "denoise strength" của tác giả), xuất sang ONNX, đầu vào 1×3×288×288, đầu ra thu về x2.
-Dùng để: Smart Denoise cho ảnh ISO cao (engine/smartdn.py), vừa khử nhiễu vừa phục hồi nét. Chạy bằng onnxruntime
-(Windows: GPU qua DirectML), không có thì OpenCV DNN. Thiếu file -> chỉ còn khử nhiễu thường.
+Dùng để: Smart Denoise cho ảnh ISO cao (engine/smartdn.py), vừa khử nhiễu vừa phục hồi nét. Chạy bằng GPU
+(Windows, onnxruntime + DirectML) khi có lợi, không thì bằng bộ tính Rust (native/src/restore.rs), rồi onnxruntime, OpenCV DNN. Thiếu file -> chỉ còn khử nhiễu thường.
 
 scene_indoor.npz — bộ phân biệt ảnh trong nhà / ngoài trời, tự huấn luyện (hồi quy logistic trên đặc trưng của
 scene_efficientnet_lite0.tflite). Ảnh học: 640 ảnh Open Images (Google; nhãn CC BY 4.0, ảnh CC BY 2.0) và ảnh của ban.

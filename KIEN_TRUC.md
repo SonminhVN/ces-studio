@@ -12,7 +12,7 @@ Mới vào dự án thì đọc theo thứ tự này:
 ## 1. Tổng quan
 
 - Ngôn ngữ: Python 3.11+ (đang dùng 3.13). Giao diện: PySide6 (Qt 6). Xử lý ảnh: numpy, OpenCV, Pillow.
-- Mô hình AI: dò mặt, dò người và Smart Denoise chạy bằng `onnxruntime` (`ai/ort.py`; Windows có thêm DirectML), thiếu thư viện này thì về OpenCV, kết quả như nhau. Các mô hình còn lại (`.tflite`, tách người) chạy bằng `cv2.dnn`. Danh sách thư viện: `requirements.txt` (`rawpy` để đọc RAW, thiếu thì app vẫn chạy).
+- Mô hình AI: dò mặt, dò người và Smart Denoise chạy bằng `onnxruntime` (`ai/ort.py`; Windows có thêm DirectML), thiếu thư viện này thì về OpenCV, kết quả như nhau. Riêng Smart Denoise khi không dùng GPU thì chạy bằng bộ tính viết bằng Rust (`native/src/restore.rs`), nhanh hơn `onnxruntime` 3 đến 4 lần. Các mô hình còn lại (`.tflite`, tách người) chạy bằng `cv2.dnn`. Danh sách thư viện: `requirements.txt` (`rawpy` để đọc RAW, thiếu thì app vẫn chạy).
 - Vài việc nặng viết bằng Rust trong `native/` (mục *Phần Rust*). Thiếu thư viện đó thì mọi việc quay về Python, kết quả như nhau, chỉ chậm hơn.
 - Tên app ở `autoedit/__init__.py`: `APP_NAME` = "CES Studio", `APP_SUB` = "Ban điều hành Thể thao Nhân văn CES" (dòng nhỏ trên tên ở logo chữ góc trên trái). Thư mục cài, tên exe và khoá registry đều là `CES Studio`. Tên cũ "AutoPhotoDesk" (tới 1.0.1) chỉ còn trong phần chuyển dữ liệu: `core._upgrade()` và hai bộ cài.
 - Đọc **JPG và RAW**, xuất JPG / PNG / TIFF / WebP / AVIF. Ảnh gốc không bao giờ bị sửa: mọi chỉnh sửa lưu thành dữ liệu (JSON / `.apd`) rồi dựng lại khi xem hoặc xuất.
@@ -60,7 +60,7 @@ autoedit/
     core.py           cấu hình mặc định (DEFAULT_CONFIG, load_config), đọc / ghi ảnh (load_image, load_u8 giải mã nhanh cỡ nhỏ), sRGB <-> linear, auto màu, logo
     fastjpeg.py       đọc nhanh thumbnail / preview nhúng trong JPG
     raw.py            ảnh RAW: JPG nhúng để xem (preview, header), giải mã 16 bit bằng LibRaw để chỉnh (develop)
-    native.py         cầu nối tới thư viện Rust (thu ảnh, đọc đầu file, đưa khung hình ra màn hình, mask, số đo Auto Tone)
+    native.py         cầu nối tới thư viện Rust (thu ảnh, đọc đầu file, đưa khung hình ra màn hình, mask, số đo Auto Tone, mô hình Smart Denoise)
     grade.py          cầu nối tới phần chỉnh màu Develop viết bằng Rust
     develop.py        thiết lập Develop kiểu Lightroom (DEFAULTS, nhóm thanh) + áp lên ảnh
     devlocal.py       ống kính, Transform / Upright, Spot, mắt đỏ
@@ -91,6 +91,7 @@ autoedit/
   ai/               mô hình AI (file trong autoedit/models)
     people.py         tìm người (YOLOX-Nano, dự phòng HOG)
     ort.py            mở mô hình ONNX bằng onnxruntime (CPU hoặc DirectML), đo thời gian
+    onnxfile.py       đọc trọng số trong file .onnx (cho bộ tính Rust của Smart Denoise)
     segment.py        tách người khỏi nền (U²-Net human seg, bản fp16)
     faceai.py         dò mặt (YuNet) + 478 điểm / biểu cảm (MediaPipe) -> độ mở mắt, hướng đầu, nụ cười
   library/          thư viện ảnh và luồng xử lý
@@ -215,7 +216,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 **Smart Deflicker**: `engine/flicker.py` đo (`analyse`) và khử (`apply`, chạy đầu `base_auto`, trước auto màu). `ui/develop/flicker_ui.py`: `FlickerService` (main.flicker) gom loạt chụp, dò ở luồng nền, ghi vào `it.extra["flicker"]`; `FlickerMixin` gắn khối Smart Denoise + Smart Deflicker vào panel Detail. Khoá trong `edit`: `flicker_amt` (mức khử), `flicker_even` (cân sáng đều trong từng ảnh, `engine/evenlight.py`, không cần loạt chụp) và `flicker` (số đo riêng của ảnh, không copy sang ảnh khác mà đo lại). `analyse` thử mô hình theo hàng trước; phần còn sót trên 20% thì `_by_area` thay bằng bản đồ `fix["map"]` (JPEG base64, 6–10 KB). History / Snapshot không chép số đo (`LibraryMixin._state`), lúc quay lại thì lấy từ `it.extra`.
 
-**Smart Denoise**: thiết lập chỉ có `sd_amt` (mức khử) và `sd_sharp` (phục hồi nét), nên copy / sync / preset được. `engine/smartdn.py`: `make(path)` đo rồi khử một ảnh, lưu JPG ở `.autoedit/denoise/<tên>.<crc>.jpg` (ảnh sạch: file `.clean` rỗng), hoặc ở thư mục cache người dùng chọn (`roots()`, tiến trình phụ gọi `use(cfg)` trước); `find()` tra bản đã khử; `apply()` hoà ảnh gốc với bản đó theo hai thanh, chạy đầu dây chuyền trước khử nháy và chỉnh màu. Đổi cách xử lý thì tăng `VERSION`. `ui/develop/smartdn_ui.py`: `DenoiseService` (`main.sdn`) xếp hàng, chạy ở **một tiến trình riêng kiểu spawn** (driver card đồ hoạ sập thì app vẫn sống, chạy lại bằng CPU); `SmartBox` là khối nút + thanh dùng chung cho Develop và Quick Develop. Ảnh nào có `sd_amt` mà chưa có bản đã khử thì `on_edit_changed` tự xếp hàng; `export_items` chờ dò nháy và khử xong mới xuất. `run_gui.py` phải gọi `freeze_support()` trước khi nạp gì khác.
+**Smart Denoise**: thiết lập chỉ có `sd_amt` (mức khử) và `sd_sharp` (phục hồi nét), nên copy / sync / preset được. `engine/smartdn.py`: `make(path)` đo rồi khử một ảnh, lưu JPG ở `.autoedit/denoise/<tên>.<crc>.jpg` (ảnh sạch: file `.clean` rỗng), hoặc ở thư mục cache người dùng chọn (`roots()`, tiến trình phụ gọi `use(cfg)` trước); `find()` tra bản đã khử; `apply()` hoà ảnh gốc với bản đó theo hai thanh, chạy đầu dây chuyền trước khử nháy và chỉnh màu. Đổi cách xử lý thì tăng `VERSION`. `engine(gpu)` chọn bộ chạy theo thứ tự GPU, Rust, onnxruntime, OpenCV; `run()` cắt ảnh thành ô có lề, mỗi luồng lo trọn một ô (mô hình, giữ chi tiết, rắc hạt mịn). Biến `ctl` dùng chung với giao diện: `STOP` bỏ giữa chừng, `PAUSE` đứng chờ khi người dùng đang thao tác (`DenoiseService._give`, theo `quiet.wanted()`), trừ lúc có lượt xuất đang chờ. `ui/develop/smartdn_ui.py`: `DenoiseService` (`main.sdn`) xếp hàng, chạy ở **một tiến trình riêng kiểu spawn** (driver card đồ hoạ sập thì app vẫn sống, chạy lại bằng CPU); `SmartBox` là khối nút + thanh dùng chung cho Develop và Quick Develop. Ảnh nào có `sd_amt` mà chưa có bản đã khử thì `on_edit_changed` tự xếp hàng; `export_items` chờ dò nháy và khử xong mới xuất, trừ khi thiết lập xuất có `use_sdn = False` (`make_job` bỏ `sd_amt` khỏi bản thiết lập gửi đi, ảnh không đổi). `run_gui.py` phải gọi `freeze_support()` trước khi nạp gì khác.
 
 **Vectorscope**: `ui/develop/scope.py`. `scope_data()` chạy ở luồng dựng ảnh cùng `histogram()` (chỉ khi khối đang mở), `VectorScope` vẽ bảng 128 × 128. Trạng thái nằm ở `cfg["app"]["scope"]` (Retouch: `scope_retouch`).
 
@@ -256,7 +257,8 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 
 ### Phần Rust (`native/`, `engine/native.py`)
 
-- `dev.rs`: các bước chỉnh màu theo từng điểm ảnh của Develop (cầu nối `engine/grade.py`). `nr.rs`: phần lặp nặng của khử nhiễu. `blend.rs`, `lib.rs`: ghép lớp, tra bảng màu, cọ, thu nhỏ. `area.rs`: thu ảnh kiểu INTER_AREA. `head.rs`: đọc giờ chụp, máy, cỡ ảnh, vị trí JPG nhúng của hàng nghìn file cùng lúc. `show.rs`: khung hình ra màn hình, histogram, vectorscope, vùng cháy. `mask.rs`: dựng và hoà mask. `tone.rs`: số đo cho Auto Tone.
+- `dev.rs`: các bước chỉnh màu theo từng điểm ảnh của Develop (cầu nối `engine/grade.py`). `nr.rs`: phần lặp nặng của khử nhiễu. `blend.rs`, `lib.rs`: ghép lớp, tra bảng màu, cọ, thu nhỏ. `area.rs`: thu ảnh kiểu INTER_AREA. `head.rs`: đọc giờ chụp, máy, cỡ ảnh, vị trí JPG nhúng của hàng nghìn file cùng lúc. `show.rs`: khung hình ra màn hình, histogram, vectorscope, vùng cháy. `mask.rs`: dựng và hoà mask. `tone.rs`: số đo cho Auto Tone. `restore.rs`: chạy mô hình Smart Denoise (SRVGGNetCompact).
+- `restore.rs` tính tích chập 3×3 bằng Winograd F(6×6) với AVX2 + FMA hoặc AVX-512 (tự dò lúc chạy), cuốn chiếu từng dải hàng nên ô cao bao nhiêu cũng chỉ cần một vùng nhớ nhỏ vừa cache. Trọng số đọc thẳng từ file ONNX (`ai/onnxfile.py`). CPU cũ không có AVX2 thì `native.Restore(...).ok` là False và app dùng `onnxruntime`.
 - Build: `python tools/build_native.py` (cần cargo). Thư viện nằm ở `autoedit/native/`, không đưa vào git; GitHub Actions build lại mỗi lần phát hành.
 - Việc nào cần cả vùng ảnh (làm mờ, tìm cạnh) để OpenCV làm; Rust lo các phép tính theo từng điểm. Mỗi hàm Rust có một bản numpy cùng công thức, nằm ngay chỗ gọi nó.
 - Đổi chữ ký hàm hoặc cấu trúc `Head`, `Params` thì tăng `ABI` ở **cả** `lib.rs` lẫn `engine/native.py`: thư viện cũ sẽ bị bỏ qua thay vì đọc sai bộ nhớ.

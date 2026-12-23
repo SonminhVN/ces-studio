@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QGridLayout
                                QMessageBox, QProgressBar, QPushButton, QScrollArea, QSplitter, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
+from autoedit.engine import develop, smartdn
 from autoedit.library import exporter, pipeline
 from autoedit.ui.common import smooth, theme
 from autoedit.ui.common.jobs import FnJob, FnSignal
@@ -27,7 +28,7 @@ SIDE = 1400                 # cỡ bản xem trước
 # preset có sẵn không đổi nơi lưu, cách đặt tên, watermark, retouch... của bạn
 KEEP = ("location", "folder", "subfolder_on", "subfolder", "existing", "rename_on", "rename", "custom", "template", "start",
         "ext_case", "after", "app_path", "ftp", "beep", "watermark_on", "watermark", "retouch_on", "retouch", "retouch_tools",
-        "retouch_keep", "use_edit", "use_crop", "use_design", "artist", "copyright")
+        "retouch_keep", "use_edit", "use_sdn", "use_crop", "use_design", "artist", "copyright")
 CSS = theme.dev_css("#exportTab") + SECTION_CSS + """
 #exportSide { background:#282828; }
 #exportTab QLabel#h { color:#e8e8e8; font-size:12px; font-weight:600; }
@@ -135,7 +136,7 @@ class ExportTab(QWidget):
         self.setObjectName("exportTab")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(CSS)
-        self.gen, self.items, self.shot = 0, [], None
+        self.gen, self.items, self.shot, self.n_sdn = 0, [], None, 0
         self.pool = QThreadPool()
         self.pool.setMaxThreadCount(1)
         self.sig = FnSignal()
@@ -289,6 +290,10 @@ class ExportTab(QWidget):
         self.b_go.setCursor(Qt.PointingHandCursor)
         self.b_go.clicked.connect(self.run)
         v.addWidget(self.b_go)
+        self.k_fast = QCheckBox("")                 # cùng một lựa chọn với ô Smart Denoise ở mục Nội dung ảnh
+        self.k_fast.setToolTip("Xuất ngay với ảnh chưa khử nhiễu, không phải chờ AI. Thiết lập Smart Denoise của ảnh giữ nguyên")
+        self.k_fast.toggled.connect(lambda on: self.form.k_sdn.setChecked(not on))
+        v.addWidget(self.k_fast)
         self.k_ask = QCheckBox("Ctrl+Shift+E mở tab này (bỏ tích: xuất ngay theo thiết lập đang có)")
         self.k_ask.setChecked(bool(ui.get("ask", False)))
         v.addWidget(self.k_ask)
@@ -355,6 +360,7 @@ class ExportTab(QWidget):
         px = sum((i.width or 0) * (i.height or 0) for i in self.items) / 1e6
         self.l_count.setText(f"{n} ảnh · {px:,.0f} MP".replace(",", ".") if n else "Chưa có ảnh nào." if self.c_scope.currentData() != "sel" else
                              "Chưa chọn ảnh. Chọn ở dải ảnh bên dưới.")
+        self.n_sdn = sum(smartdn.active(develop.effective(i.edit)) for i in self.items if i.edit)
         self._refresh_button()
         self._info()
 
@@ -365,6 +371,7 @@ class ExportTab(QWidget):
         self.k_multi.setEnabled(k > 1)
         d = self._current()
         self.b_remove.setEnabled(bool(d and not d["builtin"]))
+        self._refresh_fast()
 
     # ============================================================ xem trước
     def _sample(self):
@@ -373,7 +380,17 @@ class ExportTab(QWidget):
             it = self.items[0] if self.items else it
         return it
 
+    def _refresh_fast(self):
+        """Ô "Bỏ qua Smart Denoise" dưới nút Xuất: chỉ hiện khi trong nhóm có ảnh đang bật Smart Denoise."""
+        es = self.form.value()
+        self.k_fast.setVisible(self.n_sdn > 0 and es["use_edit"])
+        self.k_fast.setText(f"Bỏ qua Smart Denoise ({self.n_sdn} ảnh đang bật)")
+        self.k_fast.blockSignals(True)
+        self.k_fast.setChecked(not es["use_sdn"])
+        self.k_fast.blockSignals(False)
+
     def _changed(self):
+        self._refresh_fast()
         self._info()
         self.t_render.start()
         self.t_save.start()

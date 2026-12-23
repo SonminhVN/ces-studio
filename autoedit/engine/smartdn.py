@@ -13,24 +13,31 @@ JPG ISO cao đã qua khử nhiễu trong máy: hạt mịn mất nhưng còn h�
 mà mô hình lỡ xoá (cỏ, vải, chữ nhỏ vượt hẳn mức nhiễu) được trả lại từ ảnh gốc (_keep_detail).
 
 Mô hình chạy trên ảnh gốc chưa chỉnh: đã so với chạy sau khi khử nháy đèn, lệch trung bình 0,1-0,3 % nên kết quả như nhau.
-Máy tính: onnxruntime (Windows: GPU qua DirectML), không có thì OpenCV DNN trên CPU, kết quả như nhau.
+Mô hình chạy bằng GPU (Windows, DirectML) nếu máy có và nhanh hơn CPU; trên CPU là bản viết riêng bằng Rust
+(native/src/restore.rs), CPU cũ hoặc không có thư viện Rust thì onnxruntime, rồi OpenCV DNN. Kết quả như nhau.
 """
 from __future__ import annotations
 
 import os
 import threading
+import time
+from collections import namedtuple
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
 from PIL import Image
 
-from autoedit import paths
-from autoedit.ai import ort
-from autoedit.engine import core, denoise, develop, photocache
+from autoedit import paths, sysmem
+from autoedit.ai import onnxfile, ort
+from autoedit.engine import core, denoise, develop, native, photocache
 from autoedit.engine import raw as rawlib
 
 MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "restore_srvgg.onnx")
-TILE, PAD = 288, 20                 # cạnh ô đầu vào và lề chồng (trên ảnh đã thu nhỏ 1/2)
+PAD = 20                            # lề chồng giữa các ô (trên ảnh đã thu nhỏ 1/2)
+EDGE = 8                            # mô hình bỏ bấy nhiêu ở mép ô; phần lề còn lại dành cho các phép làm mờ sau đó
+CORE = 248                          # phần dùng được của một ô: rộng (và cao, trừ khi chạy bằng Rust)
+TALL = 500                          # Rust chạy ô cao mà không tốn thêm bộ nhớ: ít lề chồng hơn
 QUALITY = 95
 CLEAN, AI_FROM = 10, 35             # nhiễu đo được dưới CLEAN: để nguyên; từ AI_FROM: dùng AI
 VERSION = 2                         # đổi cách xử lý thì tăng: các bản đã lưu được dựng lại
@@ -38,50 +45,93 @@ _net, _lock = None, threading.Lock()
 
 
 # ------------------------------------------------------------------ mô hình
-def _ort_session(gpu):
+STOP, PAUSE = 1, 2                  # giá trị của ctl (0 = chạy), giao diện đặt từ tiến trình khác; khớp native/src/restore.rs
+# run(ô, ctl): float32 h x w x 3 (0..1) -> ảnh to gấp đôi, đã bỏ lề EDGE; None = bị bỏ giữa chừng. workers: số ô chạy cùng lúc. tall: nhận ô cao
+Engine = namedtuple("Engine", "run device workers tall")
+
+
+def _rust():
+    """Bản viết bằng Rust, mỗi luồng một ô; None nếu máy không chạy được."""
+    if native.LIB is None:
+        return None
+    parts = [v for k, v in onnxfile.tensors(paths.read_model(MODEL)).items() if k != "sc"]     # sc: tỉ lệ phóng, không phải trọng số
+    net = native.Restore(np.concatenate(parts), (len(parts) - 5) // 3)      # lớp đầu và mỗi lớp giữa: w, bias, slope; lớp cuối: w, bias
+    # dùng hết nhân (tiến trình này ưu tiên thấp hơn giao diện), trừ khi RAM ít: mỗi luồng cần thêm khoảng 30 MB
+    n = min(os.cpu_count() or 1, max(2, int(sysmem.free() // 100)))
+    return Engine(lambda x, ctl=None: net(x, EDGE, ctl), "CPU", n, True) if net.ok else None
+
+
+def _one_by_one(f, device):
+    """Mô hình tự dùng nhiều nhân (hoặc GPU): mỗi lúc một ô, trong khi luồng thứ hai hoàn thiện ô trước."""
+    busy, e = threading.Lock(), 2 * EDGE
+
+    def run(x, ctl=None):
+        with busy:
+            while ctl is not None and ctl.value == PAUSE:
+                time.sleep(.02)
+            if ctl is not None and ctl.value == STOP:
+                return None
+            r = f(np.ascontiguousarray(x.transpose(2, 0, 1))[None])[0]
+        return np.ascontiguousarray(r[:, e:-e, e:-e].transpose(1, 2, 0))
+    return Engine(run, device, 2, False)
+
+
+def _onnx(gpu):
     s = ort.session(MODEL, gpu, ort.spare())
-    return s and (lambda x: s.run(None, {"x": x})[0])
+    return s and _one_by_one(lambda x: s.run(None, {"x": x})[0], "GPU (DirectML)" if gpu else "CPU")
 
 
-def _cv_net():
+def _opencv():
     n = cv2.dnn.readNetFromONNX(paths.read_model(MODEL))
 
-    def run(x):
+    def f(x):
         n.setInput(x)
         return n.forward()
-    return run
+    return _one_by_one(f, "CPU (OpenCV)")
+
+
+def _cpu():
+    fast = _rust()
+    if fast:
+        return fast
+    try:
+        return _onnx(False)
+    except Exception:   # noqa: BLE001   chưa cài onnxruntime hoặc thiếu thư viện hệ thống
+        return _opencv()
 
 
 def engine(gpu=True):
-    """-> (hàm chạy một ô, tên thiết bị). GPU chỉ được dùng khi chạy đúng như CPU và nhanh hơn, thử trên một ô."""
+    """-> Engine. GPU chỉ được dùng khi chạy đúng như CPU và nhanh hơn, thử trên vài ô."""
     global _net
     with _lock:
-        if _net is None or _net[2] != gpu:
-            try:
-                f, dev = _ort_session(False), "CPU"
-            except Exception:   # noqa: BLE001   chưa cài onnxruntime hoặc thiếu thư viện hệ thống
-                f, dev = _cv_net(), "CPU (OpenCV)"
-            if gpu:
+        if _net is None or _net[1] != gpu:
+            best = _cpu()
+            if gpu and ort.has_gpu():
                 try:
-                    g = _ort_session(True)
+                    g = _onnx(True)
                     if g:
-                        a, ta = _probe(f)
-                        b, tb = _probe(g)
+                        _probe(g)                       # lần đầu gồm cả khởi động nên không tính
+                        (a, ta), (b, tb) = _probe(best), _probe(g)
                         if tb < ta and np.abs(a - b).mean() < .01:
-                            f, dev = g, "GPU (DirectML)"
+                            best = g
                 except Exception:   # noqa: BLE001   driver không chạy được: dùng CPU
                     pass
-            _net = f, dev, gpu
-        return _net[:2]
+            _net = best, gpu
+        return _net[0]
 
 
 def device(gpu=True):
-    return engine(gpu)[1]
+    return engine(gpu).device
 
 
-def _probe(f):
-    x = np.random.default_rng(0).random((1, 3, TILE, TILE), np.float32)
-    return ort.clock(lambda: f(x))
+def _probe(e):
+    """-> (kết quả một ô, giây cho mỗi ô khi chạy hết sức)."""
+    side = CORE + 2 * PAD
+    x = np.random.default_rng(0).random((side, side, 3), np.float32)
+    with ThreadPoolExecutor(e.workers) as ex:
+        t = time.perf_counter()
+        out = list(ex.map(e.run, [x] * e.workers))
+        return out[0], (time.perf_counter() - t) / e.workers
 
 
 def available():
@@ -149,33 +199,44 @@ def _prepare(img, level):
     return np.clip(cv2.cvtColor(lab, cv2.COLOR_Lab2RGB), 0, 1)
 
 
-def run(img, level=65, gpu=True, step=None):
-    """img: uint8 HxWx3 -> uint8 cùng cỡ. step(tỉ lệ đã xong 0..1) -> trả True để dừng (kết quả None)."""
+def run(img, level=65, gpu=True, step=None, ctl=None):
+    """img: uint8 HxWx3 -> uint8 cùng cỡ; None nếu bị dừng.
+    step(tỉ lệ đã xong 0..1): gọi sau mỗi ô, trả True để dừng. ctl: số nguyên ctypes, STOP / PAUSE có tác dụng ngay giữa ô."""
     H, W = img.shape[:2]
     if H % 2 or W % 2:                                  # cạnh lẻ: thêm một hàng / cột cho chia đôi khớp
-        out = run(cv2.copyMakeBorder(img, 0, H % 2, 0, W % 2, cv2.BORDER_REPLICATE), level, gpu, step)
+        out = run(cv2.copyMakeBorder(img, 0, H % 2, 0, W % 2, cv2.BORDER_REPLICATE), level, gpu, step, ctl)
         return None if out is None else out[:H, :W]
-    f, _dev = engine(gpu)
+    e = engine(gpu)
     half, curve = _prepare(img, level), _noise_curve(img)
-    size = TILE - 2 * PAD
-    ny, nx = -(-H // (2 * size)), -(-W // (2 * size))
+    h, w = H // 2, W // 2
+    ny, nx = -(-h // (TALL if e.tall else CORE)), -(-w // CORE)
+    ch, cw = (-(-h // ny), -(-w // nx)) if e.tall else (CORE, CORE)         # Rust: chia đều; còn lại: mô hình cần mọi ô một cỡ
+    th, tw = ch + 2 * PAD, -(-(cw + 2 * PAD) // 6) * 6                      # cỡ ô kể cả lề (native.Restore cần chia hết cho 6)
 
     def pad(a, m):
-        b = m * PAD
-        return cv2.copyMakeBorder(a, b, m * size * ny - a.shape[0] + b, b, m * size * nx - a.shape[1] + b, cv2.BORDER_REPLICATE)
+        return cv2.copyMakeBorder(a, m * PAD, m * (ny * ch - h + PAD), m * PAD, m * ((nx - 1) * cw + tw - PAD - w), cv2.BORDER_REPLICATE)
     half, big = pad(half, 1), pad(img, 2)
-    dither = np.random.default_rng(0).normal(0, .5 / 255, (2 * TILE, 2 * TILE, 1)).astype(np.float32)     # tránh vằn ở vùng chuyển mịn
-    out = np.empty_like(img)
-    for i in range(ny * nx):
-        if step and step(i / (ny * nx)):
-            return None
-        y, x = i // nx * size, i % nx * size
-        r = f(np.ascontiguousarray(half[y:y + TILE, x:x + TILE].transpose(2, 0, 1))[None])[0]
-        y, x, p = 2 * y, 2 * x, 2 * PAD
-        r = _keep_detail(big[y:y + 2 * TILE, x:x + 2 * TILE].astype(np.float32) / 255, np.ascontiguousarray(r.transpose(1, 2, 0)), curve)
-        r = np.clip((r + dither) * 255 + .5, 0, 255).astype(np.uint8)[p:-p, p:-p][:H - y, :W - x]
+    p = 2 * (PAD - EDGE)                                # lề còn lại quanh kết quả của mô hình
+    dither = np.random.default_rng(0).normal(0, .5 / 255, (2 * ch, 2 * cw, 1)).astype(np.float32)     # tránh vằn ở vùng chuyển mịn
+    out, stop = np.empty_like(img), threading.Event()
+
+    def one(i):
+        if stop.is_set():
+            return
+        y, x = i // nx * ch, i % nx * cw
+        r = e.run(half[y:y + th, x:x + tw], ctl)
+        if r is None:
+            stop.set()
+            return
+        y, x, m = 2 * y, 2 * x, 2 * EDGE
+        r = _keep_detail(big[y + m:y + m + r.shape[0], x + m:x + m + r.shape[1]].astype(np.float32) / 255, r, curve)
+        r = np.clip((r[p:p + 2 * ch, p:p + 2 * cw] + dither) * 255 + .5, 0, 255).astype(np.uint8)[:H - y, :W - x]
         out[y:y + r.shape[0], x:x + r.shape[1]] = r
-    return out
+    with ThreadPoolExecutor(e.workers) as ex:
+        for n, _ in enumerate(ex.map(one, range(ny * nx))):
+            if step and not stop.is_set() and step((n + 1) / (ny * nx)):
+                stop.set()                              # các ô chưa chạy thoát ngay, ô đang chạy thì chạy nốt
+    return None if stop.is_set() else out
 
 
 # ------------------------------------------------------------------ bản đã khử nhiễu cất trên đĩa
@@ -200,7 +261,7 @@ def _eight(rgb):
     return out
 
 
-def make(path, gpu=True, step=None):
+def make(path, gpu=True, step=None, ctl=None):
     """Đo và khử nhiễu một ảnh rồi lưu lại. -> như find(); None nếu bị dừng."""
     got = find(path)
     if got is not None:
@@ -210,7 +271,7 @@ def make(path, gpu=True, step=None):
     if lum < CLEAN:
         return _save(path, None)
     if lum >= AI_FROM and available():
-        out = run(raw, lum, gpu, step)
+        out = run(raw, lum, gpu, step, ctl)
         return None if out is None else _save(path, out)
     s = denoise.smart_params(lum, col)
     hold = [core.to_float(raw)]
