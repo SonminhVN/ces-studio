@@ -2,7 +2,7 @@
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
-Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng có năm module như Lightroom: **Culling** (thay cho Library, giao diện kiểu contact sheet của Photo Mechanic), **Develop** (chỉnh màu chuyên sâu kiểu Develop của LrC), **Edit** (ghép thiết kế kiểu Photoshop: mở file PSD của ban thiết kế, chèn khung thi đấu / bảng tên / chữ lên ảnh đã chỉnh), **Retouch** (làm sạch da, Dodge & Burn, tạo khối chân dung) và **Export** (xuất ảnh). Bấm tên module, phím **G** / **D**, hoặc **Ctrl+Alt+1 … 5** để chuyển. Mới dùng lần đầu: bấm **🎓 Learn** ở đầu cột trái tab Culling.
+Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng có bốn module như Lightroom: **Culling** (thay cho Library, giao diện kiểu contact sheet của Photo Mechanic), **Develop** (chỉnh màu chuyên sâu kiểu Develop của LrC), **Retouch** (làm sạch da, Dodge & Burn, tạo khối chân dung) và **Export** (xuất ảnh). Bấm tên module, phím **G** / **D**, hoặc **Ctrl+Alt+1 … 4** để chuyển. Mới dùng lần đầu: bấm **🎓 Learn** ở đầu cột trái tab Culling.
 
 **Vì sao preview nhanh như Photo Mechanic:** file JPG từ máy ảnh luôn chứa sẵn ảnh nhỏ nhúng bên trong (thumbnail EXIF khoảng 160px và ảnh preview khoảng 1600px). Phần mềm cũng đọc thẳng các ảnh nhúng đó, không giải mã ảnh 24MP:
 - **Thumbnail**: hiện ảnh nhúng ngay (vài ms mỗi ảnh). Nếu ô lưới to hơn ảnh nhúng, phần mềm giải mã thêm bản nét hơn ở chế độ thu nhỏ DCT (khoảng 30ms).
@@ -10,130 +10,18 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 
 ## Có gì mới trong bản này
 
-Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mục Releases trên GitHub.
+**1.4.0**
+- **Nhẹ hơn khi mở thư mục**: AI chỉ phân tích ảnh khi cần, lúc bạn bấm **Chạy lọc**, bật Full Auto hoặc xếp ảnh theo điểm. Mở thư mục rồi xem, chấm sao, chỉnh màu thì không phải chờ việc đó nữa. Muốn phân tích sẵn như trước: ⚙ Cài đặt → *Chung* → **Phân tích AI mọi ảnh ngay khi mở thư mục**.
+- **Cột chỉnh của Develop rộng hơn**: thanh dài hơn, vùng bấm cao hơn, cột cao hết cửa sổ và kéo mép để đổi bề rộng. Giữ **Shift** khi kéo để chỉnh thật nhẹ, hoặc kéo ngang ngay trên tên thanh.
+- **Masking**: AI tự chọn **Chủ thể** hoặc **Nền**, rồi chỉnh màu và ánh sáng riêng từng phần. Chép sang ảnh khác thì AI tìm lại chủ thể của ảnh đó (xem mục *Công cụ (dải ngay dưới histogram)*).
+- **Đều sáng** trong Smart Deflicker: cân ánh sáng trong từng ảnh, chỗ xa đèn sáng lên, chỗ gần đèn dịu xuống (xem mục *Smart Deflicker*).
+- **Đồng bộ màu** (Ctrl+Alt+M): đưa màu và độ sáng của cả loạt về giống ảnh đang xem, kể cả ảnh chụp ở góc khác (xem mục *Đồng bộ màu cả loạt*).
+- **Develop nhanh hơn**: phần chỉnh màu và khử nhiễu tính bằng Rust trên mọi nhân CPU.
+- **Đã bỏ** gợi ý crop và trợ lý AI Claude. **Tab Edit tạm gỡ**: ảnh đã có thiết kế vẫn xuất đúng.
 
-**1.3.3**
-- **Sửa lỗi hết bộ nhớ khi xuất nhiều ảnh.** Mỗi ảnh tốn ít RAM hơn 2 đến 4 lần, app tự tính số ảnh làm cùng lúc theo RAM còn trống. Máy 4 GB RAM dùng được.
-- ⚙ Cài đặt → *Hiệu năng* có thêm **Giới hạn RAM cho app** và **Cache trên ổ đĩa** (chọn thư mục, dung lượng tối đa).
-- Xuất TIFF, PNG 16 bit giữ thông tin máy ảnh; caption và bản quyền ghi được vào mọi định dạng.
+Các bản trước: xem file `CHANGELOG.md` hoặc mục Releases trên GitHub.
 
-**1.3.2**
-- **Ingest từ máy chủ FTP**: cửa sổ Ingest có thêm nguồn **Máy chủ FTP**, nối xong chọn thư mục có ảnh trên cây thư mục (xem mục *Ingest (chép ảnh từ thẻ nhớ)*).
-
-**1.3.1**
-- **AI Auto Tone nhanh gần 3 lần**, và được tính trước khi app còn đang phân tích ảnh khác.
-- **Phân tích ảnh nhanh hơn** khoảng 1,4 lần. **Dò mặt dùng được GPU**: app tự đo và tự chọn, xem ở ⚙ Cài đặt → *Hiệu năng*.
-- Một tiến trình nền bị sập thì app tự mở lại và làm tiếp, không còn báo lỗi hàng loạt.
-
-**1.3.0**
-- **Ingest** làm lại (xem mục *Ingest (chép ảnh từ thẻ nhớ)*): cắm thẻ là cửa sổ tự mở, mở nhầm thẻ bằng Mở thư mục cũng được nhận ra; xem trước nơi ảnh sẽ nằm, đổi tên, caption theo mẫu, bản sao, chỉ lấy ảnh khoá hoặc ảnh mới.
-- **Nhận ảnh từ máy chủ FTP** thẳng vào app, không cần phần mềm FTP riêng (xem mục *Nhận ảnh từ máy chủ FTP*).
-- **Menu File của Culling**: đổi tên hàng loạt, chuyển ảnh, lưu thành file mới, in, trình chiếu, thư mục hay dùng (xem mục *Đổi tên, lưu, in, trình chiếu (menu File)*).
-- **Menu riêng cho Develop**, Quick Collection, **chụp nối máy** (xem các mục cùng tên trong phần *Tab Develop*).
-- **Cửa sổ Cài đặt** 9 thẻ như Preferences của Lightroom (xem mục *Cài đặt (⚙)*), mở ảnh bằng app ngoài (Ctrl+Alt+E), số R G B dưới con trỏ.
-- **Ctrl+M** ở Culling giờ là *Đổi tên ảnh*. Panorama vẫn ở menu Image, và vẫn là Ctrl+M trong Develop. **Ctrl+Alt+X** mở tab Export; xuất mọi ảnh đã Tag là **Ctrl+Alt+Shift+X**.
-
-**1.2.0**
-- **Ảnh RAW** (xem mục *Ảnh RAW*): mở, lọc, chỉnh và xuất RAW của mọi hãng máy phổ biến. Lướt ảnh dùng JPG nhúng nên nhẹ; Develop, Edit, Retouch và Export dùng dữ liệu RAW thật.
-- **CES Studio Lite** (xem mục *CES Studio Lite: chạy từ USB*): bản giải nén là dùng, có Culling, Develop, Export.
-- **Giao diện Culling mới**: bố cục giữ nguyên; nút, thanh kéo, tab, ô tích và ô ảnh được vẽ lại, nền xám trung tính để nhìn màu ảnh không bị lệch.
-- **Tab Edit hết giật**: phần ghép lớp viết lại bằng Rust. Số đo ở mục *Độ mượt giao diện*.
-- **Mở thư mục, phân tích và chuyển ảnh nhanh hơn**: thông tin nhiều ảnh được đọc cùng lúc, mỗi file chỉ đọc một lần khi phân tích.
-- **Màu mặc định không cần file ảnh mẫu**: bộ cài không còn `ref_mau.jpg`. Auto màu dùng bộ số đo có sẵn trong app, kết quả như cũ. Ảnh mẫu riêng bạn đã chọn vẫn dùng được.
-- **Color Mixer có nút kéo trên ảnh ở từng mục** Hue, Saturation, Luminance: bấm nút, đặt chuột lên một màu trong ảnh rồi kéo lên hoặc xuống, app tự chỉnh đúng thanh của màu đó.
-
-**1.1.0**
-- **Xoá ảnh bị loại bằng nút hoặc phím Delete** (Culling): nút **Xoá n ảnh bị loại** ở panel *Lọc hỗ trợ* và nút thùng rác trên thanh lọc. App hỏi trước, rồi chuyển vào Thùng rác. Phím này chỉ xoá ảnh đang bị đánh dấu loại, không đụng tới ảnh khác.
-- **Khung crop gợi ý màu vàng luôn hiện trên ảnh**, ở mọi chế độ, không cần bấm Crop.
-- **Chế độ Thủ công**: các ô chỉ dành cho Auto 1 phần và Full Auto xám đi, không tích được. Đổi chế độ thì lựa chọn cũ trở lại.
-- **Cột trái Culling**: các panel xếp từ trên xuống. Panel đang mở luôn hiện đủ các dòng, thiếu chỗ thì cuộn cả cột.
-- **AI Auto Tone đo toàn khung trước, rồi mới tới khuôn mặt**: ảnh có mặt sáng không còn làm cả khung bị tối. **Ảnh trong nhà** được giữ biểu đồ sáng lệch nhẹ sang trái, chừa vùng sáng nhất. Áp preset **Nhà thi đấu** là app coi ảnh chụp trong nhà ngay; không áp thì app tự nhận.
-- **Auto của Color Mixer chỉ đổi Color Mixer**, giữ nguyên cân bằng trắng (Temp / Tint). Mỗi mục Hue, Saturation, Luminance có nút **Reset** riêng.
-- **Vectorscope** ngay dưới histogram của Develop: xem ảnh ám màu gì, da có đúng màu không. Thu gọn, phóng to hoặc ẩn được (xem mục *Histogram*).
-- **Quick Sync** (Develop) hiện cửa sổ chọn mục cần chép, và chép từ ảnh **chọn trước** sang ảnh **chọn sau**, không theo thứ tự sắp xếp.
-- **Mở app là đầy màn hình**. **F11** ẩn cả thanh Windows, app nhớ cho lần sau. **Thoát** thì app hỏi lại, và báo nếu còn ảnh đang chép, đang xuất hoặc chờ gửi FTP.
-- **Màn hình khởi động** hiện mỗi lần một câu nói của danh nhân, khoảng 3 giây (nhấp chuột để vào ngay). Trong lúc đó app nạp sẵn mô hình AI và các tab, nên vào là dùng được ngay.
-- **Bộ cài mang tên CES Studio**: file cài đặt, thư mục cài và mục trong Settings → Apps. Cài đè lên bản cũ thì cài đặt, FTP, preset và logo được chuyển sang. Nếu bạn đã ghim app cũ ở thanh taskbar thì ghim lại một lần.
-
-**Learn: học từng công cụ trên ảnh demo** (xem mục *Chế độ Learn*)
-- Nút **🎓 Learn** ở đầu cột trái tab Culling. Chọn một trong 5 mô-đun: Nhập ảnh, Hậu kỳ ảnh, Edit ảnh, Retouch ảnh, Xuất ảnh. App nhảy tới đúng tab, giải thích từng thanh, tự kéo thử cho xem, phần nào biết rồi thì bỏ qua.
-
-**Tab Export** (xem mục *Tab Export*)
-- Cửa sổ Export cũ thành tab thứ 5: chọn nhóm ảnh, xem trước đúng file sẽ xuất, thêm WebP / AVIF / 16 bit / không gian màu, mẫu đặt tên tự ghép, xuất một lượt nhiều preset.
-- **Retouch khi xuất**: bật / tắt, chọn công cụ, nút **Cài đặt...** để sang tab Retouch xem trước rồi quay lại.
-
-**Smart Denoise mới: AI khử nhiễu và phục hồi nét cho JPG** (xem mục *Smart Denoise*)
-- Một nút làm hai việc: AI khử nhiễu rồi bù nét lại. Có hai thanh **Mức khử** và **Phục hồi nét**, kéo lúc nào cũng được mà không phải chạy lại AI.
-- Chọn cả loạt rồi bấm một lần, ở **Quick Develop** (Culling) hoặc panel **Detail** (Develop). Copy / Paste / Sync / preset cũng mang theo; mỗi ảnh được đo và khử riêng ở nền.
-
-**Smart Deflicker: khử nháy đèn** (xem mục *Smart Deflicker*)
-- Tích một ô, app tự dò từng ảnh: có nháy thì khử trước rồi mới khử nhiễu, không nháy thì bỏ qua. Sân nhiều đèn lệch pha thì khử riêng từng vùng. Thanh **Khử nháy** chỉnh mạnh nhẹ.
-
-**Rê chuột để xem công cụ làm gì**
-- Rê chuột lên một nút, thanh kéo hay công cụ rồi để yên: thẻ mô tả hiện ra với tên, phím tắt và lời giải thích. Bấm **F1** lúc đó để đọc đúng mục trong sách này. Tắt ở ⚙ Cài đặt → *Hướng dẫn*.
-
-**Preset Lightroom** (xem mục *Preset Lightroom*)
-- Đọc `.xmp`, `.lrtemplate`, `.zip`, `.dng`, cả thư mục, hoặc lấy màu từ ảnh JPG đã xuất bằng Lightroom.
-- Đọc được cả bảng màu nằm trong **Profile** của preset; tên profile hiện ở ô *Profile* của panel Basic, chỉnh độ mạnh bằng *Amount*.
-- 24 preset thể thao giấy phép mở có sẵn trong app. **Get more...** ở cuối danh sách preset để cài thêm bộ khác.
-
-**Crop gợi ý: bỏ được ở từng ảnh**
-- Ở **Full Auto** (hoặc khi tích **Auto crop**), ảnh tự dùng crop gợi ý. Ảnh nào không ưng thì bấm **Không dùng crop gợi ý** ở mục Crop: ảnh lấy lại cả khung hình. Bấm lần nữa để dùng lại. Nút có ở cửa sổ xem lớn, trong công cụ Crop của Develop, và trên thanh ô preview của Culling (ghi ngắn là **Bỏ gợi ý / Dùng gợi ý**).
-- Ở Culling, chọn nhiều ảnh rồi bấm thì áp cho tất cả; ảnh đã crop tay không bị đụng tới khi bỏ gợi ý.
-- Muốn sửa lại vùng crop: bấm **R** ở Develop, cả ảnh hiện ra để kéo khung. Khung vàng nét đứt là gợi ý, khung trắng là crop của bạn.
-
-**Mở thư mục lớn không còn treo**
-- Bản trước đọc thông tin từng ảnh ngay trên giao diện, nên thư mục 2.000 ảnh nằm trên ổ mạng làm app đứng hàng chục giây. Giờ việc đọc chạy nền: cửa sổ dùng được ngay, ảnh hiện dần, góc trên trái ghi **Đang đọc thư mục n / N**.
-- Đổi sang thư mục khác hoặc đóng thư mục giữa chừng: app bỏ phần đang đọc và phần phân tích còn xếp hàng của thư mục cũ.
-- Live Ingest và tự lưu cũng chạy nền, nên ổ mạng chậm không làm khựng thao tác.
-
-**Develop: chỉnh và zoom mượt hơn**
-- Kéo thanh thì ảnh đổi theo liên tục. Bản trước chờ tới lúc dừng tay mới dựng ảnh nếu chuột di nhanh.
-- Khi phóng to, app chỉ dựng đúng vùng đang nhìn ở độ phân giải gốc, nên thả tay là nét lại sau chưa tới nửa giây trên ảnh 24 MP (trước mất 2–3 giây).
-
-**Tab Retouch** (Ctrl+Alt+4): xoá mụn và khuyết điểm da, làm đều sáng tối, tạo khối khuôn mặt. Xem mục *Tab Retouch*.
-
-**Quick Develop có Auto của Color Mixer**: hàng **Color Mixer → Auto** tính riêng cho từng ảnh đang chọn, có Hoàn tác.
-
-**GPU tự bật**: lần chạy đầu app đo thử card đồ hoạ và tự bật nếu nhanh hơn CPU, không cần vào Cài đặt.
-
-**Spot Healing và Content-Aware (tab Edit)**: chọn mẫu và nối vân tốt hơn, vùng lấp bớt nhoè, đường kẻ và vân gạch liền mạch.
-
-**AI Auto Tone có thanh tiến trình** ở góc trên trái, ghi rõ đang tới ảnh thứ mấy và có nút ✕ để huỷ.
-
-**Crop đồng bộ hai chiều giữa Culling và Develop**
-- Bấm **R** ở Develop: khung bắt đầu đúng phần ảnh đang thấy (crop ở Culling hoặc gợi ý auto crop), không bị ép về tỉ lệ gốc. Ô Aspect có thêm **Theo khung hiện tại**.
-- Đang kéo khung mà đổi tab hoặc sang ảnh khác: khung được áp luôn. Muốn bỏ thì bấm **Esc** trước.
-- **Undo** ở Develop không còn trả ảnh về crop cũ. **Reset** rồi Enter lấy lại cả ảnh, kể cả ảnh có gợi ý auto crop.
-
-**Chạy lọc chỉ xét các ô đã tích**: ảnh trùng có ô tích riêng trong mục Tiêu chí, **mặc định tắt**. Bản trước tự giữ 2 ảnh mỗi loạt chụp dù không chọn gì. **Cháy sáng quá** cũng có ô tích riêng.
-
-**Full Auto không còn tự xuất ảnh**: chế độ này chỉ lọc và crop, bạn xem lại rồi tự bấm Xuất. **Auto màu** mặc định tắt ở mọi chế độ, kể cả Full Auto; muốn dùng thì tích **Auto màu / sáng**.
-
-**Culling: chép ảnh, caption, preset cho ảnh mới** (chi tiết ở mục *Chép ảnh sang thư mục khác* và *Caption và thông tin ảnh*)
-- **Ingest** và **Live Ingest** có thêm ô **Chép thêm một bản sang** (không bắt buộc): mỗi ảnh được ghi vào cả hai nơi.
-- **Ctrl+Y** hoặc nút **Chép ảnh đạt sang thư mục** ở panel Lọc hỗ trợ: chép ảnh đã lọc sang thư mục khác.
-- **Ô caption ngay dưới ảnh** (Ctrl+I) và cửa sổ **Caption và thông tin ảnh** (phím **I**), lưu thẳng vào file JPG.
-- **Quick Develop**: ô Saved Preset có đủ mọi preset; thêm ô **Tự áp preset cho ảnh mới (Live Ingest)** để bật / tắt.
-- **Live Ingest không còn làm nhảy ảnh đang xem**: ảnh đang chọn, preview và vị trí cuộn đứng yên khi ảnh mới vào.
-
-**Tab Edit: giao diện mới, nhẹ hơn**
-- Nút bo tròn, đầu panel dạng thẻ, biểu tượng nét mảnh như Photoshop thay cho các ký tự cũ. Rê chuột lên nút nào cũng có chú thích.
-- Thanh tuỳ chọn: kiểu vùng chọn (mới / thêm / bớt / giao), căn lề, đậm / nghiêng đổi thành nút bấm.
-- Panel Layers: khoá lớp và khoá điểm trong suốt là hai nút nhỏ; lớp có hiệu ứng, chỉnh màu hoặc bị khoá hiện biểu tượng ở cuối dòng.
-- Rê chuột, đổi công cụ, chọn lớp phản hồi nhanh hơn. Số đo ở mục *Độ mượt giao diện*.
-
-**Tab Edit thành một bản "Photoshop" đầy đủ hơn**: cập nhật theo danh sách tính năng / phím tắt bạn gửi, nay có gần 350 lệnh. Chi tiết ở mục *Module Edit*. Những thứ đáng thử trước:
-- **Sửa ảnh**: Spot Healing, Healing Brush, Patch, Content-Aware Move, Content-Aware Fill, Clone, Red Eye, Dodge / Burn / Sponge, Blur / Sharpen / Smudge, History Brush. Nét sửa nằm ở lớp "Sửa ảnh" riêng, ảnh gốc giữ nguyên.
-- **Lớp chỉnh màu** (Curves, Levels, Hue/Saturation, Selective Color...): sửa lại lúc nào cũng được. Lớp chỉnh màu trong file PSD giờ **có tác dụng thật**, trước đây chỉ được nhập ở dạng ẩn.
-- **Chọn vùng**: Object Selection, Quick Selection, Magnetic Lasso, Color Range, Focus Area, Select and Mask, Quick Mask (Q).
-- **Hơn 50 bộ lọc**, Filter Gallery, Camera Raw Filter, Liquify, Fade.
-- Chọn nhiều lớp cùng lúc (di chuyển, biến đổi, căn, chia đều), thước, đường dẫn, lưới, bắt dính, Pen, Image Size, Trim, Perspective Crop.
-- **Ctrl+F** tìm lệnh theo tên; **Ctrl+Alt+Shift+K** xem và tự đổi phím tắt.
-
-**Hướng dẫn trực quan cho người mới**: lần đầu mở mỗi module, app tự chạy một lượt giới thiệu ngắn: làm sáng từng công cụ chính, kèm bong bóng giải thích. Bấm **Tiếp** / **Quay lại** (hoặc phím → ←), **Esc** để bỏ qua. **Tìm hiểu thêm** mở đúng mục trong sách hướng dẫn. Xem lại bất cứ lúc nào bằng nút **?** ở góc trên phải, hoặc menu Help. **F1** mở sách hướng dẫn đầy đủ ngay trong app (có ô tìm).
-
-**Tên mới: CES Studio**, theo Ban điều hành Thể thao Nhân văn CES. Góc trên trái giữ kiểu logo chữ 2 dòng như cũ: "Ban điều hành Thể thao Nhân văn CES" / "CES Studio". Bản cài mới tự dọn tên cũ (AutoPhotoDesk) và chuyển cài đặt sang thư mục mới; dữ liệu ảnh giữ nguyên. Muốn đổi tên khác: sửa `APP_NAME` / `APP_SUB` trong `autoedit/__init__.py`.
+## Các tính năng dùng khi nhận và lọc ảnh
 
 **Xuất ảnh**
 - **Ctrl+Shift+E**: xuất ngay theo thiết lập lần trước. Lần đầu (chưa có thiết lập) thì mở tab Export. Muốn lần nào cũng xem lại: tích **"Ctrl+Shift+E mở tab này"** trong tab Export.
@@ -206,14 +94,11 @@ Danh sách gọn theo từng phiên bản nằm ở file `CHANGELOG.md` và mụ
 
 **Dò mặt bằng GPU**: khi phân tích ảnh đầu tiên sau mỗi lần cập nhật, app đo thời gian dò mặt bằng CPU và bằng GPU (DirectML) rồi chọn cách có lợi. Kết quả đo hiện ở ⚙ Cài đặt → *Hiệu năng*. Bỏ tick ô **Dò mặt khi phân tích ảnh dùng GPU** để luôn dùng CPU; tick lại thì app đo lần nữa. Dò mặt chỉ là một phần của việc phân tích, nên có GPU mạnh thì tổng thời gian cũng chỉ giảm một phần.
 
-**Module Edit mượt hơn, phím như Photoshop**: xem mục *Module Edit* → *Công cụ*.
-
 ## Giao diện Culling (tối, kiểu Library của Lightroom Classic)
 
 Tab Culling dùng giao diện tối giống Library của LrC (cùng tông với tab Develop): panel xám đậm, nút bo góc, ô chọn không viền, thanh cuộn mảnh. Cách thao tác và phím tắt vẫn như Photo Mechanic. Cửa sổ xem ảnh lớn (Space) cũng dùng giao diện tối.
 
-
-- **Menu** (File / Edit / Image / View / Tools / Help) giống Photo Mechanic. File có mọi việc với file ảnh: mở, Ingest, nhận từ FTP, trình chiếu, đổi tên, chép / chuyển, xoá, lưu thành file mới, mở bằng app khác, upload, xuất, in (xem mục *Đổi tên, lưu, in, trình chiếu*). Sang tab Develop thì thanh menu đổi sang bộ riêng của Develop. **Ctrl+E** mở ảnh đang chọn ở module Edit (như "Edit in Photoshop" của LrC).
+- **Menu** (File / Edit / Image / View / Tools / Help) giống Photo Mechanic. File có mọi việc với file ảnh: mở, Ingest, nhận từ FTP, trình chiếu, đổi tên, chép / chuyển, xoá, lưu thành file mới, mở bằng app khác, upload, xuất, in (xem mục *Đổi tên, lưu, in, trình chiếu*). Sang tab Develop thì thanh menu đổi sang bộ riêng của Develop. **Ctrl+E** mở ảnh đang chọn bằng app ngoài (như "Edit in Photoshop" của LrC).
 - **Cột trái gồm các panel thu gọn được như Library của Lightroom**: nhấp thanh tiêu đề (▾ / ▸) để mở hoặc thu gọn; panel thu gọn chỉ còn thanh tiêu đề. Panel đang mở luôn hiện đủ các dòng; cột dài hơn màn hình thì lăn chuột để cuộn cả cột. App nhớ panel nào đang mở. Thứ tự: Thao tác nhanh · **Lọc hỗ trợ (Assisted Culling)** · Quick Develop · Tác vụ.
 - **Panel "Thao tác nhanh"** (cột trái) gồm các mục thu gọn được (nhấp ▾ / ▸ ở tên mục, app nhớ trạng thái):
   - **NHẬP ẢNH**: Mở thư mục, **Ingest**, **Live Ingest** (nút sáng lên khi đang chạy), **Nhận ảnh từ máy chủ FTP**.
@@ -246,13 +131,13 @@ Bấm **Space** ở lưới (hoặc nhấp đúp vào ảnh) để mở; **Space
 - **Info**: ngày giờ chụp, máy, ống kính, tiêu cự, ISO, khẩu, tốc, bù sáng, chế độ chụp, cỡ ảnh, điểm nét chủ thể và mặt (0–100), số mặt, điểm, nhóm ảnh lặp, lý do bị loại.
 - **Lọc nhanh**: Tag, Loại, 0–5 sao, nhãn màu. Tích **"Tự sang ảnh kế sau khi Tag / Loại / chấm sao"** (cũng có trong menu Image) để lọc liên tục: mỗi lần bấm phím là ảnh tự chuyển sang tấm kế.
 - **Auto cho ảnh này** (preset auto riêng từng ảnh, áp cho mọi ảnh đang chọn):
-  - **Auto màu / sáng**, **Auto crop**, **Gắn logo**: Theo chế độ / Bật / Tắt.
+  - **Auto màu / sáng**, **Gắn logo**: Theo chế độ / Bật / Tắt.
   - **Đích màu**: theo đích chung, màu mặc định, hoặc một preset màu bất kỳ. Ví dụ ảnh chụp trong nhà dùng preset "Futsal", ảnh ngoài trời dùng preset khác.
   - **Preset chỉnh tay**: các preset đã lưu ở tab Develop, nhấp đúp để áp.
   - **Về theo chế độ**: bỏ hết tuỳ chọn riêng.
 
   Các tuỳ chọn này được dùng cả khi xem bản chỉnh (E) lẫn khi xuất / Full Auto.
-- **Crop**: Crop (C), tỉ lệ, Copy / Paste crop sang các ảnh đang chọn, Xoá, Dùng / Không dùng crop gợi ý.
+- **Crop**: Crop (C), tỉ lệ, Copy / Paste crop sang các ảnh đang chọn, Xoá.
 - **Zoom**: Vừa khung / 25% / 50% / 100% / 200%. Phím **Z**, hoặc nhấp đúp vào ảnh để zoom 100% đúng chỗ nhấp (kiểm tra nét). Kéo chuột hoặc lăn chuột để di chuyển. Khi zoom, phần mềm giải mã ảnh gốc đầy đủ; ảnh kế tiếp vẫn giữ mức zoom và vị trí.
 - **Histogram** của ảnh đang xem (gốc hoặc bản chỉnh).
 
@@ -401,7 +286,6 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 |---|---|---|
 | **Nhập ảnh** | Culling | nhập ảnh, xem, chấm sao, lọc tự động, crop nhanh, Quick Develop |
 | **Hậu kỳ ảnh** | Develop | preset, crop, xoá đốm, mask, từng thanh Basic đến Calibration, Smart Denoise, Smart Deflicker, copy và sync |
-| **Edit ảnh** | Edit | vùng chọn, xoá vật thừa, cọ, chữ, lớp, tách người, menu |
 | **Retouch ảnh** | Retouch | xoá mụn, làm đều da, tạo khối khuôn mặt |
 | **Xuất ảnh** | Export | nơi lưu, đặt tên, định dạng, kích thước, logo, FTP |
 
@@ -415,7 +299,7 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 
 1. **Mở thư mục** (Ctrl+O) hoặc **Ingest** từ thẻ nhớ: chọn thư mục mà ảnh từ các máy đổ về (thẻ nhớ, máy chụp tethering, ổ mạng, thư mục đồng bộ...). Phần mềm nạp ảnh có sẵn và tự bật **Live Ingest**.
 2. **Live Ingest**: phần mềm theo dõi thư mục, kể cả thư mục con. Ảnh mới chép xong (kích thước file đã ổn định) được tự thêm vào hàng chờ. **Ô preview không tự nhảy sang ảnh mới**: bạn đang xem ảnh nào thì vẫn ở ảnh đó.
-3. Mỗi ảnh được phân tích nền: độ nét, độ sáng, mặt người, gợi ý crop. Độ nét (0–100) hiện ở góc dưới mỗi ô: `nét 92/75` = chủ thể 92, mặt 75 (chỉ một số khi không thấy mặt).
+3. Bấm **Chạy lọc** (hoặc bật Full Auto) thì AI phân tích từng ảnh ở nền: độ nét, độ sáng, mặt người, mắt. Mở ảnh ra xem hay chỉnh thì không cần bước này. Độ nét (0–100) hiện ở góc dưới mỗi ô: `nét 92/75` = chủ thể 92, mặt 75 (chỉ một số khi không thấy mặt).
 4. Lọc ảnh, crop, rồi xuất theo một trong 3 chế độ dưới đây.
 
 ## Ba chế độ (chọn ở mục "Chế độ xử lý" trong bảng Thao tác nhanh)
@@ -423,10 +307,10 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 | Chế độ | Phần mềm làm gì |
 |---|---|
 | **Thủ công** | Bạn tự lọc (tag, sao, loại) và tự crop. Khi xuất chỉ áp crop tay, gắn logo nếu tích "Gắn logo". Không chỉnh màu. Các ô của hai chế độ kia xám đi, không tích được. |
-| **Auto 1 phần** (mặc định) | Bạn tự lọc và chọn ảnh. Khi xuất, phần mềm tự làm những phần bạn tích: **Auto crop**, **Auto màu/sáng**, **Gắn logo**. **Auto màu/sáng mặc định tắt**: màu giữ đúng như máy chụp + những gì bạn chỉnh ở Develop (hoặc dùng Khớp màu theo ảnh mẫu). Tích lại nếu muốn tự chỉnh màu như trước. Tích thêm **"Xuất ngay khi Tag"** thì ảnh được xuất ngay khi bấm T. |
-| **Full Auto** | Ảnh mới đến được tự lọc: đánh dấu loại theo các ô đã tích ở panel Lọc hỗ trợ; tự crop. **Không tự xuất**: bạn xem lại rồi bấm Xuất (Ctrl+Shift+E), lúc đó ảnh được crop, gắn logo, và chỉnh màu nếu bạn tích **Auto màu / sáng** (mặc định tắt). Khi bật chế độ này, phần mềm hỏi có lọc luôn các ảnh đã có hay không. |
+| **Auto 1 phần** (mặc định) | Bạn tự lọc và chọn ảnh. Khi xuất, phần mềm tự làm những phần bạn tích: **Auto màu/sáng**, **Gắn logo**. **Auto màu/sáng mặc định tắt**: màu giữ đúng như máy chụp + những gì bạn chỉnh ở Develop (hoặc dùng Khớp màu theo ảnh mẫu). Tích lại nếu muốn tự chỉnh màu như trước. Tích thêm **"Xuất ngay khi Tag"** thì ảnh được xuất ngay khi bấm T. |
+| **Full Auto** | Ảnh mới đến được tự lọc: đánh dấu loại theo các ô đã tích ở panel Lọc hỗ trợ. **Không tự xuất**: bạn xem lại rồi bấm Xuất (Ctrl+Shift+E), lúc đó ảnh được gắn logo, và chỉnh màu nếu bạn tích **Auto màu / sáng** (mặc định tắt). Khi bật chế độ này, phần mềm hỏi có lọc luôn các ảnh đã có hay không. |
 
-Ở mọi chế độ, crop tay luôn được ưu tiên hơn auto crop. Sửa crop một ảnh đã xuất thì ảnh đó **tự được xuất lại** (và upload lại nếu đang bật tự upload). 
+Sửa crop một ảnh đã xuất thì ảnh đó **tự được xuất lại** (và upload lại nếu đang bật tự upload). 
 
 ## Lọc ảnh thủ công: phím tắt
 
@@ -444,12 +328,12 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 | **Ctrl+M** | đổi tên ảnh |
 | **Ctrl+S** · **Ctrl+P** | lưu thành file mới · in |
 | **Ctrl+Alt+L** | trình chiếu |
-| **Ctrl+Alt+E** | mở bằng app khác |
+| **Ctrl+E** hoặc **Ctrl+Alt+E** | mở bằng app khác |
 | **B** · **Ctrl+B** | đưa vào Quick Collection · chỉ hiện Quick Collection |
 | **Ctrl+L** | tắt / bật bộ lọc đang đặt |
 | **E** | xem trước bản đã chỉnh (crop + màu + chỉnh tay + logo) |
 | **D** / **G** | sang module Develop / về Culling |
-| **Ctrl+Alt+1 / 2 / 3 / 4 / 5** | Culling / Develop / Edit / Retouch / Export |
+| **Ctrl+Alt+1 / 2 / 3 / 4** | Culling / Develop / Retouch / Export |
 | **P** | bật/tắt ô preview bên phải |
 | **Z** | zoom 100% / về vừa khung (nhấp đúp vào ảnh cũng được) |
 | **Ctrl+Shift+E** | xuất ngay theo thiết lập lần trước (lần đầu thì mở tab Export) |
@@ -459,7 +343,6 @@ Nút **🎓 Learn** ở đầu cột trái tab Culling (hoặc Help → *Learn*)
 | **Ctrl+Delete** | xoá ảnh đang chọn (có hỏi) |
 | **S** · **Ctrl+K** · **Ctrl+Shift+K** | mở / gộp stack · gom ảnh đang chọn thành stack · unstack |
 | **Ctrl+H** | Photo Merge: HDR (Panorama ở menu Image) |
-| **Ctrl+E** | mở ảnh ở module Edit |
 | **Ctrl+U** | upload FTP các ảnh đang chọn (đã xuất) |
 | **F11** | ẩn / hiện thanh Windows (toàn màn hình) |
 | **Ctrl+A** | chọn tất cả (Shift / Ctrl + nhấp chuột để chọn nhiều) |
@@ -475,7 +358,7 @@ Bấm **✂ Crop (C)**, chọn tỉ lệ (theo ảnh gốc, 3:2, 4:5, 1:1, 16:9,
 - kéo bên trong khung để di chuyển,
 - kéo ngoài khung để vẽ khung mới.
 
-Khung vàng nét đứt là **gợi ý auto crop**, luôn hiện trên ảnh ở mọi chế độ khi ảnh có gợi ý. Bấm **Dùng crop gợi ý** để nhận, **Không dùng crop gợi ý** để lấy lại cả ảnh (nút chỉ hiện khi ảnh có gợi ý). **Xoá crop** bỏ crop tay; nếu đang bật Auto crop hoặc Full Auto thì ảnh quay về gợi ý.
+**Xoá crop** để lấy lại cả ảnh.
 
 ## Tab Develop: chỉnh màu kiểu Lightroom Classic
 
@@ -486,7 +369,12 @@ Bấm **Develop** trên thanh module (phím **D**; phím **G** để quay lại 
 - **Phải:** Histogram · Vectorscope · dải công cụ (Crop, Spot, Mắt đỏ, Masking) · các panel chỉnh · Auto Sync / Sync (Quick Sync) / Reset
 - **Dưới:** filmstrip
 
-**Giao diện mềm kiểu LrC:** thanh kéo mảnh với con trượt tam giác nhỏ (sáng lên khi rê chuột, trắng khi kéo; thanh Temp / Tint / Hue... có dải màu). Nhấp vào đâu trên thanh thì con trượt nhảy tới đó và kéo tiếp được ngay. Nhấp đúp vào nhãn hoặc thanh để về mặc định, rê chuột lên thanh rồi lăn chuột để chỉnh từng nấc. Nút bo góc chuyển màu nhẹ, ô chọn không viền (chỉ hiện khung khi rê chuột), thanh cuộn mảnh. Dải công cụ dưới histogram là các biểu tượng (Crop, Spot, Mắt đỏ, Masking; tên hiện khi rê chuột). Filmstrip dùng ô xám bo góc như LrC: cờ ở góc trái (nhấp để Tag), sao ở đáy, dấu **±** là ảnh đã chỉnh.
+**Kéo thanh:**
+- Cả chiều cao của dòng đều bấm được, không cần nhắm trúng núm. Bấm gần núm thì núm đứng yên chờ kéo, bấm chỗ khác trên rãnh thì núm tới đó.
+- Giữ **Shift** khi kéo để chỉnh thật nhẹ (chậm hơn 5 lần). Kéo ngang ngay trên **tên thanh** cũng được. Rê chuột lên thanh rồi lăn để chỉnh từng nấc. Nhấp đúp vào tên hoặc thanh để về mặc định.
+- **Cột phải** kéo mép trái để rộng hoặc hẹp, app nhớ cho lần sau. Muốn thấy nhiều thanh hơn: ⚙ Cài đặt → *Giao diện* → **Các dòng thanh kéo** → Gọn, hoặc bấm ▾ thu Vectorscope.
+
+**Giao diện mềm kiểu LrC:** Nút bo góc chuyển màu nhẹ, ô chọn không viền (chỉ hiện khung khi rê chuột), thanh cuộn mảnh. Dải công cụ dưới histogram là các biểu tượng (Crop, Spot, Mắt đỏ, Masking; tên hiện khi rê chuột). Filmstrip dùng ô xám bo góc như LrC: cờ ở góc trái (nhấp để Tag), sao ở đáy, dấu **±** là ảnh đã chỉnh.
 
 Mọi panel đều mở/đóng được bằng cách nhấp vào tiêu đề. Chuột phải lên tiêu đề để bật **Solo Mode** (mở panel này thì panel khác tự đóng). Công tắc nhỏ ở đầu panel tắt tạm tác dụng của cả panel để so sánh.
 
@@ -497,8 +385,8 @@ Sang tab Develop, thanh menu đổi sang bộ riêng xếp như Lightroom Classi
 - **File**: chụp nối máy, nhập preset Lightroom, xuất theo preset, Quick Collection, bộ sưu tập, bộ lọc ảnh, in.
 - **Edit**: hoàn tác, chọn ảnh theo sao / nhãn màu / Tag, Cài đặt.
 - **Develop**: preset, snapshot, đặt thiết lập hiện tại làm preset tự áp khi nhập, xoá History.
-- **Photo**: mở ở tab Edit, mở bằng app khác, Photo Merge, stack, cờ, sao, nhãn màu, caption.
-- **Settings**: mọi lệnh Copy / Paste / Sync / Reset, **Match Total Exposures** (Ctrl+Alt+Shift+M: dựa vào tốc độ, khẩu độ, ISO để đưa cả loạt về cùng độ sáng với ảnh đang xem).
+- **Photo**: mở bằng app khác, Photo Merge, stack, cờ, sao, nhãn màu, caption.
+- **Settings**: mọi lệnh Copy / Paste / Sync / Reset, **Đồng bộ màu** (Ctrl+Alt+M, xem mục *Đồng bộ màu cả loạt*), **Match Total Exposures** (Ctrl+Alt+Shift+M: dựa vào tốc độ, khẩu độ, ISO để đưa cả loạt về cùng độ sáng với ảnh đang xem).
 - **Tools**: từng công cụ, và kéo trên ảnh cho Hue / Saturation / Luminance (Ctrl+Alt+Shift+H / S / L).
 - **View**, **Window**: cách xem, zoom, mở từng panel.
 
@@ -556,7 +444,8 @@ App nhận và hiện ảnh. App **không** bấm máy, không đổi thông s�
 
 | Loại | Phím / cách tạo |
 |---|---|
-| **Chủ thể** | tự nhận diện người |
+| **Chủ thể** | AI tự chọn người trong ảnh. Không có người thì chọn vật nổi bật nhất |
+| **Nền** | mọi thứ còn lại, trừ chủ thể |
 | **Bầu trời** | tự nhận diện trời |
 | **Brush** | phím K; giữ Alt để xoá. Có Size, Feather, Flow, Density |
 | **Linear Gradient** | phím M; kéo trên ảnh |
@@ -564,6 +453,7 @@ App nhận và hiện ảnh. App **không** bấm máy, không đổi thông s�
 | **Dải màu** | nhấp vào màu cần chọn |
 | **Dải sáng** | chọn theo khoảng độ sáng |
 
+- **Chỉnh riêng người và nền**: bấm **Chủ thể** rồi kéo Exposure, Temp, Saturation...; bấm **Nền** để có mask thứ hai và chỉnh ngược lại. Copy / Sync hoặc lưu thành preset đều được: mỗi ảnh được AI tìm chủ thể lại từ đầu.
 - Mỗi mask có thể **Thêm / Trừ / Giao** với thành phần khác, có ô **Đảo mask** và **Amount**.
 - Thanh chỉnh riêng cho vùng mask: Temp, Tint, Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Texture, Clarity, Dehaze, Hue, Saturation, Sharpness, Noise, cùng vòng màu để phủ màu.
 - **O** bật/tắt lớp phủ đỏ. **H** ẩn/hiện ghim.
@@ -630,6 +520,8 @@ Khử nhiễu ảnh ISO cao như Denoise của Lightroom, nhưng dùng được 
 - Nút **▾** (Develop): khử cả loạt chụp này · dò mọi ảnh trong thư mục · khử mọi ảnh đã dò thấy nháy.
 - Hộp **Copy / Sync / New Preset** có ô **Smart Deflicker** trong nhóm Detail. Sang ảnh khác, app chỉ chép mức khử rồi tự đo lại cho từng ảnh, vì mỗi ảnh bắt một đoạn khác của chu kỳ đèn.
 
+- **Đều sáng** (0–100): cân ánh sáng **bên trong** từng ảnh, dành cho sân mà một góc sáng, một góc tối. App đo ánh sáng rọi lên mặt sân, tường, rồi nâng chỗ tối và dịu chỗ gắt; người và áo không bị coi là chỗ tối. Tích ô Smart Deflicker là thanh này tự bật ở 60. Ảnh không nháy mà chỉ lệch sáng thì kéo riêng thanh này.
+
 **Nên biết:**
 - Kết quả tốt nhất khi có từ 2 ảnh chụp liên tiếp cùng cảnh: app so các ảnh với nhau để tách nháy đèn khỏi cảnh. Dải tối rộng gần bằng nửa khung chỉ dò được theo cách này.
 - Khử nháy là bù sáng và màu, không vẽ thêm chi tiết. Vùng tối đen hoặc cháy trắng hẳn không cứu được.
@@ -654,6 +546,17 @@ Tuỳ chọn ở dòng dưới:
 Hồ sơ ghi cả **mức dao động tự nhiên** giữa các ảnh mẫu (cùng tông nhưng cảnh khác nhau). Ảnh nào đã nằm trong mức đó thì coi như đúng tông và gần như không bị đổi; chỉ phần lệch vượt ra ngoài mới được kéo về. Vì vậy ảnh đã đẹp sẽ không bị chỉnh hỏng (thử trên 20 ảnh mẫu giữ lại: đổi trung bình ΔE 0,7, mắt thường gần như không thấy), còn ảnh nhạt màu / ám màu rõ thì 19–20/20 ảnh được kéo về gần tông mẫu. Muốn kéo mạnh hơn thì để **Mức** 100 % rồi chỉnh thêm tay.
 
 Ảnh mẫu thường khác cảnh với ảnh đang chỉnh, nên phần mềm chỉ chỉnh ở mức một "tông màu" thường tạo ra (không đẩy thanh ra biên), giữ màu da (kênh Đỏ / Cam khó xoay Hue hơn) và Tint (ám tím / xanh lá) được chỉnh dè dặt hơn Temp. Kênh màu nào ảnh gần như không có thì thanh của nó đứng yên. Bấm **+ → Mở thư mục hồ sơ** để chép hồ sơ sang máy khác, **+ → Xoá hồ sơ đang chọn** để xoá.
+
+### Đồng bộ màu cả loạt
+
+Dùng khi cùng một trận mà ảnh chụp ở góc khác, máy khác hoặc lúc khác bị lệch màu, lệch sáng.
+
+1. Chỉnh một ảnh cho ưng, rồi chọn thêm các ảnh cần giống nó (ảnh đang xem là ảnh làm chuẩn).
+2. Bấm **Ctrl+Alt+M** (menu Settings, hoặc nút ▾ cạnh Sync → *Đồng bộ màu theo ảnh đang xem*).
+
+App so các phần thường có trong mọi ảnh (da, cỏ, sàn, đèn) và độ sáng chung, tính lại **Temp, Tint, Exposure** riêng cho từng ảnh. Màu áo hay cảnh nền khác nhau không làm sai kết quả. Số nằm trên các thanh nên sửa tiếp được, có Undo.
+
+**Nên biết:** chọn từ khoảng 10 ảnh trở lên thì chắc nhất, vì app có nhiều phần chung để so. Nhóm 3 hoặc 4 ảnh thì ít cải thiện. Ảnh lệch Temp quá nặng chỉ được kéo lại một phần, nên chỉnh tay thêm.
 
 ### Xem Trước / Sau
 
@@ -746,197 +649,7 @@ Tab thứ 4 (**Ctrl+Alt+4**), dành cho ảnh chân dung và ảnh có khuôn m�
 
 Giới hạn: khuôn mặt nhỏ (ảnh toàn cảnh sân) hoặc quay ngang hẳn có thể không được nhận. Đây là công cụ do app tự viết, không phải plugin của hãng khác.
 
-## Module Edit: ghép thiết kế kiểu Photoshop
-
-Dùng khi ban thiết kế làm khung thi đấu, bài đăng, bảng tên... bằng Photoshop rồi gửi file `.psd` cho bên biên tập. Ảnh chỉnh xong ở Develop chuyển sang Edit (**Ctrl+Alt+3** hoặc bấm "Edit"), chèn thẳng các lớp trong PSD vào ảnh, sửa chữ rồi xuất. Filmstrip chọn ảnh vẫn ở dưới cùng như Develop.
-
-**Bố cục** giống Photoshop: thanh menu riêng (Tệp / Sửa / Ảnh / Lớp / Chọn / Bộ lọc / Xem / Cửa sổ / Trợ giúp), thanh tuỳ chọn công cụ, hộp công cụ bên trái (ô màu chính / màu nền ở dưới cùng), vùng làm việc ở giữa, bên phải là Properties, Layers, History.
-
-**Lớp "Ảnh (Develop)"** là ảnh đã chỉnh ở Develop. Lớp này luôn lấy ảnh mới nhất: quay lại Develop đổi màu thì ảnh trong thiết kế đổi theo, và khi xuất JPG dùng ảnh độ phân giải gốc (không bị mờ).
-
-### Mở file Photoshop (Tệp → Mở / nhập, Ctrl+O)
-
-Phần mềm tự đọc PSD và PSB (8 / 16 / 32-bit; RGB, CMYK, Grayscale, Indexed). Hộp thoại hiện ảnh xem trước và cây lớp; bỏ tích các lớp không cần. Có 3 cách đưa vào:
-
-1. **Thêm các lớp đã chọn vào ảnh.** Các lớp giữ nguyên: nhóm, blend mode, opacity / fill, mask, clipping mask, hiệu ứng. Chữ vẫn sửa được. Chọn cỡ: phủ kín ảnh / vừa trong ảnh / kéo giãn / theo chiều ngang / giữ nguyên pixel.
-2. **Dùng làm khung / mẫu thiết kế.** Canvas lấy đúng cỡ PSD (ví dụ 1080×1350 cho bài đăng), ảnh được đặt vào chỗ của lớp giữ chỗ. Đặt tên lớp giữ chỗ trong PSD là **"ẢNH"** hoặc **"PHOTO"** để phần mềm tự nhận; nếu không, chọn lớp trong danh sách. Ảnh tự co phủ kín khung (cắt phần thừa).
-3. **Gộp cả file thành 1 lớp.** Giống hệt Photoshop, kể cả các hiệu ứng phần mềm chưa vẽ được, nhưng không sửa riêng từng lớp.
-
-Tích **Áp cho tất cả ảnh đang chọn** để chèn cùng lúc vào nhiều ảnh (chọn nhiều ảnh ở filmstrip bằng Ctrl/Shift + bấm).
-
-### Module Tách người (người đè lên chữ "FULL TIME")
-
-Ý tưởng: ảnh gốc ở dưới cùng → các lớp thiết kế PSD đè lên (lúc này chữ FULL TIME che mất người) → tách người ra thành một lớp riêng, đặt lên trên chữ → thêm hiệu ứng cho người nổi bật.
-
-1. Nhập PSD bằng cách **Dùng làm khung**, chọn "Toàn bộ canvas (ảnh nằm dưới cùng)".
-2. Ở panel Layers, bấm chọn lớp chữ cần nằm sau người (ví dụ "FULL TIME").
-3. Mở module: **Lớp → Tách người khỏi ảnh nền** (**Ctrl+Alt+K**), nút 👤 trên hộp công cụ, hoặc nút **Tách người…** trên thanh thao tác nhanh khi đang chọn lớp ảnh. Lần đầu mất khoảng 2–5 giây để phân tích ảnh (mô hình AI U²-Net chạy trên máy, không cần mạng).
-4. Trong hộp thoại:
-   - **Người tìm thấy**: mỗi người một dòng có ảnh nhỏ. Bỏ tích người không muốn đưa lên (ví dụ người đứng xa phía sau). Bấm vào tên để thấy khung của người đó trên ảnh. "Giữ cả người nhỏ / bị che" giữ phần người ngoài các khung.
-   - **Xem**: lớp phủ đỏ (vùng bỏ đi), trên nền đen / trắng, ô caro, hoặc mask trắng đen để soi mép.
-   - **Chỉnh mép**: Làm trơn, Dời mép (âm = thu vào, bỏ viền sáng quanh tóc / vai), Làm mềm, Độ sắc.
-   - **Cọ sửa**: vẽ thẳng lên ảnh bên trái để Thêm vào / Bớt đi. Giữ Alt để đổi tạm, lăn chuột để đổi cỡ cọ.
-   - **Hiệu ứng cho nổi bật**: chọn kiểu (Viền trắng + bóng đổ, Viền trắng, Phát sáng trắng, Phát sáng vàng + bóng, Bóng đổ mềm, Không hiệu ứng) rồi chỉnh màu / cỡ viền, phát sáng, bóng đổ.
-   - **Đặt lớp người**: *Ngay trên lớp đang chọn* (mặc định khi đang chọn một lớp: người đè lên chữ FULL TIME nhưng vẫn nằm dưới tỉ số, logo như ảnh mẫu) hoặc *Trên cùng* (đè lên mọi lớp).
-   - **Tự tách lại khi áp thiết kế cho ảnh khác**: bật thì mỗi ảnh tự tách người của chính nó.
-5. Bấm **Tạo lớp người**. Muốn sửa lại: chọn lớp "Người (tách nền)" rồi mở module lần nữa (nút đổi thành **Cập nhật lớp người**, giữ nguyên vị trí lớp).
-
-Lớp người vẫn lấy ảnh từ Develop nên đủ nét khi xuất, và đi theo khi dời / phóng / xoay lớp ảnh. Muốn người nổi hơn nữa: bấm **Chỉnh màu** trên thanh thao tác nhanh (nút "Tự động nổi bật" làm sáng, tăng tương phản và độ rực cho riêng lớp người). Mép chỗ nào chưa khéo thì vẽ lên mask bằng Brush (B): đen để bỏ, trắng để thêm.
-
-Cách nhanh: chọn lớp ảnh, bấm **Xoá nền** trên thanh thao tác nhanh (Ctrl+Alt+B). Phần mềm tạo ngay lớp người trên cùng với viền trắng + bóng đổ, không qua hộp thoại. Với lớp pixel khác (ảnh dán vào, PNG cầu thủ...), nút này thêm mask chủ thể cho chính lớp đó. Muốn tự chọn vùng thì dùng **Chọn → Chọn chủ thể**, chỉnh thêm rồi **Ctrl+J**.
-
-### Thanh thao tác nhanh (dưới ảnh)
-
-Khi đang chọn **lớp ảnh** (ảnh chính, lớp người, lớp pixel), dưới ảnh hiện một thanh nổi:
-
-| Nút | Tác dụng |
-|---|---|
-| Xoá nền | tách nhanh người / chủ thể (xem trên) |
-| Tách người… | mở module Tách người |
-| Chỉnh màu | bảng chỉnh màu riêng cho lớp: Phơi sáng, Độ sáng, Tương phản, Vùng sáng, Vùng tối, Nhiệt độ màu, Tint, Hue, Bão hoà, Vibrance; nút "Tự động nổi bật". Không phá ảnh: mở lại là chỉnh tiếp, "Đặt lại" để bỏ. Lớp có chỉnh màu hiện biểu tượng nửa tròn trong Layers. |
-| Biểu tượng người | chọn chủ thể (vùng chọn quanh người) |
-| Biểu tượng mask | thêm mask (theo vùng chọn nếu có) |
-| Khung 4 góc | Free Transform |
-| fx | Layer Style |
-| Dấu ba chấm | lật / xoay, sắp xếp, Blending Options, nhân bản, xuất lớp PNG, xoá lớp... |
-
-Khi **có vùng chọn**, thanh đổi thành: Đảo vùng chọn, Tạo mask, Lớp từ vùng chọn, tô màu, Feather, Bỏ chọn. Kéo tay nắm 6 chấm để dời thanh, nhấp đúp để về giữa. Ẩn / hiện: **Xem → Ẩn / hiện thanh thao tác nhanh**. Nút "Prompt to edit" (sửa ảnh bằng AI tạo sinh) không có, vì cần mô hình rất nặng.
-
-### Áp một thiết kế cho cả loạt ảnh
-
-- **Tệp → Áp thiết kế này cho các ảnh đang chọn** (Ctrl+Alt+Shift+A). Khung ảnh của từng ảnh tự co theo tỉ lệ ảnh đó.
-- **Lưu thiết kế thành mẫu (.apd)** để dùng lại cho sự kiện sau, rồi **Mở mẫu** cho ảnh khác.
-- Lớp "Sửa ảnh" (nét healing, clone...) và bản pixel của ảnh chỉ đúng với một ảnh, nên tự được bỏ ra khi áp thiết kế sang ảnh khác hoặc lưu mẫu. Lớp chỉnh màu, chữ, hình, khung thì áp bình thường.
-- Thiết kế **tự lưu theo từng ảnh** (`<thư mục ảnh>/.autoedit/edit/<tên ảnh>.apd`). Khi xuất JPG (Ctrl+Shift+E, xuất lại), ảnh được ghép thiết kế rồi mới gắn logo. Ảnh có thiết kế ghi "có thiết kế" trên dòng filmstrip. **Tệp → Xoá thiết kế** để về ảnh gốc.
-
-### Công cụ (phím tắt như Photoshop)
-
-Nút có tam giác nhỏ là một **nhóm**: nhấn giữ (hoặc chuột phải) để mở. Bấm phím = công cụ dùng gần nhất trong nhóm, **Shift + phím** = đổi vòng.
-
-| Phím | Công cụ |
-|---|---|
-| V | **Move**. Bấm vào hình để tự chọn lớp (Ctrl+bấm để tạm tắt), Shift+bấm chọn thêm lớp; kéo ô vuông trên khung để co giãn, kéo ngoài góc để xoay. Alt+kéo: nhân bản. Phím mũi tên: dịch 1 px (Shift: 10 px). |
-| M | **Chọn vùng** chữ nhật / elip / một hàng / một cột pixel. Shift: thêm, Alt: trừ, Shift+Alt: giao. Giữ Shift khi kéo: vuông / tròn. |
-| L | **Lasso** tự do / **Polygonal** (bấm từng đỉnh, Enter để đóng) / **Magnetic** (rê theo mép, tự bám) |
-| W | **Object Selection** (khoanh khung quanh vật) / **Quick Selection** (quét để chọn) / **Magic Wand** (theo màu) |
-| C | **Crop** (tỉ lệ có sẵn, lưới, làm thẳng; Enter cắt, Esc huỷ) / **Perspective Crop** (kéo 4 góc, cắt và nắn thẳng) |
-| I | **Eyedropper** (Alt+bấm: lấy màu nền) / **Ruler** (đo khoảng cách, góc; nút Làm thẳng) |
-| J | **Spot Healing** / **Healing Brush** / **Patch** / **Content-Aware Move** / **Red Eye** (xem mục *Sửa ảnh*) |
-| B | **Brush** / **Pencil** / **Color Replacement**. `[` `]` đổi cỡ, Shift+`[` `]` đổi độ cứng, Shift+bấm nối đoạn thẳng. **Alt + kéo chuột phải**: kéo ngang đổi cỡ, kéo dọc đổi độ cứng. |
-| S | **Clone Stamp**: Alt+bấm lấy điểm mẫu rồi tô |
-| Y | **History Brush**: tô lại trạng thái cũ (chọn trạng thái nguồn bằng ô tròn bên trái trong panel History) |
-| E | **Eraser** / **Background Eraser** / **Magic Eraser**. Tẩy trên ảnh chính sẽ vẽ đen lên mask nên không phá ảnh. |
-| G | **Gradient** (Linear / Radial / Angle / Reflected / Diamond) / **Paint Bucket** |
-| (không phím) | **Blur** / **Sharpen** / **Smudge** |
-| O | **Dodge** (sáng) / **Burn** (tối) / **Sponge** (bão hoà), theo vùng tối / giữa / sáng |
-| P | **Pen**: bấm tạo điểm, kéo tạo đường cong; rồi biến thành vùng chọn, hình, nét hoặc màu tô |
-| T | **Text**: bấm lên ảnh để tạo chữ, gõ nội dung ở panel Properties |
-| U | **Shape**: chữ nhật, bo góc, elip, đa giác, ngôi sao, mũi tên, tim, bong bóng thoại, đường thẳng... |
-| H / Space giữ | Kéo khung nhìn. Z: zoom (Alt: thu nhỏ). **Lăn chuột = cuộn dọc**, Shift+lăn = cuộn ngang, **Ctrl+lăn** = zoom tại con trỏ |
-| X / D | Đổi màu chính ↔ nền / về đen-trắng |
-| Q / F / Tab | Quick Mask / chế độ màn hình / ẩn hiện mọi panel (Shift+Tab: chỉ panel phải) |
-
-Phím hay dùng nhất:
-
-| Việc | Phím |
-|---|---|
-| Undo / Redo | Ctrl+Z / Ctrl+Shift+Z |
-| Free Transform / trên bản sao / lặp lại / nhân bản rồi lặp lại | Ctrl+T / Ctrl+Alt+T / Ctrl+Shift+T / Ctrl+Alt+Shift+T |
-| Lớp mới / nhân bản / nhóm / bỏ nhóm / clipping mask | Ctrl+Shift+N / Ctrl+J / Ctrl+G / Ctrl+Shift+G / Ctrl+Alt+G |
-| Gộp xuống / gộp các lớp hiện / Stamp lớp đang chọn / Stamp Visible | Ctrl+E / Ctrl+Shift+E / Ctrl+Alt+E / Ctrl+Alt+Shift+E |
-| Sắp xếp lớp / chọn lớp trên, dưới | Ctrl+[ ] / Alt+[ ] |
-| Chọn hết / bỏ chọn / chọn lại / đảo / feather | Ctrl+A / Ctrl+D / Ctrl+Shift+D / Ctrl+Shift+I / Shift+F6 |
-| Select and Mask / tách nền nhanh | Ctrl+Alt+R / Ctrl+Alt+B |
-| Copy / copy gộp / dán / dán đúng chỗ | Ctrl+C / Ctrl+Shift+C / Ctrl+V / Ctrl+Shift+V |
-| Fill / tô màu chính / tô màu nền / Content-Aware Fill | Shift+F5 / Alt+Backspace / Ctrl+Backspace / Alt+Shift+F5 |
-| Levels / Curves / Hue-Sat / Color Balance / Black & White | Ctrl+L / Ctrl+M / Ctrl+U / Ctrl+B / Ctrl+Alt+Shift+B |
-| Camera Raw / Lens Correction / Liquify / lặp bộ lọc / Fade | Ctrl+Shift+A / Ctrl+Shift+R / Ctrl+Shift+X / Ctrl+Alt+F / Ctrl+Shift+F |
-| Image Size / Canvas Size | Ctrl+Alt+I / Ctrl+Alt+C |
-| Thước / lưới / đường dẫn / bắt dính | Ctrl+R / Ctrl+' / Ctrl+; / Ctrl+Shift+; |
-| Vừa màn hình / 100 % / ẩn đường vùng chọn | Ctrl+0 / Ctrl+1 / Ctrl+H |
-| So sánh với ảnh gốc (Quick Compare) | `\` |
-| Blend mode | Shift + = / −, hoặc Shift+Alt+chữ (M = Multiply, S = Screen, O = Overlay, N = Normal...) |
-| Opacity / Fill (của lớp, hoặc của cọ khi đang cầm cọ) | phím số 1…9, 0 (gõ nhanh 2 số: 45 %) / Shift + số |
-
-Phím tắt của Culling / Develop tạm tắt khi ở Edit để không đụng nhau; Ctrl+Alt+1 … 5 vẫn chuyển module.
-
-### Tìm lệnh và đổi phím tắt
-
-- **Ctrl+F**: gõ vài chữ (không cần dấu, ví dụ "xoay", "hue") rồi Enter để chạy lệnh ngay.
-- **Trợ giúp → Bảng phím tắt** (**Ctrl+Alt+Shift+K**): xem mọi lệnh và phím. Chọn một lệnh, bấm vào ô "Phím mới", nhấn tổ hợp phím rồi **Gán**. Phím đã dùng cho lệnh khác thì app hỏi trước khi chuyển. "Tất cả về mặc định" để khôi phục.
-
-### Chọn vùng
-
-- **Object Selection (W)**: kéo một khung quanh cầu thủ / quả bóng, phần mềm tự ôm sát vật.
-- **Quick Selection**: quét lên vật, vùng chọn lan theo màu và mép. Alt+quét để bớt.
-- **Chọn → Chọn chủ thể**: người trong ảnh (AI). **Color Range**: theo màu, bấm vào ảnh để lấy mẫu; có sẵn Reds, Highlights, Màu da... **Focus Area**: phần nét của ảnh.
-- **Select and Mask** (Ctrl+Alt+R): tinh chỉnh mép (Radius cho tóc, Smooth, Feather, Contrast, Shift Edge), xem trên nền đỏ / đen / trắng, khử viền màu nền, xuất ra vùng chọn / mask / lớp mới.
-- **Quick Mask (Q)**: vùng chưa chọn phủ đỏ; tô bằng cọ (trắng = thêm, đen = bớt), bấm Q lần nữa để về vùng chọn.
-- **Grow / Similar**, **Modify** (viền, làm tròn, mở rộng, thu hẹp), **Transform Selection**, lưu / nạp vùng chọn kèm trong thiết kế.
-- Đang có vùng chọn thì cọ, bộ lọc, lớp chỉnh màu chỉ tác dụng trong vùng đó.
-
-### Sửa ảnh (xoá vật, vá, chép)
-
-Đứng ở lớp nào cũng dùng được. Nếu đang chọn lớp ảnh chính, nét sửa tự nằm vào một lớp **"Sửa ảnh"** ngay phía trên, ở độ phân giải gốc: ẩn / xoá lớp đó là về như cũ.
-
-| Muốn | Dùng |
-|---|---|
-| Xoá mụn, đốm bụi, dây điện, chai nước trên sân | **Spot Healing (J)**: quét lên là xong |
-| Tự chọn chỗ lấy mẫu | **Healing Brush** (hoà màu theo xung quanh) hoặc **Clone Stamp (S)** (chép y nguyên): Alt+bấm lấy mẫu |
-| Vá một vùng | **Patch**: khoanh vùng hỏng rồi kéo sang chỗ đẹp |
-| Dời một vật sang chỗ khác | **Content-Aware Move**: khoanh vật rồi kéo; chỗ cũ tự lấp |
-| Xoá cả người / vật lớn | chọn vùng rồi **Sửa → Content-Aware Fill** (Alt+Shift+F5), mất khoảng 1–4 giây |
-| Khử mắt đỏ | **Red Eye**: kéo khung quanh mắt |
-| Làm sáng / tối một chỗ | **Dodge / Burn (O)** |
-
-Content-Aware Fill lấy chất liệu có sẵn trong ảnh để lấp (cỏ, lưới, trời, tường rất tốt). Nó không vẽ ra thứ chưa có trong ảnh như Generative Fill.
-
-**Hiệu năng:** khi phóng to, module Edit chỉ dựng phần ảnh đang thấy trên màn hình (+ một lề) như Photoshop, nên zoom 100 % / cuộn nhanh hơn khoảng 7 lần và ảnh nét đúng 100 %. Lớp vẽ trống (vừa tạo) không tốn thời gian dựng. Khi xem thu nhỏ, ảnh chính dùng bản thu nhỏ sẵn (mipmap). Xuất lại ảnh đã sửa được dời ra sau khi tab Edit hiện xong.
-
-### Panel Layers và Properties
-
-- **Layers**: biểu tượng mắt (ẩn / hiện), kéo thả để sắp xếp hoặc đưa vào nhóm, nhấp đúp tên để đổi tên. Có ô Blend mode (27 chế độ như Photoshop), Opacity, Fill, nút khoá lớp, nút khoá điểm trong suốt. **Ctrl+bấm / Shift+bấm** để chọn nhiều lớp rồi di chuyển, biến đổi, căn, đổi opacity, nhóm, gộp cùng lúc. **Alt+bấm mắt**: chỉ hiện lớp đó. Bấm ảnh mask nhỏ để vẽ lên mask (Ctrl+\ để đổi qua lại). **Ctrl+bấm ô ảnh nhỏ** của lớp (hoặc ô mask) để lấy vùng chọn theo pixel. Hàng nút dưới: fx, mask, nhóm, lớp mới, nhân bản, xoá.
-- **Chuột phải vào lớp** (bố cục như menu Layer của Photoshop): Dọn lớp (xoá lớp trống), Lớp / Nhóm mới, Nhân bản, Xoá, **Xuất nhanh lớp ra PNG** (vào thư mục `layers\` cạnh ảnh) / Xuất lớp thành PNG, JPG, Gộp xuống / Gộp lớp đang hiện / **Làm phẳng ảnh**, Khoá / Đổi tên / Ẩn, **Blending Options**, Layer Style, Nhóm từ lớp, Thu gọn / mở rộng mọi nhóm, Tạo Clipping Mask, Layer Mask, **Copy / Paste Layer Style**, Xoá Layer Style, Căn chữ (lớp chữ), Xoá nền nhanh, Tách người, Chỉnh màu nhanh, Transform, Sắp xếp, Rasterize lớp, **Rasterize Layer Style** (đổ hiệu ứng vào pixel), **Màu nhãn** (tô màu ô mắt để dễ tìm lớp).
-- **Layer Style** (nút fx hoặc nhấp đúp ô fx):
-  - **Blending Options**: Blend Mode, Opacity, Fill Opacity, kênh R / G / B, **Blend If (Xám)** cho "Lớp này" và "Lớp bên dưới". Kéo tam giác để ẩn phần tối / sáng; giữ Alt khi kéo để tách đôi tam giác cho chuyển mềm. Blend If trong file PSD được đọc và xuất lại đúng.
-  - Drop Shadow, Outer Glow, Stroke, Inner Shadow, Inner Glow, Satin, Color / Gradient / Pattern Overlay, Bevel & Emboss, xem trước trực tiếp.
-- **Properties**: vị trí / cỡ / góc xoay của lớp. Với lớp chữ: nội dung, font, cỡ, màu, đậm / nghiêng, căn lề, giãn chữ, khoảng cách dòng. Với lớp hình: màu tô, viền, bo góc. Với lớp ảnh chính: "Phủ kín canvas", "Vừa canvas", "Về cỡ gốc".
-- **History**: bấm một bước để quay lại (tối đa 50 bước, ít hơn khi ảnh rất nặng để đỡ tốn RAM). Nút **máy ảnh** (Snapshot) giữ một mốc; ô tròn bên trái mỗi bước là nguồn cho History Brush.
-
-### Lớp chỉnh màu và lớp tô
-
-- Bấm nút **nửa tròn** ở hàng nút dưới panel Layers, hoặc **Lớp → Lớp chỉnh màu mới**: Brightness/Contrast, Levels, Curves, Exposure, Light, Vibrance, Hue/Saturation, Color Balance, Black & White, Photo Filter, Channel Mixer, Color Lookup (file `.cube`), Invert, Posterize, Threshold, Gradient Map, Selective Color, Clarity and Dehaze.
-- Lớp này đổi màu **mọi lớp bên dưới**. Kéo các thanh ở **Properties**; bấm **Chỉ lớp dưới** để chỉ tác dụng lên một lớp. Đang có vùng chọn thì vùng đó thành mask. Tô đen lên mask để chừa chỗ không muốn đổi.
-- Chỉnh màu (Ctrl+L, Ctrl+M, Ctrl+U...) khi đang chọn **ảnh chính** cũng tự tạo lớp chỉnh màu, nên không phá ảnh.
-- **Lớp tô**: màu đặc, Gradient, Hoạ tiết (có sẵn, hoặc tự tạo bằng **Sửa → Define Pattern**).
-
-### Menu Ảnh / Bộ lọc
-
-- **Adjustments** áp thẳng lên lớp pixel đang chọn, hoặc mask nếu đang vẽ mask. Có vùng chọn thì chỉ áp trong vùng chọn. **Auto Tone / Auto Contrast / Auto Color** làm bằng một phím.
-- **Bộ lọc**:
-  - **Blur**: Gaussian, Box, Lens, Motion, Radial, Surface, Average; Iris Blur, Tilt-Shift.
-  - **Sharpen**: Smart Sharpen, Unsharp Mask... **Noise**: Add Noise, Reduce Noise, Dust & Scratches, Median, Despeckle.
-  - **Distort**: Pinch, Spherize, Twirl, Wave, ZigZag, Ripple, Shear, Polar Coordinates.
-  - **Pixelate**, **Render** (Clouds, Lens Flare, Lighting Effects), **Stylize** (Oil Paint, Emboss, Find Edges, Wind...), **Other** (High Pass, Maximum, Minimum, Offset).
-  - **Filter Gallery** (Cutout, Pencil Sketch, Film Grain...), **Camera Raw Filter** (các thanh như Develop cho riêng một lớp), **Lens Correction**.
-  - **Liquify** (Ctrl+Shift+X): đẩy, xoáy, co, phồng, khoá vùng.
-  - **Fade** (Ctrl+Shift+F): giảm bớt bộ lọc vừa áp. **Ctrl+Alt+F**: lặp lại bộ lọc gần nhất.
-- **Image Size**, Trim (cắt viền trong suốt / viền một màu), Reveal All, xoay canvas góc bất kỳ.
-- **Canvas Size**, xoay / lật canvas, crop theo vùng chọn, đưa canvas về đúng cỡ ảnh, màu nền khi xuất (chỗ trong suốt).
-- Màu của lớp ảnh chính chỉnh ở **Develop**. Áp bộ lọc lên ảnh chính thì app hỏi rồi tự tạo một bản pixel độ phân giải gốc (hoặc tự làm bằng **Lớp → Rasterize**). Lớp ảnh gốc được ẩn đi nhưng vẫn còn đó.
-
-### Xuất
-
-- **Xuất JPG ngay** (Ctrl+Alt+Shift+W), hoặc xuất như bình thường ở Culling: thiết kế được ghép tự động.
-- **Xuất PSD nhiều lớp**: mở lại được bằng Photoshop. Lớp chỉnh màu xuất thành adjustment layer thật (trừ Light, Clarity and Dehaze, Color Lookup: Photoshop không có dạng tương đương). Chữ, hình và hiệu ứng được chuyển thành pixel; nhóm, mask, blend mode, opacity giữ nguyên. Ảnh chính ở độ phân giải gốc.
-- **Xuất PNG**: giữ nền trong suốt.
-
-## Auto crop và lọc ảnh
-
-- **Auto crop**: tìm chủ thể (khuôn mặt, người, vùng nổi bật) rồi cắt bớt phần thừa theo tỉ lệ đã chọn.
-  - Người được nhận bằng mô hình YOLOX-Nano (`autoedit/models/yolox_nano.onnx`). Nếu thiếu file này, phần mềm tự dùng HOG cũ.
-  - Mặt chính được đặt gần đường 1/3 trên.
-  - Ảnh luôn giữ tối thiểu 60% diện tích (chỉnh được).
+## Lọc ảnh
 
 ### Panel Lọc hỗ trợ (Assisted Culling) ở cột trái
 
@@ -954,7 +667,7 @@ Mọi lựa chọn lọc đều nằm trong panel **Lọc hỗ trợ** ở cột
    - **Cháy sáng quá**: loại ảnh cháy sáng quá X% diện tích (và ảnh quá tối).
 
    **AI khuôn mặt** (chạy trên máy, không cần mạng, khoảng 0,1–0,3 giây/ảnh):
-   - Dò mặt bằng mô hình **YuNet** thay cho bộ dò cũ: bắt được mặt nghiêng, mặt nhỏ, ít nhận nhầm. Tiêu chí "Không có mặt người", "Mặt mờ" và auto crop đều chính xác hơn.
+   - Dò mặt bằng mô hình **YuNet** thay cho bộ dò cũ: bắt được mặt nghiêng, mặt nhỏ, ít nhận nhầm. Tiêu chí "Không có mặt người", "Mặt mờ" đều chính xác hơn.
    - **Chọn ảnh tốt nhất trong nhóm ảnh lặp / loạt chụp**: **độ nét luôn được ưu tiên trước**. Chỉ khi các tấm nét ngang nhau (≥ 85% tấm nét nhất) thì AI mới so độ mở mắt: tấm **chớp mắt** (độ mở thấp hẳn so với tấm mở nhất nhóm) bị xếp sau, lý do loại ghi thêm "mắt nhắm so với ảnh khác cùng nhóm". Tấm nhắm mắt mà nét vẫn được giữ hơn tấm mở mắt mà mờ. Mặt **cười** được cộng điểm nhẹ. Tắt "Xét mắt nhắm" thì chỉ xét nét.
    - Cửa sổ xem ảnh lớn (Space) hiện "Mắt (AI)" (kèm "đang biểu cảm" nếu có) và "Cười (AI)" của ảnh.
    - Thư mục đã phân tích bằng bản cũ được phân tích lại một lần khi bấm Chạy lọc.
@@ -1033,12 +746,12 @@ Mở bằng **Ctrl+,**, nút **Cài đặt** ở cột trái hoặc menu Edit. R
 
 | Thẻ | Có gì |
 |---|---|
-| **Chung** | Mở lại thư mục lần trước hay không, màn hình chào, hỏi khi thoát; tự mở Ingest khi cắm thẻ; chụp RAW + JPG thì hiện file nào; **âm báo** khi nhập, tether, xuất, chỉnh AI xong (tiếng bíp, âm Windows hoặc file .wav); hiện lại mọi lời nhắc |
+| **Chung** | Mở lại thư mục lần trước hay không, màn hình chào, hỏi khi thoát; tự mở Ingest khi cắm thẻ; chụp RAW + JPG thì hiện file nào; phân tích AI ngay khi mở thư mục hay chờ tới lúc cần; **âm báo** khi nhập, tether, xuất, chỉnh AI xong (tiếng bíp, âm Windows hoặc file .wav); hiện lại mọi lời nhắc |
 | **Preset** | Preset tự áp cho ảnh mới, và **preset riêng cho từng máy ảnh**; mở thư mục chứa preset |
-| **Tự động** | Mức của Auto màu (theo độ sáng, khử ám màu, căn mặt, khớp dải màu, màu da), Auto crop (tỉ lệ, giữ ít nhất bao nhiêu diện tích), logo (file, vị trí, cỡ) |
+| **Tự động** | Mức của Auto màu (theo độ sáng, khử ám màu, căn mặt, khớp dải màu, màu da), logo (file, vị trí, cỡ) |
 | **Mở app ngoài** | Ứng dụng mở bằng Ctrl+Alt+E, định dạng gửi đi (JPEG, TIFF, PNG 8 / 16 bit, file gốc), không gian màu, ppi, tên file, xếp chung stack |
 | **File** | Thư mục xuất mặc định; quy tắc tên file (thay ký tự cấm, thay khoảng trắng, **bỏ dấu tiếng Việt**) dùng chung cho xuất, đổi tên và Ingest |
-| **Giao diện** | Cỡ chữ và nút (80–150 %); màu nền quanh ảnh, nền toàn màn hình; màu và mức che của Lights Out; dấu, sao, thông tin trên dải phim; cách phóng to khi nhấp; thẻ mô tả khi rê chuột |
+| **Giao diện** | Cỡ chữ và nút (80–150 %); các dòng thanh kéo Thoáng / Gọn; màu nền quanh ảnh, nền toàn màn hình; màu và mức che của Lights Out; dấu, sao, thông tin trên dải phim; cách phóng to khi nhấp; thẻ mô tả khi rê chuột |
 | **Hiệu năng** | GPU tự động / bật / tắt, tên card đang thấy, GPU cho Smart Denoise, GPU cho dò mặt (kèm kết quả đo), **Thông tin hệ thống** (chép được, dùng khi báo lỗi); **giới hạn RAM cho app**, số tiến trình chạy cùng lúc; **thư mục cache và dung lượng tối đa**, nút xoá cache; số ảnh nhỏ giữ trong bộ nhớ; số R G B dưới con trỏ; xem thử khi rê chuột |
 | **Màn hình** | Mở app và cửa sổ xem ảnh lớn ở màn hình nào, có toàn màn hình không |
 | **Mạng** | Proxy (theo Windows, không dùng, tự nhập); FTP chờ bao lâu, thử lại mấy lần; mở cài đặt máy chủ gửi và nhận |
@@ -1051,11 +764,11 @@ Mở bằng **Ctrl+,**, nút **Cài đặt** ở cột trái hoặc menu Edit. R
 ## Chạy không cần giao diện (dòng lệnh)
 
 ```
-python -m autoedit.app -i "D:\Anh_goc" -o "D:\Anh_xuat" --auto-crop --cull --watch
+python -m autoedit.app -i "D:\Anh_goc" -o "D:\Anh_xuat" --cull --watch
 ```
 Thêm `--preset "Tên preset"` để dùng preset màu, hoặc `-r <ảnh>` để lấy một ảnh làm mẫu. Nếu đã hiệu chỉnh máy trong giao diện, bản dòng lệnh cũng tự bù màu theo máy (đọc từ `presets/cameras.json`).
 Lọc thêm khi dùng dòng lệnh: `--loc-lap` (gộp ảnh lặp, giữ ảnh tốt nhất), `--loai-khong-mat` (loại ảnh không có mặt), `--mat-net 40` (loại ảnh mặt nét dưới 40), `--chu-the-net 30` (ngưỡng chủ thể mờ; `0` = tắt). Ở chế độ `--watch`, ảnh lặp chỉ được gộp trong cùng một đợt ảnh mới vào.
-`--watch` để chạy liên tục, `--auto-crop` để tự crop, `--cull` để bỏ qua ảnh mờ hoặc cháy sáng. File `Chay_Lien_Tuc.bat` dùng lệnh này.
+`--watch` để chạy liên tục, `--cull` để bỏ qua ảnh mờ hoặc cháy sáng. File `Chay_Lien_Tuc.bat` dùng lệnh này.
 
 ## Cấu trúc mã nguồn (cho người bảo trì)
 
@@ -1063,11 +776,11 @@ Chi tiết kiến trúc, luồng dữ liệu, cách chạy thử và quy ước 
 
 | Thư mục | Nội dung |
 |---|---|
-| `autoedit/engine/` | xử lý ảnh thuần, không Qt: đọc / ghi JPG, Develop, chỉnh cục bộ, khử nhiễu, màu theo máy, auto crop |
+| `autoedit/engine/` | xử lý ảnh thuần, không Qt: đọc / ghi JPG, Develop, chỉnh cục bộ, khử nhiễu, màu theo máy, mask chủ thể |
 | `autoedit/ai/` | mô hình AI (OpenCV DNN): tìm người, tách người U²-Net, khuôn mặt + mắt |
 | `autoedit/library/` | catalog ảnh, lọc ảnh (culling), phân tích / xuất ảnh, FTP |
-| `autoedit/design/` | đọc / ghi PSD, mô hình nhiều lớp + dựng ảnh của module Edit |
-| `autoedit/ui/` | giao diện: `mainwindow.py` (cửa sổ chính), `common/`, `culling/`, `develop/`, `edit/` |
+| `autoedit/design/` | đọc / ghi PSD, mô hình nhiều lớp + dựng ảnh có thiết kế khi xuất |
+| `autoedit/ui/` | giao diện: `mainwindow.py` (cửa sổ chính), `common/`, `culling/`, `develop/`, `retouch/`, `export/`, `learn/`; `tabs.py` cho biết bản này có tab nào (`edit/` đang tạm gỡ) |
 | `autoedit/paths.py` | mọi đường dẫn cố định (config.json, mô hình, assets) |
 | `autoedit/app.py` | chạy dòng lệnh không giao diện |
 | `run_gui.py`, `CES_Studio.spec`, `Dong_Goi_EXE.bat`, `tools/installer/CES_Studio.nsi` | khởi chạy giao diện, đóng gói exe, file cài đặt Setup.exe (NSIS) |
@@ -1091,7 +804,7 @@ Mở bằng tên **Export** ở thanh trên, **Ctrl+Alt+5**, hoặc **Ctrl+Alt+S
 | **File Settings** | **JPEG** (chất lượng, giới hạn dung lượng, giữ đủ màu 4:4:4 hoặc 4:2:0, progressive) · **WebP** · **AVIF** · **PNG** và **TIFF** 8 / 16 bit. **Color Space**: như ảnh gốc / sRGB / Adobe RGB (1998) / Display P3, có nhúng hồ sơ màu |
 | **Image Sizing** | Cạnh dài / cạnh ngắn / rộng & cao / megapixel / phần trăm. Nút **Cỡ hay dùng**: Facebook, Instagram, Story, Zalo, Full HD, 4K, in 10 × 15, in A4. **Không phóng to**. **Resolution** (ppi), kèm cỡ in tính ra cm |
 | **Output Sharpening** | Làm nét cho Màn hình / Giấy mờ / Giấy bóng, mức Nhẹ / Vừa / Mạnh |
-| **Nội dung ảnh** | Chọn áp phần nào vào ảnh xuất: chỉnh màu + retouch + khử nhiễu + khử nháy đèn · crop · khung và lớp thiết kế của tab Edit. Bỏ hết để xuất ảnh như gốc |
+| **Nội dung ảnh** | Chọn áp phần nào vào ảnh xuất: chỉnh màu + retouch + khử nhiễu + khử nháy đèn · crop · khung và lớp thiết kế (ảnh đã làm ở tab Edit của bản trước). Bỏ hết để xuất ảnh như gốc |
 | **Retouch** | Retouch da mặt cả loạt khi xuất, xem mục *Retouch khi xuất* |
 | **Watermarking** | Logo CES (theo Cài đặt) · watermark có sẵn · watermark của bạn · **Sửa...** mở Watermark Editor. Bỏ tích = không gắn gì |
 | **Metadata** | Tất cả EXIF / chỉ bản quyền / không. Bỏ tên người, vị trí GPS, caption và từ khoá. Điền **Tác giả**, **Bản quyền** cho cả loạt |
@@ -1196,7 +909,7 @@ Bản nhẹ để cắm vào máy nào cũng dùng được ngay, không cài v�
 3. Thoát app rồi mới rút USB.
 
 - **Có**: Culling, Develop, Export, FTP, ảnh RAW, Smart Denoise, Smart Deflicker, preset. **Không có**: Retouch.
-- Ảnh đã làm ở bản đầy đủ mở ra vẫn giữ sao, cờ và chỉnh màu. Ảnh có thiết kế từ tab Edit vẫn xuất đúng.
+- Ảnh đã làm ở bản đầy đủ mở ra vẫn giữ sao, cờ và chỉnh màu. Ảnh đã có thiết kế làm ở tab Edit của bản trước vẫn xuất đúng.
 - Cài đặt, preset và file tạm nằm trong thư mục của app trên USB. Mật khẩu FTP không được ghi lại, trừ khi bạn tích **Nhớ mật khẩu trong USB**.
 - **Cập nhật**: giải nén bản mới đè lên thư mục cũ, cài đặt và preset được giữ.
 - USB chậm thì lần mở đầu lâu hơn bản cài trên máy.
@@ -1227,7 +940,7 @@ Bản nhẹ để cắm vào máy nào cũng dùng được ngay, không cài v�
 
 ## Độ mượt giao diện
 
-- **Cuộn mượt** ở mọi nơi: lưới Culling, filmstrip, các panel Develop / Edit, tab Export.
+- **Cuộn mượt** ở mọi nơi: lưới Culling, filmstrip, các panel Develop, tab Export.
   - Mỗi nấc lăn trượt êm khoảng 0,2 s: lưới khoảng 0,8 hàng ảnh, panel 100 px.
   - Lăn nhanh liên tục thì tự tăng tốc tới 3 lần.
   - Touchpad cuộn thẳng theo tay.
@@ -1238,39 +951,19 @@ Bản nhẹ để cắm vào máy nào cũng dùng được ngay, không cài v�
 - **Tự lưu catalog không còn làm khựng app:**
   - Trước đây mỗi 3 giây app ghi lại toàn bộ catalog, khoảng 150 ms với 300 ảnh và 0,5 s với 1000 ảnh. Lúc đó lăn chuột bị khựng nhẹ.
   - Giờ phần trạng thái (sao, cờ, chỉnh màu...) ghi trong khoảng 3 ms. Phần phân tích ảnh (lớn) tách ra file `analysis.json`, chỉ ghi khi có ảnh vừa phân tích xong, ở luồng nền.
-- **Tab Edit**:
-  - Thời gian giao diện phản hồi, đo trên máy thử với 21 lớp (trước → sau): rê chuột trên ảnh 12,5 → 0,5 ms, đổi công cụ 16 → 8 ms, chọn lớp khác 15 → 10 ms. Lần khựng khoảng 0,3 giây khi ảnh gốc vừa nạp xong đã được chuyển sang luồng nền.
-  - Phần ghép lớp chạy bằng Rust. Thời gian dựng mỗi khung hình trên một máy ảo chậm (trước → sau): kéo lớp 415 → 29 ms, tô cọ 932 → 14 ms, dựng cả thiết kế 431 → 75 ms, kéo thanh của lớp chỉnh màu 425 → 73 ms; khi phóng 100 %: kéo lớp 1755 → 273 ms. Máy thường nhanh hơn máy ảo này nhiều lần.
-  - Phần nằm dưới lớp đang chọn chỉ dựng một lần rồi dùng lại. Đo trên máy thử với 3 lớp chỉnh màu, thời gian dựng mỗi khung hình: kéo lớp từ khoảng 100 ms còn 4 ms, vẽ cọ từ khoảng 100 ms còn 12 ms, kéo thanh trượt của lớp chỉnh màu trên cùng từ khoảng 115 ms còn 45 ms.
-  - Thiết kế tự lưu ở luồng nền, không ghi file giữa lúc bạn đang vẽ nên không còn khựng khoảng 0,25 giây như trước.
-  - Làm mờ bán kính lớn nhanh hơn nhiều: bước tính Gaussian Blur 90 px trên ảnh xem trước giảm từ 0,8 giây còn khoảng 0,01 giây (đo trên máy thử).
 
 ## Giới hạn cần biết
 
 - Nhận ảnh **JPG** và **RAW**. RAW mới thử bằng file DNG tự tạo, chưa thử với file từ máy ảnh thật; gặp file không mở được thì gửi lại tên máy và đuôi file.
-- Mặt bị che nhiều, quá nhỏ (dưới ~10 px ở ảnh phân tích) hoặc quay hẳn ra sau có thể không nhận ra. Khi đó auto crop dựa vào vùng nổi bật và crop nhẹ tay hơn.
+- Mặt bị che nhiều, quá nhỏ (dưới ~10 px ở ảnh phân tích) hoặc quay hẳn ra sau có thể không nhận ra. Khi đó mask **Chủ thể** dựa vào vùng nổi bật của ảnh.
 - Thang nét đo trên chi tiết cạnh: ảnh ISO rất cao (nhiễu hạt nhiều) có thể được chấm nét hơn thực tế; ảnh chủ thể mềm có chủ ý (soft focus, khói, sương) có thể bị chấm mờ. Nên xem cột đỏ trên biểu đồ trước khi chạy lọc.
 - **Mắt nhắm**: AI so rất tốt giữa các tấm trong cùng nhóm ảnh lặp. Còn chấm từng ảnh riêng lẻ thì chưa chắc (mắt người châu Á khi cười / nhìn xuống có độ mở thấp tự nhiên), nên tiêu chí loại theo ngưỡng mặc định tắt. Mặt cúi đầu hoặc quay ngang không được chấm mắt.
 - Vùng đã cháy trắng thì không khôi phục được chi tiết.
 - Tab Develop không có profile ống kính tự động: méo hình và tối góc còn lại cần chỉnh tay ở Lens Corrections → Manual.
 - **Upright**, **Chủ thể** và **Bầu trời** dùng thuật toán tự động. Ảnh ít đường thẳng rõ, hoặc trời và tường cùng màu, có thể cho kết quả chưa đúng: khi đó dùng Guided, hoặc Thêm/Trừ bằng Brush.
 - Chưa có Virtual Copy (bản sao ảo). Muốn giữ nhiều phiên bản, dùng Snapshots.
-- Module Edit đọc PSD rất sát Photoshop: lớp pixel, chữ, smart object, hình, màu đặc, nhóm, mask, clipping, blend mode, và các hiệu ứng thường gặp. Các phần sau còn hạn chế:
-  - **Adjustment layer** trong PSD đã có tác dụng và sửa được, trừ **Color Lookup** dùng profile `.look` riêng của Adobe (nhập file `.cube` thì được).
-  - **Bevel & Emboss, Satin, Outer / Inner Glow** vẽ gần đúng, không trùng từng pixel với Photoshop.
-  - **Smart object** được nhập thành lớp ảnh thường, không sửa được file gốc bên trong.
-  - Ảnh **32-bit** được quy đổi gần đúng.
-  - Cần giống y hệt Photoshop thì chọn "Gộp cả file thành 1 lớp".
-- Chữ từ PSD hiển thị đúng pixel của Photoshop. Khi sửa nội dung, chữ được dựng lại bằng font có trên máy: nếu máy biên tập không có font của ban thiết kế, phần mềm dùng font gần giống, nên cài cùng bộ font. Sửa chữ PSD cũng làm mất hiệu ứng "warp" (chữ uốn cong) nếu có.
-- Module Edit **không có** các phần sau của Photoshop: AI tạo sinh (Generative Fill, Neural Filters, Sky Replacement), cloud / Bridge / Actions, 3D, video / Timeline, làm việc trên không gian CMYK, smart filter, puppet warp, content-aware scale, layer comps, xoay khung nhìn.
-- Lớp cọ / sửa ảnh có độ phân giải tối đa 6144 px cạnh dài, lớp vẽ khác 4096 px. Ảnh lớn hơn thì nét sửa mềm hơn ảnh gốc một chút.
-- Content-Aware Fill / Spot Healing trên vùng rất lớn hoặc chỗ có vật thể phức tạp (chữ, mặt người) có thể ra kết quả lạ: thử lại từng phần nhỏ, hoặc dùng Clone Stamp.
-- "Tách người" dùng mô hình U²-Net (chạy trên máy, không cần mạng) kết hợp nhận diện từng người. Người và quần áo tách tốt. Tóc bay rối, chỗ hai người chồng lên nhau, hoặc vật cầm tay (bóng, cờ) có thể cần sửa bằng cọ trong module hoặc Brush trên mask. Mỗi ảnh tốn thêm khoảng 2–5 giây khi phân tích / khi xuất với "Tự tách lại".
-- Chỉ tách được **người**. Đồ vật hoặc con vật thì chọn bằng công cụ chọn rồi Ctrl+J.
-- Không có "Prompt to edit" kiểu AI tạo sinh (vẽ thêm / xoá vật thể) vì cần mô hình rất nặng.
 - **Smart Denoise** cho ảnh ISO cao dùng mô hình AI nhỏ, chạy trên máy, không cần mạng. Tăng tốc bằng card đồ hoạ (DirectML) chưa thử được trên card thật trong lúc phát triển: app tự so với CPU, sai khác hoặc chậm hơn thì dùng CPU.
 - **GPU (OpenCL)**: chưa thử được trên card đồ hoạ thật trong lúc phát triển. App tự đo và tự bật nếu GPU nhanh hơn. Nếu driver làm app tắt đột ngột lúc đo, lần sau app giữ CPU và không đo lại. Gặp lỗi hiển thị thì tắt trong ⚙ Cài đặt.
 - **Dò mặt bằng GPU** cũng chưa thử được trên card thật. Nó chạy ở tiến trình riêng nên driver lỗi không làm tắt app: app ghi vào nhật ký, chuyển về CPU và làm tiếp.
 - **Ảnh trùng theo giờ chụp** cần EXIF có phần lẻ giây (SubSecTime) để phân biệt ảnh trong cùng 1 giây. Ảnh đã qua Google Photos / Zalo / Facebook thường mất phần này, khi đó ảnh cùng giây vẫn được so nội dung.
 - **Photo Merge**: panorama cần các ảnh chồng nhau khoảng 20–40 %. Ảnh quá ít chi tiết (trời trơn, tường trắng) có thể không ghép được; app báo lý do.
-- Blend If mới hỗ trợ kênh Xám (chưa có Blend If riêng cho từng kênh R, G, B).

@@ -1,6 +1,6 @@
 # CES Studio
 
-Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao trong một cửa sổ: nhận ảnh từ thẻ nhớ, máy ảnh hoặc máy chủ FTP, lọc ảnh, chỉnh màu, khử nhiễu, ghép thiết kế, retouch, xuất và gửi FTP. Đọc ảnh **JPG và RAW**. Làm cho Ban điều hành Thể thao Nhân văn CES, dùng cá nhân.
+Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao trong một cửa sổ: nhận ảnh từ thẻ nhớ, máy ảnh hoặc máy chủ FTP, lọc ảnh, chỉnh màu, khử nhiễu, retouch, xuất và gửi FTP. Đọc ảnh **JPG và RAW**. Làm cho Ban điều hành Thể thao Nhân văn CES, dùng cá nhân.
 
 [**Tải bản mới nhất**](https://github.com/SonminhVN/ces-studio/releases/latest) · [Nhật ký thay đổi](CHANGELOG.md) · [Sách hướng dẫn](HUONG_DAN.md)
 
@@ -10,7 +10,7 @@ Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao tron
 |---|---|---|
 | File | `CES_Studio_Setup_<phiên bản>.exe` | `CES_Studio_Lite_<phiên bản>_Portable.zip` |
 | Cách dùng | Nhấp đúp để cài, không cần quyền Admin | Giải nén vào USB hoặc ổ bất kỳ rồi chạy `CES Studio Lite.exe` |
-| Tab | Culling, Develop, Edit, Retouch, Export | Culling, Develop, Export |
+| Tab | Culling, Develop, Retouch, Export | Culling, Develop, Export |
 | Nơi lưu cài đặt | Thư mục cài trên máy | Cạnh file chạy, đi theo USB |
 
 Cần Windows 10 hoặc 11, 64 bit, RAM từ 4 GB (nên có 8 GB trở lên). File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**. Cài đè bản mới lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
@@ -26,8 +26,8 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 - **Nhận ảnh từ máy chủ FTP** lúc đang chụp: chọn thư mục trên máy chủ, ảnh mới tự tải về và hiện trong lưới. Không cần phần mềm FTP riêng.
 - **Live Ingest** theo dõi thư mục nhận ảnh lúc đang chụp. Nhiều máy ảnh thì gộp theo giờ chụp hoặc mỗi máy một tab. Ảnh mới tự nhận preset hoặc AI Auto Tone, ảnh đang xem không bị nhảy.
 - **Đánh dấu** bằng phím: Tag, Loại, 0–5 sao, nhãn màu, tự sang ảnh kế. Lọc lưới theo mọi dấu đó.
-- **AI lọc ảnh**: đo nét của chủ thể và khuôn mặt, nhận mắt nhắm, cháy sáng, ảnh trùng trong một loạt bấm máy, rồi xếp ảnh trùng thành stack với tấm tốt nhất nằm trên. Chỉ lọc theo tiêu chí bạn tích.
-- **Ba chế độ**: Thủ công, Auto 1 phần, Full Auto. Crop gợi ý hiện khung vàng, ảnh nào không ưng thì bỏ.
+- **AI lọc ảnh**, chạy khi bạn cần nên mở thư mục không phải chờ: đo nét của chủ thể và khuôn mặt, nhận mắt nhắm, cháy sáng, ảnh trùng trong một loạt bấm máy, rồi xếp ảnh trùng thành stack với tấm tốt nhất nằm trên. Chỉ lọc theo tiêu chí bạn tích.
+- **Ba chế độ**: Thủ công, Auto 1 phần, Full Auto.
 - **Quick Develop**: preset, AI Auto Tone, Auto của Color Mixer, Smart Denoise, Smart Deflicker cho cả loạt đang chọn.
 - **Caption** chuẩn IPTC / XMP ghi vào file JPG hoặc ra `.xmp` cạnh ảnh RAW.
 - **Quản lý file**: đổi tên hàng loạt có hoàn tác, chép hoặc chuyển thư mục, in, trình chiếu toàn màn hình, mở bằng app khác.
@@ -38,21 +38,14 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 - Đủ các panel quen thuộc: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration. Histogram và vectorscope xem song song.
 - **AI Auto Tone** nhận ra loại cảnh, đo sáng toàn khung rồi khuôn mặt, và học dần theo cách bạn chỉnh.
 - **Smart Denoise**: một nút khử nhiễu ảnh ISO cao rồi phục hồi nét, có hai thanh để chỉnh mạnh nhẹ.
-- **Smart Deflicker**: dò và khử sọc, lệch màu do đèn LED nháy.
-- **Mask**: cọ, chuyển sắc, chủ thể, bầu trời, dải màu, dải sáng. Heal, Clone, Red Eye, Crop có gợi ý.
+- **Smart Deflicker**: dò và khử sọc, lệch màu do đèn LED nháy, rồi cân sáng đều trong từng ảnh (sân một góc sáng, một góc tối).
+- **Đồng bộ màu**: đưa màu và độ sáng của cả loạt về giống ảnh đang xem, kể cả ảnh chụp ở góc khác.
+- **Masking**: AI tự chọn **chủ thể** hoặc **nền** để chỉnh màu và ánh sáng riêng từng phần, chép được sang cả loạt. Thêm cọ, chuyển sắc, bầu trời, dải màu, dải sáng. Heal, Clone, Red Eye, Crop.
 - **Copy / Paste / Sync / Quick Sync** với cửa sổ chọn mục cần chép. Match Total Exposures đưa cả loạt về cùng độ sáng.
 - **Chụp nối máy**: ảnh vừa chụp hiện ngay trong Develop, tự áp preset hoặc giống ảnh chụp trước. Cần phần mềm của hãng máy ảnh hoặc máy ảnh gửi qua FTP; app không bấm máy và không có live view.
 - **Quick Collection** và bộ sưu tập để gom ảnh mà không đụng cờ, sao.
 - **Preset**: đọc preset Lightroom (`.xmp`, `.lrtemplate`, `.dng`, `.zip`) kể cả bảng màu trong Profile; kèm 24 preset thể thao giấy phép mở.
 - **Đồng nhất màu nhiều máy ảnh**: đo ảnh mẫu, bù màu riêng cho từng đời máy.
-
-### Edit: ghép thiết kế
-
-- Mở **PSD** giữ nguyên lớp, chữ, mask, hiệu ứng; đưa ảnh vào khung thi đấu, bảng tên; áp một thiết kế cho cả loạt; xuất lại PSD.
-- Lớp chỉnh màu, 27 kiểu hoà trộn, mask, Blend If, hơn 50 bộ lọc, Camera Raw Filter, Liquify.
-- Sửa ảnh: Spot Healing, Patch, Content-Aware Fill / Move, Clone, Dodge, Burn.
-- **Tách người** bằng AI để người đè lên chữ.
-- Gần 350 lệnh, phím tắt như Photoshop và đổi được. Ghép lớp chạy bằng Rust.
 
 ### Retouch
 
@@ -80,7 +73,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 
 | Phím | Việc |
 |---|---|
-| G / D, Ctrl+Alt+1 … 5 | Đổi tab |
+| G / D, Ctrl+Alt+1 … 4 | Đổi tab |
 | Space | Xem ảnh lớn |
 | T, X, 0–5 | Tag, Loại, chấm sao |
 | Ctrl+G | Ingest từ thẻ nhớ, thư mục, máy chủ FTP |
@@ -91,6 +84,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 | Ctrl+U | AI Auto Tone |
 | Ctrl+Shift+C / V | Copy / Paste thiết lập |
 | Ctrl+Alt+S | Quick Sync |
+| Ctrl+Alt+M | Đồng bộ màu theo ảnh đang xem |
 | Ctrl+T | Chụp nối máy (Develop) |
 | Ctrl+Shift+E | Xuất ngay theo thiết lập lần trước |
 | Ctrl+, | Cài đặt |
@@ -102,12 +96,13 @@ Gặp lỗi hoặc có góp ý, mở một mục mới ở [Issues](https://gith
 
 ## Riêng tư
 
-Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi hoặc nhận FTP, hoặc tải preset ở mục Get more. Mật khẩu FTP và khoá API lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
+Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi hoặc nhận FTP, hoặc tải preset ở mục Get more. Mật khẩu FTP lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
 
 ## Phiên bản
 
 | Bản | Điểm chính |
 |---|---|
+| **1.4.0** | Masking chủ thể / nền, cân sáng đều, đồng bộ màu cả loạt, cột thanh kéo rộng, mở thư mục nhẹ hơn hẳn |
 | **1.3.3** | Hết lỗi tràn bộ nhớ khi xuất nhiều ảnh, chạy được trên máy 4 GB RAM, chọn giới hạn RAM và nơi đặt cache |
 | **1.3.2** | Ingest lấy ảnh thẳng từ máy chủ FTP, chọn thư mục trên cây |
 | **1.3.1** | AI Auto Tone nhanh gần 3 lần, phân tích nhanh hơn, dò mặt chạy được bằng GPU |
@@ -162,7 +157,7 @@ Cấu trúc mã nguồn: [KIEN_TRUC.md](KIEN_TRUC.md).
 
 Đóng gói trên máy của bạn thì nhấp đúp `Dong_Goi_EXE.bat`.
 
-`config.json` trong kho này là bản mẫu. App ghi mật khẩu FTP và khoá API vào `config.json` trên máy bạn, nên đừng đẩy bản đang dùng lên đây.
+`config.json` trong kho này là bản mẫu. App ghi mật khẩu FTP vào `config.json` trên máy bạn, nên đừng đẩy bản đang dùng lên đây.
 
 ## Giấy phép thành phần
 

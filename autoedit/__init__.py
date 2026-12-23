@@ -1,14 +1,14 @@
 """CES Studio — phần mềm lọc / chỉnh / ghép ảnh sự kiện (thể thao) cho Ban điều hành Thể thao Nhân văn CES.
 
 Các gói con:
-    engine/   xử lý ảnh thuần (không Qt): đọc JPG, Develop, khử nhiễu, màu theo máy, auto crop
+    engine/   xử lý ảnh thuần (không Qt): đọc JPG, Develop, khử nhiễu, màu theo máy, mask chủ thể
     ai/       mô hình AI chạy bằng OpenCV DNN: người (YOLOX), tách người (U²-Net), khuôn mặt (YuNet + MediaPipe)
     library/  thư viện ảnh: catalog, lọc ảnh (culling), luồng xử lý / xuất, FTP
     design/   file thiết kế: đọc / ghi PSD, mô hình lớp + dựng ảnh (module Edit)
-    ui/       giao diện PySide6 (cửa sổ chính + 5 tab Culling / Develop / Edit / Retouch / Export)
+    ui/       giao diện PySide6 (cửa sổ chính + các tab Culling / Develop / Retouch / Export)
     app.py    chạy dòng lệnh (không giao diện)
     paths.py  mọi đường dẫn cố định (config, mô hình, assets)
-    portable.py  bản Lite chạy từ USB: bỏ tab Edit / Retouch, file tạm và cài đặt nằm cạnh app
+    portable.py  bản Lite chạy từ USB: không có tab Retouch, file tạm và cài đặt nằm cạnh app
 """
 import os as _os
 

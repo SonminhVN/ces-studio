@@ -270,10 +270,15 @@ def _ensure_visible(w):
     return None
 
 
-class HelpWindow(QDialog):
-    """Sách hướng dẫn trong app (HUONG_DAN.md), có ô tìm và mở thẳng tới một đề mục."""
+def _read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
 
-    def __init__(self, parent, md_path):
+
+class HelpWindow(QDialog):
+    """Sách hướng dẫn trong app, có ô tìm và mở thẳng tới một đề mục."""
+
+    def __init__(self, parent, md_paths):
         super().__init__(parent)
         self.setWindowTitle("Hướng dẫn sử dụng")
         self.resize(820, 760)
@@ -288,10 +293,9 @@ class HelpWindow(QDialog):
         self.view.setOpenExternalLinks(True)
         self.view.setStyleSheet("QTextBrowser{background:#1f1f1f;color:#dcdcdc;border:none;padding:10px}")
         try:
-            with open(md_path, encoding="utf-8") as f:
-                self.view.setMarkdown(f.read())
-        except OSError:
-            self.view.setPlainText("Không tìm thấy file hướng dẫn: " + md_path)
+            self.view.setMarkdown("\n\n".join(_read(p) for p in md_paths))
+        except OSError as e:
+            self.view.setPlainText(f"Không tìm thấy file hướng dẫn: {e.filename}")
         v.addWidget(self.view, 1)
 
     def find(self, text, again=False):
@@ -324,5 +328,9 @@ def help_window(main):
     hw = main.__dict__.get("_help_win")
     if hw is None:
         from autoedit import paths
-        hw = main._help_win = HelpWindow(main, os.path.join(paths.APP_ROOT, "HUONG_DAN.md"))
+        from autoedit.ui import tabs
+        books = [os.path.join(paths.APP_ROOT, "HUONG_DAN.md")]
+        if tabs.has("edit"):                    # phần của tab Edit nằm cạnh mã nguồn của nó
+            books.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), "edit", "HUONG_DAN_EDIT.md"))
+        hw = main._help_win = HelpWindow(main, books)
     return hw
