@@ -2,6 +2,15 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.8.1 (24/12/2026)
+
+### Sửa lỗi
+
+- **App tràn ra ngoài màn hình bên phải trên laptop.** App đòi cửa sổ rộng ít nhất 1544 điểm, trong khi laptop Full HD để Windows phóng 125 % chỉ có 1536, 150 % chỉ có 1280. Khung xem trước, cột chỉnh và nút Xuất bị cắt. Giờ app vừa màn hình từ 1093 điểm trở lên.
+  - Hàng nút trên lưới, trên ảnh xem và dưới ảnh Develop tự xuống dòng khi thiếu chỗ, không giấu nút nào. Màn hình rộng vẫn một hàng như cũ.
+  - Tab Export chia lại ba cột theo bề rộng cửa sổ.
+  - Watermark Editor và các cửa sổ khác không bao giờ mở to hơn màn hình.
+
 ## 1.8.0 (24/12/2026)
 
 ### Nhanh hơn

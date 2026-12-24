@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QToolButton, QVBoxLayout, QWidget
 
 from autoedit.engine.skintone import SKIN_DEG
+from autoedit.ui.common.wrap import low_screen
 
 BINS = 128
 FULL = 0.56                 # bán kính vòng ngoài (đơn vị Cb / Cr), vừa bao các màu đậm 100 %
@@ -153,7 +154,7 @@ class VectorScope(QWidget):
         opened, big = self.state.get("open", True), bool(self.state.get("big"))
         self.setVisible(bool(self.state.get("show", True)))
         self.plot.setVisible(opened)
-        self.plot.setFixedHeight(HEIGHT[big])
+        self.plot.setFixedHeight(132 if low_screen() and not big else HEIGHT[big])
         self.b_title.setText(("▾ " if opened else "▸ ") + "Vectorscope")
         self.b_zoom.setVisible(opened)
         self.b_zoom.setChecked(self.plot.zoom == 2)

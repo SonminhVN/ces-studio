@@ -50,7 +50,7 @@ class MergeDialog(QDialog):
         lay = QVBoxLayout(self)
         self.view = QLabel("Đang tạo bản xem trước...")
         self.view.setAlignment(Qt.AlignCenter)
-        self.view.setMinimumSize(640, 420)
+        self.view.setMinimumSize(360, 240)
         self.view.setStyleSheet("background:#1e1e1e;color:#aaa;border:1px solid #333")
         lay.addWidget(self.view, 1)
         self.info = QLabel(f"{len(self.paths)} ảnh")

@@ -12,7 +12,7 @@ import shutil
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, QThreadPool, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMenu,
-                               QMessageBox, QProgressBar, QPushButton, QScrollArea, QSplitter, QTreeWidget, QTreeWidgetItem,
+                               QMessageBox, QProgressBar, QPushButton, QScrollArea, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 from autoedit.engine import develop, smartdn
@@ -20,6 +20,7 @@ from autoedit.library import exporter, pipeline
 from autoedit.ui.common import smooth, theme
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.common.widgets import ItemRole, film_strip, rgb_to_qimage
+from autoedit.ui.common.wrap import AutoSplit, low_screen
 from autoedit.ui.export.form import ExportForm, SECTION_CSS, combo, muted, pick
 
 SCOPES = [("sel", "Ảnh đang chọn"), ("tag", "Ảnh đã Tag"), ("shown", "Mọi ảnh đang hiện ở lưới"), ("good", "Ảnh đạt (không bị loại)"),
@@ -61,7 +62,7 @@ class OutView(QWidget):
         super().__init__()
         self.pix, self.exact, self.full, self.text = None, False, False, ""
         self.center, self.press = QPointF(.5, .5), None
-        self.setMinimumSize(320, 240)
+        self.setMinimumSize(280, 130)
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip("Nhấp: xem ở 100 %, đúng như file xuất ra")
 
@@ -142,7 +143,7 @@ class ExportTab(QWidget):
         self.sig = FnSignal()
         self.sig.done.connect(self._rendered)
         ui = self._ui()
-        body = QSplitter(Qt.Horizontal)
+        body = self.body = AutoSplit(self._share)
         body.setChildrenCollapsible(False)
 
         self._ui_left(ui, body)
@@ -151,8 +152,8 @@ class ExportTab(QWidget):
         body.setStretchFactor(0, 0)
         body.setStretchFactor(1, 2)
         body.setStretchFactor(2, 3)
-        body.setSizes([250, 560, 760])
-        for x, m in ((body.widget(0), 220), (self.sc, max(x.body.minimumSizeHint().width() for x in self.form.sec.values()) + 24), (body.widget(2), 340)):
+        self.form_wide = max(x.body.minimumSizeHint().width() for x in self.form.sec.values()) + 24
+        for x, m in ((body.widget(0), 200), (self.sc, min(480, self.form_wide)), (body.widget(2), 300)):
             x.setMinimumWidth(m)
 
         lay = QVBoxLayout(self)
@@ -160,7 +161,7 @@ class ExportTab(QWidget):
         lay.setSpacing(0)
         lay.addWidget(body, 1)
         self.film, self.film_delegate = film_strip(main)
-        self.film.setFixedHeight(140)
+        self.film.setFixedHeight(104 if low_screen() else 140)
         lay.addWidget(self.film)
 
         self.t_render, self.t_save = QTimer(self), QTimer(self)
@@ -180,6 +181,12 @@ class ExportTab(QWidget):
             s.head.clicked.connect(self.t_save.start)
         self._reload_presets()
         smooth.apply_all(self)
+
+    def _share(self, room):
+        """Ba cột theo cửa sổ. Màn hình hẹp: bảng thiết lập ở giữa được đủ chỗ trước, khỏi phải cuộn ngang."""
+        left = max(200, min(250, room * 250 // 1570))
+        form = max(min(self.form_wide, room - left - 300), room * 560 // 1570)
+        return [left, form, room - left - form]
 
     def _ui_left(self, ui, body):
         """Cột trái: nhóm ảnh sẽ xuất và danh sách preset xuất."""
@@ -234,7 +241,7 @@ class ExportTab(QWidget):
                 self.form.sec[k].set_expanded(False)
         self.sc = QScrollArea()
         self.sc.setWidgetResizable(True)
-        self.sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.sc.setWidget(self.form)
         body.addWidget(self.sc)
 
@@ -294,7 +301,8 @@ class ExportTab(QWidget):
         self.k_fast.setToolTip("Xuất ngay với ảnh chưa khử nhiễu, không phải chờ AI. Thiết lập Smart Denoise của ảnh giữ nguyên")
         self.k_fast.toggled.connect(lambda on: self.form.k_sdn.setChecked(not on))
         v.addWidget(self.k_fast)
-        self.k_ask = QCheckBox("Ctrl+Shift+E mở tab này (bỏ tích: xuất ngay theo thiết lập đang có)")
+        self.k_ask = QCheckBox("Ctrl+Shift+E mở tab này")
+        self.k_ask.setToolTip("Bỏ tích: Ctrl+Shift+E xuất ngay theo thiết lập đang có, không mở tab")
         self.k_ask.setChecked(bool(ui.get("ask", False)))
         v.addWidget(self.k_ask)
         rv.addWidget(w)

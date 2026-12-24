@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractButton, QHBoxLayout, QLabel, QLineEdit, 
 
 from autoedit.engine import develop as dv
 from autoedit.ui.common import theme
+from autoedit.ui.common.wrap import low_screen
 from autoedit.ui.develop.glide import glide
 
 # ------------------------------------------------------------------ giao diện tối (xám-đen như LrC)
@@ -549,7 +550,7 @@ class HistogramWidget(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(132)
+        self.setFixedHeight(108 if low_screen() else 132)
         self.setMouseTracking(True)
         self.hist = self._pic = None
         self.info = ""

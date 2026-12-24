@@ -49,6 +49,8 @@ class PreviewMixin:
                 self.float_win.close()
             return
         self.preview_pane.setVisible(on)
+        if on and not self.split.moved:
+            self.split.fit()
         if not on:
             self.view.setVisible(True)
         self.cfg["app"]["preview_pane"] = bool(on)
@@ -136,7 +138,8 @@ class PreviewMixin:
         self.preview_pane.setVisible(self.act_pane.isChecked())
         self.b_pop.setText("Tách ra")
         self.b_pop.setIcon(icon("popout", 16, "#d0d0d0"))
-        self.split.setSizes([900, 560])
+        self.split.moved = False
+        self.split.fit()
 
     # ------------------------------------------------------------ preview
     def current_item(self):

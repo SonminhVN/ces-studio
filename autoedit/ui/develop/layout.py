@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QLabel, QPu
 
 from autoedit.ui.common import theme
 from autoedit.ui.common.widgets import film_strip
+from autoedit.ui.common.wrap import low_screen, wrap_bar
 from autoedit.ui.culling.quick_develop import full_button
 from autoedit.ui.develop.library import _HoverList, _PresetTree
 from autoedit.ui.develop.navigator import Navigator
@@ -214,10 +215,7 @@ class LayoutMixin:
 
     def _toolbar(self, lay):
         """Thanh dưới ảnh: Loupe, Trước / Sau, cờ, sao, zoom."""
-        tb = QWidget()
-        tb.setObjectName("devToolbar")
-        tb.setAttribute(Qt.WA_StyledBackground, True)
-        tl = QHBoxLayout(tb)
+        tb, tl = wrap_bar("devToolbar")
         tl.setContentsMargins(10, 4, 10, 4)
         tl.setSpacing(4)
         self.b_loupe = flat_button("", tip="Loupe: một ảnh")
@@ -423,6 +421,6 @@ class LayoutMixin:
         self.film_head = QLabel("")
         self.film_head.setObjectName("filmHead")
         fl.addWidget(self.film_head)
-        self.film, self.film_delegate = film_strip(self.main, height=146)
+        self.film, self.film_delegate = film_strip(self.main, height=112 if low_screen() else 146)
         fl.addWidget(self.film, 1)
         return fw

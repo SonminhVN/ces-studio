@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstract
                                QTextEdit)
 
 from autoedit import quiet
+from autoedit.ui.common.wrap import keep_inside
 
 DURATION = 180          # ms
 ACCEL_WINDOW = 0.07     # s: hai nấc cách nhau dưới mức này = đang lăn nhanh
@@ -113,7 +114,10 @@ def _scroll_parent(w):
 
 class WheelGuard(QObject):
     def eventFilter(self, obj, e):
-        if e.type() != QEvent.Wheel:
+        kind = e.type()
+        if kind == QEvent.Show and obj.isWidgetType() and obj.isWindow():
+            keep_inside(obj)
+        if kind != QEvent.Wheel:
             return False
         if isinstance(obj, (QComboBox, QAbstractSpinBox)):
             if obj.hasFocus():

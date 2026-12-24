@@ -107,6 +107,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.8.1** | App vừa màn hình laptop nhỏ hoặc để Windows phóng 125 – 150 %, không còn tràn bên phải |
 | **1.8.0** | Viết tiếp bằng Rust: khử viền tím, hạt phim, khử nhiễu, Auto trắng da nhanh hơn 1,5 – 6 lần |
 | **1.7.0** | Đăng nhập bằng mã thành viên; Watermark Editor kéo thả nhiều logo, xoay, lặp kín ảnh |
 | **1.6.0** | FULL AUTO, Auto trắng da, máy ảnh gửi ảnh thẳng vào app qua Wi-Fi, Smart Denoise đỡ bệt màu |

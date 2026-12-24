@@ -15,6 +15,7 @@ from autoedit.ui.common.hovercard import HoverCards
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.shell import ActionButton, ModuleHeader, PanelColumn, PM_CSS, PMPanel, RatingColorFilter
 from autoedit.ui.common.widgets import PreviewWidget, ThumbDelegate
+from autoedit.ui.common.wrap import AutoSplit, wrap_bar
 from autoedit.ui.culling.caption import CaptionBar
 from autoedit.ui.culling.color_dialogs import CameraDialog, PresetDialog
 from autoedit.ui.culling.cull_panel import CullPanel
@@ -190,7 +191,7 @@ class MainLayout:
         self._ui_grid()
         self._ui_preview()
 
-        self.split = QSplitter(Qt.Horizontal)
+        self.split = AutoSplit(self._share)
         # tab phiên làm việc theo thư mục con (Live Ingest: nhiều máy ảnh cùng đẩy ảnh, như tab của Photo Mechanic)
         self.sess_tabs = QTabBar()
         self.sess_tabs.setObjectName("sessTabs")
@@ -209,7 +210,6 @@ class MainLayout:
         self.split.addWidget(self.preview_pane)
         self.split.setStretchFactor(0, 3)
         self.split.setStretchFactor(1, 2)
-        self.split.setSizes([900, 560])
 
         centre = QWidget()
         cl = QVBoxLayout(centre)
@@ -227,6 +227,12 @@ class MainLayout:
         pgl.setContentsMargins(0, 0, 0, 0)
         pgl.addWidget(outer)
         return page
+
+    def _share(self, room):
+        """Lưới ảnh và ô xem trước: đủ chỗ thì ô xem rộng bằng hàng nút của nó, để các nút nằm trên một hàng."""
+        bar = self.b_crop.parentWidget().sizeHint().width()
+        pane = max(room * 560 // 1460, bar if bar <= room * .48 else room * 42 // 100)
+        return [room - pane, pane]
 
     def _ui_left(self):
         """Cột trái: nút Learn, Thao tác nhanh, Lọc hỗ trợ, Quick Develop, Tác vụ."""
@@ -396,10 +402,7 @@ class MainLayout:
 
     def _ui_filter_bar(self):
         """Thanh trên lưới: cỡ ô, sắp xếp, lọc, tìm."""
-        fb = QWidget()
-        fb.setObjectName("pmChrome")
-        fb.setAttribute(Qt.WA_StyledBackground, True)
-        fl = QHBoxLayout(fb)
+        fb, fl = wrap_bar("pmChrome")
         fl.setContentsMargins(8, 5, 8, 5)
         fl.setSpacing(6)
         self.sl_size = QSlider(Qt.Horizontal)
@@ -485,10 +488,7 @@ class MainLayout:
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(0)
-        pbar = QWidget()
-        pbar.setObjectName("pmChrome")
-        pbar.setAttribute(Qt.WA_StyledBackground, True)
-        pl = QHBoxLayout(pbar)
+        pbar, pl = wrap_bar("pmChrome")
         pl.setContentsMargins(8, 5, 8, 5)
         pl.setSpacing(4)
         self.b_crop = QPushButton(icon("crop", 16, "#d0d0d0"), "Crop (C)")

@@ -19,7 +19,7 @@ class Stage(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumSize(640, 420)
+        self.setMinimumSize(360, 240)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMouseTracking(True)
         self.setToolTip("Kéo logo để đặt vào chỗ bất kỳ, kéo ô vuông ở góc để đổi cỡ. Gần giữa ảnh logo tự hút vào giữa, giữ Alt để không hút.")
