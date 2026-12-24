@@ -8,7 +8,7 @@ import sys
 
 WEB = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(WEB, "dist")
-KIND = {".png": "image/png", ".jpg": "image/jpeg"}
+KIND = {".png": "image/png", ".jpg": "image/jpeg", ".js": "text/javascript", ".wasm": "application/wasm", ".onnx": "application/octet-stream"}
 
 
 def b64(name):
@@ -24,7 +24,7 @@ def text(name):
 def build(out):
     js = subprocess.run(["npx", "--yes", "esbuild@0.28.2", os.path.join(DIST, "ces_studio.js"), "--bundle", "--format=iife", "--global-name=CES",
                          "--define:import.meta.url=\"\"", "--charset=utf8"], check=True, capture_output=True, text=True, encoding="utf-8").stdout
-    own = ["soi.png"] + [f"mau/{n}" for n in sorted(os.listdir(os.path.join(DIST, "mau")))]
+    own = ["soi.png"] + [f"{d}/{n}" for d in ("mau", "ai") for n in sorted(os.listdir(os.path.join(DIST, d)))]
     files = {n: f"data:{KIND[os.path.splitext(n)[1]]};base64,{b64(n)}" for n in own}
     page = text("index.html")
     head, rest = page.split('<script type="module">', 1)

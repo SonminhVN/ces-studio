@@ -1,0 +1,21 @@
+[package]
+name = "ces_worker"
+version = "2.0.0-dev.2"
+edition = "2021"
+description = "Luồng phụ của bản web: nhận từng ảnh, chạy AI, trả điểm số. Giao diện không phải chờ."
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ces_ai = { path = "../../ai" }
+ces_core = { path = "../../native" }
+wasm-bindgen = "=0.2.130"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

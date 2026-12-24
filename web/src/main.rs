@@ -4,12 +4,16 @@
 //!   load.rs     đọc JPG, RAW, thông số chụp; dựng ảnh nhỏ
 //!   acts.rs     các lệnh (Tag, sao, Auto Tone, chép thiết lập, xuất) và phím tắt
 //!   cull.rs     tab Culling: cột lọc, lưới, xem lớn, cột thông tin
+//!   keep.rs     nhớ công việc trong trình duyệt
+//!   sift.rs     lọc tự động: AI chấm ảnh (luồng phụ, ../ai), áp tiêu chí
 //!   develop.rs  tab Develop: ảnh lớn, các thanh, histogram
 mod acts;
 mod cull;
 mod develop;
+mod keep;
 mod load;
 mod model;
+mod sift;
 
 use dioxus::prelude::*;
 use model::*;
@@ -21,6 +25,19 @@ fn main() {
 #[component]
 fn App() -> Element {
     use_hook(acts::listen);
+    // gom các thay đổi liền nhau rồi mới ghi, để kéo thanh không bị khựng
+    let mut turn = use_signal(|| 0u32);
+    use_effect(move || {
+        let _ = PHOTOS.read().len();
+        let me = turn.with_peek(|t| t + 1);
+        turn.set(me);
+        spawn(async move {
+            load::pause(600).await.ok();
+            if *turn.peek() == me {
+                keep::save();
+            }
+        });
+    });
     let page = PAGE.read();
     let empty = PHOTOS.read().is_empty();
     rsx! {
@@ -86,12 +103,13 @@ fn Welcome() -> Element {
         main { class: "hello",
             img { class: "wolf", src: acts::own("soi.png"), alt: "Linh vật sói mặc áo CES, cầm máy ảnh" }
             h1 { "Mở ảnh để bắt đầu lọc" }
-            p { "Kéo thả ảnh vào đây, hoặc chọn từ máy. JPG và RAW của mọi hãng đều được. Ảnh nằm nguyên trên máy bạn, không gửi đi đâu." }
+            p { "Kéo thả ảnh vào đây, hoặc chọn từ máy. JPG và RAW của mọi hãng đều được. Ảnh nằm nguyên trên máy bạn, không gửi đi đâu. Mở lại đúng ảnh cũ thì Tag, sao và chỉnh sửa vẫn còn." }
             div {
                 button { class: "main big", onclick: |_| acts::open("files"), "Chọn ảnh" }
                 button { class: "big", onclick: |_| acts::open("folder"), "Mở cả thư mục" }
                 button { class: "big", onclick: |_| acts::sample(), "Dùng ảnh mẫu" }
             }
+            a { href: "https://github.com/SonminhVN/ces-studio/blob/main/autoedit/assets/giay_phep.txt", target: "_blank", rel: "noopener", "Giấy phép các thành phần" }
         }
     }
 }

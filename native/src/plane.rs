@@ -195,3 +195,83 @@ impl Plane {
         Plane { w, h, n: 1, v }
     }
 }
+
+/// Ảnh màu 8 bit: bản lớn chỉ dùng để cắt vài khuôn mặt nên giữ dạng gọn.
+pub struct Bytes {
+    pub w: usize,
+    pub h: usize,
+    pub v: Vec<u8>,
+}
+
+impl Bytes {
+    pub fn cut(&self, x0: usize, y0: usize, x1: usize, y1: usize) -> Plane {
+        let v = (y0..y1).flat_map(|y| self.v[(y * self.w + x0) * 3..(y * self.w + x1) * 3].iter().map(|b| *b as f32 / 255.0)).collect();
+        Plane { w: x1 - x0, h: y1 - y0, n: 3, v }
+    }
+}
+
+/// Thu nhỏ một ảnh lớn nhận dần từng dải, để không lúc nào phải giữ cả ảnh gốc trong bộ nhớ. Kết quả như Plane::area.
+pub struct Shrink {
+    src: usize,
+    wx: Vec<(usize, Vec<f32>)>,
+    wy: Vec<(usize, Vec<f32>)>,
+    y: usize,                // dòng gốc sắp nhận
+    d: usize,                // dòng đích đang gom
+    sums: [Vec<f32>; 2],     // tổng của dòng đích d và d + 1: một dòng gốc góp vào nhiều nhất hai dòng
+    pub out: Vec<f32>,       // các dòng đích đã xong, 0..1
+}
+
+impl Shrink {
+    /// Ảnh gốc w x h, bản nhỏ cạnh dài tối đa side.
+    pub fn new(w: usize, h: usize, side: usize) -> Shrink {
+        let s = (side as f64 / w.max(h) as f64).min(1.0);
+        let (dw, dh) = (even(w as f64 * s).max(1), even(h as f64 * s).max(1));
+        Shrink { src: w, wx: weights(w, dw), wy: weights(h, dh), y: 0, d: 0, sums: [vec![0.0; w * 3], vec![0.0; w * 3]], out: Vec::with_capacity(dw * dh * 3) }
+    }
+
+    pub fn size(&self) -> (usize, usize) {
+        (self.wx.len(), self.wy.len())
+    }
+
+    /// Các dòng kế tiếp của ảnh gốc, RGBA 8 bit.
+    pub fn push(&mut self, rgba: &[u8]) {
+        for line in rgba.chunks_exact(self.src * 4) {
+            for i in 0..2 {
+                let Some((y0, ks)) = self.wy.get(self.d + i) else { continue };
+                if let Some(k) = self.y.checked_sub(*y0).and_then(|j| ks.get(j)) {
+                    let k = k / 255.0;
+                    for (o, p) in self.sums[i].chunks_exact_mut(3).zip(line.chunks_exact(4)) {
+                        o[0] += p[0] as f32 * k;
+                        o[1] += p[1] as f32 * k;
+                        o[2] += p[2] as f32 * k;
+                    }
+                }
+            }
+            self.y += 1;
+            while self.wy.get(self.d).is_some_and(|(y0, ks)| y0 + ks.len() <= self.y) {
+                for (x0, ks) in &self.wx {
+                    let mut c = [0f32; 3];
+                    for (p, k) in self.sums[0][x0 * 3..].chunks_exact(3).zip(ks) {
+                        for i in 0..3 {
+                            c[i] += p[i] * k;
+                        }
+                    }
+                    self.out.extend(c);
+                }
+                self.sums.swap(0, 1);
+                self.sums[1].fill(0.0);
+                self.d += 1;
+            }
+        }
+    }
+
+    pub fn plane(self) -> Plane {
+        let (w, h) = self.size();
+        Plane::new(w, h, 3, self.out)
+    }
+
+    pub fn bytes(self) -> Bytes {
+        let (w, h) = self.size();
+        Bytes { w, h, v: self.out.iter().map(|v| (v * 255.0).round_ties_even() as u8).collect() }
+    }
+}

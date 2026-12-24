@@ -1,6 +1,6 @@
 [package]
 name = "ces_studio"
-version = "2.0.0-dev.1"
+version = "2.0.0-dev.2"
 edition = "2021"
 description = "CES Studio 2: giao diện viết bằng Rust (Dioxus), chạy trên trình duyệt; sau này cùng mã này cho bản máy tính"
 publish = false
@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 ces_core = { path = "../native" }
 dioxus = { version = "0.7.10", default-features = false, features = ["macro", "html", "signals", "hooks", "web", "launch"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 js-sys = "0.3"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"

@@ -12,8 +12,8 @@ mod pose;
 mod salient;
 
 pub use ces_core::cull::Report;
-use ces_core::{cull, plane::Plane};
-use rten::{Model, ValueOrView};
+use ces_core::{cull, plane::{Bytes, Plane}};
+use rten::{op_registry, ModelOptions, Model, ValueOrView};
 use rten_tensor::{prelude::*, NdTensor};
 
 pub const SIDE: usize = 1500; // cạnh dài ảnh để phân tích
@@ -26,7 +26,9 @@ struct Net(Model);
 
 impl Net {
     fn load(data: Vec<u8>) -> Res<Net> {
-        Model::load(data).map(Net).map_err(|e| e.to_string())
+        // chỉ mang theo các phép tính mà mô hình của app dùng: gói tải về của bản web nhẹ đi hơn nửa
+        let ops = op_registry!(Add, Cast, Clip, Concat, Conv, ConvTranspose, MaxPool, Mul, Pad, ReduceSum, Relu, Reshape, Resize, Sigmoid, Slice, Softmax, Transpose);
+        ModelOptions::with_ops(ops).load(data).map(Net).map_err(|e| e.to_string())
     }
 
     /// -> các đầu ra mang tên `names`, mỗi cái một dãy số.
@@ -52,7 +54,7 @@ impl Eyes {
     }
 
     /// Phân tích một ảnh. rgb: cạnh dài SIDE; big: cạnh dài BIG (None nếu ảnh gốc không lớn tới đó).
-    pub fn look(&self, rgb: &Plane, big: Option<&Plane>) -> Res<Report> {
+    pub fn look(&self, rgb: &Plane, big: Option<&Bytes>) -> Res<Report> {
         let found = people::detect(&self.people, rgb)?;
         let small = rgb.fit(salient::SIDE);
         let faces = face::detect(&self.face, &small, 0.6)?;

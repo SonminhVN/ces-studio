@@ -15,6 +15,7 @@ mod noise;
 pub mod photo;
 pub mod plane;
 mod nr;
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code, unused_variables))] // thân hàm chỉ có cho x86
 mod restore;
 mod show;
 mod skin;
@@ -130,6 +131,7 @@ fn cores() -> usize {
 }
 
 /// Chia h dòng cho các nhân khi vùng đủ lớn: part(dòng đầu, dòng cuối).
+#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
 fn spread<F: Fn(usize, usize) + Sync>(w: usize, h: usize, part: F) {
     #[cfg(target_family = "wasm")]
     return part(0, h);

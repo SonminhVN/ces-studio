@@ -57,8 +57,13 @@ pub fn sample() {
 // ------------------------------------------------------------ đánh dấu
 pub fn flag(f: Flag) {
     let ids = targets();
-    let all = PHOTOS.read().iter().filter(|p| ids.contains(&p.id)).all(|p| p.flag == f);
-    change(&ids, |p| p.flag = if all { Flag::None } else { f });
+    let all = PHOTOS.read().iter().filter(|p| ids.contains(&p.id)).all(|p| if f == Flag::Reject { p.out() } else { p.flag == f });
+    change(&ids, |p| {
+        p.flag = if all { Flag::None } else { f };
+        if all && f == Flag::Reject {
+            (p.auto, p.spare) = (None, true); // lấy lại ảnh mà lọc tự động đã loại
+        }
+    });
     onward(&ids);
 }
 
@@ -165,14 +170,16 @@ export async function save_file(name, blob) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-export function own(name) {
-  return globalThis.CES_FILES?.[name] ?? name;
-}"#)]
+"#)]
 extern "C" {
-    /// Địa chỉ một file đi kèm trang. Bản một file (mot_file.py) cất sẵn chúng trong CES_FILES.
-    pub fn own(name: &str) -> String;
     #[wasm_bindgen(catch)]
     async fn save_file(name: &str, blob: &Blob) -> Result<(), JsValue>;
+}
+
+#[wasm_bindgen(module = "/src/own.js")]
+extern "C" {
+    /// Địa chỉ một file đi kèm trang.
+    pub fn own(name: &str) -> String;
 }
 
 /// Xuất các ảnh đang chọn thành JPG. Chỉ chạy khi người dùng bấm nút hoặc phím.

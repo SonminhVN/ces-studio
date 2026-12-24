@@ -1,6 +1,6 @@
 //! Chấm điểm ảnh để lọc: độ nét của người, chủ thể là ai, có trọn trong khung không, ảnh trùng, lý do loại. Cùng cách đo, cùng thang điểm với
 //! autoedit/library/cull.py (giải thích từng ngưỡng nằm ở đó). Phần dò người, dò mặt bằng mô hình nằm ở crate ces_ai.
-use crate::plane::{even, percentile, Plane};
+use crate::plane::{even, percentile, Bytes, Plane};
 
 pub type Box4 = [f32; 4]; // x, y, rộng, cao; chuẩn hoá 0..1
 
@@ -97,14 +97,19 @@ impl Report {
 }
 
 // ------------------------------------------------------------ độ nét
-/// Vùng ảnh trong khung chuẩn hoá, nới thêm pad theo cạnh khung.
-pub fn crop(p: &Plane, b: Box4, pad: f32) -> Plane {
+/// Các điểm ảnh (x0, y0, x1, y1) của khung chuẩn hoá trên ảnh w x h, nới thêm pad theo cạnh khung.
+fn span(iw: usize, ih: usize, b: Box4, pad: f32) -> [usize; 4] {
     let [x, y, w, h] = b.map(|v| v as f64);
-    let (pw, ph, pad) = (p.w as f64, p.h as f64, pad as f64);
+    let (pw, ph, pad) = (iw as f64, ih as f64, pad as f64);
     let (x0, y0) = (((x - w * pad).max(0.0) * pw) as usize, ((y - h * pad).max(0.0) * ph) as usize);
     let (x1, y1) = (((x + w * (1.0 + pad)).min(1.0) * pw) as usize, ((y + h * (1.0 + pad)).min(1.0) * ph) as usize);
-    let (x0, y0) = (x0.min(p.w - 1), y0.min(p.h - 1));
-    p.cut(x0, y0, x1.max(x0 + 1), y1.max(y0 + 1))
+    let (x0, y0) = (x0.min(iw - 1), y0.min(ih - 1));
+    [x0, y0, x1.max(x0 + 1), y1.max(y0 + 1)]
+}
+
+fn crop(p: &Plane, b: Box4, pad: f32) -> Plane {
+    let [x0, y0, x1, y1] = span(p.w, p.h, b, pad);
+    p.cut(x0, y0, x1, y1)
 }
 
 /// Độ nét 0..100 của một vùng xám: tỉ số chi tiết mịn trên chi tiết vừa ở các mép mạnh. None: vùng phẳng, không có gì để đo.
@@ -160,13 +165,13 @@ pub fn person_sharp(rgb: &Plane, b: Box4) -> Option<f32> {
 }
 
 /// Độ nét của một khuôn mặt. big: bản lớn hơn của ảnh, dùng khi mặt nhỏ.
-fn face_sharp(rgb: &Plane, big: Option<&Plane>, f: Box4) -> Option<f32> {
-    let img = if f[3] * (rgb.h as f32) < FACE_MIN_PX { big.unwrap_or(rgb) } else { rgb };
-    let fh = f[3] * img.h as f32;
+fn face_sharp(rgb: &Plane, big: Option<&Bytes>, f: Box4) -> Option<f32> {
+    let big = big.filter(|_| f[3] * (rgb.h as f32) < FACE_MIN_PX);
+    let fh = f[3] * big.map_or(rgb.h, |b| b.h) as f32;
     if fh < FACE_JUDGE_PX {
         return None;
     }
-    let mut c = crop(img, f, 0.1);
+    let mut c = big.map_or_else(|| crop(rgb, f, 0.1), |b| { let [x0, y0, x1, y1] = span(b.w, b.h, f, 0.1); b.cut(x0, y0, x1, y1) });
     if fh > FACE_CAP_PX {
         let k = (FACE_CAP_PX / fh) as f64;
         c = c.area(((c.w as f64 * k) as usize).max(1), ((c.h as f64 * k) as usize).max(1));
@@ -222,7 +227,7 @@ fn iou(a: Box4, b: Box4) -> f32 {
 
 /// Phân tích một ảnh. rgb: cạnh dài 1500; big: cạnh dài 3000 nếu có; faces, people: đã dò sẵn; salient: vùng nổi bật (x0, y0, x1, y1);
 /// feet: hỏi mô hình dáng người xem có thấy đủ bàn chân không, chỉ gọi khi người đứng sát mép dưới.
-pub fn analyze(rgb: &Plane, big: Option<&Plane>, faces: &[Box4], people: Vec<Person>, salient: Option<Box4>, mut feet: impl FnMut(Box4) -> bool) -> Report {
+pub fn analyze(rgb: &Plane, big: Option<&Bytes>, faces: &[Box4], people: Vec<Person>, salient: Option<Box4>, mut feet: impl FnMut(Box4) -> bool) -> Report {
     let small = rgb.fit(1024);
     let mut seen = faces.to_vec();
     for f in people.iter().filter_map(|p| p.face) {

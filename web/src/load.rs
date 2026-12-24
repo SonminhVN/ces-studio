@@ -138,7 +138,7 @@ fn embedded(d: &[u8]) -> Option<(usize, u32, u32)> {
 }
 
 /// Thông số chụp và mã xoay.
-fn shot(d: &[u8]) -> (Info, u16) {
+fn shot(d: &[u8]) -> (Info, u16, f64) {
     use exif::{In, Tag, Value};
     let Ok(x) = exif::Reader::new().continue_on_error(true).read_from_container(&mut Cursor::new(d)).or_else(|e| e.distill_partial_result(|_| {})) else {
         return Default::default();
@@ -159,7 +159,11 @@ fn shot(d: &[u8]) -> (Info, u16) {
         iso: unit(text(Tag::PhotographicSensitivity), "ISO ", ""),
         focal: unit(text(Tag::FocalLength), "", " mm"),
     };
-    (i, turn)
+    // số giây chỉ để so các ảnh chụp gần nhau nên không cần lịch chính xác
+    let n: Vec<f64> = i.taken.split(|c: char| !c.is_ascii_digit()).filter_map(|s| s.parse().ok()).collect();
+    let part: f64 = format!("0.{}", text(Tag::SubSecTimeOriginal).trim()).parse().unwrap_or(0.0);
+    let when = if n.len() >= 6 { (((n[0] * 372.0 + n[1] * 31.0 + n[2]) * 24.0 + n[3]) * 60.0 + n[4]) * 60.0 + n[5] + part } else { 0.0 };
+    (i, turn, when)
 }
 
 thread_local!(static NEXT: Cell<u32> = const { Cell::new(1) });
@@ -169,17 +173,17 @@ async fn read(name: String, file: Blob) -> Res<Photo> {
     let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
     let raw = RAWS.contains(&ext.as_str());
     let (mut view, mut turn) = (file.clone(), 1);
-    let info;
+    let (info, when);
     if raw {
         let d = slice(&file, 0.0, file.size()).await?;
-        (info, turn) = shot(&d);
+        (info, turn, when) = shot(&d);
         let (at, ..) = embedded(&d).ok_or("không thấy JPG trong file RAW")?;
         let o = BlobPropertyBag::new();
         o.set_type("image/jpeg");
         let list = js_sys::Array::of1(&js_sys::Uint8Array::from(&d[at..]));
         view = Blob::new_with_u8_array_sequence_and_options(&list, &o)?;
     } else {
-        info = shot(&slice(&file, 0.0, 262_144.0).await?).0;
+        (info, _, when) = shot(&slice(&file, 0.0, 262_144.0).await?);
     }
     let m = bitmap(&view).await?;
     let (mut w, mut h) = (m.width(), m.height());
@@ -195,7 +199,7 @@ async fn read(name: String, file: Blob) -> Res<Photo> {
     let id = NEXT.with(|n| n.replace(n.get() + 1));
     Ok(Photo {
         id, name, raw, turn, full: Url::create_object_url_with_blob(&view)?, bytes: file.size(), file: view, thumb: Url::create_object_url_with_blob(&small)?, small: Some(small), edited: None, w, h,
-        flag: Flag::None, stars: 0, label: 0, edit: Edit::default(), past: vec![], at: 0, info,
+        flag: Flag::None, stars: 0, label: 0, edit: Edit::default(), past: vec![], at: 0, info, when, report: None, unread: false, auto: None, spare: false,
     })
 }
 
@@ -211,9 +215,14 @@ pub async fn add(files: Vec<(String, Blob)>) {
     for (i, (name, b)) in files.into_iter().enumerate() {
         *BUSY.write() = Some(("Đang mở ảnh".into(), i, n));
         match read(name, b).await {
-            Ok(p) => {
+            Ok(mut p) => {
                 let id = p.id;
+                crate::keep::recall(&mut p);
+                let old = !p.edit.is_plain();
                 PHOTOS.write().push(p);
+                if old {
+                    refresh(vec![id]).await;
+                }
                 if NOW.read().is_none() {
                     pick(id);
                 }
@@ -221,6 +230,7 @@ pub async fn add(files: Vec<(String, Blob)>) {
             Err(_) => bad += 1,
         }
     }
+    crate::sift::judge();
     *BUSY.write() = None;
     *NOTE.write() = if bad > 0 { format!("Đã mở {} ảnh, {bad} file không đọc được", n - bad) } else { format!("Đã mở {n} ảnh") };
 }

@@ -1,6 +1,7 @@
 //! Tab Culling. Trái: phễu lọc, mỗi dòng vừa là bộ lọc vừa cho biết đã lọc tới đâu. Giữa: lưới hoặc ảnh lớn. Phải: ảnh đang xem.
 //! Dưới: các lệnh cho ảnh đang chọn, luôn nằm một chỗ.
-use crate::{acts, develop::{Histogram, Stage}, model::*};
+use crate::{acts, develop::{Histogram, Stage}, model::*, sift};
+use ces_core::cull::Why;
 use dioxus::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -58,12 +59,13 @@ fn Line(name: String, show: Show, #[props(default)] dot: String) -> Element {
 fn Rail() -> Element {
     rsx! {
         aside { class: "rail",
-            h2 { "Lọc" }
+            h2 { "Ảnh" }
             Line { name: "Tất cả", show: Show::All }
             Line { name: "Đã Tag", show: Show::Tagged }
             Line { name: "Chưa xem", show: Show::Fresh }
             Line { name: "Bị loại", show: Show::Rejected }
             Line { name: "Đã chỉnh", show: Show::Edited }
+            Sift {}
             h2 { "Sao" }
             for n in (1..=5u8).rev() {
                 Line { key: "{n}", name: if n == 5 { "★★★★★".to_string() } else { format!("{} trở lên", "★".repeat(n as usize)) }, show: Show::Stars(n) }
@@ -72,6 +74,61 @@ fn Rail() -> Element {
             for (i, (name, hex)) in LABELS.iter().enumerate().skip(1) {
                 Line { key: "{i}", name: name.to_string(), show: Show::Label(i as u8), dot: hex.to_string() }
             }
+        }
+    }
+}
+
+/// Một tiêu chí: ô bật tắt, và số ảnh nó đang loại (bấm vào số để xem các ảnh đó).
+#[component]
+fn Rule(name: String, why: Why, on: bool, set: EventHandler<bool>, #[props(default)] tip: String) -> Element {
+    let n = PHOTOS.read().iter().filter(|p| Show::Why(why).takes(p)).count();
+    let here = *SHOW.read() == Show::Why(why);
+    rsx! {
+        div { class: "rule", title: "{tip}",
+            label {
+                input { r#type: "checkbox", checked: on, onchange: move |e| set.call(e.checked()) }
+                "{name}"
+            }
+            if n > 0 {
+                button { class: if here { "on" }, "aria-label": "Xem {n} ảnh bị loại vì {name}", onclick: move |_| *SHOW.write() = if here { Show::All } else { Show::Why(why) }, "{n}" }
+            }
+        }
+    }
+}
+
+/// Ngưỡng độ nét của một tiêu chí.
+#[component]
+fn Least(value: f32, set: EventHandler<f32>) -> Element {
+    rsx! {
+        div { class: "least",
+            input { r#type: "range", min: 5, max: 95, value: "{value}", "aria-label": "Nét tối thiểu", oninput: move |e| if let Ok(v) = e.value().parse() { set.call(v) } }
+            output { "{value:.0}" }
+        }
+    }
+}
+
+#[component]
+fn Sift() -> Element {
+    let r = sift::RULES.read().clone();
+    let (left, looking) = (sift::waiting().len(), *sift::LOOKING.read());
+    rsx! {
+        h2 { "Lọc tự động" }
+        Rule { name: "Cắt đầu, cắt chân", why: Why::Cut, on: r.whole, set: |v| sift::rule(|r| r.whole = v), tip: "Loại ảnh mà chủ thể bị mép khung cắt. Chụp chân dung nửa người thì bỏ tick." }
+        Rule { name: "Chủ thể mờ", why: Why::Subject, on: r.subject.is_some(), set: |v: bool| sift::rule(|r| r.subject = v.then_some(30.0)), tip: "Đo độ nét trên người chính, không tính nền." }
+        if let Some(v) = r.subject {
+            Least { value: v, set: |v| sift::rule(|r| r.subject = Some(v)) }
+        }
+        Rule { name: "Mặt mờ", why: Why::Face, on: r.face.is_some(), set: |v: bool| sift::rule(|r| r.face = v.then_some(40.0)), tip: "Đo độ nét của khuôn mặt lớn nhất." }
+        if let Some(v) = r.face {
+            Least { value: v, set: |v| sift::rule(|r| r.face = Some(v)) }
+        }
+        Rule { name: "Không có mặt người", why: Why::NoFace, on: r.need_face, set: |v| sift::rule(|r| r.need_face = v) }
+        Rule { name: "Cháy sáng, quá tối", why: Why::Light, on: r.light, set: |v| sift::rule(|r| r.light = v) }
+        Rule { name: "Trùng, giữ tấm đẹp", why: Why::Twin, on: r.best, set: |v| sift::rule(|r| r.best = v), tip: "Các ảnh chụp liền nhau, giống nhau: chỉ giữ tấm nét và đủ người nhất." }
+        if looking {
+            button { class: "wide", onclick: |_| sift::stop(), "Dừng" }
+        } else {
+            button { class: "wide main", disabled: left == 0 || BUSY.read().is_some(), onclick: |_| sift::run(), if left > 0 { "Lọc {left} ảnh" } else { "Đã lọc xong" } }
         }
     }
 }
@@ -85,10 +142,11 @@ fn Tools() -> Element {
             input { r#type: "search", placeholder: "Tìm tên ảnh", value: "{FIND}", "aria-label": "Tìm tên ảnh", oninput: |e| *FIND.write() = e.value() }
             select {
                 "aria-label": "Sắp xếp",
-                onchange: |e| *SORT.write() = match e.value().as_str() { "name" => Sort::Name, "new" => Sort::Newest, _ => Sort::Taken },
+                onchange: |e| *SORT.write() = match e.value().as_str() { "name" => Sort::Name, "new" => Sort::Newest, "best" => Sort::Best, _ => Sort::Taken },
                 option { value: "taken", "Giờ chụp" }
                 option { value: "new", "Mới nhất trước" }
                 option { value: "name", "Tên file" }
+                option { value: "best", "Đẹp nhất trước" }
             }
             span { class: "count", if n == all { "{all} ảnh" } else { "{n} / {all} ảnh" } }
             label { class: "size",
@@ -105,6 +163,7 @@ struct CellProps {
     name: String,
     src: String,
     flag: Flag,
+    why: Option<&'static str>,
     stars: u8,
     label: u8,
     edited: bool,
@@ -120,7 +179,7 @@ fn Cell(p: CellProps) -> Element {
         "cell{}{}{}",
         if p.picked { " picked" } else { "" },
         if p.now { " now" } else { "" },
-        match p.flag { Flag::Tag => " tag", Flag::Reject => " reject", Flag::None => "" }
+        match p.flag { Flag::Tag => " tag", Flag::Reject => " reject", Flag::None if p.why.is_some() => " reject", Flag::None => "" }
     );
     rsx! {
         div {
@@ -153,6 +212,9 @@ fn Cell(p: CellProps) -> Element {
                     i { class: "dot", style: "background:{LABELS[p.label as usize].1}" }
                 }
                 span { "{p.name}" }
+                if let Some(w) = p.why {
+                    s { "{w}" }
+                }
                 if p.edited {
                     b { title: "Đã chỉnh", "±" }
                 }
@@ -174,7 +236,7 @@ fn Grid() -> Element {
         }
     });
     let cells: Vec<CellProps> = ids.iter().filter_map(|i| all.iter().find(|p| p.id == *i)).map(|p| CellProps {
-        id: p.id, name: p.name.clone(), src: p.edited.clone().unwrap_or(p.thumb.clone()), flag: p.flag, stars: p.stars, label: p.label, edited: !p.edit.is_plain(), raw: p.raw,
+        id: p.id, name: p.name.clone(), src: p.edited.clone().unwrap_or(p.thumb.clone()), flag: p.flag, why: p.auto.as_ref().filter(|_| p.flag == Flag::None).map(sift::short), stars: p.stars, label: p.label, edited: !p.edit.is_plain(), raw: p.raw,
         picked: picked.contains(&p.id), now: now == Some(p.id),
     }).collect();
     rsx! {
@@ -215,7 +277,7 @@ pub fn Film() -> Element {
                 button {
                     key: "{p.id}",
                     id: "f{p.id}",
-                    class: match (now == Some(p.id), p.flag) { (true, _) => "now", (_, Flag::Reject) => "reject", _ => "" },
+                    class: match (now == Some(p.id), p.out()) { (true, _) => "now", (_, true) => "reject", _ => "" },
                     title: "{p.name}",
                     onclick: { let id = p.id; move |_| pick(id) },
                     img { src: p.edited.as_deref().unwrap_or(&p.thumb), alt: "{p.name}" }
@@ -256,8 +318,8 @@ fn Loupe() -> Element {
             }
             if p.flag == Flag::Tag {
                 span { class: "badge", "Đã Tag" }
-            } else if p.flag == Flag::Reject {
-                span { class: "badge no", "Bị loại" }
+            } else if p.out() {
+                span { class: "badge no", if let Some((_, w)) = p.auto.as_ref().filter(|_| p.flag == Flag::None) { "Bị loại: {w}" } else { "Bị loại" } }
             }
         }
         Film {}
@@ -304,6 +366,10 @@ fn Side() -> Element {
     let Some(p) = current() else { return rsx! { aside { class: "side" } } };
     let i = &p.info;
     let shot: Vec<&String> = [&i.shutter, &i.aperture, &i.iso, &i.focal].into_iter().filter(|s| !s.is_empty()).collect();
+    let seen = p.report.as_ref().map(|r| {
+        let who = match r.whole { Some(true) => ", trọn khung", Some(false) => ", bị cắt", None => "" };
+        (format!("nét {:.0}{who}", r.subject), if r.faces.is_empty() { "không thấy".into() } else { format!("{}{}", r.faces.len(), r.face.map_or(", nhỏ".into(), |f| format!(", nét {f:.0}"))) })
+    });
     let rows = [("Giờ chụp", i.taken.clone()), ("Máy", i.camera.clone()), ("Ống kính", i.lens.clone()), ("Cỡ ảnh", format!("{} × {}", p.w, p.h)), ("Dung lượng", format!("{:.1} MB", p.bytes / 1e6))];
     rsx! {
         aside { class: "side",
@@ -320,6 +386,15 @@ fn Side() -> Element {
                     dt { "{k}" }
                     dd { "{v}" }
                 }
+            }
+            if let Some((who, face)) = seen {
+                dl { class: "seen",
+                    dt { "Chủ thể" } dd { "{who}" }
+                    dt { "Khuôn mặt" } dd { "{face}" }
+                }
+            }
+            if let Some((_, w)) = p.auto.as_ref().filter(|_| p.flag == Flag::None) {
+                p { class: "why", "Bị loại: {w}." button { onclick: |_| acts::flag(Flag::Reject), "Giữ lại" kbd { "X" } } }
             }
             button { class: "wide", onclick: |_| acts::go_develop(), "Chỉnh ảnh này" kbd { "D" } }
             h2 { "Xuất JPG" }
