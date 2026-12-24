@@ -1,66 +1,92 @@
-// Đội luồng phụ chạy AI (web/ai). Mỗi luồng một ảnh; mô hình tải một lần, dùng chung cho cả đội.
+// Đội thợ chạy AI ở luồng phụ (web/ai). Đồ nghề (mô hình) của việc nào thì tới lúc làm việc đó mới tải, tải một lần, chia cho cả đội.
 import { own } from "./own.js";
 
-const FILES = [["ai/ces_worker_bg.wasm", 2.6e6], ["ai/yolox_nano.onnx", 3.7e6], ["ai/face_detection_yunet.onnx", 0.3e6], ["ai/pose_mediapipe.onnx", 5.6e6]];
-let hired = null, next = 1;
-const free = [], queue = [], jobs = new Map();
+const SIZE = { "ai/ces_worker_bg.wasm": 2.7e6, "ai/yolox_nano.onnx": 3.7e6, "ai/face_detection_yunet.onnx": 0.3e6, "ai/pose_mediapipe.onnx": 5.6e6, "ai/scene_lite0.onnx": 6.7e6, "ai/tone.bin": 2.9e6 };
+const KITS = {
+  look: ["ai/yolox_nano.onnx", "ai/face_detection_yunet.onnx", "ai/pose_mediapipe.onnx"],
+  tone: ["ai/face_detection_yunet.onnx", "ai/scene_lite0.onnx", "ai/tone.bin"],
+};
+const files = new Map(), kits = {}, answers = new Map(), free = [], queue = [];
+let team = null, next = 1;
 
-async function bytes(name, tell) {
-  const r = await fetch(own(name));
-  if (!r.ok) throw new Error(`${name}: ${r.status}`);
-  const parts = [], from = r.body.getReader();
-  for (;;) {
-    const { done, value } = await from.read();
-    if (done) break;
-    parts.push(value);
-    tell(value.length);
+/// Tải nhiều file, tell(phần đã tải 0..1).
+async function bytes(names, tell) {
+  const news = names.filter(n => !files.has(n)), all = news.reduce((s, n) => s + SIZE[n], 0);
+  let got = 0;
+  for (const name of news) {
+    files.set(name, (async () => {
+      const r = await fetch(own(name));
+      if (!r.ok) throw new Error(`${name}: ${r.status}`);
+      const parts = [], from = r.body.getReader();
+      for (;;) {
+        const { done, value } = await from.read();
+        if (done) break;
+        parts.push(value);
+        tell(Math.min(1, (got += value.length) / all));
+      }
+      return new Blob(parts).arrayBuffer();
+    })());
   }
-  return new Blob(parts).arrayBuffer();
-}
-
-function give() {
-  while (free.length && queue.length) {
-    const w = free.pop(), job = queue.shift();
-    jobs.set(job.id, job);
-    w.postMessage({ id: job.id, blob: job.blob, turn: job.turn });
+  try {
+    return await Promise.all(names.map(n => files.get(n)));
+  } catch (e) {
+    names.forEach(n => files.delete(n));                      // lần sau thử tải lại
+    throw e;
   }
 }
 
-/// Tải AI và gọi đủ người. tell(phần đã tải 0..1). -> số luồng.
-export function hire(tell) {
-  hired ??= (async () => {
-    const all = FILES.reduce((s, f) => s + f[1], 0);
-    let got = 0;
-    const step = n => tell(Math.min(1, (got += n) / all));
-    const [wasm, ...nets] = await Promise.all(FILES.map(f => bytes(f[0], step)));
-    const parts = [await WebAssembly.compile(wasm), ...nets];
-    const code = URL.createObjectURL(new Blob([await (await fetch(own("ai/look.js"))).text()], { type: "text/javascript" }));
-    const small = (navigator.deviceMemory ?? 8) <= 4;
-    const n = Math.max(1, Math.min(small ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1));
-    await Promise.all(Array.from({ length: n }, () => new Promise((ok, no) => {
-      const w = new Worker(code);
-      w.onerror = e => no(new Error(e.message || "không mở được luồng phụ"));
-      w.onmessage = ({ data }) => {
-        if (data.ready) { free.push(w); return ok(); }
-        const job = jobs.get(data.id);
-        if (!job) return no(new Error(data.bad));
-        jobs.delete(data.id);
-        free.push(w);
-        data.bad ? job.no(new Error(data.bad)) : job.ok(data.r);
-        give();
-      };
-      w.postMessage({ parts });
-    })));
-    return n;
-  })();
-  hired.catch(() => { hired = null; });
-  return hired;
-}
-
-/// Chấm một ảnh -> Float32Array (Report::pack).
-export function look(blob, turn) {
+function ask(w, msg) {
   return new Promise((ok, no) => {
-    queue.push({ id: next++, blob, turn, ok, no });
-    give();
+    const id = next++;
+    answers.set(id, { ok, no });
+    w.postMessage({ ...msg, id });
   });
 }
+
+async function start(tell) {
+  const [wasm] = await bytes(["ai/ces_worker_bg.wasm"], tell);
+  const module = await WebAssembly.compile(wasm);
+  const code = URL.createObjectURL(new Blob([await (await fetch(own("ai/look.js"))).text()], { type: "text/javascript" }));
+  const n = Math.max(1, Math.min((navigator.deviceMemory ?? 8) <= 4 ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1));
+  return Promise.all(Array.from({ length: n }, async () => {
+    const w = new Worker(code);
+    w.onmessage = ({ data }) => {
+      const a = answers.get(data.id);
+      answers.delete(data.id);
+      data.bad ? a.no(new Error(data.bad)) : a.ok(data.r);
+    };
+    await new Promise((ok, no) => {
+      w.onerror = e => no(new Error(e.message || "không mở được luồng phụ"));
+      ask(w, { do: "start", wasm: module }).then(ok, no);
+    });
+    free.push(w);
+    return w;
+  }));
+}
+
+/// Gọi đủ thợ, phát đồ nghề cho việc `kit` ("look", "tone", hay "" nếu không cần). -> số thợ.
+export async function hire(kit, tell) {
+  team ??= start(tell);
+  const all = await team.catch(e => { team = null; throw e; });
+  if (kit) {
+    kits[kit] ??= bytes(KITS[kit], tell).then(parts => Promise.all(all.map(w => ask(w, { do: "kit", name: kit, parts }))));
+    await kits[kit].catch(e => { delete kits[kit]; throw e; });
+  }
+  return all.length;
+}
+
+/// Giao một việc cho thợ rảnh, hết thợ thì xếp hàng.
+async function job(msg) {
+  const w = free.pop() ?? await new Promise(ok => queue.push(ok));
+  try {
+    return await ask(w, msg);
+  } finally {
+    const wait = queue.shift();
+    wait ? wait(w) : free.push(w);
+  }
+}
+
+/// Chấm một ảnh -> Report::pack.
+export const look = (blob, turn) => job({ do: "look", blob, turn });
+/// Thiết lập tự động cho một ảnh. edit và kết quả: Edit::pack.
+export const tune = (blob, turn, edit, how) => job({ do: "tune", blob, turn, edit, how });

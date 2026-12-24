@@ -1,5 +1,5 @@
 """Đổi mô hình nhận cảnh (EfficientNet-Lite0, .tflite) sang .onnx cho bản Rust, chỉ giữ phần rút đặc trưng (bỏ lớp đoán 1000 nhãn):
-python3 tools/doi_canh_onnx.py. Cần gói onnx. Trọng số ghi float16. Ra autoedit/models/scene_lite0.onnx.
+python3 tools/doi_canh_onnx.py. Cần gói onnx. Trọng số ghi float16. Ra ai/models/scene_lite0.onnx.
 
 File .tflite là một flatbuffer; ở đây chỉ đọc vừa đủ các bảng cần tới (schema.fbs của TensorFlow Lite)."""
 import os
@@ -100,7 +100,7 @@ def main():
                           [helper.make_tensor_value_info("look", TensorProto.FLOAT, [1, 1280, 1, 1])], init)
     m = helper.make_model(g, opset_imports=[helper.make_opsetid("", 13)], ir_version=8)
     checker.check_model(m)
-    dst = os.path.join(MODELS, "scene_lite0.onnx")
+    dst = os.path.join(ROOT, "ai", "models", "scene_lite0.onnx")
     with open(dst, "wb") as f:
         f.write(m.SerializeToString())
     print(dst, f"{os.path.getsize(dst) / 1e6:.1f} MB")

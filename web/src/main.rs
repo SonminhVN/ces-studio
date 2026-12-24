@@ -6,8 +6,10 @@
 //!   cull.rs     tab Culling: cột lọc, lưới, xem lớn, cột thông tin
 //!   keep.rs     nhớ công việc trong trình duyệt
 //!   sift.rs     lọc tự động: AI chấm ảnh (luồng phụ, ../ai), áp tiêu chí
+//!   crew.rs     đội thợ AI ở luồng phụ (../ai, pool.js)
 //!   develop.rs  tab Develop: ảnh lớn, các thanh, histogram
 mod acts;
+mod crew;
 mod cull;
 mod develop;
 mod keep;

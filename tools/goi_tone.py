@@ -1,11 +1,12 @@
 """Gói các bảng số của AI Auto Tone (lut3d_fivek.npz, ai_tone_ces.npz, scene_indoor.npz) thành một file cho bản Rust: python3 tools/goi_tone.py.
-Ra autoedit/models/tone.bin: các mảng nối nhau theo đúng thứ tự mà ai/src/taste.rs đọc; mỗi mảng gồm số phần tử (u32) rồi tới số liệu
+Ra ai/models/tone.bin: các mảng nối nhau theo đúng thứ tự mà ai/src/taste.rs đọc; mỗi mảng gồm số phần tử (u32) rồi tới số liệu
 float16, float32 hoặc int32, chêm cho chẵn 4 byte."""
 import os
 
 import numpy as np
 
-MODELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "autoedit", "models")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODELS = os.path.join(ROOT, "autoedit", "models")
 
 
 def main():
@@ -25,7 +26,7 @@ def main():
     for a, kind in parts:
         b = np.ascontiguousarray(a, kind).tobytes()
         out += np.uint32(np.size(a)).tobytes() + b + b"\0" * (-len(b) % 4)
-    dst = os.path.join(MODELS, "tone.bin")
+    dst = os.path.join(ROOT, "ai", "models", "tone.bin")
     with open(dst, "wb") as f:
         f.write(out)
     print(dst, f"{len(out) / 1e6:.1f} MB")

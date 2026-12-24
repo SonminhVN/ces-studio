@@ -3,12 +3,13 @@ Chạy web/dung.sh trước. Cần Node: esbuild gộp các file JS, tự tải 
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 
 WEB = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(WEB, "dist")
-KIND = {".png": "image/png", ".jpg": "image/jpeg", ".js": "text/javascript", ".wasm": "application/wasm", ".onnx": "application/octet-stream"}
+KIND = {".png": "image/png", ".jpg": "image/jpeg", ".js": "text/javascript", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".bin": "application/octet-stream"}
 
 
 def b64(name):
@@ -29,7 +30,7 @@ def build(out):
     page = text("index.html")
     head, rest = page.split('<script type="module">', 1)
     fail = rest[rest.index(").then("):rest.index("</script>")]
-    head = head.replace('<link rel="stylesheet" href="style.css">', f"<style>\n{text('style.css')}</style>")
+    head = re.sub(r'<link rel="stylesheet" href="style\.css[^"]*">', lambda _m: f"<style>\n{text('style.css')}</style>", head)
     script = f"""globalThis.CES_FILES = {json.dumps(files)};
 {js}
 const wasm = Uint8Array.from(atob("{b64('ces_studio_bg.wasm')}"), c => c.charCodeAt(0));

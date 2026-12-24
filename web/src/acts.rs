@@ -1,5 +1,5 @@
 //! Các lệnh của app và phím tắt (cùng phím với bản 1.x).
-use crate::{load, model::*};
+use crate::{crew, load, model::*};
 use ces_core::photo::{auto_tone, Edit};
 use dioxus::{core::spawn_forever, prelude::*};
 use wasm_bindgen::{prelude::*, JsCast};
@@ -102,24 +102,51 @@ pub fn apply(ids: Vec<u32>, name: &str, f: impl Fn(&Edit) -> Edit) {
     spawn_forever(load::refresh(ids));
 }
 
-/// Auto Tone đo riêng từng ảnh.
+/// AI Auto Tone: nhận cảnh, đo sáng theo da, riêng từng ảnh.
 pub fn tone() {
+    auto(1, "tone", "AI Auto Tone");
+}
+
+/// Auto màu: cân các màu ở Color Mixer, riêng từng ảnh.
+pub fn colour() {
+    auto(2, "", "Auto màu");
+}
+
+fn auto(how: u8, kit: &'static str, name: &'static str) {
     let ids = targets();
+    if ids.is_empty() || BUSY.peek().is_some() {
+        return;
+    }
     spawn_forever(async move {
-        let n = ids.len();
-        for (i, id) in ids.iter().enumerate() {
-            *BUSY.write() = Some(("Auto Tone".into(), i, n));
-            load::pause(0).await.ok();
-            let Some(p) = photo(*id) else { continue };
-            let Some(small) = p.small.clone() else { continue };
-            if let Ok(x) = load::pixels(&small, 240, 0).await {
-                let e = auto_tone(&x.rgb, x.w, x.h, &p.edit);
-                change(&[*id], |p| p.step("Auto Tone", e.clone()));
-                load::refresh(vec![*id]).await;
+        let note = match crew::ready(kit).await {
+            Ok(n) => {
+                let done = crew::each(n, &ids, name, || true, |id| async move {
+                    let Some(p) = photo(id) else { return };
+                    if let Some(e) = crew::tune(&p.file, p.turn, &p.edit, how).await {
+                        change(&[id], |p| p.step(name, e.clone()));
+                        load::refresh(vec![id]).await;
+                    }
+                })
+                .await;
+                format!("{name}: {done} ảnh")
             }
-        }
+            // máy không chạy được luồng phụ: Auto Tone theo biểu đồ sáng, không cần AI
+            Err(_) if how == 1 => {
+                for id in &ids {
+                    let Some(p) = photo(*id) else { continue };
+                    let Some(small) = p.small.clone() else { continue };
+                    if let Ok(x) = load::pixels(&small, 240, 0).await {
+                        let e = auto_tone(&x.rgb, x.w, x.h, &p.edit);
+                        change(&[*id], |p| p.step("Auto Tone", e.clone()));
+                        load::refresh(vec![*id]).await;
+                    }
+                }
+                format!("Auto Tone (không dùng AI): {} ảnh", ids.len())
+            }
+            Err(why) => why,
+        };
         *BUSY.write() = None;
-        *NOTE.write() = format!("Auto Tone: {n} ảnh");
+        *NOTE.write() = note;
     });
 }
 

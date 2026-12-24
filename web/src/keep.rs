@@ -16,22 +16,14 @@ fn name(p: &Photo) -> String {
     format!("{MARK}{}/{}", p.name, p.bytes)
 }
 
-fn dials(e: &mut Edit) -> Vec<&mut f32> {
-    let mut v = vec![&mut e.temp, &mut e.tint, &mut e.exposure, &mut e.contrast, &mut e.highlights, &mut e.shadows, &mut e.whites, &mut e.blacks, &mut e.texture, &mut e.clarity, &mut e.vibrance, &mut e.saturation];
-    v.extend(e.hue.iter_mut().chain(&mut e.sat).chain(&mut e.lum));
-    v
-}
-
 /// Dãy số -> chữ, bỏ số 0 cho gọn.
 fn write(v: impl Iterator<Item = f32>) -> String {
     v.map(|x| if x == 0.0 { String::new() } else { format!("{}", (x * 1e4).round() / 1e4) }).collect::<Vec<_>>().join(",")
 }
 
 fn text(p: &Photo) -> String {
-    let mut e = p.edit.clone();
-    let bw = e.bw as u8;
-    let marks = format!("{},{},{},{},{bw}", match p.flag { Flag::None => 0, Flag::Tag => 1, Flag::Reject => 2 }, p.stars, p.label, p.spare as u8);
-    let edit = if p.edit.is_plain() { String::new() } else { write(dials(&mut e).into_iter().map(|v| *v)) };
+    let marks = format!("{},{},{},{},0", match p.flag { Flag::None => 0, Flag::Tag => 1, Flag::Reject => 2 }, p.stars, p.label, p.spare as u8);
+    let edit = if p.edit.is_plain() { String::new() } else { write(p.edit.pack().into_iter()) };
     let seen = p.report.as_ref().map_or(String::new(), |r| write(r.pack().into_iter()));
     if marks == "0,0,0,0,0" && edit.is_empty() && seen.is_empty() { String::new() } else { format!("{marks}|{edit}|{seen}") }
 }
@@ -44,13 +36,12 @@ pub fn recall(p: &mut Photo) {
     let [flag, stars, label, spare, bw] = m[..] else { return };
     p.flag = match flag as u8 { 1 => Flag::Tag, 2 => Flag::Reject, _ => Flag::None };
     (p.stars, p.label, p.spare) = ((stars as u8).min(5), (label as u8).min(5), spare > 0.0);
-    let mut edit = Edit { bw: bw > 0.0, ..Edit::default() };
-    let slots = dials(&mut edit);
-    if slots.len() == e.len() {
-        slots.into_iter().zip(e).for_each(|(d, v)| *d = v);
+    let mut e = e;
+    if e.len() == 36 {
+        e.extend([bw, 0.0, 0.0]); // cách ghi của bản dev.2
     }
-    if !edit.is_plain() {
-        p.step("Lần trước", edit);
+    if let Some(e) = Edit::unpack(&e).filter(|e| !e.is_plain()) {
+        p.step("Lần trước", e);
     }
     p.report = (r.len() > 1).then(|| Report::unpack(&r)).flatten().map(Rc::new);
 }

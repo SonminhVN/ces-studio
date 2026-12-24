@@ -27,7 +27,7 @@ def one(path):
     mine = [ai_tone.auto_tone(rgb, {}, recolour=r) for r in (False, True)]
     with tempfile.TemporaryDirectory() as d:
         dump(d + "/a", rgb)
-        his = json.loads(subprocess.run([BIN, os.path.join(ROOT, "autoedit", "models"), d + "/a"], check=True, stdout=subprocess.PIPE, text=True).stdout)
+        his = json.loads(subprocess.run([BIN, ROOT, d + "/a"], check=True, stdout=subprocess.PIPE, text=True).stdout)
     out = []
     for m, h in zip(mine, (his["tone"], his["full"])):
         h = dict(zip(DIALS, h))

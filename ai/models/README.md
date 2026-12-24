@@ -1,0 +1,6 @@
+# Mô hình chỉ bản Rust dùng
+
+- `scene_lite0.onnx`: EfficientNet-Lite0 của Google MediaPipe (Apache-2.0), đổi từ `autoedit/models/scene_efficientnet_lite0.tflite` bằng `tools/doi_canh_onnx.py`, bỏ lớp đoán nhãn, trọng số float16. Dùng để nhận cảnh cho AI Auto Tone.
+- `tone.bin`: các bảng số của AI Auto Tone, gói bằng `tools/goi_tone.py` từ `lut3d_fivek.npz` (Image-Adaptive 3D LUT, Apache-2.0), `ai_tone_ces.npz` và `scene_indoor.npz` (tự huấn luyện). Xem `autoedit/models/README.txt`.
+
+Các mô hình khác lấy thẳng từ `autoedit/models/`.
