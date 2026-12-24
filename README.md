@@ -126,6 +126,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.12.1** | AI Auto Tone, FULL AUTO cho sáng đều trong cùng một loạt chụp, không còn tấm sáng tấm tối |
 | **1.12.0** | Trợ lý sói: hỏi cách dùng, chỉ đúng nút, làm thay theo lệnh; chạy ngay trên máy |
 | **1.11.1** | Hết viền sáng quanh người sau FULL AUTO; FULL AUTO làm luôn Auto của Color Mixer và trắng da nhẹ; lọc được ảnh cắt đầu, cắt chân; ảnh RAW xem ở Culling giống hệt bản xuất; đo nét người chính xác hơn, không bị nền nét đánh lừa |
 | **1.11.0** | Live Ingest tự FULL AUTO, tự Trắng da cho ảnh vừa vào; chỉnh da ngay ở Culling; không còn tự xuất ảnh; phân tích ảnh và FULL AUTO cả thư mục nhanh gấp đôi; bấm Xuất là xuất ngay; thêm phần AI chạy GPU; Vùng cháy (AI): dựng lại chỗ cháy sáng của ảnh JPG |

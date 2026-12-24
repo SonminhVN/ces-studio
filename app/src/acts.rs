@@ -1,8 +1,8 @@
 //! Các lệnh của app. Giao diện chỉ gọi vào đây.
 use crate::{crew, host, model::*, shelf};
-use ces_core::photo::Edit;
+use ces_core::{photo::Edit, settle::{self, Seen, Shot}};
 use dioxus::{core::spawn_forever, prelude::*};
-use std::{fs, io::Write};
+use std::{cell::{Cell, RefCell}, fs, io::Write};
 
 // ------------------------------------------------------------ nhận ảnh
 /// Một file đang được gửi vào kho từng phần.
@@ -137,13 +137,14 @@ pub fn auto(how: u8) {
         return;
     }
     spawn_forever(async move {
-        let bad = std::cell::Cell::new(0);
+        let (bad, shots) = (Cell::new(0), RefCell::new(vec![]));
         let done = crew::each(&ids, name, || true, |id| {
-            let bad = &bad;
+            let (bad, shots) = (&bad, &shots);
             async move {
                 let Some(p) = photo(id) else { return };
                 match crew::run(move || crew::tune(&p, how)).await {
-                    Some(Ok(e)) => {
+                    Some(Ok((e, seen))) => {
+                        shots.borrow_mut().extend(seen.map(|s| (id, s)));
                         change(&[id], |p| {
                             if how == 3 {
                                 p.skin = Skin::Found;
@@ -157,8 +158,23 @@ pub fn auto(how: u8) {
             }
         })
         .await;
+        settle(shots.into_inner()).await;
         *NOTE.write() = if bad.get() > 0 { format!("{name}: {} ảnh, {} ảnh không làm được", done - bad.get(), bad.get()) } else { format!("{name}: {done} ảnh") };
     });
+}
+
+/// Cả nhóm đã tính xong: các tấm chụp liền nhau mà ảnh gốc sáng như nhau thì dùng chung một bộ thanh.
+async fn settle(shots: Vec<(u32, Seen)>) {
+    let list: Vec<(Photo, Seen)> = shots.into_iter().filter_map(|(id, s)| Some((photo(id)?, s))).collect();
+    let shots: Vec<Shot> = list.iter().map(|(p, s)| Shot { when: p.when, camera: &p.info.camera, seen: s.clone(), base: settle::own(&p.edit), edit: p.edit.clone() }).collect();
+    let new: Vec<(u32, Edit)> = settle::even(&shots).into_iter().map(|(i, e)| (list[i].0.id, e)).collect();
+    for (id, e) in &new {
+        change(&[*id], |p| {
+            p.edit = e.clone();
+            p.past[p.at].1 = e.clone(); // vẫn là một bước trong History
+        });
+    }
+    crew::refresh(new.iter().map(|n| n.0).collect()).await;
 }
 
 /// Tìm vùng da cho các ảnh có trắng da mà chưa có vùng da (vừa kéo thanh Trắng da, vừa dán thiết lập).
