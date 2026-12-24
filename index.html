@@ -13,13 +13,14 @@
 <meta property="og:image" content="https://sonminhvn.github.io/ces-studio/soi.png">
 <link rel="icon" type="image/png" href="soi_dau.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3128220484">
 </head>
 <body>
 <div id="main"><p class="wait">Đang nạp lõi chỉnh ảnh...</p></div>
 <script type="module">
-import init from "./ces_studio.js";
-init({ module_or_path: "./ces_studio_bg.wasm" }).then(() => document.querySelector(".wait")?.remove()).catch(e => {
+globalThis.CES_V = "3128220484";
+import init from "./ces_studio.js?v=3128220484";
+init({ module_or_path: "./ces_studio_bg.wasm?v=3128220484" }).then(() => document.querySelector(".wait")?.remove()).catch(e => {
   document.querySelector(".wait").textContent = "Trình duyệt này không chạy được bản thử (cần WebAssembly SIMD). Bạn thử Chrome, Edge, Firefox hoặc Safari bản mới nhé. " + e;
 });
 </script>

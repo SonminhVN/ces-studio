@@ -4,44 +4,33 @@ let wasm_bindgen = (function(exports) {
         script_src = new URL(document.currentScript.src, location.href).toString();
     }
 
-    class Judge {
+    class Hand {
         __destroy_into_raw() {
             const ptr = this.__wbg_ptr;
             this.__wbg_ptr = 0;
-            JudgeFinalization.unregister(this);
+            HandFinalization.unregister(this);
             return ptr;
         }
         free() {
             const ptr = this.__destroy_into_raw();
-            wasm.__wbg_judge_free(ptr, 0);
+            wasm.__wbg_hand_free(ptr, 0);
         }
         /**
-         * Bắt đầu một ảnh cỡ w x h.
+         * Bắt đầu một ảnh cỡ w x h; tune: để chỉnh (bản nhỏ là đủ).
          * @param {number} w
          * @param {number} h
+         * @param {boolean} tune
          */
-        begin(w, h) {
-            wasm.judge_begin(this.__wbg_ptr, w, h);
+        begin(w, h, tune) {
+            wasm.hand_begin(this.__wbg_ptr, w, h, tune);
         }
         /**
-         * Đã đủ dòng: chấm điểm. -> Report::pack
-         * @returns {Float32Array}
-         */
-        done() {
-            const ret = wasm.judge_done(this.__wbg_ptr);
-            if (ret[3]) {
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-            return v1;
-        }
-        /**
+         * Đồ nghề để chấm ảnh.
          * @param {Uint8Array | number[]} people
          * @param {Uint8Array | number[]} face
          * @param {Uint8Array | number[]} pose
          */
-        constructor(people, face, pose) {
+        kit_look(people, face, pose) {
             let ptr0, len0, ptr1, len1, ptr2, len2;
             try {
                 ptr0 = passArray8ToWasm0(people, wasm.__wbindgen_malloc);
@@ -56,12 +45,54 @@ let wasm_bindgen = (function(exports) {
                 if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
                 throw e;
             }
-            const ret = wasm.judge_new(ptr0, len0, ptr1, len1, ptr2, len2);
-            if (ret[2]) {
-                throw takeFromExternrefTable0(ret[1]);
+            const ret = wasm.hand_kit_look(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+            if (ret[1]) {
+                throw takeFromExternrefTable0(ret[0]);
             }
-            this.__wbg_ptr = ret[0];
-            JudgeFinalization.register(this, this.__wbg_ptr, this);
+        }
+        /**
+         * Đồ nghề để chỉnh sáng.
+         * @param {Uint8Array | number[]} face
+         * @param {Uint8Array | number[]} scene
+         * @param {Uint8Array | number[]} taste
+         */
+        kit_tone(face, scene, taste) {
+            let ptr0, len0, ptr1, len1, ptr2, len2;
+            try {
+                ptr0 = passArray8ToWasm0(face, wasm.__wbindgen_malloc);
+                len0 = WASM_VECTOR_LEN;
+                ptr1 = passArray8ToWasm0(scene, wasm.__wbindgen_malloc);
+                len1 = WASM_VECTOR_LEN;
+                ptr2 = passArray8ToWasm0(taste, wasm.__wbindgen_malloc);
+                len2 = WASM_VECTOR_LEN;
+            } catch (e) {
+                if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+                if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+                if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+                throw e;
+            }
+            const ret = wasm.hand_kit_tone(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+            if (ret[1]) {
+                throw takeFromExternrefTable0(ret[0]);
+            }
+        }
+        /**
+         * Đã đủ dòng: chấm điểm. -> Report::pack
+         * @returns {Float32Array}
+         */
+        look() {
+            const ret = wasm.hand_look(this.__wbg_ptr);
+            if (ret[3]) {
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+            return v1;
+        }
+        constructor() {
+            const ret = wasm.hand_new();
+            this.__wbg_ptr = ret;
+            HandFinalization.register(this, this.__wbg_ptr, this);
             return this;
         }
         /**
@@ -71,11 +102,29 @@ let wasm_bindgen = (function(exports) {
         rows(rgba) {
             const ptr0 = passArray8ToWasm0(rgba, wasm.__wbindgen_malloc);
             const len0 = WASM_VECTOR_LEN;
-            wasm.judge_rows(this.__wbg_ptr, ptr0, len0);
+            wasm.hand_rows(this.__wbg_ptr, ptr0, len0);
+        }
+        /**
+         * Đã đủ dòng: tính thiết lập mới. how: 1 Auto Tone, 2 Auto màu. edit và kết quả: Edit::pack
+         * @param {Float32Array | number[]} edit
+         * @param {number} how
+         * @returns {Float32Array}
+         */
+        tune(edit, how) {
+            const val2 = +how;
+            const ptr0 = passArrayF32ToWasm0(edit, wasm.__wbindgen_malloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.hand_tune(this.__wbg_ptr, ptr0, len0, val2);
+            if (ret[3]) {
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+            return v3;
         }
     }
-    if (Symbol.dispose) Judge.prototype[Symbol.dispose] = Judge.prototype.free;
-    exports.Judge = Judge;
+    if (Symbol.dispose) Hand.prototype[Symbol.dispose] = Hand.prototype.free;
+    exports.Hand = Hand;
     function __wbg_get_imports() {
         const import0 = {
             __proto__: null,
@@ -102,9 +151,9 @@ let wasm_bindgen = (function(exports) {
         };
     }
 
-    const JudgeFinalization = (typeof FinalizationRegistry === 'undefined')
+    const HandFinalization = (typeof FinalizationRegistry === 'undefined')
         ? { register: () => {}, unregister: () => {} }
-        : new FinalizationRegistry(ptr => wasm.__wbg_judge_free(ptr, 1));
+        : new FinalizationRegistry(ptr => wasm.__wbg_hand_free(ptr, 1));
 
     function getArrayF32FromWasm0(ptr, len) {
         ptr = ptr >>> 0;
@@ -135,6 +184,13 @@ let wasm_bindgen = (function(exports) {
     function passArray8ToWasm0(arg, malloc) {
         const ptr = malloc(arg.length * 1, 1) >>> 0;
         getUint8ArrayMemory0().set(arg, ptr / 1);
+        WASM_VECTOR_LEN = arg.length;
+        return ptr;
+    }
+
+    function passArrayF32ToWasm0(arg, malloc) {
+        const ptr = malloc(arg.length * 4, 4) >>> 0;
+        getFloat32ArrayMemory0().set(arg, ptr / 4);
         WASM_VECTOR_LEN = arg.length;
         return ptr;
     }
@@ -264,34 +320,39 @@ const STRIP = 256; // đọc ảnh theo từng dải bấy nhiêu dòng, không 
 const TURN = { // mã xoay EXIF -> ma trận, w và h là cỡ ảnh chưa xoay
   3: (w, h) => [-1, 0, 0, -1, w, h], 6: (w, h) => [0, 1, -1, 0, h, 0], 8: (w, h) => [0, -1, 1, 0, 0, w],
 };
-let judge;
+let hand;
 
-async function look(blob, turn) {
+/// Đưa ảnh vào wasm theo từng dải.
+async function feed(blob, turn, tune) {
   const pic = await createImageBitmap(blob);
   const [w, h] = turn >= 5 ? [pic.height, pic.width] : [pic.width, pic.height];
   const m = (TURN[turn] || (() => [1, 0, 0, 1, 0, 0]))(pic.width, pic.height);
   const pen = new OffscreenCanvas(w, STRIP).getContext("2d", { willReadFrequently: true });
-  judge.begin(w, h);
+  hand.begin(w, h, tune);
   for (let y = 0; y < h; y += STRIP) {
     pen.setTransform(m[0], m[1], m[2], m[3], m[4], m[5] - y);
     pen.drawImage(pic, 0, 0);
-    judge.rows(new Uint8Array(pen.getImageData(0, 0, w, Math.min(STRIP, h - y)).data.buffer));
+    hand.rows(new Uint8Array(pen.getImageData(0, 0, w, Math.min(STRIP, h - y)).data.buffer));
   }
   pic.close();
-  return judge.done();
 }
 
-self.onmessage = async ({ data }) => {
-  try {
-    if (data.parts) {
-      const [wasm, ...nets] = data.parts;
-      wasm_bindgen.initSync({ module: wasm });
-      judge = new wasm_bindgen.Judge(...nets.map(n => new Uint8Array(n)));
-      return postMessage({ ready: true });
+const DO = {
+  start: ({ wasm }) => { wasm_bindgen.initSync({ module: wasm }); hand = new wasm_bindgen.Hand(); },
+  kit: ({ name, parts }) => hand["kit_" + name](...parts.map(p => new Uint8Array(p))),
+  look: async ({ blob, turn }) => { await feed(blob, turn, false); return hand.look(); },
+  tune: async ({ blob, turn, edit, how }) => { await feed(blob, turn, true); return hand.tune(edit, how); },
+};
+
+// Mỗi lúc một việc: các bước của một ảnh không được xen vào ảnh khác.
+let line = Promise.resolve();
+self.onmessage = ({ data }) => {
+  line = line.then(async () => {
+    try {
+      const r = await DO[data.do](data);
+      postMessage({ id: data.id, r }, r ? [r.buffer] : []);
+    } catch (e) {
+      postMessage({ id: data.id, bad: String(e) });
     }
-    const r = await look(data.blob, data.turn);
-    postMessage({ id: data.id, r }, [r.buffer]);
-  } catch (e) {
-    postMessage({ id: data.id, bad: String(e) });
-  }
+  });
 };
