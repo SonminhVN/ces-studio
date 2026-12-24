@@ -23,7 +23,7 @@ from autoedit.ui.develop.widgets import ColorWheel, GRADIENTS, SliderRow, cap_la
 NEED = 800                      # MB: RAM cần khi nhận diện một ảnh (máy ít RAM nạp mô hình kiểu gọn hơn: 600)
 IDLE = 60_000                   # hết việc bấy lâu thì trả lại bộ nhớ của mô hình
 
-PART_NAMES = {"subject": "Chủ thể", "background": "Nền", "skin": "Da", "sky": "Bầu trời", "linear": "Linear Gradient", "radial": "Radial Gradient",
+PART_NAMES = {"subject": "Chủ thể", "person": "Dáng người", "background": "Nền", "skin": "Da", "sky": "Bầu trời", "linear": "Linear Gradient", "radial": "Radial Gradient",
               "brush": "Brush", "color_range": "Dải màu", "lum_range": "Dải sáng"}
 # (khoá, tên, nhỏ nhất, lớn nhất, bước, số lẻ, màu rãnh), theo nhóm như Lightroom
 LOCAL_ROWS = {
@@ -351,7 +351,7 @@ class MaskMixin:
             text = "Không tìm được chủ thể của ảnh này. Dùng Brush để tô tay."
         elif not self._masks():
             text = "Bấm Chủ thể hoặc Nền: AI tự chọn vùng, sau đó kéo các thanh bên dưới để chỉnh riêng vùng đó."
-        elif kinds & {"subject", "background"}:
+        elif kinds & {"subject", "person", "background"}:
             text = "Copy / Sync mask này sang ảnh khác: AI tự tìm lại chủ thể của từng ảnh."
         else:
             text = ""

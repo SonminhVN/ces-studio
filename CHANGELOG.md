@@ -2,6 +2,19 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.9.2 (24/12/2026)
+
+### Sửa lỗi
+
+- **Trắng da không còn chừa chân lại.** Chân rám nắng, hay vàng hơn mặt vì đèn sân, trước đây bị AI tưởng là quần nên mặt trắng mà chân vẫn vàng. Giờ app so màu với mặt và tay của chính người đó để nhận ra chân. Quần, giày, viền quần giữ nguyên màu. Mặt nhỏ trong ảnh đông người cũng ít bị sót hơn. Ảnh đã bật Trắng da từ bản trước được nhận diện lại một lần khi mở tới.
+- **Trắng da không còn làm bệch môi.** Trước đây môi bị kéo về cùng màu với má. Giờ app tìm viền môi của từng khuôn mặt: môi sáng lên theo da nhưng giữ sắc hồng đỏ, răng không bị nhuộm màu.
+- **Ảnh ngược sáng bấm Auto Tone hết phải chờ khoảng 5 giây.** Mask *Người (Auto)* của bản 1.9.0 dùng mô hình nặng nhất trong app. Nay dùng mô hình nhẹ hơn: ảnh xong sau khoảng 1 giây, lại nhận đủ người hơn trong ảnh đông.
+
+### Nhanh hơn
+
+- **FULL AUTO với ảnh nhiễu**: ảnh đang xem hiện bản đã khử hạt sau khoảng 2 giây, bản đủ cỡ tự thay vào vài giây sau. Trước đây phải chờ bản đủ cỡ. Ảnh xuất ra luôn dùng bản đủ cỡ.
+- Vòng dò của Auto Tone (dựng thử ảnh gần trăm lần để tìm mức sáng) viết lại bằng Rust, kết quả giữ nguyên.
+
 ## 1.9.1 (24/12/2026)
 
 ### Tính năng mới

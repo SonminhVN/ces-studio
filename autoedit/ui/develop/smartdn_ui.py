@@ -41,7 +41,7 @@ def _init(prog, ctl):
     pipeline.worker_init()
 
 
-def _job(path, gpu, cfg, edit, crop):
+def _job(path, gpu, cfg, edit, crop, draft=False):
     """-> (kết quả: None = bị dừng, "" = ảnh để nguyên, giây, thiết bị vừa chạy Smart Denoise). _prog: 0..1 khử nhiễu, 1..2 phục hồi nét."""
     photocache.use(cfg)
     t, got, dev, edit = time.time(), "", "", dv.effective(edit)
@@ -52,7 +52,7 @@ def _job(path, gpu, cfg, edit, crop):
     part = _prog.value = 0
     if smartdn.active(edit):
         new = smartdn.find(path) is None
-        got = smartdn.make(path, gpu, step, _ctl)
+        got = smartdn.make(path, gpu, step, _ctl, draft)
         dev = upnet.device(smartdn.MODEL, gpu) if new else ""
     if got is not None and cropai.active(edit, crop):
         part = _prog.value = 1
@@ -69,7 +69,7 @@ class DenoiseService(QObject):
         self.gen = 0
         self.pool = None
         self.queue = OrderedDict()          # đường dẫn đang chờ
-        self.now = None                     # đường dẫn đang chạy
+        self.now = self.draft = None        # đường dẫn đang chạy; bản đang hiện của nó lúc bắt đầu, hoặc bản nháp
         self.sent = None                    # (thiết lập, khung crop) lúc giao việc: đổi giữa chừng thì chạy lại
         self.ran = set()                    # những việc đã làm trong đợt này: "dn", "crop"
         self.skip = {}                      # ảnh đã huỷ / bị lỗi: đường dẫn -> lý do; không tự chạy lại
@@ -205,12 +205,12 @@ class DenoiseService(QObject):
             self.prog, self.ctl = ctx.Value("d", 0.0, lock=False), ctx.Value("i", 0, lock=False)
             self.pool = ProcessPoolExecutor(1, mp_context=ctx, initializer=_init, initargs=(self.prog, self.ctl))
         self.ctl.value, self.prog.value = 0, 0.0
-        self.now, gen = p, self.gen
+        self.now, gen, self.draft = p, self.gen, smartdn.seen(p)
         it = self.main.catalog.by_path.get(p) if self.main.catalog else None
         self.sent = (dict(it.edit or {}), it.crop) if it else ({}, None)
         gpu = self.gpu and self.main.cfg["app"].get("ai_gpu", True)
         try:
-            fut = self.pool.submit(_job, p, gpu, self.main.cfg, *self.sent)
+            fut = self.pool.submit(_job, p, gpu, self.main.cfg, *self.sent, self.watched(p) and not self.waiters)
         except (BrokenProcessPool, RuntimeError) as e:
             QTimer.singleShot(0, lambda e=e: self._done(gen, e, p))
             return
@@ -269,12 +269,7 @@ class DenoiseService(QObject):
                 self.waiters.remove(w)
                 w[1]()
         if it and res.__class__ is tuple and res[0]:
-            dt = m.develop_tab
-            if dt.item is it:
-                dt.request(False)
-                dt._prefetch()
-            if m.show_edited and m.current_item() is it:
-                m.refresh_preview()
+            self._show(it)
         if it and path not in self.skip and self.waiting(it) and self.sent != (it.edit or {}, it.crop):
             self.fill([it])                     # khung crop đổi trong lúc chạy
         m.smart_kick()
@@ -289,7 +284,28 @@ class DenoiseService(QObject):
         elif self.ctl.value != smartdn.STOP:
             self.ctl.value = smartdn.PAUSE if quiet.wanted() and not self.waiters else 0
 
+    def watched(self, path):
+        """Ảnh này đang hiện trên màn hình."""
+        m = self.main
+        dev = m.develop_tab.isVisible()
+        it = m.develop_tab.item if dev else m.current_item() if m.show_edited else None
+        return it is not None and it.path == path
+
+    def _show(self, it):
+        """Bản khử nhiễu của ảnh vừa đổi: dựng lại nơi đang hiện nó."""
+        dt, m = self.main.develop_tab, self.main
+        if dt.item is it:
+            dt.request(False)
+            dt._prefetch()
+        if m.show_edited and m.current_item() is it:
+            m.refresh_preview()
+
     def _tick(self):
+        it = self.main.catalog.by_path.get(self.now) if self.now and self.main.catalog else None
+        if it is not None and self.draft is None:
+            self.draft = smartdn.seen(self.now)          # tiến trình phụ vừa cất bản nháp
+            if self.draft:
+                self._show(it)
         self.main._act_kick()
         self.main.smart_kick()
 

@@ -35,6 +35,7 @@ MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 QUALITY = 95
 CLEAN, AI_FROM = 10, 35             # nhiễu đo được dưới CLEAN: để nguyên; từ AI_FROM: dùng AI
 VERSION = 3                         # đổi cách xử lý thì tăng: các bản đã lưu được dựng lại
+DRAFT, DRAFT_SIDE = ".draft.jpg", 2400      # bản nháp cho ảnh đang xem: đủ cho cả ảnh vừa khung, xong trước bản đủ cỡ vài giây
 
 
 # ------------------------------------------------------------------ mô hình (ai/upnet.py)
@@ -171,12 +172,19 @@ def find(path):
     return "" if p and p.endswith(".clean") else p
 
 
-def _save(path, img):
+def seen(path):
+    """Bản để hiện lên màn hình: như find(), chưa có thì lấy bản nháp."""
+    got = find(path)
+    return photocache.find(path, VERSION, DRAFT) if got is None else got
+
+
+def _save(path, img, ext=".jpg", long=None):
+    """long: cạnh dài của ảnh gốc, ghi vào bản nháp để apply biết tỉ lệ."""
     if img is None:
-        photocache.save(path, VERSION, ".clean", lambda tmp: open(tmp, "wb").close(), (".jpg",))
+        photocache.save(path, VERSION, ".clean", lambda tmp: open(tmp, "wb").close(), (".jpg", DRAFT))
         return ""
-    return photocache.save(path, VERSION, ".jpg", lambda tmp: Image.fromarray(img).save(
-        tmp, format="JPEG", quality=QUALITY, subsampling=1), (".clean",))
+    return photocache.save(path, VERSION, ext, lambda tmp: Image.fromarray(img).save(
+        tmp, format="JPEG", quality=QUALITY, subsampling=1, comment=str(long or "").encode()), (".clean", DRAFT) if ext == ".jpg" else ())
 
 
 def _eight(rgb):
@@ -200,8 +208,8 @@ def advise(path):
     return {} if lum < CLEAN else {"sd_amt": round(float(np.interp(lum, (CLEAN, AI_FROM, 65), (60, 75, 90)))), "sd_sharp": 50.0}
 
 
-def make(path, gpu=True, step=None, ctl=None):
-    """Đo và khử nhiễu một ảnh rồi lưu lại. -> như find(); None nếu bị dừng."""
+def make(path, gpu=True, step=None, ctl=None, draft=False):
+    """Đo và khử nhiễu một ảnh rồi lưu lại. -> như find(); None nếu bị dừng. draft: cất thêm bản nháp trước (người dùng đang chờ xem)."""
     got = find(path)
     if got is not None:
         return got
@@ -209,6 +217,12 @@ def make(path, gpu=True, step=None, ctl=None):
     if lum < CLEAN:
         return _save(path, None)
     if lum >= AI_FROM and available():
+        f = DRAFT_SIDE / max(raw.shape[:2])
+        if draft and f < .7 and seen(path) is None:
+            out = run(cv2.resize(raw, None, fx=f, fy=f, interpolation=cv2.INTER_AREA), lum, gpu, None, ctl)
+            if out is None:
+                return None
+            _save(path, out, DRAFT, max(raw.shape[:2]))
         out = run(raw, lum, gpu, step, ctl)
         return None if out is None else _save(path, out)
     s = denoise.smart_params(lum, col)
@@ -232,7 +246,7 @@ def active(edit):
 def key(edit, path):
     """Phần nhận dạng cho bộ nhớ đệm: (mức, nét, vân mịn, bản đã khử); None = ảnh không đổi."""
     a = amount(edit)
-    got = find(path) if a else None
+    got = seen(path) if a else None
     return (a, *looks(edit), got) if got else None
 
 
@@ -274,7 +288,7 @@ def apply(rgb, path, edit, compute=False, gpu=True, load=None, own=False):
     a = amount(edit)
     if not a:
         return rgb
-    got = make(path, gpu) if compute else find(path)
+    got = make(path, gpu) if compute else seen(path)
     if not got:
         return rgb
     long = max(rgb.shape[:2])
@@ -282,7 +296,7 @@ def apply(rgb, path, edit, compute=False, gpu=True, load=None, own=False):
     if clean.shape != rgb.shape:
         clean = cv2.resize(clean, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_AREA)
     with Image.open(got) as im:
-        f = long / max(im.size)
+        f = long / int(im.info.get("comment") or max(im.size))
     look, hdr = looks(edit), rawlib.over(rgb)
     out = rgb if own and rgb.dtype == np.float32 and rgb.flags.writeable else np.empty(rgb.shape, np.float32)
     H, rows = rgb.shape[0], develop.bands(*rgb.shape[:2])

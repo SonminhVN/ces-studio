@@ -21,8 +21,8 @@ import cv2
 import numpy as np
 
 from autoedit import paths
-from autoedit.engine import masking
-from autoedit.engine.core import _linear_to_srgb_exact, srgb_to_linear
+from autoedit.engine import masking, native
+from autoedit.engine.core import _linear_to_srgb_exact, shrink, srgb_to_linear
 
 MODEL_FILE = "lut3d_fivek.npz"
 _W = None
@@ -83,6 +83,9 @@ def build_lut(rgb) -> np.ndarray:
 
 def apply_lut(rgb, lut) -> np.ndarray:
     """Nội suy tam tuyến bảng (3, D, D, D) đánh số [kênh, b, g, r] (như trilinear.c của tác giả)."""
+    fast = native.lut3d(rgb, lut)
+    if fast is not None:
+        return fast
     d = lut.shape[1]
     x = np.clip(rgb, 0, 1).reshape(-1, 3).astype(np.float32) * (d - 1) / 1.000001
     i0 = np.clip(np.floor(x).astype(np.int64), 0, d - 2)
@@ -104,8 +107,7 @@ def enhance(rgb, side=512) -> np.ndarray:
     """Ảnh "chuyên gia chỉnh" do mô hình dựng (ở cạnh dài `side`, dùng làm đích / xem trước)."""
     small = rgb
     if max(rgb.shape[:2]) > side:
-        f = side / max(rgb.shape[:2])
-        small = cv2.resize(np.clip(rgb, 0, 1).astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+        small = _small(rgb, side)
     return apply_lut(small, build_lut(small))
 
 
@@ -347,7 +349,7 @@ def with_lift(masks, lift):
 
 
 def _lift(rgb, edit, faces, t):
-    """Mask Chủ thể nâng người lên đúng mốc da, None nếu da đã đủ sáng. Mặt nằm trọn trong vùng chủ thể nên chỉ cần thử trên mặt; hình
+    """Mask Dáng người nâng người lên đúng mốc da, None nếu da đã đủ sáng. Mặt nằm trọn trong vùng chủ thể nên chỉ cần thử trên mặt; hình
     người do AI của Masking tìm sau, riêng từng ảnh. Highlights kéo ngược lại một phần để áo trắng không cháy."""
     from autoedit.engine import develop as dv
     now = dv.apply_global(_small(rgb, 240), {**edit, "auto": False})
@@ -364,7 +366,7 @@ def _lift(rgb, edit, faces, t):
     for _ in range(7):
         ev = (lo + hi) / 2
         lo, hi = (ev, hi) if gap(ev) < 0 else (lo, ev)
-    return {"name": LIFT_NAME, "auto": masking.LIFT, "on": True, "parts": [{"type": "subject", "mode": "add"}], "adj": adj((lo + hi) / 2)}
+    return {"name": LIFT_NAME, "auto": masking.LIFT, "on": True, "parts": [{"type": "person", "mode": "add"}], "adj": adj((lo + hi) / 2)}
 
 
 def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_info=False, model=None):
@@ -437,5 +439,4 @@ def describe(info):
 def _small(rgb, side=320):
     if max(rgb.shape[:2]) <= side:
         return np.clip(rgb, 0, 1).astype(np.float32)
-    f = side / max(rgb.shape[:2])
-    return cv2.resize(np.clip(rgb, 0, 1).astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    return shrink(rgb, side)

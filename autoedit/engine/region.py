@@ -273,10 +273,12 @@ def render(geom, edit, crop, rect, f=1.0, px_scale=1.0, seed=0, regions=None):
         view.graded = masking.apply(view.graded, lift, max(low.shape[:2]) / max(H, W), regions=regions)
     if skin:
         seen = regions.map(skintone.PART, low.shape[:2])
-        fix = skintone.measure(view.graded, seen, edit)
+        lips = regions.map(skintone.LIPS, low.shape[:2]) if regions.ready("lips") else None
+        fix = skintone.measure(view.graded, seen, edit, lips)
         place = 1 / W / fx, 1 / H / fy, px0 / W, py0 / H
-        rgb = skintone.apply(rgb, edit, view.mask(skintone.MASK, rgb.shape), fix, place)
-        view.graded = skintone.apply(view.graded, edit, seen, fix)
+        near = view.mask({"parts": [skintone.LIPS]}, rgb.shape) if fix is not None and fix.lips is not None else None
+        rgb = skintone.apply(rgb, edit, view.mask(skintone.MASK, rgb.shape), fix, place, lips=near)
+        view.graded = skintone.apply(view.graded, edit, seen, fix, lips=lips)
     if masks:
         rgb = masking.apply(rgb, masks, f, view)
     # bỏ lề, chừa vài điểm cho Sharpening

@@ -23,33 +23,74 @@ pub unsafe extern "C" fn ces_tone_stats(src: *const f32, ss: isize, lab: *mut f3
             }
         }
     });
-    let mut bins = vec![0u32; LEVELS + 1];
-    let (mut burnt, mut hot, mut colour) = (0u32, 0u32, 0f64);
-    let (inside_y, inside_x) = (h / 4..h * 3 / 4, w / 4..w * 3 / 4);
+    let (mut hot, mut colour) = (0u32, 0f64);
+    let mut lum = Vec::with_capacity(w * h);
     for y in 0..h {
-        let mid = inside_y.contains(&y);
-        let mut sum = 0f32;
-        for (x, (v, q)) in d.row(y, w * 2).chunks_exact(2).zip(s.row(y, w * 3).chunks_exact(3)).enumerate() {
-            let n = 1 + (mid && inside_x.contains(&x)) as u32;
-            bins[(v[0] * (LEVELS as f32 / 100.0)).max(0.0).min(LEVELS as f32).to_int_unchecked::<i32>() as usize] += n;
-            burnt += if v[0] > 98.5 { n } else { 0 };
-            hot += (q[0].max(q[1]).max(q[2]) > 0.985 && q[0].min(q[1]).min(q[2]) < 0.6) as u32;
-            sum += v[1];
+        let row = d.row(y, w * 2);
+        lum.extend(row.iter().step_by(2));
+        colour += row.iter().skip(1).step_by(2).sum::<f32>() as f64;
+        hot += s.row(y, w * 3).chunks_exact(3).map(|q| (q[0].max(q[1]).max(q[2]) > 0.985 && q[0].min(q[1]).min(q[2]) < 0.6) as u32).sum::<u32>();
+    }
+    let out = std::slice::from_raw_parts_mut(out, 8);
+    for (o, v) in out.iter_mut().zip(levels_of(&lum, w, h)) {
+        *o = v as f32;
+    }
+    out[6] = (colour / (w * h).max(1) as f64) as f32;
+    out[7] = hot as f32 / (w * h).max(1) as f32;
+}
+
+/// Phân vị 0,5 - 25 - 50 - 75 - 99,5 (0..1) và phần điểm cháy của độ sáng lum (0..100, w x h), phần giữa ảnh tính gấp đôi.
+pub(crate) fn levels_of(lum: &[f32], w: usize, h: usize) -> [f64; 6] {
+    let mut bins = vec![0u32; LEVELS + 1];
+    let mut burnt = 0u32;
+    let mut count = |v: &[f32]| {
+        for v in v {
+            // SAFETY: đã chặn trong 0..LEVELS
+            bins[unsafe { (v * (LEVELS as f32 / 100.0)).max(0.0).min(LEVELS as f32).to_int_unchecked::<i32>() } as usize] += 1;
+            burnt += (*v > 98.5) as u32;
         }
-        colour += sum as f64;
+    };
+    count(lum);
+    for y in h / 4..h * 3 / 4 {
+        count(&lum[y * w + w / 4..y * w + w * 3 / 4]);
     }
     let all: u32 = bins.iter().sum();
-    let out = std::slice::from_raw_parts_mut(out, 8);
-    let (mut at, mut below) = (0usize, 0u32);
+    let (mut out, mut at, mut below) = ([0f64; 6], 0usize, 0u32);
     for (o, q) in out.iter_mut().zip([0.005f64, 0.25, 0.5, 0.75, 0.995]) {
         let want = q * all.saturating_sub(1) as f64;
         while at < LEVELS && (below + bins[at]) as f64 <= want {
             below += bins[at];
             at += 1;
         }
-        *o = (at as f64 + ((want - below as f64 + 0.5) / bins[at].max(1) as f64).min(1.0)) as f32 / LEVELS as f32;
+        *o = (at as f64 + ((want - below as f64 + 0.5) / bins[at].max(1) as f64).min(1.0)) / LEVELS as f64;
     }
-    out[5] = burnt as f32 / all.max(1) as f32;
-    out[6] = (colour / (w * h).max(1) as f64) as f32;
-    out[7] = hot as f32 / (w * h).max(1) as f32;
+    out[5] = burnt as f64 / all.max(1) as f64;
+    out
+}
+
+/// Áp bảng màu 3 chiều cạnh d (3 x d x d x d, đánh số [kênh][b][g][r]) bằng nội suy ba chiều, ra 0..1. src, dst: RGB float32 liền nhau, n điểm.
+/// # Safety
+/// Con trỏ phải trỏ tới vùng nhớ đủ cỡ nói trên.
+#[no_mangle]
+pub unsafe extern "C" fn ces_lut3d(src: *const f32, dst: *mut f32, n: usize, lut: *const f32, d: usize) {
+    let (src, lut) = (std::slice::from_raw_parts(src, n * 3), std::slice::from_raw_parts(lut, 3 * d * d * d));
+    let dst = std::slice::from_raw_parts_mut(dst, n * 3);
+    let (most, side) = ((d - 2) as f32, d * d * d);
+    let cells: Vec<[f32; 3]> = (0..side).map(|i| [lut[i], lut[side + i], lut[2 * side + i]]).collect();
+    for (q, o) in src.chunks_exact(3).zip(dst.chunks_exact_mut(3)) {
+        let at = |v: f32| {
+            let x = clip(v) * (d - 1) as f32 / 1.000_001;
+            let i = x.floor().min(most);
+            (i as usize, x - i)
+        };
+        let ((r, fr), (g, fg), (b, fb)) = (at(q[0]), at(q[1]), at(q[2]));
+        let i = r + d * (g + d * b);
+        let mix = |a: [f32; 3], b: [f32; 3], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        let line = |i: usize| mix(cells[i], cells[i + 1], fr);
+        let face = |i: usize| mix(line(i), line(i + d), fg);
+        let v = mix(face(i), face(i + d * d), fb);
+        for (o, v) in o.iter_mut().zip(v) {
+            *o = clip(v);
+        }
+    }
 }

@@ -19,7 +19,7 @@ import numpy as np
 
 from autoedit.engine import accel, colorlut, denoise, grade, native
 from autoedit.engine import raw as rawlib
-from autoedit.engine.core import linear_to_srgb, lut16, srgb_to_linear      # noqa: F401  (dùng chung, các module khác gọi dv.*)
+from autoedit.engine.core import linear_to_srgb, lut16, shrink, srgb_to_linear      # noqa: F401  (dùng chung, các module khác gọi dv.*)
 
 COLORS8 = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"]
 HUE_CENTERS = [0, 30, 60, 120, 180, 240, 270, 300]
@@ -724,7 +724,7 @@ def _tone(lab, s, long, rows, held, p=None):
     L = np.empty(lab.shape[:2], np.float32)
     if p:
         grade.lum(grade.SPLIT, L, p, src=lab)
-        grade.lum(grade.LEVELS, L, p, soft=held(lambda: guided(L, long * 0.015, 0.02)) if hl or sh else None)
+        grade.lum(grade.LEVELS, L, p, soft=held(lambda: guided(L, long * SOFT_R, SOFT_EPS)) if hl or sh else None)
         if tex:
             grade.lum(grade.TEXTURE, L, soft=blur(L, max(0.8, long * 0.0012)), k=tex)
         if cla:
@@ -735,7 +735,7 @@ def _tone(lab, s, long, rows, held, p=None):
         x = lab[y0:y1, :, 0] / 100.0
         L[y0:y1] = x - c * 0.75 * np.sin(2 * np.pi * x) / (2 * np.pi) if c else x
     each(rows, contrast)
-    soft = held(lambda: guided(L, long * 0.015, 0.02)) if hl or sh else None
+    soft = held(lambda: guided(L, long * SOFT_R, SOFT_EPS)) if hl or sh else None
 
     def levels(y0, y1):
         x = L[y0:y1]
@@ -1105,58 +1105,70 @@ def auto_tone(rgb, base_edit=None, vibrance=True, targets=None, faces=None):
     Có mặt người (targets["skin"] + faces) thì đo sáng theo da, gần như không kể nền."""
     small = rgb
     if max(rgb.shape[:2]) > 240:
-        f = 240 / max(rgb.shape[:2])
-        small = cv2.resize(np.clip(rgb, 0, 1).astype(np.float32), None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+        small = shrink(rgb, 240)
     base = {k: v for k, v in (base_edit or {}).items() if k not in TONE_KEYS and k != "vibrance"}
     base["auto"] = False
 
-    memo = {}
+    t = targets or auto_targets(_tone_stats(apply_global(small, dict(base))))     # targets: đích có sẵn (vd từ AI Auto Tone)
+    faces = faces if "skin" in t else None
+    out = _search_rust(small, base, t, faces, vibrance) or _search(small, base, t, faces, vibrance)
+    return {k: v for k, v in out.items() if abs(v) > 1e-3}
+
+
+AUTO_ORDER, AUTO_ROUNDS = ("exposure", "highlights", "shadows", "whites", "blacks", "contrast"), 7
+SOFT_R, SOFT_EPS = 0.015, 0.02                       # độ mượt của Highlights, Shadows (_tone)
+
+
+def _search_rust(small, base, t, faces, vibrance):
+    """Như _search nhưng cả vòng chạy bằng Rust, nhanh gấp nhiều lần. None: ảnh có thiết lập mà bản Rust không dựng được."""
+    if not grade.ready() or not grade.usable(small) or rawlib.over(small) or str(get(base, "profile")).startswith("lut:") \
+            or get(base, "dehaze") > 0 or any(get(base, k) for k in ("texture", "clarity", "nr_color", "nr_lum")):
+        return None
+    long = max(small.shape[:2])
+    goal = [t.get(k, math.nan) for k in ("med", "p25", "p75", "p995", "p005", "spread", "clip", "hot", "skin", "face", "top")]
+    v = native.tone_fit(small, grade.params(base), max(1, int(long * SOFT_R)), SOFT_EPS, [AUTO_RANGES[k] for k in AUTO_ORDER],
+                        [AUTO_STEP[k] for k in AUTO_ORDER], AUTO_ROUNDS, [*goal, SKIN_FRAME, t["C"] if vibrance else math.nan], faces)
+    out = dict(zip(AUTO_ORDER, v))
+    return {**out, "vibrance": v[6]} if v[6] else out
+
+
+def _search(small, base, t, faces, vibrance):
+    """Dò từng thanh với bước giảm dần tới khi _tone_cost không giảm nữa, rồi tìm Vibrance."""
+    memo, seen = {}, {}
 
     def render(e):
         return apply_global(small, {**base, **e}, memo=memo)
-    t = targets or auto_targets(_tone_stats(render({})))     # targets: đích có sẵn (vd từ AI Auto Tone)
 
-    def search(e, t, fc, step, rounds):
-        seen = {}
-
-        def cost(e):
-            return once(seen, tuple(e.values()), lambda: _tone_cost(_tone_stats(render(e), fc), t, e))
-        best = cost(e)
-        for _ in range(rounds):
-            moved = False
-            for k in ("exposure", "highlights", "shadows", "whites", "blacks", "contrast"):
-                for d in (1, -1):
-                    lo, hi = AUTO_RANGES[k]
-                    v = float(np.clip(e[k] + d * step[k], lo, hi))
-                    if v == e[k]:
-                        continue
-                    cand = {**e, k: v}
-                    c = cost(cand)
-                    if c < best:
-                        best, e, moved = c, cand, True
-                        break
-            if not moved:
-                step = {k: v / 2 for k, v in step.items()}
-                if step["contrast"] < 2:
+    def cost(e):
+        return once(seen, tuple(e.values()), lambda: _tone_cost(_tone_stats(render(e), faces), t, e))
+    e, step = dict.fromkeys(AUTO_RANGES, 0.0), dict(AUTO_STEP)
+    best = cost(e)
+    for _ in range(AUTO_ROUNDS):
+        moved = False
+        for k in AUTO_ORDER:
+            for d in (1, -1):
+                v = float(np.clip(e[k] + d * step[k], *AUTO_RANGES[k]))
+                if v == e[k]:
+                    continue
+                c = cost({**e, k: v})
+                if c < best:
+                    best, e, moved = c, {**e, k: v}, True
                     break
-        return e
-    e = search(dict.fromkeys(AUTO_RANGES, 0.0), t, faces if "skin" in t else None, dict(AUTO_STEP), 7)
+        if not moved:
+            step = {k: v / 2 for k, v in step.items()}
+            if step["contrast"] < 2:
+                break
     out = {k: (round(v, 2) if k == "exposure" else float(round(v))) for k, v in e.items()}
     if vibrance:                       # màu: đưa độ đậm trung bình về đích (dò nhị phân, đơn điệu)
-        def colour(e):
-            return _chroma(cv2.cvtColor(render(e), cv2.COLOR_RGB2Lab))
-        C0 = colour(out)
-        lo, hi = 0.0, 20.0
-        for _ in range(8):
-            mid = (lo + hi) / 2
-            if colour({**out, "vibrance": mid}) < t["C"]:
-                lo = mid
-            else:
-                hi = mid
-        v = round((lo + hi) / 2)
-        if abs(C0 - t["C"]) > 0.8:
-            out["vibrance"] = float(v)
-    return {k: v for k, v in out.items() if abs(v) > 1e-3}
+        def colour(v):
+            return _tone_stats(render({**out, "vibrance": v}))["C"]
+        if abs(colour(0.0) - t["C"]) > 0.8:
+            lo, hi = 0.0, 20.0
+            for _ in range(8):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if colour(mid) < t["C"] else (lo, mid)
+            out["vibrance"] = float(round((lo + hi) / 2))
+    return out
 
 
 def auto_wb(rgb, base_edit=None):

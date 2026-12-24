@@ -121,6 +121,14 @@ def load_config(path: str | None) -> dict:
     return deep_merge(DEFAULT_CONFIG, {})
 
 
+def shrink(rgb, side):
+    """Bản nhỏ cạnh dài `side`, float32 0..1. Ảnh RAW còn dữ liệu trên 1 thì cắt trước, để vùng cháy không lem sang xung quanh."""
+    f = side / max(rgb.shape[:2])
+    if rgb.dtype != np.float32 or float(rgb.max()) > 1:
+        rgb = np.clip(rgb, 0, 1).astype(np.float32)
+    return np.clip(cv2.resize(rgb, None, fx=f, fy=f, interpolation=cv2.INTER_AREA), 0, 1)
+
+
 # ---------------------------------------------------------------- I/O
 
 def whole_jpg(data: bytes) -> bool:

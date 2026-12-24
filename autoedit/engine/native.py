@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-ABI = 8
+ABI = 9
 NAME = {"win32": "ces_core.dll", "darwin": "libces_core.dylib"}.get(sys.platform, "libces_core.so")
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "native", NAME)
 BLEND_IDS = {k: i for i, k in enumerate((
@@ -56,9 +56,10 @@ def _declare(lib):
                        "ces_screen": (p, s, p, s, n, n), "ces_clip": (p, s, p, s, n, n, i, i), "ces_stats": (p, s, n, n, p, p, p, f),
                        "ces_mask": (p, s, p, s, n, n, i, p, i, i), "ces_mask_mix": (p, s, p, s, p, s, n, n),
                        "ces_tint": (p, s, p, s, n, n, C.c_uint32, f), "ces_tone_stats": (p, s, p, n, n, p),
+                       "ces_tone_fit": (p, s, n, n, p, n, f, p, p, n, p, p, n, p), "ces_lut3d": (p, p, n, p, n),
                        "ces_restore_new": (p, n, n), "ces_restore": (p, p, n, n, n, p, i, p)}.items():
         fn = getattr(lib, name)
-        fn.argtypes, fn.restype = args, {"ces_over": i, "ces_embedded": n, "ces_head_size": n, "ces_params_size": n, "ces_restore_new": p, "ces_restore": i}.get(name)
+        fn.argtypes, fn.restype = args, {"ces_over": i, "ces_embedded": n, "ces_head_size": n, "ces_params_size": n, "ces_restore_new": p, "ces_restore": i, "ces_tone_fit": n}.get(name)
     return lib.ces_head_size() == HEAD.itemsize
 
 
@@ -208,6 +209,25 @@ def tone_stats(src):
     out, lab = np.empty(8, np.float32), np.empty((h, w, 2), np.float32)
     LIB.ces_tone_stats(*_ps(src), lab.ctypes.data, w, h, out.ctypes.data)
     return out.tolist(), lab[..., 0]
+
+
+def tone_fit(src, params, r, eps, lims, steps, rounds, goal, faces):
+    """Vòng dò của Auto Tone (xem native/src/fit.rs). params: grade.Params. -> 7 số: 6 thanh rồi Vibrance."""
+    a, out = [np.ascontiguousarray(x, np.float64) for x in (lims, steps, goal)], np.empty(7, np.float64)
+    f = np.ascontiguousarray(faces if faces else np.zeros((0, 4)), np.float32)
+    LIB.ces_tone_fit(*_ps(src), src.shape[1], src.shape[0], C.byref(params), r, eps, a[0].ctypes.data, a[1].ctypes.data, rounds, a[2].ctypes.data,
+                     f.ctypes.data, len(f), out.ctypes.data)
+    return out.tolist()
+
+
+def lut3d(src, lut):
+    """Áp bảng màu 3 chiều (3, d, d, d) đánh số [kênh, b, g, r], ra 0..1. None nếu không có thư viện."""
+    if LIB is None:
+        return None
+    src, lut = np.ascontiguousarray(src, np.float32), np.ascontiguousarray(lut, np.float32)
+    out = np.empty_like(src)
+    LIB.ces_lut3d(src.ctypes.data, out.ctypes.data, src.size // 3, lut.ctypes.data, lut.shape[1])
+    return out
 
 
 # loại thành phần và cách gộp của mask(); khớp với ces_mask trong native/src/mask.rs

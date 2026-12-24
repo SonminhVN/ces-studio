@@ -179,7 +179,7 @@ def subject(rgb, most=6):
         return None
     img, _ = _work_size(rgb)
     m = _people_map(img, _persons(img), most)[0]
-    return _refine(img, _snap(img, m)) if float((m > 0.5).mean()) > 0.002 else None
+    return refine(img, _snap(img, m)) if float((m > 0.5).mean()) > 0.002 else None
 
 
 def analyze(rgb, dets=None):
@@ -194,11 +194,11 @@ def analyze(rgb, dets=None):
         inst = _assign(alpha, dets, w, h, None)
         return {"alpha": alpha, "inst": inst, "boxes": dets, "scale": s, "model": False}
     best, tiles = _people_map(img, dets)
-    alpha = _refine(img, best)
+    alpha = refine(img, best)
     return {"alpha": alpha, "inst": _assign(alpha, dets, w, h, tiles), "boxes": dets, "scale": s, "model": True}
 
 
-def _refine(img, a):
+def refine(img, a):
     g = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY).astype(np.float32)
     r = max(2, int(round(max(img.shape[:2]) / 700)))
     out = guided(g, a.astype(np.float32), r, 1e-3)

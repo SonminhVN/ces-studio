@@ -250,8 +250,8 @@ def _roi(face):
     return M
 
 
-def landmarks(rgb, face):
-    """-> (478x3 điểm theo toạ độ ảnh, độ tin là mặt 0..1, blendshape dict hoặc None) hoặc None."""
+def landmarks(rgb, face, shapes=True):
+    """-> (478x3 điểm theo toạ độ ảnh, độ tin là mặt 0..1, blendshape dict hoặc None) hoặc None. shapes: tính cả biểu cảm."""
     lm, bs = _nets()
     if lm is None:
         return None
@@ -284,16 +284,16 @@ def landmarks(rgb, face):
     Mi = cv2.invertAffineTransform(M)
     xy = np.c_[pts[:, :2], np.ones(478, np.float32)] @ Mi.T.astype(np.float32)
     pts = np.c_[xy, pts[:, 2:]]
-    shapes = None
-    if bs is not None:
+    found = None
+    if bs is not None and shapes:
         try:
             with _lock:
                 bs.setInput(np.ascontiguousarray(pts[BS_IDX, :2][None].astype(np.float32)))
                 b = bs.forward().ravel()
-            shapes = {k: float(v) for k, v in zip(BS_NAMES, b)}
+            found = {k: float(v) for k, v in zip(BS_NAMES, b)}
         except Exception:  # noqa: BLE001
-            shapes = None
-    return pts, flag, shapes
+            found = None
+    return pts, flag, found
 
 
 def eye_open(pts, side):

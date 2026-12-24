@@ -52,10 +52,15 @@ pub unsafe extern "C" fn ces_skin(
                 let (cb, cr) = ((b - y0) * (1.0 / 1.8556), (r - y0) * (1.0 / 1.5748));
                 // giống màu da quanh đó tới đâu (alike)
                 let (cc, mm) = ((cb * cb + cr * cr).sqrt(), (mb * mb + mr * mr).sqrt() + 1e-4);
-                let near = step(0.70, 1.0 / 0.23, (cb * mb + cr * mr) / (cc * mm + 1e-5));
+                let cos = (cb * mb + cr * mr) / (cc * mm + 1e-5);
+                let (dark, strong) = (y0 / (my + 1e-3), cc / mm.max(0.06) * (my / (y0 + 0.05)).max(0.6).min(1.3));
+                let near = step(0.70, 1.0 / 0.23, cos);
                 let grey = 1.0 - step(0.022, 1.0 / 0.036, cc);
-                let rich = 1.0 - step(1.75, 1.0 / 0.75, cc / mm.max(0.06) * (my / (y0 + 0.05)).max(0.6).min(1.3));
-                let a = near.max(grey) * rich * step(0.28, 1.0 / 0.22, y0 / (my + 1e-3)) * k[i] * amount * (1.0 - step(0.80, 1.0 / 0.17, y0)); // da cháy sáng: chừa ra
+                let tight = near.max(grey) * (1.0 - step(1.75, 1.0 / 0.75, strong)) * step(0.28, 1.0 / 0.22, dark);
+                // chỗ AI chắc là da mà ngả vàng hơn (chân dưới đèn sân): xét rộng tay hơn
+                let loose = step(0.47, 1.0 / 0.23, cos).max(grey) * (1.0 - step(2.6, 1.0, strong)) * step(0.15, 1.0 / 0.17, dark);
+                let yellow = step(0.04, 1.0 / 0.16, (mb * cr - mr * cb) / (cc * mm + 1e-5)) * step(0.5, 2.5, k[i]);
+                let a = (tight + (loose.max(tight) - tight) * yellow) * k[i] * amount * (1.0 - step(0.80, 1.0 / 0.17, y0)); // da cháy sáng: chừa ra
                 let (mut b2, mut r2) = (kr * cb - ki * cr + db, kr * cr + ki * cb + dr);
                 b2 += even * (kr * mb - ki * mr + db - b2);
                 r2 += even * (kr * mr + ki * mb + dr - r2);

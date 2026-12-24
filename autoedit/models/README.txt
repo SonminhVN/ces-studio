@@ -29,7 +29,7 @@ face_landmarks.tflite, face_blendshapes.tflite — MediaPipe Face Landmarker (Go
 Nguồn: gói face_landmarker.task (float16, v1) của MediaPipe:
 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 (face_landmarks_detector.tflite -> face_landmarks.tflite; face_blendshapes.tflite giữ nguyên tên)
-Dùng để: 478 điểm trên mặt + biểu cảm -> độ mở mắt, hướng đầu, nụ cười khi lọc ảnh. Chạy bằng
+Dùng để: 478 điểm trên mặt + biểu cảm -> độ mở mắt, hướng đầu, nụ cười khi lọc ảnh. Viền môi cho Auto trắng da (ai/lips.py). Chạy bằng
 cv2.dnn.readNetFromTFLite (cần OpenCV 4.8 trở lên).
 
 lut3d_fivek.npz — "Image-Adaptive 3D LUT" (Hui Zeng, Jianrui Cai, Lida Li, Zisheng Cao, Lei Zhang,

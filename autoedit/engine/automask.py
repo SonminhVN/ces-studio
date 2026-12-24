@@ -12,13 +12,14 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from autoedit.ai import people, segment, skin
+from autoedit.ai import faceai, lips, people, segment, skin
 from autoedit.engine import bodyshape, core, develop, devlocal, photocache, skintone
 
-KINDS = ("subject", "skin", "background", "sky")
-SAVED = {"subject": ".png", "skin": ".da.png"}    # loại chạy lâu: cất trên đĩa, đuôi file
+KINDS = ("subject", "person", "skin", "lips", "background", "sky")
+SAVED = {"subject": ".png", "person": ".ng.png", "skin": ".da.png", "lips": ".moi.png"}    # loại chạy lâu: cất trên đĩa, đuôi file
+TWINS = ("skin", "person", "lips")     # một lượt AI ra cả ba; "lips" chỉ để Auto trắng da giữ sắc môi, không chọn được trong Masking
 SIDE = 1600                    # cạnh dài của vùng cất trên đĩa
-VERSION = 1                    # đổi cách nhận diện thì tăng: các vùng đã cất được tính lại
+VERSION = {"skin": 3}          # đổi cách nhận diện thì tăng: các vùng đã cất được tính lại; loại không ghi ở đây là 1
 _GEOMETRY = ("lens_distort", "rotate")
 
 _lock, _running = threading.Lock(), threading.Lock()
@@ -52,16 +53,17 @@ def find(path, kind):
     """Vùng đã nhận diện (uint8, trên ảnh gốc) hoặc None nếu chưa chạy."""
     kind = _source(kind)
     try:
-        key = path, photocache.tag(path, VERSION), kind
+        version = VERSION.get(kind, 1)
+        key = path, photocache.tag(path, version), kind
     except OSError:
         return None
     got = _known.get(key)
     if got is None and kind in SAVED:
-        file = photocache.find(path, VERSION, SAVED[kind])
+        file = photocache.find(path, version, SAVED[kind])
         if file:
             try:
                 with Image.open(file) as im:
-                    got = _remember(_known, key, np.array(im.convert("L")), 12)
+                    got = _remember(_known, key, np.array(im.convert("L")), 18)
             except OSError:                    # file cất bị hỏng: tính lại
                 return None
     return got
@@ -75,11 +77,13 @@ def make(path, kind):
         if got is not None:
             return got
         rgb = core.load_rgb(path, SIDE, develop=True)
-        m = {"subject": _subject, "skin": _skin, "sky": _sky}[kind](rgb)
-        m = (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)
-        if kind in SAVED:
-            photocache.save(path, VERSION, SAVED[kind], lambda tmp: Image.fromarray(m).save(tmp, format="PNG", compress_level=3))
-        return _remember(_known, (path, photocache.tag(path, VERSION), kind), m, 12)
+        found = dict(zip(TWINS, _people(rgb))) if kind in TWINS else {kind: {"subject": _subject, "sky": _sky}[kind](rgb)}
+        for k, m in found.items():
+            m, version = (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8), VERSION.get(k, 1)
+            if k in SAVED:
+                photocache.save(path, version, SAVED[k], lambda tmp, m=m: Image.fromarray(m).save(tmp, format="PNG", compress_level=1))
+            found[k] = _remember(_known, (path, photocache.tag(path, version), k), m, 18)
+        return found[kind]
 
 
 def _subject(rgb):
@@ -94,12 +98,19 @@ def _subject(rgb):
     return _center_object(rgb)
 
 
-def _skin(rgb):
-    """Da của mọi người. Mô hình chỉ nhìn 256 điểm mỗi người nên mép được kéo về đúng mép da trong ảnh."""
-    m = skin.find(rgb)
+def _people(rgb):
+    """Da, dáng và môi của mọi người; vùng da không gồm miệng. Mô hình chỉ nhìn 256 điểm mỗi người nên mép được kéo về đúng mép trong ảnh."""
+    try:
+        faces = faceai.detect(rgb)[:40] if faceai.available() else []
+        mouth, lip = lips.find(rgb, faces)
+    except Exception:  # noqa: BLE001   mô hình mặt hỏng: vẫn tìm da như thường
+        faces, mouth, lip = [], 0, np.zeros(rgb.shape[:2], np.float32)
+    H, W = rgb.shape[:2]
+    m, body = skin.read(rgb, faces=[(f["box"][0] / W, f["box"][1] / H, f["box"][2] / W, f["box"][3] / H) for f in faces])
     r = max(2, round(max(rgb.shape[:2]) / 400))
     grey = cv2.cvtColor(rgb.astype(np.float32), cv2.COLOR_RGB2YCrCb)[..., 1]            # Cr: da tách khỏi vải và cỏ rõ nhất
-    return np.clip(segment.guided(grey, m, r, 2e-5) * 1.25 - .12, 0, 1)
+    m = np.clip(segment.guided(grey, m, r, 2e-5) * 1.25 - .12, 0, 1)
+    return m * (1 - mouth), segment.refine(rgb.astype(np.float32), body), lip
 
 
 def _shrink(rgb, side=640):
@@ -207,5 +218,5 @@ class Regions:
         m = cv2.resize(m, shape[1::-1], interpolation=cv2.INTER_LINEAR)
         m.flags.writeable = False
         if m.size < 8e6:                                   # cỡ preview; ảnh xuất chỉ dùng một lần, không giữ cho đỡ RAM
-            _remember(_fitted, key, (region, m), 4)        # giữ cả region để id() không bị dùng lại
+            _remember(_fitted, key, (region, m), 6)        # giữ cả region để id() không bị dùng lại
         return m

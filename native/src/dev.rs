@@ -142,7 +142,7 @@ fn inv_f(t: f32) -> f32 {
 }
 
 #[inline(always)]
-fn lab_to_lin(c: &mut [V; 3]) {
+pub(crate) fn lab_to_lin(c: &mut [V; 3]) {
     for i in 0..N {
         let l = c[0][i];
         let y0 = l * (1.0 / 903.3);
@@ -180,8 +180,8 @@ fn to_rgb(c: &mut [V; 3]) {
 // ------------------------------------------------------------------ thông số từ Python (develop.Params, cùng thứ tự)
 #[repr(C)]
 pub struct Params {
-    m: [f32; 9], // tuyến tính: ma trận màu nhân WB và Exposure
-    plain: i32,  // 1: không có gì phải làm trong không gian tuyến tính
+    pub(crate) m: [f32; 9], // tuyến tính: ma trận màu nhân WB và Exposure
+    pub(crate) plain: i32,  // 1: không có gì phải làm trong không gian tuyến tính
     dehaze: f32,
     air: f32,
     pull: f32,
@@ -191,12 +191,12 @@ pub struct Params {
     look_g: f32,
     look_p: f32,
     look: i32,
-    contrast: f32,
-    highlights: f32,
-    shadows: f32,
-    whites: f32,
-    blacks: f32,
-    vib: f32,
+    pub(crate) contrast: f32,
+    pub(crate) highlights: f32,
+    pub(crate) shadows: f32,
+    pub(crate) whites: f32,
+    pub(crate) blacks: f32,
+    pub(crate) vib: f32,
     sat: f32,
     tint: f32,
     cg: [f32; 12], // (dịch a, dịch b, dịch sáng) của vùng tối, giữa, sáng, toàn ảnh
@@ -275,7 +275,7 @@ fn light(p: &Params, c: &mut [V; 3], dark: Option<&V>) {
 
 /// Contrast trên độ sáng 0..1
 #[inline(always)]
-fn contrast(p: &Params, l: &mut V) {
+pub(crate) fn contrast(p: &Params, l: &mut V) {
     if p.contrast != 0.0 {
         let k = p.contrast * 0.75 / std::f32::consts::TAU;
         for v in l.iter_mut() {
@@ -286,7 +286,7 @@ fn contrast(p: &Params, l: &mut V) {
 
 /// Highlights, Shadows (soft: bản đã làm mượt giữ cạnh), Whites, Blacks
 #[inline(always)]
-fn levels(p: &Params, l: &mut V, soft: Option<&V>) {
+pub(crate) fn levels(p: &Params, l: &mut V, soft: Option<&V>) {
     if let Some(s) = soft {
         for i in 0..N {
             let b = s[i];
@@ -323,7 +323,7 @@ unsafe fn by_hue(p: &Params, at: usize, h: &V) -> V {
 
 /// Curve, Color Mixer, Vibrance, đen trắng, Color Grading: Lab -> RGB (keep: ra Lab)
 #[inline(always)]
-unsafe fn colour(p: &Params, c: &mut [V; 3], keep: bool) {
+pub(crate) unsafe fn colour(p: &Params, c: &mut [V; 3], keep: bool) {
     let in_lab = keep || p.mix & 4 != 0 || p.vib != 0.0 || p.sat != 0.0 || p.bw != 0 || p.grade != 0 || p.tint != 0.0;
     let in_rgb = !p.curves.is_null() || p.mix != 0;
     let (mut lum, mut mono) = ([0f32; N], [0f32; N]);
