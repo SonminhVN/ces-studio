@@ -5,6 +5,7 @@
 mod area;
 mod blend;
 mod burn;
+pub mod cull;
 mod dev;
 mod fit;
 mod head;
@@ -12,6 +13,7 @@ mod mask;
 mod net;
 mod noise;
 pub mod photo;
+pub mod plane;
 mod nr;
 mod restore;
 mod show;
