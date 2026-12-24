@@ -19,6 +19,7 @@ MÔ HÌNH AI (chi tiết và nguồn từng file: autoedit/models/README.txt)
 YOLOX-Nano, Megvii: Apache License 2.0
 U²-Net human segmentation, Xuebin Qin và cộng sự: Apache License 2.0
 YuNet, Shiqi Yu: BSD 3-Clause
+SFace, Yaoyao Zhong, Weihong Deng (OpenCV Zoo): Apache License 2.0
 MediaPipe Face Landmarker, MediaPipe Pose Landmarker (bản ONNX của OpenCV Zoo), MediaPipe Selfie Multiclass, EfficientNet-Lite0, Google: Apache License 2.0
 Image-Adaptive 3D LUT, Hui Zeng và cộng sự: Apache License 2.0
 Smart Denoise và Phục hồi nét sau crop: mô hình nhỏ của app, dạy theo kết quả của Real-ESRGAN (realesr-general-x4v3, RealESRGAN_x2plus),

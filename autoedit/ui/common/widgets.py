@@ -194,8 +194,7 @@ class PhotoModel(QAbstractListModel):
             if it.rejected:
                 lines.append("LOẠI: " + (it.cull_reason if it.auto_reject else "thủ công"))
             if it.extra.get("group_n"):
-                lines.append(f"Nhóm ảnh lặp: {it.extra['group_n']} ảnh" +
-                             (" — ảnh tốt nhất (được giữ)" if it.extra.get("group_best") else ""))
+                lines.append(": ".join(cull.group_text(it.extra)))
             if it.export_path:
                 lines.append("Đã xuất: " + it.export_path)
             if it.ftp:

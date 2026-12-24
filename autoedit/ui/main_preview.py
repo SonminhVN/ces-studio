@@ -361,7 +361,7 @@ class PreviewMixin:
             if a.get("people"):
                 line += f" · người {len(a['people'])}"
             if it.extra.get("group_n"):
-                line += f" · nhóm {it.extra['group_n']} ảnh" + (" ★ ảnh được giữ" if it.extra.get("group_best") else "")
+                line += " · " + ", ".join(cull.group_text(it.extra))
             parts.append(line)
         st = {"new": "chưa phân tích", "analyzing": "đang phân tích", "ready": "sẵn sàng", "exporting": "đang xuất",
               "exported": "đã xuất", "error": "lỗi"}.get(it.status, it.status)

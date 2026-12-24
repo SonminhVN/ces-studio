@@ -16,7 +16,7 @@ from autoedit import disk, paths, sysmem
 from autoedit.engine import flicker, retouch, watermark
 from autoedit.ui import tabs
 from autoedit.ui.culling.photo_ops import steady
-from autoedit.library import cull, exporter, pipeline
+from autoedit.library import cull, exporter, pipeline, players
 from autoedit.ui.common.dialogs import FtpDialog
 from autoedit.ui.common.widgets import ItemRole
 from autoedit.ui.develop.glide import glide
@@ -31,7 +31,7 @@ def _file_sig(path):
 
 
 AUTO_NAMES = {"tone": "AI Auto Tone", "mix": "Color Mixer Auto", "full": "FULL AUTO"}       # các nút Auto của Quick Develop
-GROUP_KEYS = ("group", "group_n", "group_best", "stack_top", "stack_t", "stack_i", "stack_man")
+GROUP_KEYS = ("group", "group_n", "group_best", "stack_top", "stack_t", "stack_i", "stack_man", "player")
 CANCELLED = "__cancelled__"      # mã lỗi riêng: người dùng huỷ xuất (không phải lỗi)
 
 
@@ -74,6 +74,7 @@ class JobsMixin:
                 ("csync", self.develop_tab.csync_busy(), "Đang so màu giữa các ảnh", "Đã đồng bộ màu", True),
                 ("sdn", self.sdn.busy(), self.sdn.verb(), self.sdn.finished(), True),
                 ("msk", self.masks.busy(), "AI đang nhận diện người", "Đã nhận diện người", True),
+                ("pl", self.players.busy(), "Đang nhận dạng cầu thủ", "Đã nhận dạng cầu thủ trong", True),
                 ("cap", self.n_files("cap"), "Đang ghi caption", "Đã ghi caption", False)):
             c = self._act(key)
             if running:
@@ -97,8 +98,13 @@ class JobsMixin:
         """Nút ✕ ở dòng tiến độ: huỷ phân tích, xuất, FTP... Việc đang chạy dở thì chạy nốt."""
         if key == "an":
             n = sum(1 for f in list(self.__dict__.get("_an_futs", {}).values()) if f.cancel())
+            note, self.cull_note = self.__dict__.get("cull_note"), None
+            if self.cull_after and note:
+                note({"cancelled": True})
             self.cull_after = None                     # huỷ luôn lượt "Lọc ảnh" đang chờ phân tích
             self.log(f"Huỷ phân tích: bỏ {n} ảnh chưa xử lý (bấm Chạy lọc để phân tích tiếp)")
+        elif key == "pl":
+            self.log(f"Huỷ nhận dạng cầu thủ: còn {self.players.cancel()} ảnh chưa quét (ảnh đã quét được giữ lại)")
         elif key == "ex":
             self.__dict__.get("_ex_queue", []).clear()
             if self.__dict__.get("_ex_measuring"):          # đang chờ dò nháy, khử nhiễu, tìm chủ thể: thôi chờ, việc đó cứ chạy nền
@@ -183,6 +189,7 @@ class JobsMixin:
         self.flicker.reset()
         self.sdn.reset()
         self.masks.reset()
+        self.players.reset()
         futs = self.__dict__.setdefault("_an_futs", {})
         self._dropping = True
         try:
@@ -372,20 +379,21 @@ class JobsMixin:
             return True        # chưa có / phân tích AI khuôn mặt bản cũ (mắt nhắm, biểu cảm) -> phân tích lại 1 lần
         return "subj_sharp" not in a      # phân tích của bản cũ (chưa có thang nét mặt/chủ thể)
 
-    def run_cull(self, items, callback=None):
-        """Áp các lựa chọn lọc hiện tại cho items. Ảnh loại thủ công / đã Tag không bị đổi."""
+    def run_cull(self, items, callback=None, skip_players=False):
+        """Áp các lựa chọn lọc hiện tại cho items. Ảnh loại thủ công / đã Tag không bị đổi. skip_players: vừa huỷ nhận dạng cầu thủ."""
         c = self.cfg["cull"]
         items = list(items)
         need = [it for it in items if self._needs_reanalysis(it, c) and it.status != "analyzing"
                 and not (it.status == "error" and it.extra.get("err_sig") == _file_sig(it.path))]
-        if need:
-            self.cull_wait = {it.path for it in need}
-            self.cull_after = lambda: self.run_cull(items, callback)
+        late = [it for it in items if it.status == "analyzing"]           # đang phân tích dở từ trước: chờ luôn, không thì lượt lọc này bỏ sót
+        if need or late:
+            self.cull_wait = {it.path for it in (*need, *late)}
+            self.cull_after, self.cull_note = lambda: self.run_cull(items, callback), callback
             for it in need:
                 self.submit_analysis(it)
-            self.log(f"Lọc ảnh: phân tích {len(need)} ảnh trước khi lọc")
+            self.log(f"Lọc ảnh: phân tích {len(self.cull_wait)} ảnh trước khi lọc")
             if callback:
-                callback({"waiting": len(need)})
+                callback({"waiting": len(self.cull_wait)})
             return
         need_sig = [it for it in items if cull.group_mode(c) == "dup" and it.analysis and "sig2" not in it.analysis]
         if need_sig:                    # ảnh phân tích bằng bản cũ: chỉ tính chữ ký ảnh trùng (nhanh)
@@ -399,13 +407,25 @@ class JobsMixin:
             if callback:
                 callback({"waiting": len(need_sig)})
             return
-        st = {"n": len(items), "kept": 0, "rejected": 0, "quality": 0, "noface": 0, "faceblur": 0, "subjblur": 0, "eyes": 0, "dup": 0, "groups": 0, "skipped": 0}
+        who = {}
+        if c.get("players") and not skip_players:
+            seen = [it for it in items if it.analysis and not (it.reject or it.tag)]
+            who = self.players.labels(seen)
+            if who is None:                 # chưa quét, có ảnh mới hoặc vừa đổi mức tách
+                self.players.scan(seen, lambda ok: self.run_cull(items, callback, skip_players=not ok))
+                if callback:
+                    callback({"scanning": len(seen)})
+                return
+        st = {"n": len(items), "kept": 0, "rejected": 0, "quality": 0, "noface": 0, "faceblur": 0, "subjblur": 0, "eyes": 0, "dup": 0, "pick": 0,
+              "groups": 0, "skipped": 0, "players": 0}
         pool = []
         for it in items:
             if not it.analysis:
                 continue
             if it.reject or it.tag:
                 st["skipped"] += 1
+                if it.extra.get("player"):           # vừa Tag / loại tay sau lần gom trước: đứng riêng, không ẩn trong stack cũ
+                    self._clear_group(it)
                 continue
             it.auto_reject = False
             it.extra.pop("cull_kind", None)
@@ -431,6 +451,8 @@ class JobsMixin:
                 ok = self._mark_group(g, ok, keep)
             if len(g) > 1:
                 st["groups"] += 1
+        if who:
+            st["players"], st["groups"] = self._stack_players(pool, who), 0
         for it in pool:
             if it.auto_reject:
                 st["rejected"] += 1
@@ -444,10 +466,42 @@ class JobsMixin:
         self.update_info()
         self.log(f"Lọc ảnh: {st['n']} ảnh → giữ {st['kept']}, loại {st['rejected']} "
                  f"(không mặt {st['noface']}, mặt mờ {st['faceblur']}, chủ thể mờ {st['subjblur']}, mắt nhắm {st['eyes']}, "
-                 f"cháy/tối {st['quality']}, lặp {st['dup']}), {st['groups']} nhóm")
+                 f"cháy/tối {st['quality']}, lặp {st['dup']}, ngoài số ảnh muốn lấy {st['pick']}), {st['groups']} nhóm, {st['players']} cầu thủ")
         if callback:
             callback(st)
         return st
+
+    def _stack_players(self, pool, who):
+        """Mỗi cầu thủ một stack, ảnh đẹp nhất lên đầu. Có đặt "Chỉ lấy" thì loại bớt, chia đều cho mọi người (ảnh đã
+        Tag cũng tính vào số đó). who: {đường dẫn: cầu thủ}. -> số cầu thủ có từ hai ảnh."""
+        c, squad = self.cfg["cull"], {}
+        for it in pool:
+            it.extra.pop("player", None)
+            if it.extra.get("stack_man") or it.extra.get("nostack"):         # stack người dùng tự gom, tự tách: giữ nguyên
+                continue
+            self._clear_group(it)
+            if who.get(it.path) is not None:
+                squad.setdefault(who[it.path], []).append(it)
+        most = int(c.get("players_most") or 0)
+        if most:
+            best = {k: [it for it, _s, _b in cull.group_rank([i for i in g if not i.auto_reject], c)] for k, g in squad.items()}
+            main = [best[k] for k in sorted(best) if len(best[k]) >= players.REGULAR]
+            named = {i.path for g in main for i in g}
+            rest = sorted((i for i in pool if not i.auto_reject and i.path not in named), key=lambda i: -(i.score or 0))
+            tagged = sum(1 for i in self.model.items if i.tag and not i.reject)
+            chosen = {i.path for i in players.pick([*main, rest], max(0, most - tagged), lambda i: i.capture or 0)}
+            for it in pool:
+                if not it.auto_reject and it.path not in chosen:
+                    it.auto_reject, it.cull_reason = True, f"ngoài {most} ảnh muốn lấy"
+                    it.extra["cull_kind"] = "pick"
+        n = 0
+        for k in sorted(squad):
+            group = sorted(squad[k], key=lambda i: (i.capture or 0, i.name))
+            self._mark_group(group, [i for i in group if not i.auto_reject], 0)
+            n += len(group) > 1
+            for it in group:
+                it.extra["player"] = k + 1
+        return n
 
     def clear_auto_reject(self, items):
         n = 0

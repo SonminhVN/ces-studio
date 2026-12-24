@@ -25,6 +25,15 @@ face_detection_yunet.onnx — mô hình dò mặt YuNet (libfacedetection, Shiqi
 Nguồn: https://github.com/ShiqiYu/libfacedetection.train (onnx/yunet_n_320_320.onnx)
 Dùng để: dò mặt (lọc ảnh, auto crop). Chạy bằng onnxruntime (Windows: GPU qua DirectML khi máy đo thấy có lợi), không có thì cv2.FaceDetectorYN. Thiếu file -> dùng Haar cũ.
 
+face_sface.onnx — SFace (Yaoyao Zhong, Weihong Deng và cộng sự), giấy phép Apache-2.0
+Nguồn: OpenCV Zoo, https://github.com/opencv/opencv_zoo (models/face_recognition_sface/face_recognition_sface_2021dec.onnx).
+Đã đổi: trọng số nén về 8 bit (thêm nút Cast, Mul trả lại float32 lúc nạp) để giảm từ 39 MB xuống 10 MB; khả năng phân biệt giữ nguyên
+trên ảnh thử. Dùng để: nhận dạng cầu thủ ở tab Culling (ai/players.py), cho 128 số tả mặt để biết hai ảnh có cùng một người không. Chạy
+trên máy, không gắn tên. Chạy bằng onnxruntime, không có thì OpenCV DNN. Thiếu file -> chỉ phân biệt theo bộ đồ, hay lẫn người cùng đội.
+
+players_usual.npz — vài số thống kê (trung bình, độ lệch) đo từ một trận bóng, để nhận dạng cầu thủ khi thư mục có ít ảnh
+(library/players.py). Không chứa ảnh, không chứa số tả mặt của ai.
+
 face_landmarks.tflite, face_blendshapes.tflite — MediaPipe Face Landmarker (Google), giấy phép Apache-2.0
 Nguồn: gói face_landmarker.task (float16, v1) của MediaPipe:
 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task

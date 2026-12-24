@@ -253,11 +253,11 @@ def _version():
 
 @step("Mô hình AI (people / segment / faceai)")
 def _models():
-    from autoedit.ai import faceai, people, pose, segment, skin
+    from autoedit.ai import faceai, people, players, pose, segment, skin
     from autoedit.engine import cropai, smartdn
     st = {"people": people.available(), "segment": segment.available(), "face": faceai.available(),
           "eyes": faceai.eyes_available(), "pose": os.path.isfile(pose.MODEL), "skin": os.path.isfile(skin.MODEL),
-          "smart denoise": smartdn.available(), "crop": cropai.available()}
+          "smart denoise": smartdn.available(), "crop": cropai.available(), "cầu thủ": players.available() and os.path.isfile(players.FACE)}
     missing = [k for k, v in st.items() if not v]
     if missing:
         raise RuntimeError("thiếu mô hình: " + ", ".join(missing) + " (xem autoedit/models/README.txt)")
@@ -409,6 +409,23 @@ def _cull():
     a = cull.analyze(sample_image())
     s = cull.score(a)
     return f"score={s}"
+
+
+@step("Nhận dạng cầu thủ (tả người, gom, chọn ảnh)")
+def _players():
+    import numpy as np
+    from autoedit.ai import players as look
+    from autoedit.library import players
+    img, box = sample_image(), (.35, .1, .3, .85)
+    red, blue = (np.clip(img * np.float32(c), 0, 1) for c in ((1, .3, .3), (.3, .3, 1)))
+    shots = [players.Shot(str(i), i * 10.0, "a", look.look(im, [box])) for i, im in enumerate((red, blue, red, blue, red))]
+    look._face_net()(np.zeros((1, 3, 112, 112), np.float32))
+    who = players.gather(shots, .9)
+    if who[0] == who[1]:
+        raise RuntimeError(f"hai màu áo khác hẳn mà gom chung: {who}")
+    if len(players.pick([[1, 2, 3], [4, 5]], 3, float)) != 3:
+        raise RuntimeError("chọn sai số ảnh")
+    return f"{who}"
 
 
 @step("Thiết kế nhiều lớp + ghi / đọc PSD")

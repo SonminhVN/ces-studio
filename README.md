@@ -125,6 +125,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.10.0** | Nhận dạng cầu thủ: mỗi người một stack, chọn giúp 50, 100, 200 ảnh đẹp nhất; Trắng da giữ nguyên hình xăm |
 | **1.9.2** | Trắng da nhận cả chân và giữ sắc môi; bấm Auto Tone với ảnh ngược sáng không còn chờ 5 giây; vòng dò Auto Tone viết lại bằng Rust |
 | **1.9.1** | Có bản macOS và Linux; màn hình khởi động bằng ảnh hoạt động của CES |
 | **1.9.0** | Phục hồi nét sau crop bằng AI, Smart Denoise nhanh hơn nhiều, AI Auto Tone đo sáng theo da, các nút Auto học màu sân cỏ đêm |

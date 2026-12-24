@@ -59,7 +59,9 @@ DEFAULT_CONFIG = {
              # group_off = ô "Ảnh trùng" chưa tích (không gom, không loại). Khi tích: dup_enabled = True so giờ chụp
              # + nội dung, False = loạt chụp chỉ theo giờ; giữ dup_keep / keep_per_burst ảnh tốt nhất mỗi nhóm
              "dup_enabled": True, "dup_sensitivity": "medium", "dup_window": 0.7, "dup_keep": 1,
-             "group_off": True, "stack": True},
+             "group_off": True, "stack": True,
+             # nhận dạng cầu thủ: mỗi người một stack; mức tách; chỉ lấy bấy nhiêu ảnh đẹp nhất (0 = tất cả)
+             "players": False, "players_tight": "medium", "players_most": 0},
     "app": {"incoming": "", "output": "", "ref": "", "preset": "",
             "auto_logo": True, "export_on_tag": False,
             "auto_ftp": False, "analyze_open": False, "workers": 0, "ram_limit": 0, "cache_dir": "", "cache_gb": 10, "thumb_size": 180,

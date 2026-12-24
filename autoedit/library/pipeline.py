@@ -6,6 +6,7 @@ import json
 import os
 import pickle
 import time
+import zipfile
 import zlib
 
 import cv2
@@ -18,7 +19,7 @@ from autoedit.engine import (accel, ai_tone, automask, bodyshape, colormatch, co
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
 from autoedit.library import cull, exporter, iptc
-from autoedit.ai import faceai, people
+from autoedit.ai import faceai, people, players
 
 ANALYZE_SIDE = 1500
 ANALYZE_MB = 350               # RAM một lượt phân tích cần thêm lúc cao nhất
@@ -249,6 +250,40 @@ def mix_job(path, edit, auto, target, cfg, cam):
 def dup_sig_job(path):
     """Chỉ tính chữ ký ảnh trùng (cho ảnh đã phân tích bằng bản cũ, chưa có "sig2") — nhanh hơn phân tích lại."""
     return cull.signature2(core.load_rgb(path, cull.SIZE))
+
+
+PLAYER_MB = 500
+
+
+def player_job(path, boxes, cfg):
+    """Tả từng người trong ảnh để nhận dạng cầu thủ (ai/players.py) rồi cất cạnh ảnh; đã cất thì thôi. boxes: khung người lúc phân tích."""
+    photocache.use(cfg)
+    if photocache.find(path, players.VERSION, players.EXT):
+        return
+    got = players.look(core.load_rgb(path, players.SIDE), boxes)
+
+    def write(tmp):
+        with open(tmp, "wb") as f:                  # đưa tên file thì numpy tự thêm đuôi .npz
+            np.savez_compressed(f, **got)
+    photocache.save(path, players.VERSION, players.EXT, write)
+
+
+def player_groups(shots, join, cfg):
+    """shots: [(đường dẫn, giờ chụp, máy)] đã qua player_job. -> cầu thủ thứ mấy của từng ảnh (0 = nhiều ảnh nhất), None = không có ai."""
+    from autoedit.library import players as squad
+    photocache.use(cfg)
+    none, out = players.look(np.zeros((8, 8, 3), np.float32), []), []
+    for path, when, camera in shots:
+        file = photocache.find(path, players.VERSION, players.EXT)
+        got = none
+        if file:
+            try:
+                with np.load(file) as z:
+                    got = {k: z[k] for k in none}
+            except (OSError, ValueError, KeyError, zipfile.BadZipFile):      # file hỏng: coi như ảnh không có ai
+                pass
+        out.append(squad.Shot(path, when, camera, got))
+    return squad.gather(out, join)
 
 
 def export_scale(w, h, crop, cfg_or_long_edge, edit=None):

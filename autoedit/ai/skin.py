@@ -18,7 +18,7 @@ from autoedit.ai import ort, people
 
 SIZE = 256                      # cạnh ô đưa vào mô hình
 MODEL = paths.model("skin_multiclass.onnx")
-BACK, HAIR, BODY, FACE = 0, 1, 2, 3        # thứ tự lớp trong kết quả
+BACK, HAIR, BODY, FACE, CLOTH = 0, 1, 2, 3, 4        # thứ tự lớp trong kết quả
 MOST = 24                       # số người nhiều nhất, lấy từ người to nhất
 MARGIN = .6                     # nửa cạnh ô = từng này lần cạnh dài của khung người
 SHARE = .62                     # người thấp hơn không quá mức này mà nằm trọn trong ô của người khác thì khỏi cần ô riêng
@@ -136,15 +136,20 @@ def _legs(tile, prob, boxes, cx, cy, r):
     return out
 
 
+def classes(tile):
+    """Ô RGB SIZE x SIZE -> xác suất từng lớp (tóc, da, quần áo...) của mỗi điểm."""
+    out = _net()(tile.astype(np.float32)[None])[0]
+    out = np.exp(out - out.max(-1, keepdims=True))
+    return out / out.sum(-1, keepdims=True)
+
+
 def _look(rgb, job):
     """Một ô -> (vùng da, dáng người), mỗi cái SIZE x SIZE."""
     cx, cy, r, boxes = job
     tile = _tile(rgb, cx, cy, r)
     mid = float(np.percentile((tile @ LUMA)[40:216, 64:192], 70))
     gamma = np.clip(np.log(.55) / np.log(np.clip(mid, .02, .95)), .45, 1)          # người trong tối, ngược sáng: làm sáng cho mô hình dễ nhìn
-    out = _net()((tile ** gamma).astype(np.float32)[None])[0]
-    out = np.exp(out - out.max(-1, keepdims=True))
-    out /= out.sum(-1, keepdims=True)
+    out = classes(tile ** gamma)
     return _legs(tile, out, boxes, cx, cy, r).astype(np.float32), (1 - out[..., BACK]).astype(np.float32)
 
 

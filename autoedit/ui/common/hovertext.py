@@ -20,6 +20,7 @@ MORE = {
     "Phạm vi lọc": "Lọc trên tất cả ảnh của thư mục, hoặc chỉ những ảnh đang chọn.",
     "Tiêu chí": "Những gì app xét khi lọc. Bấm để mở hoặc thu gọn. Chỉ ô được tích mới có tác dụng.",
     "Ảnh trùng": "Cách gom loạt chụp giống nhau: khoảng thời gian và độ giống. Bấm để mở hoặc thu gọn.",
+    "Cầu thủ": "AI nhận ra từng cầu thủ, gom ảnh của mỗi người thành một stack, rồi chọn giúp số ảnh đẹp nhất bạn cần. Mặc định tắt.",
     "Màu": "Nhãn màu gắn cho từng nhóm ảnh sau khi lọc. Bấm để mở hoặc thu gọn.",
     "Nhập ảnh": "Mở thư mục, chép từ thẻ nhớ, nhận ảnh trực tiếp khi đang chụp. Bấm để mở hoặc thu gọn.",
     "Xuất & gửi": "Xuất ảnh, chép ảnh gốc sang thư mục khác, gửi FTP. Bấm để mở hoặc thu gọn.",

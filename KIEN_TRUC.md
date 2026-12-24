@@ -99,6 +99,8 @@ autoedit/
     onnxfile.py       đọc trọng số trong file .onnx (cho bộ tính Rust)
     upnet.py          chạy các mô hình "ảnh ra to gấp đôi" (Smart Denoise, phục hồi nét): chọn GPU / Rust / onnxruntime / OpenCV, chia ô
     segment.py        tách người khỏi nền (U²-Net human seg, bản fp16)
+    players.py        tả từng cầu thủ trong một ảnh: bộ đồ (EfficientNet lớp giữa, màu áo quần) + mặt (SFace)
+    lips.py           viền môi, để Auto trắng da giữ sắc môi
     faceai.py         dò mặt (YuNet) + 478 điểm / biểu cảm (MediaPipe) -> độ mở mắt, hướng đầu, nụ cười
   library/          thư viện ảnh và luồng xử lý
     catalog.py        Item (một ảnh: sao, nhãn, crop, edit, phân tích...) + Catalog (lưu .autoedit/catalog.json)
@@ -141,7 +143,7 @@ autoedit/
     export/           tab Export: export_tab, form (các mục thiết lập), watermark_dialog, watermark_stage
     learn/            chế độ Learn: session, player, picker, demo + bài học l_import / l_develop / l_retouch / l_export
     edit/             tab Edit, đang tạm gỡ: không đóng gói, không nạp. Tài liệu riêng ở ui/edit/README.md
-  models/           yolox_nano.onnx, u2net_human_seg.onnx (fp16), denoise_x2.onnx, crop_x2.onnx, face_detection_yunet.onnx, face_landmarks / face_blendshapes.tflite
+  models/           yolox_nano.onnx, u2net_human_seg.onnx (fp16), denoise_x2.onnx, crop_x2.onnx, face_detection_yunet.onnx, face_sface.onnx, face_landmarks / face_blendshapes.tflite
   assets/           logo CES, icon app, ui/ (mũi tên, dấu tích, tay nắm thanh kéo dạng PNG + @2x)
 native/             phần viết bằng Rust, build bằng tools/build_native.py
 tools/kiem_tra_nhanh.py   tự kiểm tra sau khi sửa code (mục 8)
@@ -319,6 +321,12 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
   - Develop: `DevPreview.zoom_at(animate=True)` lưu khung trước / sau, `paintEvent` vẽ ảnh ở `zoom_lerp_rect` (cỡ theo cấp số nhân, giữ điểm neo).
   - Culling: `PreviewWidget.set_zoom(animate=True)` + `ZoomAnim` (`ui/common/widgets.py`).
   - Trong hiệu ứng chỉ vẽ ảnh, không vẽ ghim / công cụ.
+
+### Nhận dạng cầu thủ (`ai/players.py`, `library/players.py`, `ui/culling/players_ui.py`)
+- `ai.players.look(ảnh, khung người)` tả từng người: `kit` (màu áo, màu quần, ba vùng qua lớp giữa của EfficientNet) và `face` (128 số của SFace, kèm độ rõ `clear`). `pipeline.player_job` cất kết quả cạnh ảnh (`photocache`, đuôi `.nguoi.npz`); đổi cách tả thì tăng `ai.players.VERSION`.
+- `library.players.gather` gom ảnh: nối người ở hai ảnh chụp liền nhau thành loạt (`_links`), rồi ghép các loạt giống nhau (`_merge`, gom dần theo độ giống trung bình). Hai loạt cùng có mặt trong một ảnh không bao giờ ghép; mặt khác nhau, màu áo khác nhau thì bị trừ điểm. Chỉ dùng bộ đồ thì tách được hai đội nhưng dồn đồng đội vào một chỗ (đo trên trận ít ảnh liên tiếp), nên mặt là phần quyết định.
+- Các ngưỡng đo trên một trận đã gán nhãn tay (60 ảnh, 141 lượt người): khoảng 9 trên 10 ảnh trong một stack là đúng người, gom được khoảng 8 trên 10 ảnh của người đó.
+- `PlayerService` (`main.players`) quét ở nhóm tiến trình chung rồi gọi lại `run_cull`; `_stack_players` đánh dấu stack (`extra["player"]`) và áp "Chỉ lấy" (`library.players.pick`).
 
 ### Ảnh trùng và Stack (`library/cull.py`, `ui/main_jobs.py`, `ui/common/widgets.py`)
 - `cull.group_mode(cfg)` -> `off` / `burst` / `dup` (`off` = `group_off`, ô "Ảnh trùng" không tích, mặc định). `group_items` chỉ so mỗi ảnh với **tấm ngay trước** (cùng máy, cách nhau ≤ `dup_window`, mặc định 0,7 s), nhóm dài tối đa `DUP_SPAN` = 10 s. Chế độ `dup` so thêm nội dung bằng `signature2` (16×16 vùng giữa + HOG 4×4×8) và `similarity2`, ngưỡng `DUP_SPLIT` theo độ nhạy.

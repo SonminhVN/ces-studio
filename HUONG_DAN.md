@@ -1,4 +1,4 @@
-# CES Studio 1.9.2: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.10.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
@@ -9,6 +9,10 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.10.0**
+- **Nhận dạng cầu thủ** (Culling, panel Lọc hỗ trợ): mỗi cầu thủ một stack, và chọn giúp 50, 100, 200 ảnh đẹp nhất chia đều cho mọi người (xem mục *Nhận dạng cầu thủ*).
+- **Trắng da** giữ nguyên hình xăm.
 
 **1.9.0**
 - **AI Auto Tone đo sáng theo da người** và không kể nền: ảnh sân đêm không còn bị sáng quá, ảnh có đèn flash không cháy mặt. Ảnh ngược sáng thì AI tách người ra nâng riêng, nền giữ nguyên (xem mục *AI Auto Tone*).
@@ -838,6 +842,19 @@ Mọi lựa chọn lọc đều nằm trong panel **Lọc hỗ trợ** ở cột
 - **Bỏ toàn bộ đánh dấu loại tự động** để làm lại từ đầu.
 
 Ảnh bị loại vẫn nằm trong lưới, có nhãn **LOẠI** và lý do (rê chuột vào ô ảnh để xem). Muốn dùng lại thì bấm X để bỏ loại, rồi Ctrl+Shift+E để xuất. Dọn hẳn ảnh loại: Ctrl+Backspace.
+
+### Nhận dạng cầu thủ
+
+Dành cho ảnh bóng đá, nằm ở mục **Cầu thủ** của panel Lọc hỗ trợ. Mặc định tắt.
+
+1. Tích **Nhận dạng cầu thủ (bóng đá)** rồi bấm **Chạy lọc**. App phân tích ảnh (nếu chưa), rồi quét từng cầu thủ. Tiến độ hiện ở góc trên trái, bấm ✕ để dừng. Mỗi ảnh chỉ quét một lần, lần sau chạy lại rất nhanh.
+2. Ảnh của mỗi cầu thủ gom thành một stack, ảnh đẹp nhất lên đầu. Bấm nhãn ⧉ hoặc phím **S** để mở, gộp stack. Rê chuột lên ảnh để thấy *Cầu thủ 1, 2, 3...* (số nhỏ là người có nhiều ảnh nhất).
+3. **Chỉ lấy**: chọn 50, 100, 200, 300, 500 ảnh hoặc gõ số khác. App lần lượt lấy mỗi cầu thủ một tấm đẹp nhất, hết lượt thì quay lại từ đầu, và mỗi pha bóng chỉ lấy một tấm trước khi lấy tấm tương tự. Ảnh ngoài số đó được đánh dấu loại, không bị xoá; bấm **Bỏ dấu** để lấy lại. Ảnh bạn đã Tag luôn được giữ và tính vào số ảnh.
+4. **Mức tách**: thấy hai người bị gom chung thì chọn *Tách kỹ*; thấy một người bị tách thành nhiều stack thì chọn *Gộp mạnh*.
+
+Mỗi ảnh chỉ thuộc về một cầu thủ: người to, gần giữa và nét nhất. App dựa vào mặt, tóc, màu áo quần. Cầu thủ quay lưng hoặc mặt nhoè không có mặt để so nên có thể lẫn với đồng đội mặc giống nhau; chọn các ảnh đó rồi **Ctrl+Shift+K** để tách, **Ctrl+K** để gom lại theo ý bạn. App không tự gom lại những ảnh bạn đã tách hoặc gom tay.
+
+Mọi thứ chạy trên máy bạn: app không gửi ảnh đi đâu và không biết tên ai. Số đo của từng người cất trong thư mục `.autoedit` cạnh ảnh, xoá thư mục đó là mất.
 
 ## Preset màu và Bù màu theo máy (đồng nhất màu nhiều máy)
 

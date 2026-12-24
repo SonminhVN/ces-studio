@@ -68,17 +68,19 @@ def join(y, cb, cr):
 
 
 def alike(y, cb, cr, my, mb, mr, mask):
-    """Độ giống màu da quanh đó (0..1) của từng điểm: cùng hướng màu, không rực hơn hẳn (môi, áo đỏ), không tối hẳn (tóc, mắt).
+    """Độ giống màu da quanh đó (0..1) của từng điểm: cùng hướng màu, không rực hơn hẳn (môi, áo đỏ), không tối hẳn (tóc, mắt), không tối mà xám (mực xăm).
     Chỗ AI đã chắc là da (mask) mà ngả vàng hơn, như chân dưới đèn sân, thì xét rộng tay hơn."""
     c, m = np.hypot(cb, cr), np.hypot(mb, mr) + 1e-4
     cos = (cb * mb + cr * mr) / (c * m + 1e-5)
     near = _smooth(.70, .93, cos)                                    # lệch 21 độ: trọn vẹn, 45 độ: không
-    grey = 1 - _smooth(.022, .058, c)                                # gần như không màu (da cháy sáng, bóng dầu): hướng vô nghĩa
     dark, strong = y / (my + 1e-3), c / np.maximum(m, PALE) * np.clip(my / (y + .05), .6, 1.3)
+    grey = (1 - _smooth(.022, .058, c)) * _smooth(.55, .85, dark)    # gần như không màu mà sáng (da cháy sáng, bóng dầu): hướng vô nghĩa.
     tight = np.maximum(near, grey) * (1 - _smooth(1.75, 2.5, strong)) * _smooth(.28, .5, dark)
     loose = np.maximum(_smooth(.47, .70, cos), grey) * (1 - _smooth(2.6, 3.6, strong)) * _smooth(.15, .32, dark)
     yellow = _smooth(.04, .20, (mb * cr - mr * cb) / (c * m + 1e-5)) * _smooth(.5, .9, mask)
-    return tight + (np.maximum(loose, tight) - tight) * yellow
+    pale = c / (y + .05) * (my + .05) / m                            # đậm màu so với độ sáng: da trong bóng thì như da, mực xăm thì kém hẳn
+    ink = (1 - _smooth(.65, .95, pale)) * (1 - _smooth(.55, .85, dark))
+    return (tight + (np.maximum(loose, tight) - tight) * yellow) * (1 - ink)
 
 
 class Fix:
@@ -143,7 +145,10 @@ def measure(rgb, mask, edit, lips=None):
     # mức sáng để loại tóc, mắt (alike): cả ống chân nằm trong bóng thì so với chính nó, không thì hạt nhiễu làm da lấm tấm
     sure = np.clip(m * 1.6 - .6, 0, 1)
     own = cv2.GaussianBlur(y * sure, (0, 0), .3 * r) / (cv2.GaussianBlur(sure, (0, 0), .3 * r) + 1e-3)
-    level = np.clip(1.25 * own, .45 * my, my)
+    # ... trừ khi chỗ tối đó nhạt màu hơn da: hình xăm, phải giữ nguyên
+    rich = cv2.GaussianBlur(np.hypot(cb, cr) * sure, (0, 0), .3 * r) / (cv2.GaussianBlur(sure, (0, 0), .3 * r) + 1e-3) / (own + .05)
+    shade = _smooth(.6, .9, rich * (my + .05) / (np.hypot(mb, mr) + 1e-4))
+    level = my + shade * (np.clip(1.25 * own, .45 * my, my) - my)
     fix = Fix(np.dstack([level, mb, mr, kr, ki, db, dr, power]).astype(np.float32))
     if lips is not None:
         after = np.clip(my, .02, .98) ** power, kr * mb - ki * mr + db, kr * mr + ki * mb + dr

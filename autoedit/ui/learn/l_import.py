@@ -152,6 +152,9 @@ def chapters(m):
                  ("Mặt đang biểu cảm", "Hét, cười to thì mắt hay khép: bật ô này để không bị coi là chớp mắt.", lambda: cp.k_emo),
                  ("Cháy sáng quá", "Loại ảnh cháy sáng nhiều hơn mức phần trăm đã đặt, hoặc quá tối.", lambda: cp.k_clip),
                  ("Ảnh trùng", "Gom loạt chụp giống nhau và giữ tấm tốt nhất. Cách gom chỉnh ở mục <b>Ảnh trùng</b> phía dưới.", lambda: cp.k_dup),
+                 ("Cầu thủ", "Dành cho bóng đá, mặc định tắt. Tích ô này rồi bấm Chạy lọc: AI nhận ra từng cầu thủ và gom ảnh của mỗi người thành một "
+                             "stack. <b>Chỉ lấy</b> 50, 100, 200 ảnh... thì app chọn ảnh đẹp nhất, chia đều cho mọi người. Người quay lưng có thể bị "
+                             "lẫn với đồng đội.", lambda: cp.k_players),
                  ("Chạy lọc", "Lọc theo các ô đã tích, trên tất cả ảnh hoặc ảnh đang chọn. Ảnh bạn đã Tag hoặc tự loại không bị đổi. "
                               "Xem thử: ảnh rung và ảnh mất nét bị loại.", lambda: cp.runbar, run_cull),
                  ("Bỏ dấu", "Xoá mọi dấu loại tự động để làm lại. Dấu loại bạn tự bấm (X) vẫn giữ.", lambda: cp.b_clear, lambda: cp.clear())]},

@@ -1,8 +1,9 @@
 """Panel "Lọc hỗ trợ" (Assisted Culling) gắn trong cột trái của tab Culling, như các panel thu gọn được của
-Library trong Lightroom Classic. Gồm 3 mục con thu gọn được (tam giác ▼ / ◀):
+Library trong Lightroom Classic. Gồm 4 mục con thu gọn được (tam giác ▼ / ◀):
 
 - Tiêu chí: không có mặt, mặt mờ, chủ thể mờ, ngưỡng mắt — mỗi dòng có biểu đồ phân bố của thư viện (bấm / kéo
   để đặt ngưỡng), ô số và số ảnh sẽ bị loại cập nhật ngay; công tắc Xét mắt nhắm (AI) + bỏ qua mặt biểu cảm.
+- Cầu thủ: nhận dạng từng cầu thủ rồi stack lại, và chỉ lấy N ảnh đẹp nhất chia đều cho mọi người (players_ui.py).
 - Ảnh trùng: loạt chụp theo thời gian hoặc nhận diện chuỗi ảnh lặp, giữ N ảnh tốt nhất.
 - Màu: đích Auto màu, Bù màu theo máy, Preset màu..., Hiệu chỉnh màu theo máy... (mục "LỌC & MÀU" cũ).
 - Thanh Chạy lọc ở đáy panel (runbar): số ảnh sẽ bị loại, phạm vi, Chạy lọc / Bỏ dấu, kết quả.
@@ -18,9 +19,11 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout
 from autoedit.library import cull
 from autoedit.ui.common import theme
 from autoedit.ui.common.icons import icon
+from autoedit.ui.culling.players_ui import TIGHT
 
 SENS = [("low", "Thấp — tách nhóm ngay khi khung hình đổi một chút"), ("medium", "Vừa (khuyên dùng)"),
         ("high", "Cao — chỉ tách khi máy lia hẳn sang cảnh khác")]
+MOST = (50, 100, 200, 300, 500)          # số ảnh muốn lấy có sẵn trong danh sách; gõ số khác cũng được
 BINS = 25
 
 
@@ -152,12 +155,13 @@ class CullPanel(QWidget):
         sec_state = app.get("cull_sections", {})
 
         self._ui_criteria(sec_state, lay)
+        self._ui_players(sec_state, lay)
         self._ui_duplicates(sec_state, lay)
         self._ui_color(sec_state, main, lay)
         lay.addStretch(1)
 
         self._ui_runbar()
-        for key, s in (("crit", self.sec_crit), ("dup", self.sec_dup), ("color", self.sec_color)):
+        for key, s in (("crit", self.sec_crit), ("players", self.sec_players), ("dup", self.sec_dup), ("color", self.sec_color)):
             s.toggled.connect(lambda on, key=key: self._sec_saved(key, on))
 
         self._save_timer = QTimer(self)
@@ -242,6 +246,63 @@ class CullPanel(QWidget):
             wdg.toggled.connect(self._changed)
         self.s_clip.valueChanged.connect(self._changed)
         lay.addWidget(s1)
+
+    def _ui_players(self, sec_state, lay):
+        """Mục Cầu thủ: bật nhận dạng, mức tách, số ảnh muốn lấy."""
+        s = self.sec_players = _Section("Cầu thủ", sec_state.get("players", True))
+        self.k_players = QCheckBox("Nhận dạng cầu thủ (bóng đá)")
+        self.k_players.setToolTip("Bật rồi bấm Chạy lọc: AI quét các ảnh, nhận ra từng cầu thủ và gom ảnh của mỗi người thành một stack,\n"
+                                  "ảnh đẹp nhất lên đầu. Mỗi ảnh tính cho người chính: to, gần giữa, nét.\n"
+                                  "AI nhìn mặt, tóc, áo, quần. Người quay lưng hay mặt nhoè có thể bị lẫn với đồng đội.\n"
+                                  "Chạy ngay trên máy, không gửi ảnh đi đâu và không gắn tên ai.")
+        s.bl.addWidget(self.k_players)
+        self.w_players = QWidget()
+        g = QGridLayout(self.w_players)
+        g.setContentsMargins(22, 0, 0, 0)
+        g.setHorizontalSpacing(6)
+        g.setVerticalSpacing(4)
+        self.c_most, self.c_ptight = QComboBox(), QComboBox()
+        self.c_most.setEditable(True)
+        self.c_most.setInsertPolicy(QComboBox.NoInsert)
+        self.c_most.addItem("Tất cả ảnh", 0)
+        for n in MOST:
+            self.c_most.addItem(f"{n} ảnh", n)
+        self.c_most.lineEdit().editingFinished.connect(self._typed_most)
+        self.c_most.setToolTip("Chỉ giữ bấy nhiêu ảnh đẹp nhất, chia đều cho mọi cầu thủ; ảnh còn lại được đánh dấu loại (không xoá).\n"
+                               "Mỗi pha bóng lấy một tấm trước rồi mới tới tấm kế tiếp. Ảnh đã Tag luôn được giữ và tính vào số này.\n"
+                               "Chọn trong danh sách hoặc gõ số bất kỳ.")
+        for k, (name, _join, _tip) in TIGHT.items():
+            self.c_ptight.addItem(name, k)
+        self.c_ptight.setToolTip("\n".join(f"{name}: {tip}" for name, _join, tip in TIGHT.values()))
+        for r, (text, wdg) in enumerate((("Chỉ lấy", self.c_most), ("Mức tách", self.c_ptight))):
+            g.addWidget(QLabel(text), r, 0)
+            g.addWidget(wdg, r, 1)
+        g.setColumnStretch(1, 1)
+        s.bl.addWidget(self.w_players)
+        from autoedit.ai import players as ai_players
+        if not ai_players.available():
+            self.k_players.setEnabled(False)
+            self.k_players.setToolTip("Thiếu mô hình AI (autoedit/models)")
+        self.k_players.toggled.connect(self.w_players.setVisible)
+        self.k_players.toggled.connect(self._changed)
+        self.c_most.currentIndexChanged.connect(self._changed)
+        self.c_ptight.currentIndexChanged.connect(self._changed)
+        lay.addWidget(s)
+
+    def _most(self):
+        """Số ảnh muốn lấy đang ghi trong ô (0 = tất cả)."""
+        digits = "".join(ch for ch in self.c_most.currentText() if ch.isdigit())
+        return min(int(digits), 99999) if digits else 0
+
+    def _set_most(self, n):
+        i = self.c_most.findData(n)
+        if i >= 0:
+            self.c_most.setCurrentIndex(i)
+        self.c_most.setEditText("Tất cả ảnh" if not n else f"{n} ảnh")
+
+    def _typed_most(self):
+        self._set_most(self._most())
+        self._changed()
 
     def _ui_duplicates(self, sec_state, lay):
         """Mục Ảnh trùng: cách gom loạt chụp, số ảnh giữ lại, stack."""
@@ -409,6 +470,10 @@ class CullPanel(QWidget):
             self.k_dup.setChecked(not c.get("group_off"))
             self.c_mode.setCurrentIndex(self.c_mode.findData("dup" if c.get("dup_enabled") else "burst"))
             self.k_stack.setChecked(bool(c.get("stack", True)))
+            self.k_players.setChecked(bool(c.get("players")) and self.k_players.isEnabled())
+            self.w_players.setVisible(self.k_players.isChecked())
+            self._set_most(int(c.get("players_most") or 0))
+            self.c_ptight.setCurrentIndex(max(0, self.c_ptight.findData(c.get("players_tight", "medium"))))
             self.s_gap.setValue(float(c.get("burst_gap", 0.6)))
             self.s_keep.setValue(int(c.get("keep_per_burst", 2)))
             self.c_sens.setCurrentIndex(max(0, self.c_sens.findData(c.get("dup_sensitivity", "medium"))))
@@ -427,7 +492,8 @@ class CullPanel(QWidget):
                  clip_on=self.k_clip.isChecked(),
                  stack=self.k_stack.isChecked(), burst_gap=self.s_gap.value(),
                  keep_per_burst=self.s_keep.value(), dup_sensitivity=self.c_sens.currentData(),
-                 dup_window=self.s_win.value(), dup_keep=self.s_dkeep.value())
+                 dup_window=self.s_win.value(), dup_keep=self.s_dkeep.value(),
+                 players=self.k_players.isChecked(), players_most=self._most(), players_tight=self.c_ptight.currentData())
         for k, _s, spin, _h, _n, on_key, thr_key, _d in self.rows.values():
             v[on_key], v[thr_key] = k.isChecked(), spin.value()
         return v
@@ -445,8 +511,9 @@ class CullPanel(QWidget):
         self._eyes_enable()
         self.main.cfg["cull"].update(self.values())
         px = getattr(self.main, "proxy", None)
-        if px is not None and px.stacks_on != self.k_stack.isChecked():
-            px.stacks_on = self.k_stack.isChecked()
+        on = cull.stacks(self.main.cfg["cull"])
+        if px is not None and px.stacks_on != on:
+            px.stacks_on = on
             px.invalidateFilter()
         ae = getattr(self.main, "act_eyes", None)
         if ae is not None and ae.isChecked() != self.k_eyes.isChecked():
@@ -529,15 +596,24 @@ class CullPanel(QWidget):
         if st.get("waiting"):
             self.result.setText(f"Đang phân tích {st['waiting']} ảnh, kết quả hiện khi xong.")
             return
+        if st.get("cancelled"):
+            self.b_run.setEnabled(True)
+            self.result.setText("Đã huỷ. Bấm Chạy lọc để làm tiếp.")
+            return
+        if st.get("scanning"):
+            self.result.setText(f"Đang nhận dạng cầu thủ trong {st['scanning']} ảnh, kết quả hiện khi xong. Mỗi ảnh chỉ quét một lần.")
+            return
         self.b_run.setEnabled(True)
         det = [f"{st[k]} {t}" for k, t in (("noface", "không mặt"), ("faceblur", "mặt mờ"), ("subjblur", "chủ thể mờ"),
-                                           ("eyes", "mắt nhắm"), ("quality", "cháy/tối"), ("dup", "ảnh lặp"))
+                                           ("eyes", "mắt nhắm"), ("quality", "cháy/tối"), ("dup", "ảnh lặp"), ("pick", "ngoài số ảnh muốn lấy"))
                if st.get(k)]
         txt = f"Đã lọc {st['n']} ảnh: <b>giữ {st['kept']}</b>, <b style='color:#ef6b6b'>loại {st['rejected']}</b>"
         if det:
             txt += " (" + ", ".join(det) + ")"
         if st.get("groups"):
             txt += f" · {st['groups']} nhóm lặp"
+        if st.get("players"):
+            txt += f" · <b>{st['players']} cầu thủ</b>, mỗi người một stack"
         if st.get("skipped"):
             txt += f" · bỏ qua {st['skipped']} ảnh loại tay / đã Tag"
         self.result.setText(txt)

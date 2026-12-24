@@ -114,6 +114,17 @@ def group_items(items, cfg):
     return groups
 
 
+def stacks(cfg):
+    """Lưới có gộp stack không: ô "Tự stack ảnh trùng", hoặc đang nhận dạng cầu thủ (mỗi cầu thủ một stack)."""
+    return bool(cfg.get("stack", True) or cfg.get("players"))
+
+
+def group_text(extra):
+    """Nhóm của ảnh, viết cho người đọc: ("Cầu thủ 3", "19 ảnh ★ ảnh được giữ") hoặc ("Nhóm ảnh lặp", ...)."""
+    name = f"Cầu thủ {extra['player']}" if extra.get("player") else "Nhóm ảnh lặp"
+    return name, f"{extra['group_n']} ảnh" + (" ★ ảnh được giữ" if extra.get("group_best") else "")
+
+
 BLINK_REL = 0.72     # trong nhóm ảnh lặp: mắt mở < 72% tấm mở nhất của nhóm -> coi như chớp mắt
 SHARP_TIE = 0.85     # trong nhóm: ảnh nét >= 85% tấm nét nhất coi là "nét ngang nhau"; chỉ khi đó mới xét mắt
 

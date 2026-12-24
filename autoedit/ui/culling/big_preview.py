@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
 
 from autoedit.engine import develop as dv
 from autoedit.engine import raw
+from autoedit.library import cull
 from autoedit.library.catalog import COLORS, COLOR_NAMES
 from autoedit.ui.develop.widgets import HistogramWidget
 from autoedit.ui.culling.quick_develop import QuickDevelop
@@ -462,7 +463,7 @@ class BigPreview(QWidget):
             if a.get("people"):
                 rows.append(("Người", str(len(a["people"]))))
         if it.extra.get("group_n"):
-            rows.append(("Nhóm lặp", f"{it.extra['group_n']} ảnh" + (" ★ giữ" if it.extra.get("group_best") else "")))
+            rows.append(cull.group_text(it.extra))
         txt = "<table cellspacing=0 cellpadding=1>" + "".join(
             f"<tr><td style='color:#8a8a8a'>{k}:&nbsp;</td><td>{esc(str(v))}</td></tr>" for k, v in rows if v) + "</table>"
         cap = m.iptc_of(it).get("caption")

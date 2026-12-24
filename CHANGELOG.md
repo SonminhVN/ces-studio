@@ -2,6 +2,22 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.10.0 (24/12/2026)
+
+### Tính năng mới
+
+- **Nhận dạng cầu thủ** cho ảnh bóng đá, trong tab Culling, panel Lọc hỗ trợ, mục **Cầu thủ**. Mặc định tắt. Bật lên rồi bấm Chạy lọc:
+  - AI quét các ảnh, nhận ra từng cầu thủ và gom ảnh của mỗi người thành một stack, ảnh đẹp nhất lên đầu.
+  - **Chỉ lấy** 50, 100, 200, 300, 500 ảnh hoặc số bạn tự gõ: app chọn ảnh đẹp nhất, chia đều cho mọi cầu thủ, mỗi pha bóng lấy một tấm trước. Ảnh còn lại chỉ bị đánh dấu loại, không bị xoá. Ảnh đã Tag luôn được giữ.
+  - **Mức tách**: gộp mạnh, vừa, hoặc tách kỹ nếu thấy lẫn người.
+  - App nhìn bộ đồ, tóc và mặt. Khi cầu thủ quay lưng hoặc mặt nhoè, app có thể lẫn với đồng đội mặc giống nhau.
+  - Chạy ngay trên máy: không gửi ảnh đi đâu, không gắn tên ai. Mỗi ảnh chỉ quét một lần.
+
+### Sửa lỗi
+
+- **Trắng da giữ nguyên hình xăm.** Mực xăm trên tay, chân không còn bị sáng lên hay ngả hồng; da quanh đó vẫn trắng như thường.
+- Huỷ phân tích giữa chừng thì nút Chạy lọc dùng lại được ngay. Chạy lọc khi app còn đang phân tích dở cũng không bỏ sót ảnh nữa.
+
 ## 1.9.2 (24/12/2026)
 
 ### Sửa lỗi

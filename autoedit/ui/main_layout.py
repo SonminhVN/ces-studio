@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLay
 
 from autoedit import host
 from autoedit.ui import tabs
+from autoedit.library import cull
 from autoedit.ui.common.dialogs import ASPECT_LABELS
 from autoedit.ui.common.hovercard import HoverCards
 from autoedit.ui.common.icons import icon
@@ -23,6 +24,7 @@ from autoedit.ui.culling.cull_panel import CullPanel
 from autoedit.ui.culling.quick_develop import QuickDevelop
 from autoedit.ui.develop.develop_tab import DevelopTab
 from autoedit.ui.develop.flicker_ui import FlickerService
+from autoedit.ui.culling.players_ui import PlayerService
 from autoedit.ui.develop.mask_ui import MaskService
 from autoedit.ui.develop.smartdn_ui import DenoiseService
 from autoedit.ui.export.export_tab import ExportPage
@@ -158,6 +160,7 @@ class MainLayout:
         self.tabs.addTab(self._ui_culling(), "Culling")
         self.flicker = FlickerService(self)       # dò / khử nháy đèn ở luồng nền
         self.sdn = DenoiseService(self)           # Smart Denoise: hàng đợi chạy ở tiến trình riêng
+        self.players = PlayerService(self)        # Culling: nhận dạng cầu thủ, mỗi người một stack
         self.masks = MaskService(self)            # Masking: AI tìm chủ thể của từng ảnh ở luồng nền
         self.t_smart = QTimer(self)               # gộp các lần cập nhật khối Smart Denoise (Develop, Quick Develop)
         self.t_smart.setSingleShot(True)
@@ -471,7 +474,7 @@ class MainLayout:
         self.delegate.size = self.sl_size.value()
         self.delegate.on_stack = self.toggle_stack
         self.delegate.is_expanded = lambda key: key in self.proxy.expanded
-        self.proxy.stacks_on = bool(self.cfg["cull"].get("stack", True))
+        self.proxy.stacks_on = cull.stacks(self.cfg["cull"])
         self.thumbs.display = self.delegate.size
         self.view.setItemDelegate(self.delegate)
         self.view.selectionModel().currentChanged.connect(self.on_current_changed)
