@@ -18,6 +18,11 @@ class HelpMixin:
             self.cards.dismiss()
         help_window(self).open_at(heading or "")
 
+    def toggle_helper(self):
+        """Mở / đóng khung trò chuyện của trợ lý."""
+        from autoedit.ui.helper import panel
+        panel.toggle(self)
+
     def show_about(self):
         from autoedit.ui.common.about import About
         About(self).exec()

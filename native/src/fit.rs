@@ -61,7 +61,16 @@ fn blur(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
 }
 
 /// Làm mượt giữ cạnh, ảnh dẫn là chính nó (guided trong develop.py).
-fn guided(l: &[f32], w: usize, h: usize, r: usize, eps: f32) -> Vec<f32> {
+pub(crate) fn guided(l: &[f32], w: usize, h: usize, r: usize, eps: f32) -> Vec<f32> {
+    let (a, mut b) = guided_parts(l, w, h, r, eps);
+    for ((b, a), l) in b.iter_mut().zip(&a).zip(l) {
+        *b += a * l;
+    }
+    b
+}
+
+/// Hai hệ số a, b của guided: kết quả = a * ảnh + b.
+pub(crate) fn guided_parts(l: &[f32], w: usize, h: usize, r: usize, eps: f32) -> (Vec<f32>, Vec<f32>) {
     let m = blur(l, w, h, r);
     let square: Vec<f32> = l.iter().map(|v| v * v).collect();
     let mut a = blur(&square, w, h, r);
@@ -71,11 +80,7 @@ fn guided(l: &[f32], w: usize, h: usize, r: usize, eps: f32) -> Vec<f32> {
         *a = v / (v + eps);
         *b = m - *a * m;
     }
-    let (a, mut b) = (blur(&a, w, h, r), blur(&b, w, h, r));
-    for ((b, a), l) in b.iter_mut().zip(&a).zip(l) {
-        *b += a * l;
-    }
-    b
+    (blur(&a, w, h, r), blur(&b, w, h, r))
 }
 
 /// Phân vị q (0..1) nội suy tuyến tính như numpy. v bị xếp lại thứ tự.

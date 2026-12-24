@@ -82,3 +82,7 @@ scene_indoor.npz — bộ phân biệt ảnh trong nhà / ngoài trời, tự hu
 scene_efficientnet_lite0.tflite). Ảnh học: 640 ảnh Open Images (Google; nhãn CC BY 4.0, ảnh CC BY 2.0) và ảnh của ban.
 File chỉ chứa 1280 trọng số, không chứa ảnh. Dùng để: AI Auto Tone chừa vùng sáng cho ảnh trong nhà
 (engine/ai_scene.py, hàm indoor). Thiếu file -> chỉ nhận qua preset.
+
+tro_ly.npz — mạng hiểu câu của trợ lý, tự dạy bằng tools/day_tro_ly.py từ các mẫu câu viết tay trong ui/helper/skills.py. Không dùng dữ liệu
+hay mô hình của ai khác. Đầu vào: câu chia thành từ, cặp từ và cụm 3 chữ cái; đầu ra: người dùng đang muốn việc nào.
+Dùng để: trợ lý, phím F2 (ai/helper.py). Thiếu file -> trợ lý chỉ còn tìm trong sách hướng dẫn.

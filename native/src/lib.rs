@@ -11,14 +11,18 @@ mod head;
 mod mask;
 mod net;
 mod noise;
+pub mod photo;
 mod nr;
 mod restore;
 mod show;
 mod skin;
 mod tone;
 
+#[cfg(not(target_family = "wasm"))]
 use rayon::prelude::*;
-use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+#[cfg(not(target_family = "wasm"))]
+use std::sync::atomic::AtomicPtr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Tăng mỗi khi đổi chữ ký hàm: native.py so số này trước khi dùng.
 const ABI: i32 = 10;
@@ -30,6 +34,7 @@ pub extern "C" fn ces_abi() -> i32 {
 
 /// Nhóm luồng của tiến trình này. Tiến trình con tách bằng fork (Linux) không mang theo luồng của cha: dùng lại nhóm
 /// của cha thì đứng mãi, nên mỗi tiến trình lập nhóm riêng.
+#[cfg(not(target_family = "wasm"))]
 fn pool() -> &'static rayon::ThreadPool {
     static NOW: AtomicPtr<(u32, rayon::ThreadPool)> = AtomicPtr::new(std::ptr::null_mut());
     let me = std::process::id();
@@ -42,6 +47,23 @@ fn pool() -> &'static rayon::ThreadPool {
     let new = Box::leak(Box::new((me, rayon::ThreadPoolBuilder::new().build().expect("nhóm luồng"))));
     NOW.store(new, Ordering::Release);
     &new.1
+}
+
+/// Trình duyệt: một luồng, không có tiến trình.
+#[cfg(target_family = "wasm")]
+struct Here;
+#[cfg(target_family = "wasm")]
+impl Here {
+    fn install<R>(&self, f: impl FnOnce() -> R) -> R {
+        f()
+    }
+    fn current_num_threads(&self) -> usize {
+        1
+    }
+}
+#[cfg(target_family = "wasm")]
+fn pool() -> &'static Here {
+    &Here
 }
 
 #[derive(Clone, Copy)]
@@ -107,6 +129,14 @@ fn cores() -> usize {
 
 /// Chia h dòng cho các nhân khi vùng đủ lớn: part(dòng đầu, dòng cuối).
 fn spread<F: Fn(usize, usize) + Sync>(w: usize, h: usize, part: F) {
+    #[cfg(target_family = "wasm")]
+    return part(0, h);
+    #[cfg(not(target_family = "wasm"))]
+    spread_out(w, h, part)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn spread_out<F: Fn(usize, usize) + Sync>(w: usize, h: usize, part: F) {
     let most = USE.load(Ordering::Relaxed);
     if w * h < 20_000 || most == 1 {
         return part(0, h);

@@ -145,6 +145,7 @@ class MainLayout:
         act("settings", "Cài đặt...", self.settings)
         act("fullscreen", f"Toàn màn hình (ẩn cả {host.BAR})", self.toggle_window_fs, "F11")
         act("help", "Sách hướng dẫn đầy đủ", lambda: self.open_help(), "F1")
+        act("helper", "Trợ lý: hỏi, chỉ chỗ, làm giúp", self.toggle_helper, "F2")
         act("quit", "Thoát", self.close, "Ctrl+Q")
 
     def _ui_modules(self):
@@ -183,6 +184,7 @@ class MainLayout:
         self.header.clicked.connect(self.tabs.setCurrentIndex)
         self.header.activity.cancel.connect(self.cancel_task)
         self.header.help.connect(lambda: self.start_tour())
+        self.header.chat.connect(self.toggle_helper)
 
     def _ui_culling(self):
         """Trang Culling: cột trái, thanh lọc, lưới ảnh, ô preview."""

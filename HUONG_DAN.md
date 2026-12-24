@@ -1,4 +1,4 @@
-# CES Studio 1.11.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.12.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
@@ -9,6 +9,9 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.12.0**
+- **Trợ lý sói**: bấm *Trợ lý* cạnh dấu ? hoặc phím F2, hỏi cách dùng hoặc bảo làm luôn (xem mục *Trợ lý*).
 
 **1.11.1**
 - **Hết viền sáng quanh người** sau FULL AUTO, AI Auto Tone. Ảnh đã bị viền thì bấm FULL AUTO lại một lần.
@@ -375,6 +378,20 @@ Phím tắt: chỗ nào sách ghi **Ctrl** thì bấm **⌘**, **Alt** thì bấ
 - Máy ảnh gửi ảnh thẳng vào app: cổng FTP mặc định là **2121**, không phải 21. Nhập đúng số app đang hiện vào máy ảnh.
 - Mã thành viên dùng chung với bản Windows, mỗi máy tính tính là một máy.
 - Chưa có bản Lite.
+
+## Trợ lý
+
+Bấm nút **Trợ lý** (hình sói) cạnh dấu ? trên cùng, hoặc phím **F2**. Gõ tiếng Việt bình thường, có dấu hay không dấu đều được.
+
+- **Hỏi**: "khử nhiễu là gì", "gắn logo ở đâu", "sao app tự xuất ảnh vậy". Dưới câu trả lời có nút **Chỉ cho tôi** (app mở đúng chỗ và làm sáng nút), **Làm luôn**, **Đọc thêm**.
+- **Bảo làm**: lệnh áp cho ảnh đang chọn, trừ khi bạn nói "tất cả ảnh", "ảnh đã tag".
+  - Kéo thanh: "tăng sáng 0.5", "giảm tương phản 10", "highlights -30 cho tất cả ảnh", "exposure về 0", "ảnh tối quá".
+  - Tự động: "full auto", "trắng da 60", "khử nhiễu", "áp preset sân cỏ đêm", "sang đen trắng".
+  - Lọc: "loại ảnh mờ", "loại ảnh cắt chân", "chọn 200 ảnh cầu thủ", "chỉ hiện ảnh đã tag", "chấm 4 sao".
+  - Nhiều việc nối nhau: "chọn tất cả ảnh rồi full auto xong chấm 4 sao". Việc sau chờ việc trước xong.
+- **An toàn**: lệnh chỉnh ảnh có nút Hoàn tác ngay dưới câu trả lời. Xuất, xoá, bỏ hết chỉnh sửa thì trợ lý hỏi và chờ bạn bấm nút.
+- Trợ lý không chắc thì hỏi lại; bạn chọn đúng ý nào, lần sau nó nhớ câu đó.
+- Mọi thứ chạy trên máy, không gửi câu hỏi hay ảnh đi đâu. Trợ lý chỉ rành việc trong app.
 
 ## Chế độ Learn
 

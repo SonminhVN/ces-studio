@@ -182,31 +182,31 @@ fn to_rgb(c: &mut [V; 3]) {
 pub struct Params {
     pub(crate) m: [f32; 9], // tuyến tính: ma trận màu nhân WB và Exposure
     pub(crate) plain: i32,  // 1: không có gì phải làm trong không gian tuyến tính
-    dehaze: f32,
-    air: f32,
-    pull: f32,
-    look_c: f32,
-    look_s: f32,
-    look_w: f32,
-    look_g: f32,
-    look_p: f32,
-    look: i32,
+    pub(crate) dehaze: f32,
+    pub(crate) air: f32,
+    pub(crate) pull: f32,
+    pub(crate) look_c: f32,
+    pub(crate) look_s: f32,
+    pub(crate) look_w: f32,
+    pub(crate) look_g: f32,
+    pub(crate) look_p: f32,
+    pub(crate) look: i32,
     pub(crate) contrast: f32,
     pub(crate) highlights: f32,
     pub(crate) shadows: f32,
     pub(crate) whites: f32,
     pub(crate) blacks: f32,
     pub(crate) vib: f32,
-    sat: f32,
-    tint: f32,
-    cg: [f32; 12], // (dịch a, dịch b, dịch sáng) của vùng tối, giữa, sáng, toàn ảnh
-    cg_mid: f32,
-    cg_pow: f32,
-    grade: i32,
-    bw: i32,
-    mix: i32, // bit 0 có bảng hue, 1 sat, 2 lum, 3 đen trắng
-    curves: *const f32, // 3 x 4096, rỗng = không có
-    table: *const f32,  // 4 x 362: dịch hue, nhân sat, dịch sáng, dịch sáng đen trắng theo từng độ
+    pub(crate) sat: f32,
+    pub(crate) tint: f32,
+    pub(crate) cg: [f32; 12], // (dịch a, dịch b, dịch sáng) của vùng tối, giữa, sáng, toàn ảnh
+    pub(crate) cg_mid: f32,
+    pub(crate) cg_pow: f32,
+    pub(crate) grade: i32,
+    pub(crate) bw: i32,
+    pub(crate) mix: i32, // bit 0 có bảng hue, 1 sat, 2 lum, 3 đen trắng
+    pub(crate) curves: *const f32, // 3 x 4096, rỗng = không có
+    pub(crate) table: *const f32,  // 4 x 362: dịch hue, nhân sat, dịch sáng, dịch sáng đen trắng theo từng độ
 }
 unsafe impl Sync for Params {}
 

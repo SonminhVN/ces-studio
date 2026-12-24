@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CES Studio 2 bản thử web</title>
+<meta name="claude:search" content="Bản thử trên trình duyệt của CES Studio 2, phần mềm lọc và chỉnh ảnh sự kiện. Mở ảnh JPG, RAW từ máy, xem lưới, gắn Tag, loại, chấm sao, kéo thanh sáng tối và màu, Auto Tone, xuất JPG. Giao diện tối, viết bằng Rust chạy WebAssembly. Ảnh không gửi đi đâu.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="main"><p class="wait">Đang nạp lõi chỉnh ảnh...</p></div>
+<script type="module">
+import init from "./ces_studio.js";
+init({ module_or_path: "./ces_studio_bg.wasm" }).then(() => document.querySelector(".wait")?.remove()).catch(e => {
+  document.querySelector(".wait").textContent = "Trình duyệt này không chạy được bản thử (cần WebAssembly SIMD). Bạn thử Chrome, Edge, Firefox hoặc Safari bản mới nhé. " + e;
+});
+</script>
+</body>
+</html>

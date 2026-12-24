@@ -2,6 +2,17 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.12.0 (25/12/2026)
+
+### Tính năng mới
+
+- **Trợ lý sói.** Nút *Trợ lý* cạnh dấu ? trên cùng, hoặc phím **F2**.
+  - Hỏi cách dùng app bằng tiếng Việt, có dấu hay không dấu, viết tắt cũng hiểu. Câu nào ngoài những việc đã biết thì trợ lý tìm trong sách hướng dẫn.
+  - *Chỉ cho tôi*: app mở đúng tab, đúng panel rồi làm sáng nút cần bấm.
+  - *Làm thay*: "tăng sáng 0.5", "highlights -30 cho tất cả ảnh", "loại ảnh mờ", "chọn 200 ảnh cầu thủ", "áp preset sân cỏ đêm", "chọn ảnh 4 sao rồi full auto"... Lệnh chỉnh ảnh có nút Hoàn tác ngay dưới câu trả lời. Xuất ảnh, xoá, bỏ hết chỉnh sửa thì phải bấm nút xác nhận.
+  - Chạy hoàn toàn trên máy bằng một mạng nhỏ tự dạy (553 KB), không gửi câu hỏi hay ảnh đi đâu. Thử 120 câu chưa từng dạy: hiểu đúng 118.
+- **Bắt đầu CES Studio 2.0 viết bằng Rust.** Thư mục `web/` là bản thử chạy trên trình duyệt, dùng chung lõi chỉnh ảnh với app. Chưa nằm trong bộ cài.
+
 ## 1.11.1 (24/12/2026)
 
 ### Sửa lỗi

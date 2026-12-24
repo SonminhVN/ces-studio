@@ -5,11 +5,12 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QPointF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
                                QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
+from autoedit import paths
 from autoedit.library import copier
 from autoedit.library.catalog import COLORS
 from autoedit.ui.common import theme
@@ -67,6 +68,8 @@ HEADER_CSS = f"""
 #lrHeader QToolButton#module:hover {{ color:#ffffff; }}
 #lrHeader QToolButton#module:checked {{ color:#ffffff; border-bottom-color:{theme.ACCENT}; background:transparent; }}
 #lrHeader QToolButton#help {{ background:#303030; color:#d0d0d0; border:none; border-radius:12px; font-weight:600; font-size:13px; }}
+#lrHeader QToolButton#chat {{ background:#303030; color:#d0d0d0; border:none; border-radius:12px; font-size:12px; padding:0 10px; }}
+#lrHeader QToolButton#chat:hover {{ background:{theme.ACCENT}; color:#ffffff; }}
 #lrHeader QToolButton#help:hover {{ background:{theme.ACCENT}; color:#ffffff; }}
 #actText {{ color:#cfcfcf; font-size:11px; }}
 #actMore {{ color:#8a8a8a; font-size:10px; }}
@@ -208,6 +211,7 @@ class ActivityView(QWidget):
 class ModuleHeader(QWidget):
     """Thanh trên cùng kiểu Lightroom: tên app bên trái, các tab bên phải."""
     clicked = Signal(int)
+    chat = Signal()              # nút trợ lý
     help = Signal()              # nút ?: hướng dẫn nhanh của module đang mở
 
     def __init__(self, modules):
@@ -247,6 +251,18 @@ class ModuleHeader(QWidget):
             self.btns[i] = b
             lay.addWidget(b)
         lay.addSpacing(14)
+        self.b_chat = QToolButton()
+        self.b_chat.setObjectName("chat")
+        self.b_chat.setIcon(QIcon(os.path.join(paths.UI_ASSETS_DIR, "soi_dau.png")))
+        self.b_chat.setIconSize(QSize(18, 18))
+        self.b_chat.setText("Trợ lý")
+        self.b_chat.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.b_chat.setCursor(Qt.PointingHandCursor)
+        self.b_chat.setToolTip("Trợ lý: hỏi cách dùng app, nhờ chỉ đúng nút, hoặc bảo làm luôn (F2)")
+        self.b_chat.setFixedHeight(24)
+        self.b_chat.clicked.connect(self.chat.emit)
+        lay.addWidget(self.b_chat)
+        lay.addSpacing(8)
         self.b_help = QToolButton()
         self.b_help.setText("?")
         self.b_help.setCursor(Qt.PointingHandCursor)

@@ -47,6 +47,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 - **Live Ingest** theo dõi thư mục nhận ảnh lúc đang chụp. Nhiều máy ảnh thì gộp theo giờ chụp hoặc mỗi máy một tab. Ảnh mới tự nhận preset hoặc AI Auto Tone, ảnh đang xem không bị nhảy.
 - **Đánh dấu** bằng phím: Tag, Loại, 0–5 sao, nhãn màu, tự sang ảnh kế. Lọc lưới theo mọi dấu đó.
 - **AI lọc ảnh**, chạy khi bạn cần nên mở thư mục không phải chờ: đo nét của chủ thể và khuôn mặt, nhận mắt nhắm, cháy sáng, ảnh trùng trong một loạt bấm máy, rồi xếp ảnh trùng thành stack với tấm tốt nhất nằm trên. Chỉ lọc theo tiêu chí bạn tích.
+- **Trợ lý**: hỏi bằng tiếng Việt, trợ lý chỉ đúng nút cần bấm hoặc làm thay ("tăng sáng 0.5", "loại ảnh mờ rồi full auto"). Chạy trên máy, không gửi gì đi đâu.
 - **FULL AUTO**: một nút cho các ảnh đang chọn. AI đo từng ảnh rồi tự khử nháy đèn, đặt tone, cân màu, làm trắng da nhẹ, khử nhiễu; bước nào ảnh không cần thì bỏ qua. Không tự xuất.
 - **Quick Develop**: preset, AI Auto Tone, Auto của Color Mixer, Smart Denoise, Smart Deflicker cho cả loạt đang chọn.
 - **Caption** chuẩn IPTC / XMP ghi vào file JPG hoặc ra `.xmp` cạnh ảnh RAW.
@@ -125,6 +126,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.12.0** | Trợ lý sói: hỏi cách dùng, chỉ đúng nút, làm thay theo lệnh; chạy ngay trên máy |
 | **1.11.1** | Hết viền sáng quanh người sau FULL AUTO; FULL AUTO làm luôn Auto của Color Mixer và trắng da nhẹ; lọc được ảnh cắt đầu, cắt chân; ảnh RAW xem ở Culling giống hệt bản xuất; đo nét người chính xác hơn, không bị nền nét đánh lừa |
 | **1.11.0** | Live Ingest tự FULL AUTO, tự Trắng da cho ảnh vừa vào; chỉnh da ngay ở Culling; không còn tự xuất ảnh; phân tích ảnh và FULL AUTO cả thư mục nhanh gấp đôi; bấm Xuất là xuất ngay; thêm phần AI chạy GPU; Vùng cháy (AI): dựng lại chỗ cháy sáng của ảnh JPG |
 | **1.10.0** | Nhận dạng cầu thủ: mỗi người một stack, chọn giúp 50, 100, 200 ảnh đẹp nhất; Trắng da giữ nguyên hình xăm |

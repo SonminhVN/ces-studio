@@ -324,6 +324,15 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
   - Culling: `PreviewWidget.set_zoom(animate=True)` + `ZoomAnim` (`ui/common/widgets.py`).
   - Trong hiệu ứng chỉ vẽ ảnh, không vẽ ghim / công cụ.
 
+### Trợ lý (`ai/helper.py`, `ui/helper/`)
+- Câu -> các mảnh chữ (từ, cặp từ, cụm 3 chữ cái) -> bảng véc-tơ `models/tro_ly.npz` -> điểm từng việc. Dạy bằng `tools/day_tro_ly.py` từ các mẫu câu trong `ui/helper/skills.py`; sửa mẫu câu, thêm việc thì chạy lại lệnh đó (khoảng 15 giây).
+- `skills.py`: mỗi việc có câu trả lời, nút cần chỉ (`at`), hàm làm thay (`do`, trong `acts.py`). `acts.py` chỉ bấm hộ những thứ có sẵn và trả về `Done`, `Ask`, hoặc ném `Sorry`. Việc chạy nền trả về `busy` để bước sau biết mà chờ.
+- Câu không khớp việc nào thì `Book` (BM25) tìm trong HUONG_DAN.md.
+
+### CES Studio 2.0 (`web/`, `native/src/photo.rs`)
+- `native/src/photo.rs` là lõi chỉnh ảnh gọi thẳng từ Rust, cùng công thức với `apply_global`, `auto_tone`. `tools/doi_chieu_rust.py` so hai bản trên ảnh thật.
+- `web/`: giao diện Dioxus, dựng bằng `web/dung.sh` (WebAssembly). `web/mot_file.py` gói kết quả thành một file HTML bấm đúp là chạy, để gửi cho người khác dùng thử.
+
 ### Nhận dạng cầu thủ (`ai/players.py`, `library/players.py`, `ui/culling/players_ui.py`)
 - `ai.players.look(ảnh, khung người)` tả từng người: `kit` (màu áo, màu quần, ba vùng qua lớp giữa của EfficientNet) và `face` (128 số của SFace, kèm độ rõ `clear`). `pipeline.player_job` cất kết quả cạnh ảnh (`photocache`, đuôi `.nguoi.npz`); đổi cách tả thì tăng `ai.players.VERSION`.
 - `library.players.gather` gom ảnh: nối người ở hai ảnh chụp liền nhau thành loạt (`_links`), rồi ghép các loạt giống nhau (`_merge`, gom dần theo độ giống trung bình). Hai loạt cùng có mặt trong một ảnh không bao giờ ghép; mặt khác nhau, màu áo khác nhau thì bị trừ điểm. Chỉ dùng bộ đồ thì tách được hai đội nhưng dồn đồng đội vào một chỗ (đo trên trận ít ảnh liên tiếp), nên mặt là phần quyết định.

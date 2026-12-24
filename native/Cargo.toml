@@ -6,7 +6,7 @@ description = "Phần tính nặng của CES Studio (ghép lớp, đổi kiểu 
 publish = false
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]      # cdylib: Python gọi; rlib: giao diện 2.0 (web/) gọi thẳng
 
 [dependencies]
 rayon = "1.10"

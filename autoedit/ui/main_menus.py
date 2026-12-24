@@ -144,6 +144,7 @@ class MenusMixin:
     def _menu_help(self, mb, A):
         """Help: Learn, hướng dẫn, sách, phím tắt."""
         m = mb.addMenu("&Help")
+        m.addAction(A["helper"])
         item(m, "Learn: học từng công cụ trên ảnh demo...", lambda: self.start_learn())
         item(m, "Hướng dẫn nhanh cho module đang mở", lambda: self.start_tour())
         item(m, "Hiện lại hướng dẫn cho người mới (mọi module)", self.reset_tours)

@@ -175,7 +175,7 @@ class DevMenus:
                 ("Chỉ xem ảnh, toàn màn hình", t.toggle_fullscreen, "F"), (f"Toàn màn hình (ẩn {host.BAR})", m.toggle_window_fs, "F11"),
                 ("Cửa sổ xem ảnh riêng (màn hình thứ hai)", m.toggle_big_preview, "", {"check": m.big_open})]),
             ("&Help", [
-                ("Phím tắt của Develop", t.show_shortcuts, "Ctrl+/"), ("Learn: học từng công cụ trên ảnh demo...", m.start_learn),
+                ("Trợ lý: hỏi, chỉ chỗ, làm giúp", m.toggle_helper, "F2"), ("Phím tắt của Develop", t.show_shortcuts, "Ctrl+/"), ("Learn: học từng công cụ trên ảnh demo...", m.start_learn),
                 ("Hướng dẫn nhanh cho Develop", m.start_tour), None, ("Sách hướng dẫn đầy đủ", m.open_help, "F1"), ("Giới thiệu...", m.show_about)])]
 
     # ------------------------------------------------------------ danh sách đổi theo lúc
