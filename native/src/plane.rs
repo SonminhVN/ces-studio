@@ -191,13 +191,14 @@ impl Plane {
 
     /// Làm mờ rất rộng: thu nhỏ rồi mới làm mờ, phóng lại. Sai khác không đáng kể so với blur mà nhẹ hơn hàng chục lần.
     pub fn haze(&self, sigma: f64) -> Plane {
-        let k = (sigma / 2.5).floor() as usize;
+        let k = (sigma / 1.8).floor() as usize;
         if k < 2 {
             return self.blur(sigma);
         }
         let (w, h) = (self.w.div_ceil(k).max(2).min(self.w), self.h.div_ceil(k).max(2).min(self.h));
         let k = (self.w * self.h) as f64 / (w * h) as f64; // bình phương độ thu nhỏ
-        self.area(w, h).blur(((sigma * sigma - (k - 1.0) / 12.0) / k).sqrt()).linear(self.w, self.h)
+        // thu nhỏ rồi phóng lại tự nó đã làm mờ một ít: trừ phần đó ra
+        self.area(w, h).blur(((sigma * sigma - (k - 1.0) / 12.0 - k / 6.0) / k).max(0.04).sqrt()).linear(self.w, self.h)
     }
 
     /// Trung bình ô (2 r + 1) x (2 r + 1), mép soi gương.

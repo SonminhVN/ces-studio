@@ -14,7 +14,7 @@ fn main() {
     let find = t.elapsed().as_secs_f64() * 1e3;
     let e = Edit { skin: Skin { amt: 100.0, ..Skin::default() }, ..Edit::default() };
     let t = Instant::now();
-    let mut out = white::develop(&p.v, p.w, p.h, &e, Some(&area));
+    let mut out = white::develop(&p.v, p.w, p.h, &e, Some(&area.at(p.w, p.h)));
     let paint = t.elapsed().as_secs_f64() * 1e3;
     out.extend(area.skin.iter().chain(&area.lips).map(|v| *v as f32 / 255.0));
     std::fs::write(&a[2], out.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();

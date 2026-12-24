@@ -111,6 +111,7 @@ dt { color:var(--dim) } dd { margin:0; overflow-wrap:anywhere }
 .stagebox { flex:1; position:relative; min-height:0; background:var(--pit); display:grid; place-items:center; padding:14px }
 #stage { max-width:100%; max-height:100%; min-height:0; object-fit:contain }
 .pair select { flex:0 0 96px }
+.pair + .pair { margin-top:6px }
 .pair { display:flex; gap:6px; margin:10px 0 0 } .pair button { flex:1; padding:6px 4px }
 .row { display:grid; grid-template-columns:82px minmax(0,1fr) 42px; align-items:center; gap:8px; height:var(--row) }
 .row span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:default }

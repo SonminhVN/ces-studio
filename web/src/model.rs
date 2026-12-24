@@ -42,6 +42,8 @@ pub struct Photo {
     pub stars: u8,
     pub label: u8,
     pub edit: Edit,
+    pub skin: Option<Blob>, // vùng da AI tìm được, cho trắng da
+    pub no_skin: bool,      // đã thử tìm mà không được
     pub past: Vec<(String, Edit)>, // History: mỗi bước là (tên, thiết lập sau bước đó)
     pub at: usize,
     pub info: Info,
@@ -53,6 +55,16 @@ pub struct Photo {
 }
 
 impl Photo {
+    /// Tên để nhớ ảnh này giữa các lần mở trang.
+    pub fn key(&self) -> String {
+        format!("{}/{}", self.name, self.bytes)
+    }
+
+    /// Thiết lập có trắng da mà vùng da chưa tìm.
+    pub fn lacks_skin(&self) -> bool {
+        self.edit.skin.amt > 0.0 && !self.edit.bw && self.skin.is_none() && !self.no_skin
+    }
+
     /// Đang bị loại, do người dùng hay do lọc tự động.
     pub fn out(&self) -> bool {
         self.flag == Flag::Reject || self.flag == Flag::None && self.auto.is_some()

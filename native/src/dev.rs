@@ -37,6 +37,25 @@ pub(crate) const N: usize = 16;
 pub(crate) type V = [f32; N];
 
 // ------------------------------------------------------------------ hàm toán không rẽ nhánh
+/// max, min viết bằng phép so sánh. f32::max và f32::min có quy tắc riêng cho NaN: WebAssembly không có lệnh tương ứng nên mỗi số thành một
+/// lời gọi hàm, chậm hơn cả chục lần. NaN thì ra số kia, như f32::max.
+pub(crate) trait Fast {
+    fn hi(self, b: f32) -> f32;
+    fn lo(self, b: f32) -> f32;
+}
+
+impl Fast for f32 {
+    #[inline(always)]
+    fn hi(self, b: f32) -> f32 {
+        if self > b { self } else { b }
+    }
+
+    #[inline(always)]
+    fn lo(self, b: f32) -> f32 {
+        if self < b { self } else { b }
+    }
+}
+
 #[inline(always)]
 pub(crate) fn log2(x: f32) -> f32 {
     let b = x.to_bits() as i32;
@@ -49,10 +68,21 @@ pub(crate) fn log2(x: f32) -> f32 {
 
 #[inline(always)]
 pub(crate) fn exp2(x: f32) -> f32 {
-    let x = x.max(-120.0).min(120.0);
+    let x = x.hi(-120.0).lo(120.0);
     // SAFETY: đã chặn trong -120..120. Cộng 128 rồi cắt phần lẻ = làm tròn, có lệnh SIMD trên mọi CPU (floor thì không)
-    let n: i32 = unsafe { (x + 128.5).to_int_unchecked::<i32>() } - 128;
-    let f = x - n as f32;
+    #[cfg(not(target_arch = "wasm32"))]
+    let (n, r) = {
+        let n: i32 = unsafe { (x + 128.5).to_int_unchecked::<i32>() } - 128;
+        (n, n as f32)
+    };
+    // WebAssembly: phép đổi trên không chạy theo khối. Cộng 1,5 * 2^23 thì phần nguyên nằm sẵn ở các bit cuối
+    #[cfg(target_arch = "wasm32")]
+    let (n, r) = {
+        const BIG: f32 = 12_582_912.0;
+        let t = x + BIG;
+        ((t.to_bits() as i32).wrapping_sub(BIG.to_bits() as i32), t - BIG)
+    };
+    let f = x - r;
     let p = 1.0 + f * (0.693_147_2 + f * (0.240_226_5 + f * (0.055_504_11 + f * (0.009_618_13 + f * (0.001_333_36 + f * 0.000_154_035)))));
     p * f32::from_bits(((n + 127) << 23) as u32)
 }
@@ -69,7 +99,7 @@ pub(crate) fn pick(c: bool, a: f32, b: f32) -> f32 {
 
 #[inline(always)]
 pub(crate) fn clip(x: f32) -> f32 {
-    x.max(0.0).min(1.0)
+    x.hi(0.0).lo(1.0)
 }
 
 #[inline(always)]
@@ -80,12 +110,12 @@ pub(crate) fn step(e0: f32, k: f32, x: f32) -> f32 {
 
 #[inline(always)]
 pub(crate) fn to_linear(x: f32) -> f32 {
-    pick(x <= 0.04045, x * (1.0 / 12.92), pow((x.max(0.04) + 0.055) * (1.0 / 1.055), 2.4))
+    pick(x <= 0.04045, x * (1.0 / 12.92), pow((x.hi(0.04) + 0.055) * (1.0 / 1.055), 2.4))
 }
 
 #[inline(always)]
 pub(crate) fn to_srgb(x: f32) -> f32 {
-    pick(x <= 0.003_130_8, x * 12.92, 1.055 * pow(x.max(0.003), 1.0 / 2.4) - 0.055)
+    pick(x <= 0.003_130_8, x * 12.92, 1.055 * pow(x.hi(0.003), 1.0 / 2.4) - 0.055)
 }
 
 /// sin(2πx) với x trong khoảng 0..1
@@ -101,7 +131,7 @@ fn sin1(x: f32) -> f32 {
 #[inline(always)]
 fn hue(a: f32, b: f32) -> f32 {
     let (x, y) = (a.abs(), b.abs());
-    let z = x.min(y) / x.max(y).max(1e-12);
+    let z = x.lo(y) / x.hi(y).hi(1e-12);
     let q = z * z;
     let t = z * (0.999_977_26 + q * (-0.332_623_47 + q * (0.193_543_46 + q * (-0.116_432_87 + q * (0.052_653_32 - q * 0.011_721_2))))) * 57.295_78;
     let t = pick(y > x, 90.0 - t, t);
@@ -119,7 +149,7 @@ pub(crate) fn bell(x: f32, c: f32, w: f32) -> f32 {
 // ------------------------------------------------------------------ đổi không gian màu (hằng số như OpenCV, D65)
 #[inline(always)]
 fn lab_f(t: f32) -> f32 {
-    pick(t > 0.008856, pow(t.max(0.008), 1.0 / 3.0), 7.787 * t + 16.0 / 116.0)
+    pick(t > 0.008856, pow(t.hi(0.008), 1.0 / 3.0), 7.787 * t + 16.0 / 116.0)
 }
 
 #[inline(always)]
@@ -223,7 +253,7 @@ fn light(p: &Params, c: &mut [V; 3], dark: Option<&V>) {
         }
         if let Some(d) = dark {
             for i in 0..N {
-                let v = (p.dehaze * 0.6 * d[i] / p.air).max(0.0).min(0.85);
+                let v = (p.dehaze * 0.6 * d[i] / p.air).hi(0.0).lo(0.85);
                 let k = 1.0 / (1.0 - v);
                 for q in c.iter_mut() {
                     q[i] = (q[i] - v * p.air) * k;
@@ -235,10 +265,10 @@ fn light(p: &Params, c: &mut [V; 3], dark: Option<&V>) {
         }
         if p.pull > 0.0 {
             for i in 0..N {
-                let m = c[0][i].max(c[1][i]).max(c[2][i]);
-                let t = (m - 0.55).max(0.0) * (1.0 / 0.45);
-                let want = (0.55 + 0.45 * (t / (1.0 + t) * 1.25)).min(m);
-                let s = pick(m > 0.55, 1.0 + p.pull * (want / m.max(1e-6) - 1.0), 1.0);
+                let m = c[0][i].hi(c[1][i]).hi(c[2][i]);
+                let t = (m - 0.55).hi(0.0) * (1.0 / 0.45);
+                let want = (0.55 + 0.45 * (t / (1.0 + t) * 1.25)).lo(m);
+                let s = pick(m > 0.55, 1.0 + p.pull * (want / m.hi(1e-6) - 1.0), 1.0);
                 for q in c.iter_mut() {
                     q[i] *= s;
                 }
@@ -312,7 +342,7 @@ unsafe fn by_hue(p: &Params, at: usize, h: &V) -> V {
     let t = p.table.add(at * 362);
     let mut o = [0f32; N];
     for i in 0..N {
-        let x = h[i].max(0.0).min(360.0);
+        let x = h[i].hi(0.0).lo(360.0);
         let k: i32 = x.to_int_unchecked();
         let f = x - k as f32;
         let a = *t.add(k as usize);
@@ -342,8 +372,8 @@ pub(crate) unsafe fn colour(p: &Params, c: &mut [V; 3], keep: bool) {
             let (mut h, mut s, mut v) = ([0f32; N], [0f32; N], [0f32; N]);
             for i in 0..N {
                 let (r, g, b) = (c[0][i], c[1][i], c[2][i]);
-                let hi = r.max(g).max(b);
-                let d = hi - r.min(g).min(b);
+                let hi = r.hi(g).hi(b);
+                let d = hi - r.lo(g).lo(b);
                 let k = 60.0 / (d + f32::EPSILON);
                 let t = pick(hi == r, (g - b) * k, pick(hi == g, (b - r) * k + 120.0, (r - g) * k + 240.0));
                 h[i] = pick(t < 0.0, t + 360.0, t);
@@ -382,7 +412,7 @@ pub(crate) unsafe fn colour(p: &Params, c: &mut [V; 3], keep: bool) {
                     for (q, n) in c.iter_mut().zip([5.0f32, 3.0, 1.0]) {
                         let k = n + t;
                         let k = pick(k >= 6.0, k - 6.0, k);
-                        q[i] = v[i] - v[i] * s[i] * clip(k.min(4.0 - k));
+                        q[i] = v[i] - v[i] * s[i] * clip(k.lo(4.0 - k));
                     }
                 }
             }
@@ -394,7 +424,7 @@ pub(crate) unsafe fn colour(p: &Params, c: &mut [V; 3], keep: bool) {
     }
     if p.mix & 4 != 0 {
         for i in 0..N {
-            c[0][i] = (c[0][i] + lum[i]).max(0.0).min(100.0);
+            c[0][i] = (c[0][i] + lum[i]).hi(0.0).lo(100.0);
         }
     }
     if p.vib != 0.0 || p.sat != 0.0 {
@@ -412,7 +442,7 @@ pub(crate) unsafe fn colour(p: &Params, c: &mut [V; 3], keep: bool) {
     if p.bw != 0 {
         if p.mix & 8 != 0 {
             for i in 0..N {
-                c[0][i] = (c[0][i] + mono[i]).max(0.0).min(100.0);
+                c[0][i] = (c[0][i] + mono[i]).hi(0.0).lo(100.0);
             }
         }
         c[1] = [0.0; N];
@@ -429,7 +459,7 @@ pub(crate) unsafe fn colour(p: &Params, c: &mut [V; 3], keep: bool) {
         if p.cg_pow != 1.0 {
             for q in [&mut ws, &mut wm, &mut wh] {
                 for v in q.iter_mut() {
-                    *v = pick(*v > 0.0, pow(v.max(1e-20), p.cg_pow), 0.0);
+                    *v = pick(*v > 0.0, pow(v.hi(1e-20), p.cg_pow), 0.0);
                 }
             }
         }
@@ -437,7 +467,7 @@ pub(crate) unsafe fn colour(p: &Params, c: &mut [V; 3], keep: bool) {
             for i in 0..N {
                 c[1][i] += g[0] * w[i];
                 c[2][i] += g[1] * w[i];
-                c[0][i] = (c[0][i] + g[2] * w[i]).max(0.0).min(100.0);
+                c[0][i] = (c[0][i] + g[2] * w[i]).hi(0.0).lo(100.0);
             }
         }
     }
@@ -563,7 +593,7 @@ pub unsafe extern "C" fn ces_dev_dark(src: *const f32, ss: isize, dst: *mut f32,
                 let (r, g, b) = (c[0][i], c[1][i], c[2][i]);
                 let x = p.m[0] * r + p.m[1] * g + p.m[2] * b;
                 let y = p.m[3] * r + p.m[4] * g + p.m[5] * b;
-                v[i] = x.min(y).min(p.m[6] * r + p.m[7] * g + p.m[8] * b);
+                v[i] = x.lo(y).lo(p.m[6] * r + p.m[7] * g + p.m[8] * b);
             }
             o.copy_from_slice(&v[..o.len()]);
         }
@@ -589,7 +619,7 @@ pub unsafe extern "C" fn ces_dev_lum(
                     each(&mut c, |v| to_linear(clip(v)));
                     for i in 0..N {
                         let y = 0.212671 * c[0][i] + 0.715160 * c[1][i] + 0.072169 * c[2][i];
-                        c[0][i] = pick(y > 0.008856, 116.0 * pow(y.max(0.008), 1.0 / 3.0) - 16.0, 903.3 * y);
+                        c[0][i] = pick(y > 0.008856, 116.0 * pow(y.hi(0.008), 1.0 / 3.0) - 16.0, 903.3 * y);
                     }
                 } else {
                     for v in c[0].iter_mut() {
@@ -631,7 +661,7 @@ pub unsafe extern "C" fn ces_dev_crisp(
     amount: f32, lim: f32, gain: f32, thr: f32,
 ) {
     let (d, l, f, g) = (P::new(rgb as *const f32, rs), P::new(lum, ls), P::new(soft, fs), P::new(edge, es));
-    let (e0, ek) = (thr * 0.5, 1.0 / (thr * 1.5 + 1e-3 - thr * 0.5).max(1e-6));
+    let (e0, ek) = (thr * 0.5, 1.0 / (thr * 1.5 + 1e-3 - thr * 0.5).hi(1e-6));
     lines!(w, h, [d: P<f32>, l: P<f32>, f: P<f32>, g: P<f32>, w: usize, amount: f32, lim: f32, gain: f32, e0: f32, ek: f32], |y| {
         for (i, o) in d.row_mut(y, w * 3).chunks_mut(N * 3).enumerate() {
             let (x, n) = (i * N, o.len() / 3);
@@ -649,7 +679,7 @@ pub unsafe extern "C" fn ces_dev_crisp(
                 }
             }
             for i in 0..N {
-                c[0][i] = (a[i] + amount * 1.2 * hp[i]).max(0.0).min(100.0);
+                c[0][i] = (a[i] + amount * 1.2 * hp[i]).hi(0.0).lo(100.0);
             }
             to_rgb(&mut c);
             save(&c, o);
@@ -666,14 +696,14 @@ pub unsafe extern "C" fn ces_dev_vignette(
     rgb: *mut f32, rs: isize, xs: *const f32, ys: *const f32, w: usize, h: usize, pw: f32, start: f32, end: f32, amount: f32, keep: f32, style: i32,
 ) {
     let (d, xs, ys) = (P::new(rgb as *const f32, rs), std::slice::from_raw_parts(xs, w), std::slice::from_raw_parts(ys, h));
-    let (inv, k) = (1.0 / pw, 1.0 / (end - start).max(1e-6));
+    let (inv, k) = (1.0 / pw, 1.0 / (end - start).hi(1e-6));
     lines!(w, h, [d: P<f32>, xs: &[f32], ys: &[f32], w: usize, inv: f32, start: f32, k: f32, amount: f32, keep: f32, style: i32], |y| {
         for (i, o) in d.row_mut(y, w * 3).chunks_mut(N * 3).enumerate() {
             let (x, n) = (i * N, o.len() / 3);
             let (mut c, nx) = (load(o), load1(&xs[x..x + n]));
             let mut m = [0f32; N];
             for i in 0..N {
-                let r = pow(((nx[i] + ys[y]) * 0.5).max(1e-20), inv);
+                let r = pow(((nx[i] + ys[y]) * 0.5).hi(1e-20), inv);
                 m[i] = step(start, k, r);
             }
             if amount > 0.0 {

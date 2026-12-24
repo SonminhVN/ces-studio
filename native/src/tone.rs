@@ -1,6 +1,6 @@
 //! Số đo độ sáng cho Auto Tone: nó dựng thử cả trăm lần một ảnh nhỏ, mỗi lần đều cần các số này. Bản numpy: _tone_stats
 //! trong autoedit/engine/develop.py.
-use crate::dev::{clip, each, lin_to_lab, lines, load, to_linear, N};
+use crate::dev::{clip, each, lin_to_lab, lines, load, to_linear, N, Fast};
 use crate::{spread, P};
 
 const LEVELS: usize = 1 << 14;
@@ -29,7 +29,7 @@ pub unsafe extern "C" fn ces_tone_stats(src: *const f32, ss: isize, lab: *mut f3
         let row = d.row(y, w * 2);
         lum.extend(row.iter().step_by(2));
         colour += row.iter().skip(1).step_by(2).sum::<f32>() as f64;
-        hot += s.row(y, w * 3).chunks_exact(3).map(|q| (q[0].max(q[1]).max(q[2]) > 0.985 && q[0].min(q[1]).min(q[2]) < 0.6) as u32).sum::<u32>();
+        hot += s.row(y, w * 3).chunks_exact(3).map(|q| (q[0].hi(q[1]).hi(q[2]) > 0.985 && q[0].lo(q[1]).lo(q[2]) < 0.6) as u32).sum::<u32>();
     }
     let out = std::slice::from_raw_parts_mut(out, 8);
     for (o, v) in out.iter_mut().zip(levels_of(&lum, w, h)) {
@@ -46,7 +46,7 @@ pub(crate) fn levels_of(lum: &[f32], w: usize, h: usize) -> [f64; 6] {
     let mut count = |v: &[f32]| {
         for v in v {
             // SAFETY: đã chặn trong 0..LEVELS
-            bins[unsafe { (v * (LEVELS as f32 / 100.0)).max(0.0).min(LEVELS as f32).to_int_unchecked::<i32>() } as usize] += 1;
+            bins[unsafe { (v * (LEVELS as f32 / 100.0)).hi(0.0).lo(LEVELS as f32).to_int_unchecked::<i32>() } as usize] += 1;
             burnt += (*v > 98.5) as u32;
         }
     };
@@ -80,7 +80,7 @@ pub unsafe extern "C" fn ces_lut3d(src: *const f32, dst: *mut f32, n: usize, lut
     for (q, o) in src.chunks_exact(3).zip(dst.chunks_exact_mut(3)) {
         let at = |v: f32| {
             let x = clip(v) * (d - 1) as f32 / 1.000_001;
-            let i = x.floor().min(most);
+            let i = x.floor().lo(most);
             (i as usize, x - i)
         };
         let ((r, fr), (g, fg), (b, fb)) = (at(q[0]), at(q[1]), at(q[2]));

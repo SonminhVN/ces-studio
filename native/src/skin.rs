@@ -1,6 +1,6 @@
 //! Hai việc chỉ đụng tới một phần màu của ảnh: Auto trắng da (_blend, alike trong autoedit/engine/skintone.py) và khử viền tím / xanh
 //! (defringe trong autoedit/engine/devlocal.py). Bản numpy ở hai file đó.
-use crate::dev::{bell, clip, exp2, log2, lines, step};
+use crate::dev::{bell, clip, exp2, log2, lines, step, Fast};
 use crate::{spread, P};
 
 const N: usize = 16;
@@ -53,19 +53,19 @@ pub unsafe extern "C" fn ces_skin(
                 // giống màu da quanh đó tới đâu (alike)
                 let (cc, mm) = ((cb * cb + cr * cr).sqrt(), (mb * mb + mr * mr).sqrt() + 1e-4);
                 let cos = (cb * mb + cr * mr) / (cc * mm + 1e-5);
-                let (dark, strong) = (y0 / (my + 1e-3), cc / mm.max(0.06) * (my / (y0 + 0.05)).max(0.6).min(1.3));
+                let (dark, strong) = (y0 / (my + 1e-3), cc / mm.hi(0.06) * (my / (y0 + 0.05)).hi(0.6).lo(1.3));
                 let near = step(0.70, 1.0 / 0.23, cos);
                 let grey = (1.0 - step(0.022, 1.0 / 0.036, cc)) * step(0.55, 1.0 / 0.30, dark); // tối mà xám là mực xăm, không phải da
-                let tight = near.max(grey) * (1.0 - step(1.75, 1.0 / 0.75, strong)) * step(0.28, 1.0 / 0.22, dark);
+                let tight = near.hi(grey) * (1.0 - step(1.75, 1.0 / 0.75, strong)) * step(0.28, 1.0 / 0.22, dark);
                 // chỗ AI chắc là da mà ngả vàng hơn (chân dưới đèn sân): xét rộng tay hơn
-                let loose = step(0.47, 1.0 / 0.23, cos).max(grey) * (1.0 - step(2.6, 1.0, strong)) * step(0.15, 1.0 / 0.17, dark);
+                let loose = step(0.47, 1.0 / 0.23, cos).hi(grey) * (1.0 - step(2.6, 1.0, strong)) * step(0.15, 1.0 / 0.17, dark);
                 let yellow = step(0.04, 1.0 / 0.16, (mb * cr - mr * cb) / (cc * mm + 1e-5)) * step(0.5, 2.5, k[i]);
                 let ink = (1.0 - step(0.65, 1.0 / 0.30, cc / (y0 + 0.05) * (my + 0.05) / mm)) * (1.0 - step(0.55, 1.0 / 0.30, dark));
-                let a = (tight + (loose.max(tight) - tight) * yellow) * (1.0 - ink) * k[i] * amount * (1.0 - step(0.80, 1.0 / 0.17, y0)); // da cháy sáng: chừa ra
+                let a = (tight + (loose.hi(tight) - tight) * yellow) * (1.0 - ink) * k[i] * amount * (1.0 - step(0.80, 1.0 / 0.17, y0)); // da cháy sáng: chừa ra
                 let (mut b2, mut r2) = (kr * cb - ki * cr + db, kr * cr + ki * cb + dr);
                 b2 += even * (kr * mb - ki * mr + db - b2);
                 r2 += even * (kr * mr + ki * mb + dr - r2);
-                let y2 = exp2(pw * log2(y0.max(1e-4).min(1.0)));
+                let y2 = exp2(pw * log2(y0.hi(1e-4).lo(1.0)));
                 let fade = 1.0 - step(0.90, 10.0, y2);                    // sát trắng: để đốm bóng trên da vẫn trắng
                 let (b2, r2) = (cb + (b2 - cb) * fade, cr + (r2 - cr) * fade);
                 let (nr, nb) = (y2 + 1.5748 * r2, y2 + 1.8556 * b2);
@@ -97,7 +97,7 @@ pub unsafe extern "C" fn ces_fringe(rgb: *mut f32, rs: isize, w: usize, h: usize
             for v in q.iter_mut() {
                 *v = clip(*v);
             }
-            *o = q[0].max(q[1]).max(q[2]);
+            *o = q[0].hi(q[1]).hi(q[2]);
         }
     });
     lines!(w, h, [t: P<f32>, e: P<f32>, w: usize, h: usize, half: usize], |y| {
@@ -132,7 +132,7 @@ pub unsafe extern "C" fn ces_fringe(rgb: *mut f32, rs: isize, w: usize, h: usize
                     continue;
                 }
                 let (r, v, b) = (q[0], q[1], q[2]);
-                let (hi, lo) = (r.max(v).max(b), r.min(v).min(b));
+                let (hi, lo) = (r.hi(v).hi(b), r.lo(v).lo(b));
                 let span = hi - lo;
                 let sat = span / (hi + f32::EPSILON);
                 if sat <= 0.15 {
@@ -144,7 +144,7 @@ pub unsafe extern "C" fn ces_fringe(rgb: *mut f32, rs: isize, w: usize, h: usize
                     hue += 360.0;
                 }
                 let mut a = purple * bell(hue, 290.0, 35.0);
-                a = a.max(green * bell(hue, 110.0, 30.0));
+                a = a.hi(green * bell(hue, 110.0, 30.0));
                 a = 1.0 - clip(a * step(0.08, 1.0 / 0.22, g) * step(0.15, 1.0 / 0.30, sat));
                 for v in q {
                     *v = hi - (hi - *v) * a;                               // giữ góc màu và độ sáng, chỉ bớt đậm

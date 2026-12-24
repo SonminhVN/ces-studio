@@ -1,6 +1,6 @@
 //! Đọc ảnh trong trình duyệt. File nằm nguyên trên máy người dùng: không có dòng nào ở đây gửi gì ra mạng.
 use crate::model::*;
-use ces_core::photo::{render, Edit};
+use ces_core::{photo::Edit, white::{self, Area}};
 use dioxus::prelude::*;
 use std::cell::Cell;
 use std::io::Cursor;
@@ -76,11 +76,26 @@ pub fn bytes(p: &Pixels, rgb: &[f32]) -> Res<ImageData> {
     ImageData::new_with_u8_clamped_array_and_sh(Clamped(&d), p.w as u32, p.h as u32)
 }
 
-/// Dựng bản đã chỉnh thành file JPG.
-pub async fn develop(b: &Blob, side: u32, turn: u16, e: &Edit, quality: f64) -> Res<Blob> {
+/// Đọc lại vùng da từ ảnh PNG mà luồng phụ gửi về.
+pub async fn area(b: &Blob) -> Res<Area> {
+    let m = bitmap(b).await?;
+    let (w, h) = (m.width(), m.height());
+    let (_, x) = sheet(w, h)?;
+    x.draw_image_with_image_bitmap(&m, 0.0, 0.0)?;
+    m.close();
+    let d = x.get_image_data(0.0, 0.0, w as f64, h as f64)?.data();
+    Ok(Area { w: w as usize, h: h as usize, skin: d.0.iter().step_by(4).copied().collect(), lips: d.0.iter().skip(1).step_by(4).copied().collect() })
+}
+
+/// Dựng bản đã chỉnh thành file JPG. skin: vùng da nếu đã tìm.
+pub async fn develop(b: &Blob, side: u32, turn: u16, e: &Edit, skin: Option<&Blob>, quality: f64) -> Res<Blob> {
     let p = pixels(b, side, turn).await?;
     let (c, x) = sheet(p.w as u32, p.h as u32)?;
-    x.put_image_data(&bytes(&p, &render(&p.rgb, p.w, p.h, e))?, 0.0, 0.0)?;
+    let cover = match skin {
+        Some(s) if e.skin.amt > 0.0 => Some(area(s).await?.at(p.w, p.h)),
+        _ => None,
+    };
+    x.put_image_data(&bytes(&p, &white::develop(&p.rgb, p.w, p.h, e, cover.as_ref()))?, 0.0, 0.0)?;
     jpeg(&c, quality).await
 }
 
@@ -92,7 +107,7 @@ pub async fn refresh(ids: Vec<u32>) {
             change(&[id], |p| p.edited = None);
             continue;
         };
-        if let Ok(b) = develop(&small, THUMB, 0, &p.edit, 0.82).await {
+        if let Ok(b) = develop(&small, THUMB, 0, &p.edit, p.skin.as_ref(), 0.82).await {
             let u = Url::create_object_url_with_blob(&b).ok();
             change(&[id], |q| {
                 if let Some(old) = q.edited.take() {
@@ -199,7 +214,7 @@ async fn read(name: String, file: Blob) -> Res<Photo> {
     let id = NEXT.with(|n| n.replace(n.get() + 1));
     Ok(Photo {
         id, name, raw, turn, full: Url::create_object_url_with_blob(&view)?, bytes: file.size(), file: view, thumb: Url::create_object_url_with_blob(&small)?, small: Some(small), edited: None, w, h,
-        flag: Flag::None, stars: 0, label: 0, edit: Edit::default(), past: vec![], at: 0, info, when, report: None, unread: false, auto: None, spare: false,
+        flag: Flag::None, stars: 0, label: 0, edit: Edit::default(), skin: None, no_skin: false, past: vec![], at: 0, info, when, report: None, unread: false, auto: None, spare: false,
     })
 }
 

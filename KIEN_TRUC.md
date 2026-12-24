@@ -332,6 +332,8 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 ### CES Studio 2.0 (`web/`, `native/src/photo.rs`)
 - `native/src/cull.rs`, `plane.rs`: chấm điểm ảnh để lọc, cùng cách đo với `library/cull.py`. `ai/`: dò người, mặt, bàn chân bằng rten (Rust thuần), dùng chính các file .onnx trong `models/`. `tools/doi_chieu_ai.py` so hai bản trên ảnh thật: sửa một bên thì sửa cả bên kia rồi chạy lại.
 - `native/src/mixer.rs` (Auto của Color Mixer), `ai/src/tune.rs`, `taste.rs` (AI Auto Tone): cùng phép tính với `engine/colormatch.py`, `engine/ai_tone.py`; `tools/doi_chieu_tone.py` so từng thanh và so ảnh dựng ra.
+- `native/src/white.rs` (đo và tô da), `ai/src/skin.rs`, `lips.rs` (tìm da, môi): cùng phép tính với `engine/skintone.py`, `ai/skin.py`, `ai/lips.py`; `tools/doi_chieu_da.py` so hai bên.
+- Vòng lặp nặng trong `native/src/`: dùng `hi`, `lo` (dev.rs) thay cho `max`, `min` của f32, và tránh đổi f32 sang số nguyên trong vòng lặp; hai thứ đó trên WebAssembly không chạy theo khối, chậm đi cả chục lần.
 - `web/ai/`: luồng phụ của trang, mỗi luồng chấm một ảnh; `web/src/pool.js` chia việc, `sift.rs` áp tiêu chí, `keep.rs` nhớ công việc trong localStorage.
 - `native/src/photo.rs` là lõi chỉnh ảnh gọi thẳng từ Rust, cùng công thức với `apply_global`, `auto_tone`. `tools/doi_chieu_rust.py` so hai bản trên ảnh thật.
 - `web/`: giao diện Dioxus, dựng bằng `web/dung.sh` (WebAssembly). `web/mot_file.py` gói kết quả thành một file HTML bấm đúp là chạy, để gửi cho người khác dùng thử.

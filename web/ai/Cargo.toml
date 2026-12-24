@@ -1,6 +1,6 @@
 [package]
 name = "ces_worker"
-version = "2.0.0-dev.2"
+version = "2.0.0-dev.4"
 edition = "2021"
 description = "Luồng phụ của bản web: nhận từng ảnh, chạy AI, trả điểm số. Giao diện không phải chờ."
 publish = false

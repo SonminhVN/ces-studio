@@ -5,7 +5,8 @@ use crate::photo::{render, Edit, Skin};
 use crate::plane::{even, Plane};
 use crate::skin::ces_skin;
 
-const LOW: usize = 480;
+const LOW: usize = 480; // cạnh dài của bản nhỏ dùng để đo
+const QUICK: usize = 700; // ảnh dựng ra nhỏ hơn cỡ này (đang kéo thanh, ảnh trên lưới): đo trên bản nhỏ hơn nữa cho nhanh
 const LOOKS: [(f32, f32, f32); 3] = [(0.0, 0.095, 0.67), (1.5, 0.078, 0.75), (1.5, 0.080, 0.80)]; // hồng hơn đường màu da (độ), độ đậm, độ sáng
 const NIGHT: (f32, f32, f32) = (-2.0, 0.105, 0.62);
 const TURN: f32 = 32.0;
@@ -20,11 +21,16 @@ pub struct Area {
     pub lips: Vec<u8>,
 }
 
+/// Vùng da và môi đã đổi về cỡ đang dựng, 0..1.
+pub struct Cover {
+    skin: Plane,
+    lips: Plane,
+}
+
 impl Area {
-    /// Đổi về cỡ đang dựng, 0..1.
-    pub fn at(&self, w: usize, h: usize) -> (Plane, Plane) {
+    pub fn at(&self, w: usize, h: usize) -> Cover {
         let to = |v: &[u8]| Plane::new(self.w, self.h, 1, v.iter().map(|b| *b as f32 / 255.0).collect()).linear(w, h);
-        (to(&self.skin), to(&self.lips))
+        Cover { skin: to(&self.skin), lips: to(&self.lips) }
     }
 }
 
@@ -112,31 +118,33 @@ fn target(s: &Skin, dusk: f32) -> (f32, f32, f32) {
 
 /// Đo da trên ảnh sau chỉnh màu. None: ảnh không có da.
 fn measure(rgb: &Plane, mask: &Plane, lips: &Plane, s: &Skin) -> Option<Fix> {
-    let f = (LOW as f64 / rgb.long() as f64).min(1.0);
+    let low = if rgb.long() <= QUICK { LOW / 2 } else { LOW };
+    let few = 6.0 * (low as f32 / LOW as f32).powi(2); // ít điểm da hơn mức này: coi như không có
+    let f = (low as f64 / rgb.long() as f64).min(1.0);
     let (w, h) = (even(rgb.w as f64 * f).max(1), even(rgb.h as f64 * f).max(1));
     let small = rgb.area(w, h);
     let m = mask.area(w, h);
     let p: Vec<[f32; 3]> = small.v.chunks_exact(3).map(|q| split(&[q[0].clamp(0.0, 1.0), q[1].clamp(0.0, 1.0), q[2].clamp(0.0, 1.0)])).collect();
     let sure: Vec<f32> = m.v.iter().map(|v| (v * 1.6 - 0.6).clamp(0.0, 1.0)).collect();
-    let mut k: Vec<f32> = p.iter().zip(&sure).map(|([y, cb, cr], s)| s * step(0.0, 0.03, cr - 0.25 * cb) * step(0.05, 0.16, *y) * (1.0 - 0.8 * step(0.93, 0.99, *y))).collect();
-    if k.iter().sum::<f32>() < 6.0 {
+    let mut k: Vec<f32> = p.iter().zip(&sure).map(|([y, cb, cr], s)| if *s == 0.0 { 0.0 } else { s * step(0.0, 0.03, cr - 0.25 * cb) * step(0.05, 0.16, *y) * (1.0 - 0.8 * step(0.93, 0.99, *y)) }).collect();
+    if k.iter().sum::<f32>() < few {
         return None;
     }
     let mid = middle(&p, &k);
-    k.iter_mut().zip(p.iter().zip(&m.v)).for_each(|(k, (p, m))| *k *= alike(*p, mid, *m));
-    if k.iter().sum::<f32>() < 6.0 {
+    k.iter_mut().zip(p.iter().zip(&m.v)).filter(|(k, _)| **k > 0.0).for_each(|(k, (p, m))| *k *= alike(*p, mid, *m));
+    if k.iter().sum::<f32>() < few {
         return None;
     }
     let mid = middle(&p, &k);
     let long = w.max(h) as f32;
     let r = (1.6 * thick(&m)).max(0.012 * long).min(0.09 * long) as f64;
     let plane = |v: Vec<f32>| Plane::new(w, h, 1, v);
-    // trung bình quanh mỗi điểm của v, chỉ tính theo trọng số k; chỗ không có gì thì về `none`
-    let around = |v: &dyn Fn(usize) -> f32, k: &[f32], r: f64, tiny: f32, none: f32| -> Vec<f32> {
-        let (a, n) = (plane((0..w * h).map(|i| v(i) * k[i]).collect()).haze(r), plane(k.to_vec()).haze(r));
-        a.v.iter().zip(&n.v).map(|(a, n)| (a + tiny * none) / (n + tiny)).collect()
+    // trung bình quanh mỗi điểm của các đại lượng v, chỉ tính theo trọng số k; chỗ không có gì thì về `none`
+    let around = |k: &[f32], r: f64, v: &[(&dyn Fn(usize) -> f32, f32)]| -> Vec<Vec<f32>> {
+        let n = plane(k.to_vec()).haze(r).v;
+        v.iter().map(|(v, none)| plane((0..w * h).map(|i| if k[i] > 0.0 { v(i) * k[i] } else { 0.0 }).collect()).haze(r).v.iter().zip(&n).map(|(a, n)| (a + 1e-3 * none) / (n + 1e-3)).collect()).collect()
     };
-    let avg: Vec<Vec<f32>> = (0..3).map(|c| around(&|i| p[i][c], &k, r, 1e-3, mid[c])).collect();
+    let avg = around(&k, r, &[(&|i| p[i][0], mid[0]), (&|i| p[i][1], mid[1]), (&|i| p[i][2], mid[2])]);
     let dusk = if s.look == 0 {
         let tiny = Plane::new(w.div_ceil(2), h.div_ceil(2), 3, (0..h).step_by(2).flat_map(|y| (0..w).step_by(2).flat_map(move |x| [0, 1, 2].map(|c| (y * w + x) * 3 + c))).map(|i| small.v[i].clamp(0.0, 1.0)).collect());
         night(&tiny, &bands(&tiny)) as f32
@@ -145,10 +153,12 @@ fn measure(rgb: &Plane, mask: &Plane, lips: &Plane, s: &Skin) -> Option<Fix> {
     };
     let (angle, sat, light) = target(s, dusk);
     let most = if s.look == 2 { 0.17 } else { 0.13 };
-    let own = around(&|i| p[i][0], &sure, 0.3 * r, 1e-3, 0.0);
-    let deep = around(&|i| p[i][1].hypot(p[i][2]), &sure, 0.3 * r, 1e-3, 0.0);
-    let mut maps = Vec::with_capacity(w * h * 8);
-    for i in 0..w * h {
+    let inner = around(&sure, 0.3 * r, &[(&|i| p[i][0], 0.0), (&|i| p[i][1].hypot(p[i][2]), 0.0)]);
+    let (own, deep) = (&inner[0], &inner[1]);
+    let lips = lips.area(w, h);
+    let (close, mouth) = (near(&m), near(&lips));
+    let mut maps = vec![0f32; w * h * 8];
+    for i in (0..w * h).filter(|i| close[*i] || mouth[*i]) {
         let (my, mb, mr) = (avg[0][i], avg[1][i], avg[2][i]);
         let size = mb.hypot(mr) + 1e-4;
         let turn = (angle - mr.atan2(mb)).clamp(-TURN.to_radians(), TURN.to_radians());
@@ -160,23 +170,29 @@ fn measure(rgb: &Plane, mask: &Plane, lips: &Plane, s: &Skin) -> Option<Fix> {
         let power = reach.clamp(0.03, 0.97).ln() / my.clamp(0.03, 0.97).ln();
         let shade = step(0.6, 0.9, deep[i] / (own[i] + 0.05) * (my + 0.05) / size);
         let level = my + shade * ((1.25 * own[i]).min(my).max(0.45 * my) - my);
-        maps.extend([level, mb, mr, kr, ki, db, dr, power]);
+        maps[i * 8..i * 8 + 8].copy_from_slice(&[level, mb, mr, kr, ki, db, dr, power]);
     }
-    let lips = lip_maps(&p, lips.area(w, h).v, &avg, &maps, 0.35 * r, (w, h));
+    let lips = lip_maps(&p, lips, &mouth, &avg, &maps, 0.35 * r, (w, h));
     Some(Fix { w, h, skin: maps, lips })
 }
 
+/// Những điểm có mask hoặc nằm sát đó: bản đồ chỉ cần tính ở đây.
+fn near(m: &Plane) -> Vec<bool> {
+    m.peak3().peak3().v.iter().map(|v| *v > 0.0).collect()
+}
+
 /// Bản đồ cho môi: giữ môi đỏ hơn, đậm hơn, tối hơn da như trước khi da đổi.
-fn lip_maps(p: &[[f32; 3]], lips: Vec<f32>, skin: &[Vec<f32>], maps: &[f32], r: f64, (w, h): (usize, usize)) -> Option<Vec<f32>> {
-    if lips.iter().sum::<f32>() < 0.5 {
+fn lip_maps(p: &[[f32; 3]], lips: Plane, close: &[bool], skin: &[Vec<f32>], maps: &[f32], r: f64, (w, h): (usize, usize)) -> Option<Vec<f32>> {
+    if lips.v.iter().sum::<f32>() < 0.5 {
         return None;
     }
+    let lips = lips.v;
     let mid = middle(p, &lips);
     let blur = |v: Vec<f32>| Plane::new(w, h, 1, v).haze(r.max(1.5)).v;
     let n = blur(lips.clone());
     let avg = [0, 1, 2].map(|c| blur(p.iter().zip(&lips).map(|(p, l)| p[c] * l).collect()));
-    let mut out = Vec::with_capacity(w * h * 8);
-    for i in 0..w * h {
+    let mut out = vec![0f32; w * h * 8];
+    for i in (0..w * h).filter(|i| close[*i]) {
         let [y, b, c] = [0, 1, 2].map(|k| (avg[k][i] + 1e-4 * mid[k]) / (n[i] + 1e-4));
         let (sy, sb, sc) = (skin[0][i], skin[1][i], skin[2][i]);
         let &[_, mb, mr, kr, ki, db, dr, power] = &maps[i * 8..i * 8 + 8] else { unreachable!() };
@@ -186,22 +202,18 @@ fn lip_maps(p: &[[f32; 3]], lips: Vec<f32>, skin: &[Vec<f32>], maps: &[f32], r: 
         let angle = (ar.atan2(ab) - turn).max(100f32.to_radians());
         let size = ab.hypot(ar) * (b.hypot(c) / (sb.hypot(sc) + 1e-4)).clamp(1.35, 2.3);
         let light = (ay * (y / (sy + 1e-3)).clamp(0.66, 0.85)).clamp(0.03, 0.97);
-        out.extend([y, b, c, 1.0, 0.0, size * angle.cos() - b, size * angle.sin() - c, light.ln() / y.clamp(0.03, 0.97).ln()]);
+        out[i * 8..i * 8 + 8].copy_from_slice(&[y, b, c, 1.0, 0.0, size * angle.cos() - b, size * angle.sin() - c, light.ln() / y.clamp(0.03, 0.97).ln()]);
     }
     Some(out)
 }
 
 /// Tô da (và môi) lên ảnh đã chỉnh màu, tại chỗ.
-pub fn paint(rgb: &mut Plane, s: &Skin, area: &Area) {
-    if s.amt <= 0.0 || area.skin.is_empty() {
-        return;
-    }
+fn paint(rgb: &mut Plane, s: &Skin, Cover { skin: mask, lips }: &Cover) {
     let (w, h) = (rgb.w, rgb.h);
-    let (mask, lips) = area.at(w, h);
-    let Some(fix) = measure(rgb, &mask, &lips, s) else { return };
+    let Some(fix) = measure(rgb, mask, lips, s) else { return };
     let (kx, ky) = (fix.w as f64 / w as f64, fix.h as f64 / h as f64);
     let at = [kx, 0.5 * kx - 0.5, ky, 0.5 * ky - 0.5];
-    for (m, maps, even) in [(&mask, Some(&fix.skin), EVEN), (&lips, fix.lips.as_ref(), 0.0)] {
+    for (m, maps, even) in [(mask, Some(&fix.skin), EVEN), (lips, fix.lips.as_ref(), 0.0)] {
         if let Some(maps) = maps {
             // SAFETY: rgb, mask cỡ w x h; maps đủ fix.w x fix.h x 8 số
             unsafe { ces_skin(rgb.v.as_mut_ptr(), (w * 12) as isize, m.v.as_ptr(), (w * 4) as isize, w, h, maps.as_ptr(), fix.w, fix.h, at.as_ptr(), s.amt / 100.0, even) };
@@ -209,10 +221,10 @@ pub fn paint(rgb: &mut Plane, s: &Skin, area: &Area) {
     }
 }
 
-/// Dựng ảnh đủ các bước: chỉnh màu rồi trắng da. area: vùng da, None nếu chưa tìm.
-pub fn develop(rgb: &[f32], w: usize, h: usize, e: &Edit, area: Option<&Area>) -> Vec<f32> {
+/// Dựng ảnh đủ các bước: chỉnh màu rồi trắng da. cover: vùng da cùng cỡ ảnh, None nếu chưa tìm.
+pub fn develop(rgb: &[f32], w: usize, h: usize, e: &Edit, cover: Option<&Cover>) -> Vec<f32> {
     let out = render(rgb, w, h, e);
-    match area {
+    match cover {
         Some(a) if e.skin.amt > 0.0 && !e.bw => {
             let mut p = Plane::new(w, h, 3, out);
             paint(&mut p, &e.skin, a);

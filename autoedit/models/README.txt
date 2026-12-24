@@ -17,7 +17,7 @@ không có thì OpenCV DNN. Thiếu file -> trang Nắn dáng chỉ còn các c�
 
 skin_multiclass.onnx — MediaPipe Selfie Multiclass 256×256 (Google), giấy phép Apache-2.0
 Nguồn: https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
-Đã chuyển từ TFLite sang ONNX, trọng số float16; giá trị giữ nguyên.
+Đã chuyển từ TFLite sang ONNX, trọng số float16; giá trị giữ nguyên. Kiểu phóng ảnh ghi là "asymmetric" (cho cùng kết quả) để bản Rust đọc được.
 Dùng để: Auto trắng da và mask "Da" (ai/skin.py), tìm da mặt và da người. Chạy bằng onnxruntime, không có thì OpenCV DNN.
 Thiếu file -> Auto trắng da không có tác dụng.
 

@@ -1,6 +1,6 @@
 //! Tab Develop. Đang kéo thanh thì dựng bản nhỏ cho kịp tay, dừng tay thì dựng bản đủ nét.
 use crate::{acts, cull::Film, load::{self, Pixels}, model::*};
-use ces_core::photo::{render, Edit};
+use ces_core::{photo::{render, Edit, Skin}, white::{self, Cover}};
 use dioxus::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -17,6 +17,7 @@ struct Base {
     id: u32,
     full: Rc<Pixels>,
     fast: Rc<Pixels>,
+    cover: Option<Rc<[Cover; 2]>>, // vùng da ở hai cỡ đó
 }
 thread_local! {
     static BASE: RefCell<Option<Base>> = const { RefCell::new(None) };
@@ -30,9 +31,9 @@ fn context(id: &str) -> Option<(HtmlCanvasElement, CanvasRenderingContext2d)> {
     Some((c, x))
 }
 
-fn paint(p: &Pixels, e: &Edit) {
+fn paint(p: &Pixels, e: &Edit, cover: Option<&Cover>) {
     let Some((c, x)) = context("stage") else { return };
-    let rgb = if *BEFORE.peek() { p.rgb.clone() } else { render(&p.rgb, p.w, p.h, e) };
+    let rgb = if *BEFORE.peek() { p.rgb.clone() } else { white::develop(&p.rgb, p.w, p.h, e, cover) };
     if c.width() != p.w as u32 || c.height() != p.h as u32 {
         c.set_width(p.w as u32);
         c.set_height(p.h as u32);
@@ -49,29 +50,39 @@ async fn draw(id: u32, e: Edit, moving: bool) {
         t.get()
     });
     let stale = || TURN.with(|t| t.get() != turn);
-    let have = BASE.with(|b| b.borrow().as_ref().filter(|b| b.id == id).map(|b| (b.full.clone(), b.fast.clone())));
-    let (full, fast) = match have {
+    let have = BASE.with(|b| b.borrow().as_ref().filter(|b| b.id == id).map(|b| (b.full.clone(), b.fast.clone(), b.cover.clone())));
+    let (full, fast, mut cover) = match have {
         Some(v) => v,
         None => {
             let Some(p) = photo(id) else { return };
             let (Ok(a), Ok(b)) = (load::pixels(&p.file, FULL, p.turn).await, load::pixels(p.small.as_ref().unwrap_or(&p.file), FAST, if p.small.is_some() { 0 } else { p.turn }).await) else { return };
-            let v = (Rc::new(a), Rc::new(b));
-            BASE.with(|b| *b.borrow_mut() = Some(Base { id, full: v.0.clone(), fast: v.1.clone() }));
+            let v = (Rc::new(a), Rc::new(b), None);
+            BASE.with(|b| *b.borrow_mut() = Some(Base { id, full: v.0.clone(), fast: v.1.clone(), cover: None }));
             v
         }
     };
+    if e.skin.amt > 0.0 && cover.is_none() {
+        if let Some(s) = photo(id).and_then(|p| p.skin) {
+            if let Ok(a) = load::area(&s).await {
+                let c = Rc::new([a.at(full.w, full.h), a.at(fast.w, fast.h)]);
+                cover = Some(c.clone());
+                BASE.with(|b| b.borrow_mut().iter_mut().filter(|b| b.id == id).for_each(|b| b.cover = Some(c.clone())));
+            }
+        }
+    }
+    let cover = |i: usize| cover.as_ref().map(|c| &c[i]);
     load::pause(0).await.ok();             // nhường cho thanh kéo cập nhật; có lượt mới hơn thì bỏ lượt này
     if stale() {
         return;
     }
     if moving {
-        paint(&fast, &e);
+        paint(&fast, &e, cover(1));
         load::pause(160).await.ok();
         if stale() {
             return;
         }
     }
-    paint(&full, &e);
+    paint(&full, &e, cover(0));
 }
 
 fn seen() -> Edit {
@@ -139,6 +150,8 @@ struct RowProps {
     set: Set,
     #[props(default = 100.0)]
     most: f32,
+    #[props(default = true)]
+    both: bool, // kéo được cả hai phía của số 0
     #[props(default = 1.0)]
     step: f32,
     #[props(default)]
@@ -176,7 +189,7 @@ fn Row(p: RowProps) -> Element {
             span { title: "Nhấp đúp để về 0", ondoubleclick: move |_| put(0.0, true), "{name}" }
             input {
                 r#type: "range",
-                min: -p.most,
+                min: if p.both { -p.most } else { 0.0 },
                 max: p.most,
                 step: "{step}",
                 value: "{v}",
@@ -261,7 +274,7 @@ pub fn Develop() -> Element {
             aside { class: "rail",
                 h2 { "Preset" }
                 for (name, e) in presets() {
-                    button { key: "{name}", class: "line", onclick: move |_| { let e = e.clone(); acts::apply(targets(), name, move |_| e.clone()) }, span { "{name}" } }
+                    button { key: "{name}", class: "line", onclick: move |_| { let e = e.clone(); acts::apply(targets(), name, move |old| Edit { skin: old.skin, ..e.clone() }) }, span { "{name}" } }
                 }
                 h2 { "History" }
                 for (i, (name, _)) in p.past.iter().enumerate().rev().take(40) {
@@ -280,7 +293,10 @@ pub fn Develop() -> Element {
             aside { class: "side",
                 Histogram {}
                 div { class: "pair",
-                    button { class: "main", title: "Tự cân sáng (Ctrl+U)", onclick: |_| acts::tone(), "Auto Tone" }
+                    button { class: "main", disabled: BUSY.read().is_some(), title: "AI Auto Tone, Auto màu, trắng da nhẹ (Ctrl+Shift+U)", onclick: |_| acts::full(), "FULL AUTO" }
+                    button { title: "AI nhận cảnh, đo sáng theo da (Ctrl+U)", onclick: |_| acts::tone(), "Auto Tone" }
+                }
+                div { class: "pair",
                     button { class: if before { "on" }, title: "Trước / sau (\\)", onclick: move |_| *BEFORE.write() = !before, "Ảnh gốc" }
                     button { title: "Bỏ mọi chỉnh sửa", onclick: |_| acts::reset(), "Bỏ chỉnh" }
                 }
@@ -299,6 +315,18 @@ pub fn Develop() -> Element {
                 {row!("Clarity", clarity)}
                 {row!("Vibrance", vibrance)}
                 {row!("Saturation", saturation)}
+                h2 { "Trắng da" }
+                Row { name: "Mức", get: |e| e.skin.amt, set: |e, v| e.skin.amt = v, both: false }
+                if seen().skin.amt > 0.0 {
+                    div { class: "tabs3",
+                        for (i, n) in ["Tự nhiên", "Beauty", "Trắng sáng"].into_iter().enumerate() {
+                            button { key: "{n}", class: if seen().skin.look as usize == i { "on" }, onclick: move |_| acts::apply(NOW.peek().iter().copied().collect(), n, move |old| Edit { skin: Skin { look: i as u8, ..old.skin }, ..old.clone() }), "{n}" }
+                        }
+                    }
+                    Row { name: "Sáng", get: |e| e.skin.light, set: |e, v| e.skin.light = v }
+                    Row { name: "Hồng", get: |e| e.skin.pink, set: |e, v| e.skin.pink = v }
+                    Row { name: "Đậm", get: |e| e.skin.sat, set: |e, v| e.skin.sat = v }
+                }
                 h2 { class: "with", "Color Mixer" button { title: "Tự cân các màu của ảnh này", onclick: |_| acts::colour(), "Auto" } }
                 div { class: "tabs3",
                     for (i, n) in ["Hue", "Saturation", "Luminance"].into_iter().enumerate() {
