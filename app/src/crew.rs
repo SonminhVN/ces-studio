@@ -1,0 +1,217 @@
+//! Việc nặng chạy ở luồng phụ: AI, dựng ảnh nhỏ, nhận ảnh mới, xuất. Giao diện không phải chờ việc nào.
+use crate::{model::*, pics::{self, Pic, Res}, shelf};
+use ces_ai::{colour, Eyes, Finder, Tuner, BIG, SIDE, SKIN, TUNE};
+use ces_core::{cull::Report, photo::{self, Edit}, plane::{Plane, Shrink}, settle::Seen, white};
+use futures_util::future::join_all;
+use std::{cell::Cell, fs, future::Future, sync::OnceLock};
+
+pub const VIEW: usize = 2048; // bản vừa: đủ nét cho màn hình điện thoại, dựng nhanh
+pub const THUMB: usize = 480;
+pub const HANDS: usize = 2; // số ảnh làm cùng lúc; mỗi ảnh lại chia cho mọi nhân
+
+macro_rules! model {
+    ($f:literal) => { include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../", $f)).to_vec() };
+}
+
+type Kit<T> = OnceLock<Res<T>>;
+
+fn eyes() -> Res<&'static Eyes> {
+    static K: Kit<Eyes> = OnceLock::new();
+    K.get_or_init(|| Eyes::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/pose_mediapipe.onnx"))).as_ref().map_err(String::clone)
+}
+
+fn tuner() -> Res<&'static Tuner> {
+    static K: Kit<Tuner> = OnceLock::new();
+    K.get_or_init(|| Tuner::new(model!("autoedit/models/face_detection_yunet.onnx"), model!("ai/models/scene_lite0.onnx"), &model!("ai/models/tone.bin"))).as_ref().map_err(String::clone)
+}
+
+fn finder() -> Res<&'static Finder> {
+    static K: Kit<Finder> = OnceLock::new();
+    K.get_or_init(|| Finder::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/skin_multiclass.onnx"), model!("ai/models/face_landmarks.onnx"))).as_ref().map_err(String::clone)
+}
+
+/// Chạy f ở luồng phụ. None: f hỏng giữa chừng.
+pub async fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    tokio::task::spawn_blocking(f).await.ok()
+}
+
+// ------------------------------------------------------------ các việc, gọi trong run()
+/// Ảnh gốc đủ cỡ. Ảnh RAW: JPG nhúng lớn nhất.
+fn whole(p: &Photo) -> Res<Pic> {
+    let d = fs::read(shelf::original(p)).map_err(|e| e.to_string())?;
+    let at = if p.raw { pics::embedded(&d).ok_or("không thấy JPG trong file RAW")? } else { 0 };
+    pics::decode(&d[at..], p.turn)
+}
+
+/// Bản vừa hoặc bản nhỏ chưa chỉnh.
+pub fn copy(id: u32, part: &str) -> Res<Pic> {
+    pics::decode(&fs::read(shelf::file(id, part)).map_err(|e| e.to_string())?, 1)
+}
+
+/// Dựng ảnh theo thiết lập, kể cả trắng da.
+pub fn develop(p: &Plane, id: u32, e: &Edit) -> Plane {
+    let cover = (e.skin.amt > 0.0).then(|| shelf::area(id)).flatten().map(|a| a.at(p.w, p.h));
+    Plane::new(p.w, p.h, 3, white::develop(&p.v, p.w, p.h, e, cover.as_ref()))
+}
+
+pub fn look(p: &Photo) -> Res<Report> {
+    let pic = whole(p)?;
+    let sizes: &[usize] = if pic.w.max(pic.h) > SIDE { &[SIDE, BIG] } else { &[SIDE] };
+    let mut shots = pic.small(sizes).into_iter();
+    drop(pic);
+    let rgb = shots.next().unwrap().plane();
+    let big = shots.next().map(Shrink::bytes);
+    eyes()?.look(&rgb, big.as_ref())
+}
+
+/// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, kèm tìm da và trắng da nhẹ). -> thiết lập mới, số đo để thống nhất cả loạt
+pub fn tune(p: &Photo, how: u8) -> Res<(Edit, Option<Seen>)> {
+    let pic = whole(p)?;
+    let hunt = how == 3 && p.skin != Skin::Found;
+    let mut shots = pic.small(if hunt { &[TUNE, SKIN] } else { &[TUNE] }).into_iter();
+    drop(pic);
+    let rgb = shots.next().unwrap().plane();
+    let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tone_seen(&rgb, &p.edit, how == 3).map(|(e, s)| (e, Some(s)))? };
+    if how == 3 {
+        new.skin = photo::Skin { amt: 30.0, ..Default::default() };
+    }
+    if let Some(s) = shots.next() {
+        shelf::put_area(p.id, &finder()?.find(&s.plane())?).map_err(|e| e.to_string())?;
+    }
+    Ok((new, seen))
+}
+
+pub fn find_skin(p: &Photo) -> Res<()> {
+    let s = whole(p)?.small(&[SKIN]).pop().unwrap();
+    shelf::put_area(p.id, &finder()?.find(&s.plane())?).map_err(|e| e.to_string())
+}
+
+/// Nhận một file vừa chép vào kho (<id>_vao): đọc thông số, làm bản vừa và bản nhỏ. -> ảnh, hoặc vì sao không mở được
+pub fn take_in(id: u32, name: String) -> Res<Photo> {
+    let came = shelf::file(id, "_vao");
+    let mut d = fs::read(&came).map_err(|e| e.to_string())?;
+    let mut ext = name.rsplit_once('.').map(|t| t.1.to_lowercase()).unwrap_or_default();
+    let (info, mut turn, when) = pics::shot(&d);
+    let bytes = d.len() as u64;
+    let raw = pics::is_raw(&ext);
+    let jpg = d.starts_with(&[0xFF, 0xD8]);
+    if !raw && !jpg {
+        // PNG, WebP, HEIC: nhờ máy đổi sang JPG; máy đã dựng thẳng ảnh khi đổi
+        crate::host::to_jpg(&came)?;
+        d = fs::read(&came).map_err(|e| e.to_string())?;
+        turn = 1;
+    }
+    if !raw {
+        ext = "jpg".into();
+    }
+    let at = if raw { pics::embedded(&d).ok_or("không thấy JPG trong file RAW")? } else { 0 };
+    let pic = pics::decode(&d[at..], turn)?;
+    drop(d);
+    let view = pic.small(&[VIEW]).pop().unwrap().plane();
+    let put = |part: &str, p: &Plane, q: u8| pics::encode(&Pic::from(p), q, None).and_then(|b| fs::write(shelf::file(id, part), b).map_err(|e| e.to_string()));
+    put("_m.jpg", &view, 94)?;
+    put("_s.jpg", &view.fit(THUMB), 86)?;
+    let p = Photo { id, name, ext, raw, turn, w: pic.w as u32, h: pic.h as u32, bytes, info, when, ver: 1, ..Default::default() };
+    fs::rename(&came, shelf::original(&p)).map_err(|e| e.to_string())?;
+    Ok(p)
+}
+
+/// Cạnh dài lớn nhất dựng được với bộ nhớ đang trống, tối đa `want`.
+fn fits(w: usize, h: usize, want: usize) -> usize {
+    const EACH: f64 = 60.0; // số byte mỗi điểm ảnh lúc dựng, đo thật
+    let long = w.max(h);
+    let most = (crate::host::free_memory() as f64 * 0.6 / EACH / (w * h) as f64).sqrt() * long as f64;
+    want.min(long).min((most as usize).max(2048))
+}
+
+/// Dựng một ảnh để xuất. side 0: cỡ gốc. -> file JPG, cạnh dài
+pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
+    let pic = whole(p)?;
+    let to = fits(pic.w, pic.h, if side == 0 { usize::MAX } else { side });
+    let plane = if to < pic.w.max(pic.h) { pic.small(&[to]).pop().unwrap().plane() } else { pic.plane() };
+    drop(pic);
+    let done = Pic::from(&develop(&plane, p.id, &p.edit));
+    drop(plane);
+    let head = fs::read(shelf::original(p)).ok().and_then(|d| pics::carry(&d[if p.raw { pics::embedded(&d)? } else { 0 }..]));
+    Ok((pics::encode(&done, quality, head.as_deref())?, done.w.max(done.h)))
+}
+
+// ------------------------------------------------------------ điều phối, gọi từ giao diện
+/// Làm f cho từng ảnh, vài ảnh cùng lúc, thanh tiến trình tên `what`. go: trả false thì dừng, không nhận ảnh mới. -> số ảnh đã làm
+pub async fn each<F: Future<Output = ()>>(ids: &[u32], what: &str, go: impl Fn() -> bool, f: impl Fn(u32) -> F) -> usize {
+    let (at, done) = (Cell::new(0), Cell::new(0));
+    *BUSY.write() = Some((what.into(), 0, ids.len()));
+    join_all((0..HANDS).map(|_| async {
+        while at.get() < ids.len() && go() {
+            f(ids[at.replace(at.get() + 1)]).await;
+            done.set(done.get() + 1);
+            *BUSY.write() = Some((what.into(), done.get(), ids.len()));
+        }
+    }))
+    .await;
+    *BUSY.write() = None;
+    done.get()
+}
+
+/// Dựng lại ảnh nhỏ trên lưới của các ảnh vừa đổi thiết lập.
+pub async fn refresh(ids: Vec<u32>) {
+    for id in ids {
+        let Some(p) = photo(id) else { continue };
+        let e = p.edit.clone();
+        run(move || {
+            let to = shelf::file(id, "_e.jpg");
+            if e.is_plain() {
+                let _ = fs::remove_file(to);
+            } else if let Ok(b) = copy(id, "_s.jpg").and_then(|s| pics::encode(&Pic::from(&develop(&s.plane(), id, &e)), 84, None)) {
+                let _ = fs::write(to, b);
+            }
+        })
+        .await;
+        change(&[id], |p| p.ver += 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Cả đường đi của một ảnh trong kho: nhận, chấm, FULL AUTO, xuất.
+    #[test]
+    fn one_photo_all_the_way() {
+        std::env::set_var("CES_KHO", std::env::temp_dir().join("ces_thu_kho"));
+        let id = 900010;
+        fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../autoedit/assets/khoi_dong/1_cup.jpg"), shelf::file(id, "_vao")).unwrap();
+        let mut p = take_in(id, "1_cup.JPG".into()).unwrap();
+        assert!(p.w == 1414 && p.h == 940 && p.ext == "jpg" && shelf::original(&p).exists());
+        assert!(!look(&p).unwrap().pack().is_empty());
+        p.edit = tune(&p, 3).unwrap().0;
+        assert!(p.edit.skin.amt == 30.0 && shelf::area(id).is_some());
+        let (b, long) = finish(&p, 1000, 92).unwrap();
+        let out = pics::decode(&b, 1).unwrap();
+        assert!(long == 1000 && out.w == 1000 && out.h == 665, "{long} {}x{}", out.w, out.h);
+        shelf::drop_files(&[id]);
+        assert!(!shelf::original(&p).exists());
+    }
+
+    /// Đối chiếu phần thống nhất loạt chụp trên ảnh thật: CES_LOAT="a.jpg b.jpg" cargo test --release loat -- --nocapture
+    #[test]
+    fn loat() {
+        use ces_core::settle::{even, own, Shot};
+        let Ok(list) = std::env::var("CES_LOAT") else { return };
+        std::env::set_var("CES_KHO", std::env::temp_dir().join("ces_thu_kho"));
+        let all: Vec<_> = list.split_whitespace().enumerate().map(|(i, f)| {
+            let id = 900100 + i as u32;
+            fs::copy(f, shelf::file(id, "_vao")).unwrap();
+            let p = take_in(id, f.rsplit('/').next().unwrap().into()).unwrap();
+            let (e, s) = tune(&p, 1).unwrap();
+            shelf::drop_files(&[id]);
+            (p, e, s.unwrap())
+        }).collect();
+        let shots: Vec<Shot> = all.iter().map(|(p, e, s)| Shot { when: p.when, camera: &p.info.camera, seen: s.clone(), base: own(&p.edit), edit: e.clone() }).collect();
+        let new = even(&shots);
+        for (i, (p, e, _)) in all.iter().enumerate() {
+            let now = new.iter().find(|n| n.0 == i).map_or(e, |n| &n.1);
+            println!("{} riêng: {:.2} {:.0} {:.0}  chung: {:.2} {:.0} {:.0}", p.name, e.exposure, e.shadows, e.get(29), now.exposure, now.shadows, now.get(29));
+        }
+    }
+}

@@ -1,0 +1,15 @@
+[application]
+name = "CES Studio"
+
+[bundle]
+identifier = "vn.ces.studio"
+publisher = "Ban điều hành Thể thao Nhân văn CES"
+
+[android]
+min_sdk = 29        # Android 10: từ đây app lưu ảnh vào thư viện mà không phải xin quyền
+target_sdk = 35
+compile_sdk = 35
+
+[android.application]
+theme = "@style/Theme.AppCompat.NoActionBar"
+large_heap = true

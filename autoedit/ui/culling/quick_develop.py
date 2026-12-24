@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt, QThreadPool, Slot
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout,
                                QWidget)
 
-from autoedit.engine import colormatch, develop as dv, flicker, raw, skintone
+from autoedit.engine import colormatch, develop as dv, flicker, raw, settle, skintone
 from autoedit.library import jobpool, pipeline
 from autoedit.engine.develop import TONE_KEYS
 from autoedit.ui.common.icons import icon
@@ -545,7 +545,7 @@ class QuickDevelop(QWidget):
             self.l_status.setText(f"{label}: đang tính {len(items)} ảnh...")
         self.batch_id += 1
         b = self.batch_id
-        w = self.batches[b] = {"left": len(items), "items": items, "err": 0, "label": label, "kind": kind,
+        w = self.batches[b] = {"left": len(items), "items": items, "err": 0, "label": label, "kind": kind, "shots": [],
                                "btn": btn if manual else None, "futs": []}
         m._act(kind)["total"] += len(items)
         m._act_kick()
@@ -592,11 +592,9 @@ class QuickDevelop(QWidget):
         c = self.main._act(w["kind"])
         c["done"] += 1
         if isinstance(res, dict):
-            e = {k: v for k, v in (it.edit or {}).items() if k not in DROP[w["kind"]]}
-            e.update(res)
-            if w["kind"] == "full" and e.get("off"):            # panel đang tắt: bật lại để thấy kết quả
-                e["off"] = [g for g in e["off"] if g not in ("mixer", "detail")]
-            it.edit = dv.clean(e)
+            seen = res.pop("seen", None)
+            w["shots"].append((it, seen, settle.base_of(it.edit), res))
+            self._put(w["kind"], it, res)
         elif res is None and b in self.stopped:
             c["cancel"] += 1
             w["cancel"] = w.get("cancel", 0) + 1
@@ -610,8 +608,29 @@ class QuickDevelop(QWidget):
             self.stopped.discard(b)
             if w["btn"] is not None:
                 w["btn"].setEnabled(True)
+            self._even(w)
             note = f"{w['label']} cho {len(w['items']) - w.get('cancel', 0)} ảnh" + (f" ({w['err']} lỗi)" if w["err"] else "")
             self._full_done(w["items"], note) if w["kind"] == "full" else self._commit(w["items"], note)
+
+    @staticmethod
+    def _put(kind, it, res):
+        """Ghi kết quả Auto vào thiết lập của ảnh."""
+        e = {k: v for k, v in (it.edit or {}).items() if k not in DROP[kind]}
+        e.update(res)
+        if kind == "full" and e.get("off"):                 # panel đang tắt: bật lại để thấy kết quả
+            e["off"] = [g for g in e["off"] if g not in ("mixer", "detail")]
+        it.edit = dv.clean(e)
+
+    def _even(self, w):
+        """Cả nhóm đã tính xong: các tấm chụp liền nhau mà ảnh gốc sáng như nhau thì dùng chung một bộ thanh (engine/settle.py)."""
+        shots = [s for s in w["shots"] if s[1]]
+        if len(shots) < 2:
+            return
+        old = [res for *_, res in shots]
+        for (it, _s, _b, a), b in zip(shots, settle.even([(it.capture, it.camera, seen, base) for it, seen, base, _r in shots], old)):
+            if a != b:
+                it.edit = {k: v for k, v in it.edit.items() if k not in a or k in b}
+                self._put(w["kind"], it, b)
 
     def reset_all(self):
         items = self.items()

@@ -1,4 +1,4 @@
-# CES Studio 1.12.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.12.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
@@ -9,6 +9,9 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.12.1**
+- **AI Auto Tone, FULL AUTO không còn tấm sáng tấm tối trong cùng một loạt chụp**: các tấm chụp liền nhau mà ảnh gốc sáng như nhau thì dùng chung một bộ thanh, lấy của tấm nằm giữa về độ sáng. Ảnh bạn đã tự chỉnh thêm thì vẫn tính riêng. Loạt cũ đang lệch: chọn cả loạt rồi bấm lại một lần.
 
 **1.12.0**
 - **Trợ lý sói**: bấm *Trợ lý* cạnh dấu ? hoặc phím F2, hỏi cách dùng hoặc bảo làm luôn (xem mục *Trợ lý*).

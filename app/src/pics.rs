@@ -1,0 +1,222 @@
+//! Đọc và ghi ảnh: JPG, JPG nhúng trong RAW, thông số chụp, hồ sơ màu. Ảnh đọc ra luôn đứng thẳng và ở hệ màu sRGB.
+use crate::model::Info;
+use ces_core::plane::{Plane, Shrink};
+use rayon::prelude::*;
+use std::io::Cursor;
+
+pub type Res<T> = Result<T, String>;
+
+const RAWS: [&str; 14] = ["arw", "cr2", "cr3", "nef", "nrw", "raf", "dng", "orf", "rw2", "pef", "srw", "3fr", "iiq", "sr2"];
+
+pub fn is_raw(ext: &str) -> bool {
+    RAWS.contains(&ext)
+}
+
+/// Ảnh điểm RGB 8 bit.
+pub struct Pic {
+    pub w: usize,
+    pub h: usize,
+    pub rgb: Vec<u8>,
+}
+
+impl Pic {
+    pub fn from(p: &Plane) -> Pic {
+        Pic { w: p.w, h: p.h, rgb: p.v.par_iter().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8).collect() }
+    }
+
+    pub fn plane(&self) -> Plane {
+        Plane::new(self.w, self.h, 3, self.rgb.par_iter().map(|v| *v as f32 / 255.0).collect())
+    }
+
+    /// Các bản nhỏ, mỗi bản một cạnh dài tối đa.
+    pub fn small(&self, sides: &[usize]) -> Vec<Shrink> {
+        sides.par_iter().map(|side| {
+            let mut s = Shrink::new(self.w, self.h, *side);
+            let mut line = vec![255u8; self.w * 4];
+            for row in self.rgb.chunks_exact(self.w * 3) {
+                line.chunks_exact_mut(4).zip(row.chunks_exact(3)).for_each(|(o, p)| o[..3].copy_from_slice(p));
+                s.push(&line);
+            }
+            s
+        }).collect()
+    }
+
+    /// Dựng thẳng theo mã xoay EXIF.
+    fn upright(self, turn: u16) -> Pic {
+        if !(2..=8).contains(&turn) {
+            return self;
+        }
+        let (w, h) = (self.w, self.h);
+        let (ow, oh) = if turn >= 5 { (h, w) } else { (w, h) };
+        let mut rgb = vec![0u8; self.rgb.len()];
+        rgb.par_chunks_exact_mut(ow * 3).enumerate().for_each(|(y, row)| {
+            for (x, o) in row.chunks_exact_mut(3).enumerate() {
+                let (sx, sy) = match turn {
+                    2 => (w - 1 - x, y),
+                    3 => (w - 1 - x, h - 1 - y),
+                    4 => (x, h - 1 - y),
+                    5 => (y, x),
+                    6 => (y, h - 1 - x),
+                    7 => (w - 1 - y, h - 1 - x),
+                    _ => (w - 1 - y, x),
+                };
+                let i = (sy * w + sx) * 3;
+                o.copy_from_slice(&self.rgb[i..i + 3]);
+            }
+        });
+        Pic { w: ow, h: oh, rgb }
+    }
+}
+
+/// Đưa về sRGB nếu ảnh mang hồ sơ màu khác (iPhone chụp Display P3, máy ảnh đặt Adobe RGB).
+fn to_srgb(rgb: Vec<u8>, icc: &[u8]) -> Vec<u8> {
+    let named = |s: &[u8]| icc.windows(s.len()).any(|w| w == s);
+    if named(b"sRGB") || named(b"\0s\0R\0G\0B") {
+        return rgb;
+    }
+    let go = || {
+        let from = moxcms::ColorProfile::new_from_slice(icc).ok()?;
+        let t = from.create_transform_8bit(moxcms::Layout::Rgb, &moxcms::ColorProfile::new_srgb(), moxcms::Layout::Rgb, moxcms::TransformOptions::default()).ok()?;
+        let mut out = vec![0u8; rgb.len()];
+        const PART: usize = 3 << 16;
+        rgb.par_chunks(PART).zip(out.par_chunks_mut(PART)).try_for_each(|(a, b)| t.transform(a, b)).ok()?;
+        Some(out)
+    };
+    go().unwrap_or(rgb)
+}
+
+pub fn decode(jpg: &[u8], turn: u16) -> Res<Pic> {
+    use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+    let o = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB).set_max_width(1 << 16).set_max_height(1 << 16);
+    let mut d = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(jpg), o);
+    let rgb = d.decode().map_err(|e| format!("{e:?}"))?;
+    let (w, h) = d.dimensions().ok_or("ảnh rỗng")?;
+    if w * h == 0 || rgb.len() != w * h * 3 {
+        return Err("ảnh hỏng".into());
+    }
+    let rgb = match d.icc_profile() {
+        Some(p) => to_srgb(rgb, &p),
+        None => rgb,
+    };
+    Ok(Pic { w, h, rgb }.upright(turn))
+}
+
+/// exif: khối EXIF để kèm vào file, từ `carry`.
+pub fn encode(p: &Pic, quality: u8, exif: Option<&[u8]>) -> Res<Vec<u8>> {
+    let mut out = Vec::with_capacity(p.w * p.h / 3);
+    let mut e = jpeg_encoder::Encoder::new(&mut out, quality);
+    if let Some(x) = exif {
+        e.add_app_segment(1, x).map_err(|e| e.to_string())?;
+    }
+    e.encode(&p.rgb, p.w as u16, p.h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+/// Khối EXIF của file gốc, để ảnh xuất giữ giờ chụp, máy, ống kính. Mã xoay về 1 vì ảnh xuất đã đứng thẳng; bỏ ảnh nhỏ kèm theo vì nó là ảnh chưa chỉnh.
+pub fn carry(jpg: &[u8]) -> Option<Vec<u8>> {
+    let be = |i: usize| jpg.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]) as usize);
+    let mut i = 2;
+    let mut x = loop {
+        let (m, n) = (be(i)?, be(i + 2)?);
+        if m >> 8 != 0xFF || m == 0xFFDA || n < 2 {
+            return None;
+        }
+        let body = jpg.get(i + 4..i + 2 + n)?;
+        if m == 0xFFE1 && body.starts_with(b"Exif\0\0") {
+            break body.to_vec();
+        }
+        i += 2 + n;
+    };
+    let t = &mut x[6..];
+    let big = t.starts_with(b"MM");
+    let two = |t: &[u8], i: usize| t.get(i..i + 2).map(|b| (if big { u16::from_be_bytes([b[0], b[1]]) } else { u16::from_le_bytes([b[0], b[1]]) }) as usize);
+    let at = t.get(4..8).map(|b| { let b = [b[0], b[1], b[2], b[3]]; (if big { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) }) as usize })?;
+    let n = two(t, at)?;
+    for k in 0..n {
+        let e = at + 2 + k * 12;
+        if two(t, e)? == 0x0112 {
+            t.get_mut(e + 8..e + 10)?.copy_from_slice(&if big { 1u16.to_be_bytes() } else { 1u16.to_le_bytes() });
+        }
+    }
+    t.get_mut(at + 2 + n * 12..at + 6 + n * 12)?.fill(0);
+    Some(x)
+}
+
+/// JPG lớn nhất nhúng trong file RAW -> vị trí.
+pub fn embedded(d: &[u8]) -> Option<usize> {
+    let be = |i: usize| d.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]) as usize);
+    let size = |start: usize| -> Option<usize> {
+        let mut i = start + 2;
+        loop {
+            let (m, n) = (be(i)?, be(i + 2)?);
+            if m >> 8 != 0xFF || n < 2 || m == 0xFFDA {
+                return None;
+            }
+            if matches!(m, 0xFFC0..=0xFFC2) {
+                return Some(be(i + 7)? * be(i + 5)?);
+            }
+            i += 2 + n;
+        }
+    };
+    (0..d.len().saturating_sub(4)).filter(|&i| d[i] == 0xFF && d[i + 1] == 0xD8 && d[i + 2] == 0xFF).filter_map(|i| size(i).map(|n| (i, n))).max_by_key(|t| t.1).map(|t| t.0)
+}
+
+/// Thông số chụp, mã xoay, giờ chụp tính bằng giây (chỉ để so các ảnh chụp gần nhau; 0: không rõ).
+pub fn shot(d: &[u8]) -> (Info, u16, f64) {
+    use exif::{In, Tag, Value};
+    let Ok(x) = exif::Reader::new().continue_on_error(true).read_from_container(&mut Cursor::new(d)).or_else(|e| e.distill_partial_result(|_| {})) else {
+        return Default::default();
+    };
+    let text = |t: Tag| x.get_field(t, In::PRIMARY).map(|f| f.display_value().to_string().trim_matches('"').trim().to_string()).unwrap_or_default();
+    let turn = match x.get_field(Tag::Orientation, In::PRIMARY).map(|f| &f.value) {
+        Some(Value::Short(v)) => v.first().copied().unwrap_or(1),
+        _ => 1,
+    };
+    let unit = |s: String, a: &str, b: &str| if s.is_empty() { s } else { format!("{a}{s}{b}") };
+    let clean = |s: String| s.split('"').next().unwrap_or("").trim().to_string();
+    let i = Info {
+        taken: text(Tag::DateTimeOriginal),
+        camera: clean(text(Tag::Model)),
+        lens: clean(text(Tag::LensModel)),
+        shutter: unit(text(Tag::ExposureTime), "", " s"),
+        aperture: unit(text(Tag::FNumber), "f/", ""),
+        iso: unit(text(Tag::PhotographicSensitivity), "ISO ", ""),
+        focal: unit(text(Tag::FocalLength), "", " mm"),
+    };
+    let n: Vec<f64> = i.taken.split(|c: char| !c.is_ascii_digit()).filter_map(|s| s.parse().ok()).collect();
+    let part: f64 = format!("0.{}", text(Tag::SubSecTimeOriginal).trim()).parse().unwrap_or(0.0);
+    let when = if n.len() >= 6 { (((n[0] * 372.0 + n[1] * 31.0 + n[2]) * 24.0 + n[3]) * 60.0 + n[4]) * 60.0 + n[5] + part } else { 0.0 };
+    (i, turn, when)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pic() -> Pic {
+        Pic { w: 3, h: 2, rgb: (0..18).collect() }
+    }
+
+    #[test]
+    fn turns_match_exif() {
+        let at = |p: &Pic, x: usize, y: usize| p.rgb[(y * p.w + x) * 3];
+        // điểm góc trên trái của ảnh gốc (0) phải tới đúng chỗ
+        for (turn, w, x, y) in [(1, 3, 0, 0), (2, 3, 2, 0), (3, 3, 2, 1), (4, 3, 0, 1), (5, 2, 0, 0), (6, 2, 1, 0), (7, 2, 1, 2), (8, 2, 0, 2)] {
+            let p = pic().upright(turn);
+            assert_eq!((p.w, at(&p, x, y)), (w, 0), "mã {turn}");
+        }
+    }
+
+    #[test]
+    fn exif_goes_with_the_export() {
+        // TIFF nhỏ nhất: mã xoay 6 và có con trỏ tới ảnh nhỏ
+        let mut x = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\x63\0\0\0".to_vec();
+        let big = Pic { w: 64, h: 48, rgb: vec![90; 64 * 48 * 3] };
+        let j = encode(&big, 90, Some(&x)).unwrap();
+        x[24] = 1;
+        x[28] = 0;
+        assert_eq!(carry(&j).unwrap(), x);
+        let d = decode(&j, 1).unwrap();
+        assert!(d.w == 64 && d.rgb.iter().all(|v| v.abs_diff(90) < 3));
+    }
+}
