@@ -50,6 +50,7 @@ DEFAULTS: dict = {
     "nr_lum": 0.0, "nr_lum_detail": 50.0, "nr_lum_contrast": 0.0,
     "nr_color": 0.0, "nr_color_detail": 50.0, "nr_color_smooth": 50.0,
     "sd_amt": 0.0, "sd_sharp": 50.0, "sd_tex": 35.0,     # Smart Denoise: mức khử, phục hồi nét, vân mịn (engine/smartdn.py)
+    "ca_amt": 0.0, "ca_from": 50.0,          # phục hồi nét sau crop: độ mạnh AI, ngưỡng crop % (engine/cropai.py)
     "flicker_amt": 0.0,      # khử nháy đèn, % (100 = đúng mức đo được, xem engine/flicker.py)
     "flicker_even": 0.0,     # cân sáng đều trong từng ảnh, % (engine/evenlight.py)
     "flicker": None,         # số đo nháy đèn của riêng ảnh này: không copy / sync, tự đo lại khi thiếu
@@ -101,6 +102,7 @@ GROUPS = {
     "detail": ("Detail (nét, khử nhiễu, khử nháy đèn)", ["sharp_amount", "sharp_radius", "sharp_detail", "sharp_masking", "nr_lum",
                                             "nr_lum_detail", "nr_lum_contrast", "nr_color", "nr_color_detail",
                                             "nr_color_smooth", "sd_amt", "sd_sharp", "sd_tex", "flicker_amt", "flicker_even"]),
+    "crop_ai": ("Phục hồi nét sau crop", ["ca_amt", "ca_from"]),
     "lens": ("Lens Corrections", ["lens_ca", "lens_distort", "lens_vig", "lens_vig_mid", "defringe_purple",
                                   "defringe_green"]),
     "transform": ("Transform (Upright, phối cảnh, xoay)", ["upright", "up_rot", "up_v", "up_h", "tr_vertical",
@@ -164,6 +166,7 @@ COPY_LAYOUT = [
     [("effects", "Effects", [("pc_vignette", "Post-Crop Vignetting"), ("grain", "Grain")]),
      ("remove", "Remove", [("spots", "Spot Removal"), ("redeye", "Red Eye")]),
      ("crop", "Crop", []),
+     ("crop_ai", "Phục hồi nét sau crop", []),
      ("calibration", "Calibration", [])],
     [("masks", "Masking", []),
      ("shape", "Nắn dáng", []),
@@ -237,6 +240,8 @@ def clean(s):
     if "sd_amt" not in out:
         out.pop("sd_sharp", None)
         out.pop("sd_tex", None)
+    if "ca_amt" not in out:
+        out.pop("ca_from", None)
     if "skin_amt" not in out:
         for k in GROUP_SKIN:
             out.pop(k, None)
@@ -1025,7 +1030,7 @@ def _percentiles(x, qs):
 
 def _tone_stats(rgb, faces=None):
     """Thống kê độ sáng, vùng giữa ảnh (chủ thể) tính gấp đôi — nền tối của ảnh đêm không kéo Auto sáng quá.
-    faces: khung mặt chuẩn hoá -> thêm "face" (độ sáng trung vị vùng mặt) cho AI Auto Tone."""
+    faces: khung mặt chuẩn hoá -> thêm "face" (độ sáng trung vị vùng mặt) và "skin" (phần sáng của da) cho AI Auto Tone."""
     fast = native.tone_stats(rgb)
     if fast:
         v, light = fast
@@ -1033,10 +1038,10 @@ def _tone_stats(rgb, faces=None):
     else:
         st, light = _tone_stats_numpy(rgb)
     if faces:
-        from autoedit.engine.ai_tone import face_lum
+        from autoedit.engine.ai_tone import face_lum, skin_lum
         f, _ = face_lum(light / 100.0, faces)
         if f is not None:
-            st["face"] = f
+            st["face"], st["skin"] = f, skin_lum(light / 100.0, faces)
     return st
 
 
@@ -1074,22 +1079,21 @@ def auto_targets(st):
             "C": float(np.clip(st["C"] + (30.0 - st["C"]) * 0.35, st["C"], st["C"] + 3))}
 
 
-FACE_ROOM = 0.06           # mặt được sáng hơn mức mong muốn chừng này trước khi phải ghìm lại ...
-FACE_MAX = 0.78            # ... và không bao giờ sáng quá mức này
+SKIN_FRAME = 0.15          # khi đo sáng theo da: độ sáng cả khung còn nặng từng này phần
 
 
 def _tone_cost(st, t, e):
-    c = (40 * (st["med"] - t["med"]) ** 2 + 25 * (st["p25"] - t["p25"]) ** 2 + 25 * (st["p995"] - t["p995"]) ** 2
+    by_skin = "skin" in st and "skin" in t          # đo sáng theo da: nền sáng hay tối chỉ còn là gợi ý
+    w = SKIN_FRAME if by_skin else 1.0
+    c = (w * (40 * (st["med"] - t["med"]) ** 2 + 25 * (st["p25"] - t["p25"]) ** 2) + 25 * (st["p995"] - t["p995"]) ** 2
          + 25 * (st["p005"] - t["p005"]) ** 2 + 8 * ((st["p75"] - st["p25"]) - t["spread"]) ** 2
          + 400 * max(0.0, st["clip"] - t["clip"]) ** 2)
-    if "face" in st:            # bước 2 (đo mặt): mặt phải đủ sáng và không cháy, mà khung KHÔNG được tối hơn bước 1
-        hi = min(t["face"] + FACE_ROOM, max(t["face"], FACE_MAX))
-        c += 40 * max(0.0, t["face"] - st["face"]) ** 2 + 400 * max(0.0, st["face"] - hi) ** 2
-        c += 250 * max(0.0, t["frame"] - st["med"]) ** 2
+    if by_skin:
+        c += 150 * (st["skin"] - t["skin"]) ** 2 + 150 * (st["face"] - t["face"]) ** 2 + 1000 * max(0.0, st["med"] - t["top"]) ** 2
     if "hot" in t:
         c += 4 * max(0.0, st["hot"] - t["hot"])
     if "p75" in t:
-        c += 15 * (st["p75"] - t["p75"]) ** 2
+        c += 15 * w * (st["p75"] - t["p75"]) ** 2
     reg = 0.004 * e.get("exposure", 0) ** 2 + 1.2e-5 * sum(v * v for k, v in e.items() if k != "exposure")
     return c + reg
 
@@ -1098,7 +1102,7 @@ def auto_tone(rgb, base_edit=None, vibrance=True, targets=None, faces=None):
     """Auto Tone kiểu LrC: tìm đồng thời Exposure / Contrast / Highlights / Shadows / Whites / Blacks (+ Vibrance)
     sao cho histogram ảnh đạt các đích tính riêng cho ảnh này (auto_targets). Dựng thử bằng chính apply_global
     trên ảnh nhỏ (~240 px), dò từng thanh với bước giảm dần -> mỗi ảnh ra bộ số riêng, khớp đúng thanh kéo.
-    Có mặt người (targets["face"] + faces) thì đo hai bước: toàn khung trước, rồi dò tiếp từ đó cho khuôn mặt."""
+    Có mặt người (targets["skin"] + faces) thì đo sáng theo da, gần như không kể nền."""
     small = rgb
     if max(rgb.shape[:2]) > 240:
         f = 240 / max(rgb.shape[:2])
@@ -1136,12 +1140,7 @@ def auto_tone(rgb, base_edit=None, vibrance=True, targets=None, faces=None):
                 if step["contrast"] < 2:
                     break
         return e
-    e = search(dict.fromkeys(AUTO_RANGES, 0.0), t, None, dict(AUTO_STEP), 6)
-    if faces and "face" in t:
-        st = _tone_stats(render(e), faces)
-        f = st.get("face")
-        if f is not None and not t["face"] - 0.015 <= f <= min(t["face"] + FACE_ROOM, FACE_MAX):
-            e = search(e, {**t, "frame": min(st["med"], t["med"])}, faces, {k: v / 2 for k, v in AUTO_STEP.items()}, 4)
+    e = search(dict.fromkeys(AUTO_RANGES, 0.0), t, faces if "skin" in t else None, dict(AUTO_STEP), 7)
     out = {k: (round(v, 2) if k == "exposure" else float(round(v))) for k, v in e.items()}
     if vibrance:                       # màu: đưa độ đậm trung bình về đích (dò nhị phân, đơn điệu)
         def colour(e):

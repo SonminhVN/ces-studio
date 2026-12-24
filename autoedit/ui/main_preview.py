@@ -12,7 +12,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from autoedit import quiet, sysmem
-from autoedit.engine import colorprofile as cp, core, develop, fastjpeg, smartdn
+from autoedit.engine import colorprofile as cp, core, cropai, develop, fastjpeg, smartdn
 from autoedit.library import cull, pipeline
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.shell import PM_CSS
@@ -285,7 +285,8 @@ class PreviewMixin:
 
     def _edit_sig(self, it):
         return json.dumps([self.effective(), it.crop, it.edit, cp.target_key(self.cfg, self.preset_dir),
-                           self.cfg["logo"], self.cam_of(it), smartdn.key(develop.effective(it.edit), it.path)])
+                           self.cfg["logo"], self.cam_of(it), smartdn.key(develop.effective(it.edit), it.path),
+                           cropai.key(develop.effective(it.edit), it.path, it.crop)])
 
     def refresh_preview(self):
         self.thumbs.edited.settings_changed()

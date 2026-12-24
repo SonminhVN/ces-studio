@@ -490,7 +490,19 @@ def build_target(ref_path: str | None, config: dict) -> dict:
     with open(DEFAULT_TARGET, encoding="utf-8") as f:
         t = json.load(f)
     t["neutral_ab"] = _clamp_ab(t["neutral_ab"], config["white_balance"].get("ref_max_tint", 6.0))
+    t["by_scene"] = True
     return t
+
+
+def scene_target(rgb, target):
+    """Đích "Mặc định" của Auto màu đo từ ảnh ban ngày: ảnh sân cỏ buổi tối mà theo nó thì nền đen thành xám. Ảnh nào là sân đêm thì
+    dùng đích riêng (assets/auto_mau/san_co_dem.json). Người dùng đã chọn đích cụ thể thì giữ đúng đích đó."""
+    if not target.get("by_scene"):
+        return target
+    from autoedit.engine import colormatch, colorprofile
+    small = resize_long(rgb, 420)
+    night = colormatch.night_pitch(small, colormatch.band_stats(small)) >= .5
+    return night and colorprofile.load_preset("", "@san_co_dem") or target
 
 
 # ---------------------------------------------------------------- các bước chỉnh
@@ -699,19 +711,21 @@ def process_array(rgb: np.ndarray, target: dict, config: dict, color=True, logo=
             rgb, linfo = apply_logo(rgb, config["logo"])
             info.update(linfo)
         return rgb, info
+    target = scene_target(rgb, target)
     stats = measure(rgb, detect=config["face"]["enabled"])
     info.update(n_faces=stats.n_faces, L_median_before=round(stats.L_percentiles[50], 1),
                 cast_ab_before=[round(v, 2) for v in stats.neutral_ab])
 
     # 1) cân bằng trắng
     if config["white_balance"]["enabled"]:
-        rgb, wb = apply_white_balance(rgb, stats, target, config["white_balance"])
+        wb = config["white_balance"]
+        rgb, wb = apply_white_balance(rgb, stats, target, {**wb, "strength": wb["strength"] * target.get("wb_strength", 1.0)})
         info.update(wb)
 
     lab = to_lab(rgb)
 
-    # 2) đồng bộ phân bố độ sáng theo ảnh mẫu (hoặc chỉ căn trung vị nếu không có mẫu)
-    if config["tone_match"]["enabled"]:
+    # 2) đồng bộ phân bố độ sáng theo ảnh mẫu (hoặc chỉ căn trung vị nếu không có mẫu). keep_tone: nền mỗi ảnh một khác nên chỉ căn mặt
+    if config["tone_match"]["enabled"] and not target.get("keep_tone"):
         cur_pct = np.percentile(lab[::4, ::4, 0], np.arange(101))
         if target.get("L_percentiles"):
             lut = tone_lut(cur_pct, target["L_percentiles"], config["tone_match"]["strength"])

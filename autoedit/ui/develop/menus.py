@@ -140,6 +140,7 @@ class DevMenus:
                 ("Đồng bộ màu theo ảnh đang xem (bù từng góc máy)", t.color_sync, "Ctrl+Alt+M", many),
                 ("Auto Sync", t.k_autosync.toggle, "", {"check": t.k_autosync.isChecked, "tip": "Mọi thay đổi áp luôn cho tất cả ảnh đang chọn"}), None,
                 ("FULL AUTO (nháy, tone, màu da, nhiễu)", lambda: m.quick_dev.full_auto(t.smart_targets()), "", has),
+                ("Trắng da (sáng rõ, một lần bấm)", lambda: m.quick_dev.bright_skin(t.smart_targets()), "", {**has, "check": t.b_bright.isChecked}),
                 ("Auto trắng da", t.auto_skin, "", {**has, "check": t.b_skin.isChecked}),
                 ("Auto Tone", t.auto_tone, "Ctrl+U", has), ("Auto White Balance", t.auto_wb, "Ctrl+Shift+U", has),
                 ("Cân sáng các ảnh theo ảnh đang xem (Match Total Exposures)", self.match_exposure, "Ctrl+Alt+Shift+M", many),

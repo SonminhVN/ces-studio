@@ -2,6 +2,47 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.9.0 (24/12/2026)
+
+### Tính năng mới
+
+- **Phục hồi nét sau crop.** Crop sâu thì ảnh còn ít điểm ảnh nên mờ. AI dựng lại phần còn lại ở cỡ gấp đôi với cạnh gọn, giữ nguyên màu. Nằm trong ngăn Crop của Develop (R), có hai thanh:
+  - **Ngưỡng crop**: cắt bỏ từ bao nhiêu phần trăm ảnh thì AI mới chạy, mặc định 50 %.
+  - **Độ mạnh AI**: mặc định 0, tức là tắt. Kéo là thấy ngay ở ô so sánh bên dưới, không phải chạy lại AI.
+  - Mỗi khung crop chạy một lần ở nền. Ảnh xuất ra to gấp đôi khung crop nhưng không vượt cỡ ảnh gốc.
+  - Copy, Sync, preset và nút **Áp cho cả thư mục** đều dùng được: AI chỉ chạy ở ảnh crop quá ngưỡng.
+
+- **Nút Trắng da** cạnh FULL AUTO, ở cả Culling (Quick Develop) và Develop: bấm một phát là da trắng sáng cho mọi ảnh đang chọn, bấm nữa để tắt. Dùng kèm preset nào cũng được, áp preset không làm mất Trắng da. Là kiểu mới **Trắng sáng** của Auto trắng da.
+
+### AI Auto Tone, Auto màu, Auto trắng da
+
+Học thêm từ album bóng đá sân cỏ đêm 858 ảnh đã chỉnh (bản trước chỉ học 300 ảnh, và chỉ cho Auto Tone).
+
+- **AI Auto Tone đo sáng theo da người, không kể nền.** Phần sáng của da về khoảng 76 IRE. Trước đây app tính cả nền đen nên hay làm ảnh sáng quá. Phần sáng của da sau khi bấm Auto Tone, đo trên ảnh gốc chưa chỉnh:
+
+| Loại ảnh | Ảnh gốc | 1.8.1 | 1.9.0 |
+|---|---|---|---|
+| Sân đêm | 64 IRE | 77 (69 – 86) | 79 (73 – 82) |
+| Chạy đêm có đèn flash | 73 IRE | 82, cháy mặt | 71 (69 – 74) |
+
+- **Ảnh ngược sáng: AI tách người ra nâng riêng.** Nâng cả ảnh cho đủ sáng mặt thì cháy nền, nên app giữ nền như ảnh gốc và tạo mask **Người (Auto)** đưa da về đúng mốc. Bản trước làm mặt tối thêm (53 IRE còn 47). Mask chỉnh tiếp được trong Masking.
+- Trời hoặc đèn đã cháy sẵn trong ảnh thì để trắng, không kéo thành mảng xám.
+- **Auto màu** nhận ra ảnh sân cỏ buổi tối và dùng đích riêng: nền giữ đen, không còn mờ xám. Ô chọn đích có thêm **Sân cỏ đêm**.
+- **Auto của Color Mixer** với ảnh sân đêm: cỏ ngả xanh ngọc được kéo về xanh lá, giữ độ rực, không làm nhạt màu như trước.
+- **Auto trắng da**, kiểu Tự nhiên: ảnh sân đêm dùng tông da của album, ấm hơn và sáng vừa phải.
+- Preset mới **Sân cỏ đêm** trong nhóm Thể thao / sự kiện.
+
+### Nhanh hơn
+
+- **Smart Denoise nhanh gần gấp 6** khi chạy bằng CPU: ảnh 24 MP từ 23,7 xuống 4,1 giây trên cùng một máy 4 nhân. Mô hình AI cũ được thay bằng mô hình nhỏ hơn, học để cho ra cùng kết quả: hạt sạch như nhau, chữ và số áo ít méo hơn, cạnh mềm hơn một chút (thanh Phục hồi nét kéo lên được).
+- Ảnh đã khử nhiễu bằng bản trước giữ nguyên, không phải chạy lại.
+
+### Sửa lỗi
+
+- Auto trắng da: ảnh ám lạnh hay bị sót mảng sẫm ở má, quanh miệng; mặt cháy đèn flash bị nổi viền loang.
+- Crop sâu rồi xem vừa khung trong Develop bị mờ hơn ảnh thật, vì app chỉ kéo giãn bản xem trước. Giờ phần đó được dựng từ ảnh gốc.
+- Bỏ "Không phóng to" khi xuất: ảnh xem trước ở tab Export nay nét đúng như file thật.
+
 ## 1.8.1 (24/12/2026)
 
 ### Sửa lỗi

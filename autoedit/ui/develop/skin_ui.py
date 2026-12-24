@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from autoedit.engine import automask, develop as dv, skintone
 from autoedit.ui.common.icons import icon
+from autoedit.ui.culling.quick_develop import is_bright
 from autoedit.ui.develop.smartdn_ui import BTN_CSS
 from autoedit.ui.develop.widgets import GRADIENTS, grad, muted_label
 
@@ -72,6 +73,7 @@ class SkinMixin:
         e = it.edit if it else {}
         on = dv.get(e, "skin_amt") > 0
         self.b_skin.setChecked(on)
+        self.b_bright.setChecked(is_bright(e))
         self._seg_set(self.seg_skin, dv.get(e, "skin_look"))
         self.seg_skin.setVisible(on)
         self.skin_rows.setVisible(on)

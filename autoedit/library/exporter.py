@@ -228,11 +228,12 @@ def unique_path(path, taken=()):
 
 
 # ------------------------------------------------------------------ kích thước
-def output_scale(w, h, crop, es):
-    """Hệ số đổi cỡ phần ảnh sau crop theo Image Sizing (>1 = phóng to, chỉ khi bỏ 'Không phóng to')."""
+def output_scale(w, h, crop, es, up=1.0):
+    """Hệ số đổi cỡ phần ảnh sau crop theo Image Sizing (>1 = phóng to, chỉ khi bỏ 'Không phóng to').
+    up: AI phục hồi nét đã dựng phần sau crop to hơn bấy nhiêu lần (cropai.enlarge): xem như ảnh vốn to từng đó."""
     if not es.get("resize_on"):
-        return 1.0
-    cw, ch = (w * crop[2], h * crop[3]) if crop else (w, h)
+        return up
+    cw, ch = (w * crop[2] * up, h * crop[3] * up) if crop else (w, h)
     mode = es.get("resize_mode", "long")
     if mode == "long":
         f = float(es.get("resize_w", 2048)) / max(cw, ch, 1)
@@ -246,7 +247,7 @@ def output_scale(w, h, crop, es):
         f = (float(es.get("resize_mp", 12.0)) * 1e6 / max(cw * ch, 1)) ** 0.5
     if es.get("no_enlarge", True):
         f = min(1.0, f)
-    return max(f, 1e-3)
+    return max(f * up, 1e-3)
 
 
 # ------------------------------------------------------------------ làm nét khi xuất

@@ -186,9 +186,10 @@ class PanelsMixin:
         """Nút AI Auto Tone và menu phong cách đã học."""
         at = self.b_ai_tone = QPushButton(icon("spark", 16, "#bcd8ff"), "AI Auto Tone")
         at.setObjectName("smartDenoise")
-        at.setToolTip("1 click (Ctrl+U): AI đo sáng toàn khung rồi tới khuôn mặt, dự đoán độ sáng theo phong cách CES\n"
-                      "và phong cách riêng bạn đã dạy, rồi tự đặt Exposure / Contrast / Highlights / Shadows / Whites /\n"
+        at.setToolTip("1 click (Ctrl+U): AI đo sáng theo da người (phần sáng của da về khoảng 76 IRE), nền theo phong cách CES,\n"
+                      "cộng phong cách riêng bạn đã dạy, rồi tự đặt Exposure / Contrast / Highlights / Shadows / Whites /\n"
                       "Blacks (+ Vibrance). Ảnh trong nhà (hoặc đã áp preset Nhà thi đấu) được chừa vùng sáng.\n"
+                      "Ảnh ngược sáng: tách người ra nâng riêng bằng một mask, nền giữ nguyên.\n"
                       "Chỉnh lại theo ý bạn: AI ghi nhớ để lần sau làm giống bạn hơn.")
         at.setStyleSheet("QPushButton#smartDenoise{background:#2f4f7a;color:#e8f0ff;border:1px solid #4b74ad;"
                          "border-radius:4px;padding:5px;font-weight:600} QPushButton#smartDenoise:hover{background:#3a5e90}")

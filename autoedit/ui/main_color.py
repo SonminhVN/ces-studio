@@ -58,7 +58,7 @@ class ColorMixin:
             self.target_key = key
             name = self.cfg["app"].get("preset") or ""
             ref = self.cfg["app"].get("ref") or ""
-            self.log("Đích màu: " + (f"preset '{name}'" if name and self.target.get("version") else
+            self.log("Đích màu: " + (f"preset '{self.colour_name(name)}'" if name and self.target.get("version") else
                                       f"ảnh mẫu {os.path.basename(ref)}" if ref else "mặc định"))
         return self.target
 
@@ -68,6 +68,8 @@ class ColorMixin:
         self.c_preset.blockSignals(True)
         self.c_preset.clear()
         self.c_preset.addItem("Mặc định", "")
+        for key, n in cp.list_builtin():
+            self.c_preset.addItem(n, key)
         for n in cp.list_presets(self.preset_dir):
             self.c_preset.addItem(n, n)
         i = self.c_preset.findData(cur)
@@ -77,6 +79,11 @@ class ColorMixin:
         if hasattr(self, "develop_tab"):
             self.develop_tab.reload_color_list()
 
+    @staticmethod
+    def colour_name(key):
+        """Tên hiện ra của một đích màu (có sẵn hoặc của người dùng)."""
+        return dict(cp.list_builtin()).get(key, key)
+
     def on_preset_combo(self):
         self.set_preset(self.c_preset.currentData() or "")
 
@@ -84,7 +91,7 @@ class ColorMixin:
         if (self.cfg["app"].get("preset") or "") != name:
             self.cfg["app"]["preset"] = name
             self.save_cfg()
-            self.log("Auto màu theo " + (f"preset '{name}'" if name else "màu mặc định"))
+            self.log("Auto màu theo " + (f"preset '{self.colour_name(name)}'" if name else "màu mặc định"))
         self.target = None
         self.reload_preset_combo()
         self.color_changed()

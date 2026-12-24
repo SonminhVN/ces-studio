@@ -1,5 +1,7 @@
-//! Chạy mô hình phục hồi ảnh của Smart Denoise (SRVGGNetCompact: 34 lớp tích chập 3x3, 64 kênh), nhanh gấp 3-4 lần onnxruntime.
+//! Chạy các mô hình phục hồi ảnh (chuỗi lớp tích chập 3x3, 64 kênh), nhanh gấp 3-4 lần onnxruntime.
 //!
+//! - Ảnh ra to gấp đôi ảnh vào. Lớp đầu gộp mỗi khối 2 x 2 điểm thành một (nhân 6 x 6, bước 2) nên phần thân chạy trên lưới thưa
+//!   hơn 4 lần; lớp cuối trả mỗi điểm thành khối 4 x 4.
 //! - Mỗi lớp 64 -> 64 tính bằng Winograd F(6x6, 3x3): đổi khối 8x8 điểm sang miền khác, nhân ma trận 64x64 ở từng điểm, đổi về
 //!   khối 6x6. Kết quả như tích chập thường (lệch cỡ 1e-5) mà ít phép nhân hơn 5 lần.
 //! - Mỗi luồng chạy trọn một ô (nơi gọi chia ô, engine/smartdn.py), không phải chờ nhau sau từng lớp.
@@ -11,6 +13,10 @@ use rayon::prelude::*;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 const C: usize = 64; // số kênh
+const S: usize = 2; // mỗi điểm của phần thân ứng với S x S điểm ảnh vào
+const N1: usize = 3 * S; // cạnh nhân của lớp đầu
+const UP: usize = 2 * S; // mỗi điểm của phần thân cho ra khối UP x UP
+const OUT: usize = 3 * UP * UP; // số kênh của lớp cuối
 const B: usize = 8; // cạnh khối vào của Winograd
 const M: usize = 6; // cạnh khối ra
 const PTS: usize = B * B;
@@ -136,19 +142,19 @@ struct Layer {
 }
 
 pub struct Net {
-    first: Vec<f32>, // [3][3][3 vào][64 ra]
+    first: Vec<f32>, // [6][6][3 vào][64 ra]
     first_bias: Vec<f32>,
     first_slope: Vec<f32>,
     body: Vec<Layer>,
-    last: Vec<f32>, // [12 ra][3][3][64 vào]
+    last: Vec<f32>, // [48 ra][3][3][64 vào]
     last_bias: Vec<f32>,
 }
 
 impl Net {
     /// raw: mọi trọng số nối liền theo thứ tự lớp: w, bias, slope (lớp cuối không có slope).
     pub fn new(raw: &[f32], layers: usize) -> Option<Net> {
-        let need = (3 * 9 + 2) * C + layers * (C * 9 + 2) * C + 12 * (C * 9 + 1);
-        if raw.len() != need {
+        const HEAD: usize = N1 * N1;
+        if raw.len() != (3 * HEAD + 2) * C + layers * (C * 9 + 2) * C + OUT * (C * 9 + 1) {
             return None;
         }
         let mut at = 0;
@@ -156,11 +162,11 @@ impl Net {
             at += n;
             raw[at - n..at].to_vec()
         };
-        let (head, first_bias, first_slope) = (take(C * 27), take(C), take(C));
-        let first = (0..27 * C).map(|n| head[(n % C * 3 + n / C % 3) * 9 + n / C / 3]).collect();
+        let (head, first_bias, first_slope) = (take(C * 3 * HEAD), take(C), take(C));
+        let first = (0..3 * HEAD * C).map(|i| head[(i % C * 3 + i / C % 3) * HEAD + i / C / 3]).collect();
         let raw_layers: Vec<_> = (0..layers).map(|_| (take(C * C * 9), take(C), take(C))).collect();
-        let (tail, last_bias) = (take(12 * C * 9), take(12));
-        let last = (0..12 * 9 * C).map(|n| tail[(n / (9 * C) * C + n % C) * 9 + n / C % 9]).collect();
+        let (tail, last_bias) = (take(OUT * C * 9), take(OUT));
+        let last = (0..OUT * 9 * C).map(|n| tail[(n / (9 * C) * C + n % C) * 9 + n / C % 9]).collect();
         let body = raw_layers.into_par_iter().map(|(w, bias, slope)| Layer { w: to_winograd(&w), bias, slope }).collect();
         Some(Net { first, first_bias, first_slope, body, last, last_bias })
     }
@@ -349,28 +355,24 @@ unsafe fn layer<V: Vek, const R: usize, const K: usize>(net: &Layer, k: &mut Wor
     }
 }
 
-/// Lớp đầu (3 -> 64), hàng y0..y1, tính thẳng. img: h x w x 3, ngoài ảnh = 0.
+/// Lớp đầu (3 -> 64), hàng y0..y1 của phần thân, tính thẳng. img: h x w x 3, ngoài ảnh = 0.
 #[inline(always)]
 unsafe fn first<V: Vek>(net: &Net, img: &[f32], w: usize, h: usize, k: &mut Work, y0: usize, y1: usize) {
     for y in y0..y1 {
         let row = k.row(0, y as isize).add(C);
-        for x in 0..w {
+        for x in 0..w / S {
+            // ô (0, 0) của nhân đặt ở (x S - S, y S - S)
+            let near = |d: usize, at: usize, end: usize| (at * S + d).checked_sub(S).filter(|&v| v < end);
             let mut c = 0;
             while c < C {
                 let mut a = V::load(net.first_bias.as_ptr().add(c));
-                for dy in 0..3 {
-                    let yy = y + dy;
-                    if yy == 0 || yy > h {
-                        continue;
-                    }
-                    for dx in 0..3 {
-                        let xx = x + dx;
-                        if xx == 0 || xx > w {
-                            continue;
-                        }
-                        let p = img.as_ptr().add(((yy - 1) * w + xx - 1) * 3);
+                for dy in 0..N1 {
+                    let Some(yy) = near(dy, y, h) else { continue };
+                    for dx in 0..N1 {
+                        let Some(xx) = near(dx, x, w) else { continue };
+                        let p = img.as_ptr().add((yy * w + xx) * 3);
                         for i in 0..3 {
-                            a = a.fma(V::all(*p.add(i)), V::load(net.first.as_ptr().add(((dy * 3 + dx) * 3 + i) * C + c)));
+                            a = a.fma(V::all(*p.add(i)), V::load(net.first.as_ptr().add(((dy * N1 + dx) * 3 + i) * C + c)));
                         }
                     }
                 }
@@ -381,23 +383,25 @@ unsafe fn first<V: Vek>(net: &Net, img: &[f32], w: usize, h: usize, k: &mut Work
     }
 }
 
-/// Lớp cuối (64 -> 12) ở một điểm. rows: ba hàng của lớp trước, đã lệch tới cột x - 1.
+/// Lớp cuối (64 -> 48) ở một điểm. rows: ba hàng của lớp trước, đã lệch tới cột x - 1.
 #[inline(always)]
-unsafe fn last<V: Vek>(net: &Net, rows: [*const f32; 3]) -> [f32; 12] {
-    let mut acc = [V::all(0.0); 12];
-    for (dy, p) in rows.iter().enumerate() {
-        for i in (0..3 * C).step_by(V::N) {
-            let v = V::load(p.add(i));
-            for (o, a) in acc.iter_mut().enumerate() {
-                *a = a.fma(v, V::load(net.last.as_ptr().add((o * 9 + dy * 3) * C + i)));
+unsafe fn last<V: Vek>(net: &Net, rows: [*const f32; 3]) -> [f32; OUT] {
+    let mut out = [0f32; OUT];
+    for (g, part) in out.chunks_mut(12).enumerate() {
+        let mut acc = [V::all(0.0); 12];
+        for (dy, p) in rows.iter().enumerate() {
+            for i in (0..3 * C).step_by(V::N) {
+                let v = V::load(p.add(i));
+                for (o, a) in acc.iter_mut().enumerate() {
+                    *a = a.fma(v, V::load(net.last.as_ptr().add(((g * 12 + o) * 9 + dy * 3) * C + i)));
+                }
             }
         }
-    }
-    let mut out = [0f32; 12];
-    for ((o, a), b) in out.iter_mut().zip(acc).zip(&net.last_bias) {
-        let mut s = [0f32; 16];
-        a.store(s.as_mut_ptr());
-        *o = b + s.iter().sum::<f32>();
+        for (o, (v, a)) in part.iter_mut().zip(acc).enumerate() {
+            let mut s = [0f32; 16];
+            a.store(s.as_mut_ptr());
+            *v = net.last_bias[g * 12 + o] + s.iter().sum::<f32>();
+        }
     }
     out
 }
@@ -415,7 +419,7 @@ unsafe fn halted(ctl: *const AtomicI32) -> bool {
     ctl.load(Ordering::Relaxed) == STOP
 }
 
-/// Chạy một ô: img là h x w x 3 (0..1), w chia hết cho 6. Ghi phần trong lề `pad` ra `out` (cỡ gấp đôi, 3 kênh).
+/// Chạy một ô: img là h x w x 3 (0..1), w chia hết cho 12; h, pad chẵn. Ghi phần trong lề `pad` ra `out` (cỡ gấp đôi, 3 kênh).
 ///
 /// Tính cuốn chiếu STEP hàng một lượt: lớp nào cũng làm ngay khi lớp trước vừa đủ hàng, nên cả ô cao bao nhiêu cũng chỉ
 /// cần một vùng nhớ nhỏ.
@@ -423,11 +427,12 @@ unsafe fn halted(ctl: *const AtomicI32) -> bool {
 unsafe fn tile<V: Vek, const R: usize, const K: usize>(net: &Net, img: &[f32], w: usize, h: usize, pad: usize, out: *mut f32, ctl: *const AtomicI32) -> bool {
     let ostride = (w - 2 * pad) * 6;
     let n = net.body.len();
-    let mut k = Work::new(w, n);
+    let (rows, cols, edge) = (h / S, w / S, pad / S); // cỡ và lề của phần thân
+    let mut k = Work::new(cols, n);
     // hàng của lớp l trong lượt bắt đầu từ s: lùi l hàng vì cần một hàng bên dưới của lớp trước
-    let span = |s: usize, l: usize| (s.saturating_sub(l).min(h), (s + STEP).saturating_sub(l).min(h));
+    let span = |s: usize, l: usize| (s.saturating_sub(l).min(rows), (s + STEP).saturating_sub(l).min(rows));
     let mut s = 0;
-    while s < h + n + 1 {
+    while s < rows + n + 1 {
         let (a, b) = span(s, 0);
         first::<V>(net, img, w, h, &mut k, a, b);
         for l in 0..=n {
@@ -438,19 +443,22 @@ unsafe fn tile<V: Vek, const R: usize, const K: usize>(net: &Net, img: &[f32], w
             if l > 0 && a < b {
                 layer::<V, R, K>(&net.body[l - 1], &mut k, l, a, b);
             }
-            if a < b && b == h {
-                k.clear(l, h as isize); // hàng ngay dưới ô phải là 0: chỗ đó còn kết quả của lớp trước
+            if a < b && b == rows {
+                k.clear(l, rows as isize); // hàng ngay dưới ô phải là 0: chỗ đó còn kết quả của lớp trước
             }
         }
         let (a, b) = span(s, n + 1);
-        for y in a.max(pad)..b.min(h - pad) {
-            let rows = [k.row(n, y as isize - 1) as *const f32, k.row(n, y as isize), k.row(n, y as isize + 1)];
-            for x in pad..w - pad {
-                let px = last::<V>(net, rows.map(|r| r.add(x * C)));
-                for (c, &base) in img[(y * w + x) * 3..][..3].iter().enumerate() {
-                    for q in 0..4 {
-                        // DepthToSpace kiểu CRD: kênh c * 4 + (hàng con * 2 + cột con)
-                        *out.add(((y - pad) * 2 + q / 2) * ostride + ((x - pad) * 2 + q % 2) * 3 + c) = px[c * 4 + q] + base;
+        for y in a.max(edge)..b.min(rows - edge) {
+            let near = [k.row(n, y as isize - 1) as *const f32, k.row(n, y as isize), k.row(n, y as isize + 1)];
+            for x in edge..cols - edge {
+                let px = last::<V>(net, near.map(|r| r.add(x * C)));
+                for q in 0..UP * UP {
+                    // DepthToSpace kiểu CRD: kênh c * UP^2 + (hàng con * UP + cột con), cộng với điểm ảnh gốc phóng to gấp đôi
+                    let (yy, xx) = (y * UP + q / UP, x * UP + q % UP);
+                    let base = &img[(yy / 2 * w + xx / 2) * 3..][..3];
+                    let to = out.add((yy - 2 * pad) * ostride + (xx - 2 * pad) * 3);
+                    for (c, b) in base.iter().enumerate() {
+                        *to.add(c) = px[c * UP * UP + q] + b;
                     }
                 }
             }
@@ -504,7 +512,7 @@ pub unsafe extern "C" fn ces_restore_new(raw: *const f32, n: usize, layers: usiz
     super::pool().install(|| Net::new(raw, layers)).map_or(std::ptr::null_mut(), |n| Box::into_raw(Box::new(n)))
 }
 
-/// Chạy một ô ở ngay luồng đang gọi. img: h x w x 3 (0..1), w chia hết cho 6; out: 2(h - 2 pad) x 2(w - 2 pad) x 3.
+/// Chạy một ô ở ngay luồng đang gọi. img: h x w x 3 (0..1), w chia hết cho 12, h và pad chẵn; out: 2(h - 2 pad) x 2(w - 2 pad) x 3.
 /// wide = 0: không dùng AVX-512 dù CPU có (để thử). ctl: null, hoặc cờ 0 chạy / 1 bỏ / 2 tạm dừng. -> 1 xong, 0 bị bỏ giữa chừng.
 /// # Safety
 /// net lấy từ ces_restore_new; con trỏ phải trỏ tới vùng nhớ đủ cỡ nói trên.

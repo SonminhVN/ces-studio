@@ -39,9 +39,10 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 ### Develop: chỉnh màu
 
 - Đủ các panel quen thuộc: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration. Histogram và vectorscope xem song song.
-- **AI Auto Tone** nhận ra loại cảnh, đo sáng toàn khung rồi khuôn mặt, và học dần theo cách bạn chỉnh.
-- **Auto trắng da**: AI chỉ tìm da người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng (kiểu Tự nhiên hoặc Beauty). Quần áo, nền, ánh sáng giữ nguyên.
+- **AI Auto Tone** nhận ra loại cảnh, đo sáng theo da người, tách riêng người trong ảnh ngược sáng để nâng lên, và học dần theo cách bạn chỉnh.
+- **Auto trắng da**: AI chỉ tìm da người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng (kiểu Tự nhiên, Beauty, hoặc Trắng sáng bằng một nút bấm). Quần áo, nền, ánh sáng giữ nguyên.
 - **Smart Denoise**: một nút khử nhiễu ảnh ISO cao rồi phục hồi nét, có hai thanh để chỉnh mạnh nhẹ.
+- **Phục hồi nét sau crop**: ảnh crop sâu được AI dựng lại cho nét ở cỡ gấp đôi, chỉnh được ngưỡng crop và độ mạnh.
 - **Smart Deflicker**: dò và khử sọc, lệch màu do đèn LED nháy, rồi cân sáng đều trong từng ảnh (sân một góc sáng, một góc tối).
 - **Đồng bộ màu**: đưa màu và độ sáng của cả loạt về giống ảnh đang xem, kể cả ảnh chụp ở góc khác.
 - **Masking**: AI tự chọn **chủ thể** hoặc **nền** để chỉnh màu và ánh sáng riêng từng phần, chép được sang cả loạt. Thêm cọ, chuyển sắc, bầu trời, dải màu, dải sáng. Heal, Clone, Red Eye, Crop.
@@ -107,6 +108,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.9.0** | Phục hồi nét sau crop bằng AI, Smart Denoise nhanh hơn nhiều, AI Auto Tone đo sáng theo da, các nút Auto học màu sân cỏ đêm |
 | **1.8.1** | App vừa màn hình laptop nhỏ hoặc để Windows phóng 125 – 150 %, không còn tràn bên phải |
 | **1.8.0** | Viết tiếp bằng Rust: khử viền tím, hạt phim, khử nhiễu, Auto trắng da nhanh hơn 1,5 – 6 lần |
 | **1.7.0** | Đăng nhập bằng mã thành viên; Watermark Editor kéo thả nhiều logo, xoay, lặp kín ảnh |

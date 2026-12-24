@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import QInputDialog, QListWidget, QListWidgetItem, QMenu, QMessageBox, QTreeWidget, QTreeWidgetItem
 
-from autoedit.engine import automask, colormatch, develop as dv
+from autoedit.engine import automask, colormatch, develop as dv, skintone
 from autoedit.library import pipeline
 from autoedit.paths import asset, read_json
 from autoedit.ui.common.jobs import FnJob
@@ -50,6 +50,10 @@ BUILTIN_PRESETS = {
     },
     "Thể thao / sự kiện": {
         "Nét & rực": {"clarity": 25.0, "texture": 15.0, "vibrance": 20.0, "sharp_amount": 50.0, "dehaze": 5.0},
+        # Màu của album bóng đá đêm đã chỉnh ưng ý, giải ra thanh kéo trên ảnh gốc chụp sân đèn LED: cỏ từ xanh ngọc về xanh lá, xanh lam trầm.
+        # Không đặt sáng tối: bấm kèm AI Auto Tone, phần đó cũng học từ cùng album
+        "Sân cỏ đêm": {"hue_orange": -6.0, "hue_yellow": 14.0, "hue_green": -32.0, "hue_aqua": 4.0, "hue_blue": 10.0, "sat_yellow": 8.0,
+                       "sat_green": 28.0, "sat_blue": 6.0, "lum_green": 4.0, "lum_aqua": -4.0, "lum_blue": -4.0},
         "Sửa đèn trong nhà": {"highlights": -40.0, "shadows": 30.0, "whites": 10.0, "blacks": -10.0,
                               "nr_lum": 20.0, "nr_color": 25.0},
     },
@@ -382,6 +386,8 @@ class LibraryMixin:
     def _merge_preset(cur, pe, groups):
         """Áp preset nhưng giữ các tuỳ chọn riêng của ảnh (auto màu, crop tự động, logo...)."""
         pe = {k: v for k, v in pe.items() if k not in dv.OVERRIDES}
+        if not dv.get(pe, "skin_amt") > 0:          # preset không nói gì về da: Trắng da đang bật vẫn còn, bấm trước hay sau đều được
+            pe = {k: v for k, v in pe.items() if k not in skintone.KEYS} | {k: v for k, v in (cur or {}).items() if k in skintone.KEYS}
         if groups:
             return dv.merge(cur, pe, groups)        # các tuỳ chọn riêng (auto...) được _apply_preset giữ lại
         return dv.clean({**(cur or {}), **pe})

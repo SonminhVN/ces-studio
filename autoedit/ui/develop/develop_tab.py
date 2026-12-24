@@ -293,7 +293,8 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
 
     PREFIX = {"hue_": "HSL Hue", "sat_": "HSL Sat", "lum_": "HSL Lum", "bw_": "B&W Mix", "cg_": "Color Grading",
               "sharp_": "Sharpen", "nr_": "Noise", "vig_": "Vignette", "grain_": "Grain", "cal_": "Calibration",
-              "lens_": "Lens", "defringe_": "Defringe", "sh_": "Nắn dáng", "skin_": "Da", "profile_": "Profile", "pc_": "Curve"}
+              "lens_": "Lens", "defringe_": "Defringe", "sh_": "Nắn dáng", "skin_": "Da", "profile_": "Profile", "pc_": "Curve",
+              "ca_": "Phục hồi nét"}
 
     def _label(self, key, value):
         r = self.rows.get(key)
@@ -419,7 +420,12 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
         finally:
             QApplication.restoreOverrideCursor()
         items = self.targets()
+        masks = res.pop("masks", None)
         self._write(items, res, drop=dv.TONE_KEYS + ("vibrance",))
+        if masks is not None:                    # ảnh ngược sáng: mask nâng người (ảnh khác trong nhóm giữ mask riêng của nó)
+            for it in items:
+                self._write([it], {"masks": ai_tone.with_lift((it.edit or {}).get("masks"), ai_tone.lift_in(masks))})
+            self._load_tool_data()
         for k in dv.TONE_KEYS + ("vibrance",):
             self._show_value(k, dv.get(self.item.edit, k))
         self._commit(items, "AI Auto Tone")

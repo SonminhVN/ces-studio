@@ -19,7 +19,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap
 
 from autoedit import quiet, sysmem
-from autoedit.engine import automask, core, cropping, develop as dv, fastjpeg, flicker, masking, native, region, smartdn
+from autoedit.engine import automask, core, cropai, cropping, develop as dv, fastjpeg, flicker, masking, native, region, smartdn
 from autoedit.library import pipeline
 from autoedit.ui.common.jobs import FnJob
 from autoedit.ui.common.widgets import ItemRole, rgb_to_qimage as to_qimage
@@ -179,7 +179,8 @@ class Shot:
         self.key = (self.path, self.item.mtime)
         self.seed = pipeline.seed_of(self.path)
         self.regions = automask.Regions(self.path, self.edit, compute=False)
-        self.out_scale = pipeline.export_scale(self.item.width or 1, self.item.height or 1, self.crop, self.cfg)
+        self.out_scale = pipeline.export_scale(self.item.width or 1, self.item.height or 1, self.crop, self.cfg, self.edit)
+        self.crisp = cropai.key(self.edit, self.path, self.crop)         # AI phục hồi nét sau crop, nếu đã chạy xong
 
     # -------------------------------------------- vùng đang phóng to
     def sharp(self):
@@ -187,12 +188,14 @@ class Shot:
         t0 = time.perf_counter()
         src, (rect, scale), px = self.tab.region, self.view, 1.0 / self.out_scale
         geom = src.geom(self.key, self.edit, self.auto, self.target, self.target_key, self.cfg, self.cam)
-        out, r = region.render(geom, self.edit, self.crop, rect, scale, px, self.seed, self.regions)
+        out, r = region.render(geom, self.edit, self.crop, rect, min(1.0, scale), px, self.seed, self.regions)
+        if self.crisp:
+            out = cropai.apply(out, self.crisp, [max(1, round(n * scale / min(1.0, scale))) for n in out.shape[1::-1]], r)
         res = {"sharp": self._image(out), "rect": r, "scale": scale, "ver": self.ver, "quick": self.quick, **self._clipped(out)}
         if self.before:
             plain, tuned = self.tab._before_edit(self.edit), self.tab.before_from_base
             geom = src.geom(self.key, plain, self.auto and tuned, self.target, self.target_key, self.cfg, self.cam if tuned else None)
-            res["before"] = to_qimage(region.render(geom, plain, self.crop, rect, scale, px, self.seed)[0])
+            res["before"] = to_qimage(region.render(geom, plain, self.crop, rect, min(1.0, scale), px, self.seed)[0])
         res["ms"] = (time.perf_counter() - t0) * 1000
         return res
 
@@ -203,7 +206,7 @@ class Shot:
         t0 = time.perf_counter()                 # không tính thời gian nạp ảnh nền
         sc = max(base.shape[:2]) / (max(self.item.width, self.item.height) or 6000)
         st = pipeline.render_stages(base, self.edit, False, None, self.cfg, self.crop, nr_scale=sc, px_scale=sc / self.out_scale,
-                                    seed=self.seed, logo=False, base_done=True, stop=stop, regions=self.regions,
+                                    seed=self.seed, logo=False, base_done=True, stop=stop, regions=self.regions, path=self.path,
                                     memo=self.tab.steps_of(base) if self.quick else None)
         if st is None:
             return {"stopped": True}
@@ -279,7 +282,7 @@ class RenderMixin:
         if not view:
             self._base_due = True
             self._ver += 1
-            if not self.preview.zoomed():
+            if not self._view_scale():
                 self.preview.sharp = self.preview.sharp_before = None
         self.pending = dragging if not view else bool(self.pending)
         # đang hẹn rồi thì giữ nguyên giờ hẹn: chuột gửi sự kiện dày hơn 10 ms mà hẹn lại từ đầu mỗi lần thì ảnh
@@ -294,14 +297,16 @@ class RenderMixin:
         return self._steps[1]
 
     def _view_scale(self):
-        """Đang phóng to quá độ nét của ảnh nền -> tỉ lệ dựng vùng nét (1 = điểm ảnh gốc). 0: ảnh nền đủ nét."""
+        """Ảnh nền không đủ nét cho cỡ đang xem (phóng to, hoặc crop sâu nên phần còn lại phải kéo giãn cho vừa khung) -> tỉ lệ dựng
+        vùng nét: 1 = điểm ảnh gốc, tới 2 khi AI đã phục hồi nét sau crop. 0: ảnh nền đủ nét."""
         p, it = self.preview, self.item
-        if not it or not p.zoomed() or p.after is None or not p.full_size or self.tool == "crop":
+        if not it or p.after is None or not p.full_size or self.tool == "crop":
             return 0.0
         fw = p.full_size[0]
         s = p.image_rect().width() * p.devicePixelRatioF() / max(fw, 1)
         long, base = max(it.width, it.height) or 6000, self._base_side()
-        return min(1.0, s) if long > base and s > base / long * 1.05 else 0.0
+        up = cropai.UP if cropai.key(dv.effective(it.edit), it.path, it.crop) else 1.0
+        return min(up, s) if (long > base or up > 1) and s > min(1.0, base / long) * 1.05 else 0.0
 
     def _base_side(self, it=None):
         """Cạnh dài ảnh nền vừa đủ nét cho khung xem hiện tại. Màn hình laptop nhỏ cần chưa tới một nửa số điểm ảnh của màn
@@ -408,7 +413,7 @@ class RenderMixin:
     def _sharp_done(self, _gen, res, path):
         """Vùng nét đã dựng xong: phủ lên ảnh đang xem."""
         p = self.preview
-        if not self.item or path != self.item.path or not p.zoomed() or p.after is None:
+        if not self.item or path != self.item.path or p.after is None or not self._view_scale():
             return
         if res["quick"]:
             self._roi_ms = res["ms"] if self._roi_ms is None else self._roi_ms * .6 + res["ms"] * .4

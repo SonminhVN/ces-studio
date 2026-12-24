@@ -45,15 +45,22 @@ Image Classifier. Giấy phép Apache-2.0. Nguồn:
 https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite0/float32/1/efficientnet_lite0.tflite
 Dùng để: AI Auto Tone nhận diện loại cảnh (engine/ai_scene.py). Thiếu file -> bỏ phần nhận diện cảnh.
 
-ai_tone_ces.npz — bộ dự đoán độ sáng "phong cách CES" cho AI Auto Tone, tự huấn luyện từ 300 ảnh ban đã chỉnh
+ai_tone_ces.npz — bộ dự đoán độ sáng "phong cách CES" cho AI Auto Tone, tự huấn luyện từ 858 ảnh ban đã chỉnh
 (Ridge + Gradient Boosting, xuất sang mảng numpy, không cần scikit-learn khi chạy). Thiếu file -> AI Auto Tone
 dùng lut3d_fivek.npz (bản v1).
 
-restore_srvgg.onnx — SRVGGNetCompact của Real-ESRGAN (Xintao Wang), giấy phép BSD-3-Clause (toàn văn: assets/giay_phep.txt)
-Nguồn: https://github.com/xinntao/Real-ESRGAN, bản phát hành v0.2.5.0: realesr-general-x4v3 và realesr-general-wdn-x4v3
-trộn trọng số 50/50 (đúng cách "denoise strength" của tác giả), xuất sang ONNX, đầu vào 1×3×288×288, đầu ra thu về x2.
-Dùng để: Smart Denoise cho ảnh ISO cao (engine/smartdn.py), vừa khử nhiễu vừa phục hồi nét. Chạy bằng GPU
-(Windows, onnxruntime + DirectML) khi có lợi, không thì bằng bộ tính Rust (native/src/restore.rs), rồi onnxruntime, OpenCV DNN. Thiếu file -> chỉ còn khử nhiễu thường.
+denoise_x2.onnx — mô hình khử nhiễu và phục hồi nét của Smart Denoise, tự huấn luyện (12 lớp, 446.000 tham số, 1,6 MB).
+Học để cho ra kết quả như SRVGGNetCompact của Real-ESRGAN (Xintao Wang, BSD-3-Clause; bản phát hành v0.2.5.0: realesr-general-x4v3
+và realesr-general-wdn-x4v3 trộn 50/50), mô hình app dùng tới bản 1.8.1, nhưng nhanh hơn khoảng mười lần. Ảnh học: ảnh ISO cao của
+ban điều hành, và ảnh sạch của ban được thêm hạt giả. File chỉ chứa trọng số, không chứa ảnh.
+Dùng để: Smart Denoise cho ảnh ISO cao (engine/smartdn.py). Đầu vào 1×3×H×W (H, W chẵn), đầu ra to gấp đôi. Chạy qua ai/upnet.py:
+GPU (Windows, onnxruntime + DirectML) khi có lợi, không thì bộ tính Rust (native/src/restore.rs), rồi onnxruntime, OpenCV DNN.
+Thiếu file -> chỉ còn khử nhiễu thường.
+
+crop_x2.onnx — mô hình phục hồi nét sau crop, tự huấn luyện, cùng cấu trúc với denoise_x2.onnx.
+Học từ hai nguồn: kết quả của RealESRGAN_x2plus (Xintao Wang, BSD-3-Clause, bản phát hành v0.2.1) trên ảnh của ban, và ảnh nét của ban
+được làm mờ, thu nhỏ rồi yêu cầu dựng lại đúng bản nét. File chỉ chứa trọng số, không chứa ảnh.
+Dùng để: phục hồi nét sau crop (engine/cropai.py). Thiếu file -> hai thanh trong ngăn Crop không có tác dụng.
 
 scene_indoor.npz — bộ phân biệt ảnh trong nhà / ngoài trời, tự huấn luyện (hồi quy logistic trên đặc trưng của
 scene_efficientnet_lite0.tflite). Ảnh học: 640 ảnh Open Images (Google; nhãn CC BY 4.0, ảnh CC BY 2.0) và ảnh của ban.

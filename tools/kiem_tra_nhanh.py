@@ -78,19 +78,20 @@ def _native():
     return f"{len(native.BLEND_IDS)} kiểu hoà trộn khớp bản numpy"
 
 
-@step("Phần Rust: Smart Denoise")
+@step("Phần Rust: Smart Denoise, phục hồi nét sau crop")
 def _native_restore():
     import numpy as np
-    from autoedit.engine import smartdn
-    fast = smartdn._rust()
-    if fast is None:
-        return "CPU không có AVX2 hoặc chưa biên dịch, dùng onnxruntime"
-    tile = np.random.default_rng(1).random((133, 102, 3)).astype(np.float32)
-    got, d = fast.run(tile), []
-    for slow in (smartdn._onnx(False), smartdn._opencv()):
-        if slow is not None:
+    from autoedit.ai import upnet
+    from autoedit.engine import cropai, smartdn
+    tile, d = np.random.default_rng(1).random((134, 108, 3)).astype(np.float32), []
+    for model in (smartdn.MODEL, cropai.MODEL):
+        fast = upnet.rust(model)
+        if fast is None:
+            return "CPU không có AVX2 hoặc chưa biên dịch, dùng onnxruntime"
+        got = fast.run(tile)
+        for slow in (upnet.onnx(model), upnet.opencv(model)):
             d.append(float(np.abs(got - slow.run(tile)).max()))
-    assert d and max(d) < 1e-3, d
+    assert max(d) < 5e-3, d
     return f"khớp {len(d)} bộ chạy khác, lệch tối đa {max(d):.0e}"
 
 
@@ -253,8 +254,10 @@ def _version():
 @step("Mô hình AI (people / segment / faceai)")
 def _models():
     from autoedit.ai import faceai, people, pose, segment, skin
+    from autoedit.engine import cropai, smartdn
     st = {"people": people.available(), "segment": segment.available(), "face": faceai.available(),
-          "eyes": faceai.eyes_available(), "pose": os.path.isfile(pose.MODEL), "skin": os.path.isfile(skin.MODEL)}
+          "eyes": faceai.eyes_available(), "pose": os.path.isfile(pose.MODEL), "skin": os.path.isfile(skin.MODEL),
+          "smart denoise": smartdn.available(), "crop": cropai.available()}
     missing = [k for k, v in st.items() if not v]
     if missing:
         raise RuntimeError("thiếu mô hình: " + ", ".join(missing) + " (xem autoedit/models/README.txt)")

@@ -243,6 +243,7 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         for b in self.__dict__.get("_smart_boxes", []):
             if b.isVisible():
                 b.refresh()
+        self.quick_dev.show_bright()                # cả khi đang ở tab khác: lúc quay về Culling nút đã đúng
 
     def reexport_stale(self, items):
         todo = [it for it in items if it.extra.get("stale") and it.export_path and it.status != "exporting"]

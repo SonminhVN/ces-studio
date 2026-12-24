@@ -853,7 +853,7 @@ class DevPreview(QWidget):
         return r
 
     def _draw_sharp(self, p, r, sharp):
-        if sharp is not None and self.zoomed():
+        if sharp is not None and (self.zoomed() or self.covered()):
             u0, v0, u1, v1 = sharp[1]
             q = QRectF(r.left() + u0 * r.width(), r.top() + v0 * r.height(), (u1 - u0) * r.width(), (v1 - v0) * r.height())
             if abs(q.width() - sharp[0].width()) < 1 and abs(q.height() - sharp[0].height()) < 1:

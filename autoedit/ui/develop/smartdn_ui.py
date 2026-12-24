@@ -1,6 +1,7 @@
 """Smart Denoise trong giao diện: hàng đợi chạy nền và khối điều khiển dùng chung cho Develop và Quick Develop.
 
-DenoiseService (main.sdn) chạy engine/smartdn.make lần lượt từng ảnh ở một tiến trình riêng, ưu tiên ảnh đang xem.
+DenoiseService (main.sdn) chạy AI lần lượt từng ảnh ở một tiến trình riêng, ưu tiên ảnh đang xem: Smart Denoise (engine/smartdn.make)
+rồi phục hồi nét sau crop (engine/cropai.make, cần ảnh đã khử nhiễu nên đi sau).
 Copy / sync / preset chỉ chép con số trên thanh; ảnh nào có mức khử > 0 mà chưa chạy thì tự vào hàng đợi.
 SmartBox là nút Smart Denoise + hai thanh + ô tick Smart Deflicker; nơi chứa nó chỉ cần cho biết ảnh mẫu, các ảnh nhận
 và cách ghi thiết lập.
@@ -17,7 +18,8 @@ from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
 from autoedit import quiet
-from autoedit.engine import develop as dv, flicker as fl, photocache, smartdn
+from autoedit.ai import upnet
+from autoedit.engine import cropai, develop as dv, flicker as fl, photocache, smartdn
 from autoedit.library import pipeline
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.jobs import FnSignal
@@ -39,16 +41,22 @@ def _init(prog, ctl):
     pipeline.worker_init()
 
 
-def _job(path, gpu, cfg):
+def _job(path, gpu, cfg, edit, crop):
+    """-> (kết quả: None = bị dừng, "" = ảnh để nguyên, giây, thiết bị vừa chạy Smart Denoise). _prog: 0..1 khử nhiễu, 1..2 phục hồi nét."""
     photocache.use(cfg)
+    t, got, dev, edit = time.time(), "", "", dv.effective(edit)
 
     def step(x):
-        _prog.value = x
+        _prog.value = part + x
         return _ctl.value == smartdn.STOP
-    t = time.time()
-    _prog.value = 0
-    got = smartdn.make(path, gpu, step, _ctl)
-    dev = smartdn.device(gpu) if smartdn._net else ""
+    part = _prog.value = 0
+    if smartdn.active(edit):
+        new = smartdn.find(path) is None
+        got = smartdn.make(path, gpu, step, _ctl)
+        dev = upnet.device(smartdn.MODEL, gpu) if new else ""
+    if got is not None and cropai.active(edit, crop):
+        part = _prog.value = 1
+        got = cropai.make(path, edit, crop, gpu, step, _ctl)
     return got, time.time() - t, dev
 
 
@@ -62,7 +70,10 @@ class DenoiseService(QObject):
         self.pool = None
         self.queue = OrderedDict()          # đường dẫn đang chờ
         self.now = None                     # đường dẫn đang chạy
+        self.sent = None                    # (thiết lập, khung crop) lúc giao việc: đổi giữa chừng thì chạy lại
+        self.ran = set()                    # những việc đã làm trong đợt này: "dn", "crop"
         self.skip = {}                      # ảnh đã huỷ / bị lỗi: đường dẫn -> lý do; không tự chạy lại
+        self.crops = {}                     # khung crop lúc huỷ / lỗi: crop khác đi thì được chạy lại
         self.waiters = []                   # [(tập đường dẫn, hàm gọi khi xong)]
         self.gpu = True
         self.times, self.dev = [], ""
@@ -85,15 +96,21 @@ class DenoiseService(QObject):
     # ------------------------------------------------------------ yêu cầu
     @staticmethod
     def waiting(it):
-        """Ảnh đã bật Smart Denoise mà chưa chạy."""
-        return smartdn.active(dv.effective(it.edit)) and smartdn.find(it.path) is None
+        """Ảnh đã bật Smart Denoise hoặc phục hồi nét sau crop mà AI chưa chạy."""
+        e = dv.effective(it.edit)
+        return smartdn.active(e) and smartdn.find(it.path) is None or cropai.waiting(it.path, e, it.crop)
 
     def pending(self, items):
         return [it for it in items if self.waiting(it) and self.skip.get(it.path) != "err"]
 
     def fill(self, items, again=False, then=None):
         """Xếp hàng các ảnh cần chạy. again: chạy lại cả ảnh đã huỷ / bị lỗi. then: gọi khi mọi ảnh đã xong."""
-        todo = [it.path for it in items if self.waiting(it)]
+        todo = []
+        for it in items:
+            if self.waiting(it):
+                todo.append(it.path)
+                if self.skip.get(it.path) and self.crops.get(it.path, it.crop) != it.crop:      # vừa crop lại: thử lại
+                    self.skip.pop(it.path)
         if again:
             for p in todo:
                 self.skip.pop(p, None)
@@ -102,6 +119,8 @@ class DenoiseService(QObject):
         for p in new:
             self.queue[p] = True
         if new:
+            if not self.busy_before(new):
+                self.ran.clear()
             c = self.main._act("sdn")
             c["total"] += len(new)
             self.main._act_kick()
@@ -113,6 +132,10 @@ class DenoiseService(QObject):
         self._next()
         return len(todo)
 
+    def busy_before(self, new):
+        """Đã có việc từ trước, không kể các ảnh vừa xếp vào."""
+        return self.now is not None or len(self.queue) > len(new)
+
     def busy(self):
         return self.now is not None or bool(self.queue)
 
@@ -120,7 +143,7 @@ class DenoiseService(QObject):
         """Huỷ mọi ảnh đang chờ và ảnh đang chạy. Việc xuất đang chờ khử nhiễu cũng dừng. -> số ảnh bỏ."""
         left = list(self.queue) + ([self.now] if self.now else [])
         for p in left:
-            self.skip[p] = "cancel"
+            self._skip(p, "cancel")
         c = self.main._act("sdn")
         c["cancel"] += len(self.queue)
         c["done"] += len(self.queue)
@@ -132,6 +155,10 @@ class DenoiseService(QObject):
             self.main.__dict__["_ex_measuring"] = False
         self.main.smart_kick()
         return len(left), stopped
+
+    def _skip(self, path, why):
+        it = self.main.catalog.by_path.get(path) if self.main.catalog else None
+        self.skip[path], self.crops[path] = why, it and it.crop
 
     def reset(self):
         """Đổi / đóng thư mục."""
@@ -179,9 +206,11 @@ class DenoiseService(QObject):
             self.pool = ProcessPoolExecutor(1, mp_context=ctx, initializer=_init, initargs=(self.prog, self.ctl))
         self.ctl.value, self.prog.value = 0, 0.0
         self.now, gen = p, self.gen
+        it = self.main.catalog.by_path.get(p) if self.main.catalog else None
+        self.sent = (dict(it.edit or {}), it.crop) if it else ({}, None)
         gpu = self.gpu and self.main.cfg["app"].get("ai_gpu", True)
         try:
-            fut = self.pool.submit(_job, p, gpu, self.main.cfg)
+            fut = self.pool.submit(_job, p, gpu, self.main.cfg, *self.sent)
         except (BrokenProcessPool, RuntimeError) as e:
             QTimer.singleShot(0, lambda e=e: self._done(gen, e, p))
             return
@@ -217,17 +246,18 @@ class DenoiseService(QObject):
         c = m._act("sdn")
         c["done"] += 1
         it = m.catalog.by_path.get(path) if m.catalog else None
+        self.ran |= {k for k, on in zip(("dn", "crop"), self._parts(*self.sent)) if on}
         if isinstance(res, BaseException):
             c["err"] += 1
-            self.skip[path] = "err"
-            m.log(f"Smart Denoise lỗi ({it.name if it else path}): {res}")
+            self._skip(path, "err")
+            m.log(f"{'Phục hồi nét sau crop' if self.prog.value >= 1 else 'Smart Denoise'} lỗi ({it.name if it else path}): {res}")
         elif res[0] is None:
             c["cancel"] += 1
         else:
             got, sec, dev = res
-            if got and dev:
+            if got:
                 self.times = (self.times + [sec])[-8:]
-                if dev != self.dev:
+                if dev and dev != self.dev:
                     self.dev = dev
                     m.log(f"Smart Denoise chạy bằng {dev}, khoảng {sec:.0f} giây mỗi ảnh")
             if it:
@@ -245,6 +275,8 @@ class DenoiseService(QObject):
                 dt._prefetch()
             if m.show_edited and m.current_item() is it:
                 m.refresh_preview()
+        if it and path not in self.skip and self.waiting(it) and self.sent != (it.edit or {}, it.crop):
+            self.fill([it])                     # khung crop đổi trong lúc chạy
         m.smart_kick()
         self._next()
         if self.now is None:
@@ -262,21 +294,42 @@ class DenoiseService(QObject):
         self.main.smart_kick()
 
     # ------------------------------------------------------------ hiển thị
+    @staticmethod
+    def _parts(edit, crop):
+        e = dv.effective(edit)
+        return smartdn.active(e), cropai.active(e, crop)
+
     def fraction(self):
-        return self.prog.value if self.now else 0.0
+        """Phần đã xong của việc đang chạy (khử nhiễu hoặc phục hồi nét), 0..1."""
+        return min(1.0, self.prog.value % 1 if self.prog.value < 2 else 1.0) if self.now else 0.0
+
+    def cropping(self):
+        """AI đang ở bước phục hồi nét sau crop."""
+        return bool(self.now) and self.prog.value >= 1 and self._parts(*self.sent)[1]
+
+    def finished(self):
+        return "Smart Denoise xong" if "dn" in self.ran else "Đã phục hồi nét"
+
+    def crop_state(self, it):
+        """Dòng trạng thái của ngăn Crop khi lớp nét chưa có."""
+        if it.path == self.now:
+            return f"AI đang phục hồi nét… {self.fraction() * 100:.0f} %" if self.cropping() else "AI đang khử nhiễu, xong sẽ phục hồi nét."
+        if it.path in self.queue:
+            return f"Đang chờ, còn {len(self.queue)} ảnh."
+        return {"err": "Bị lỗi, xem Nhật ký.", "cancel": "Đã huỷ. Đổi khung crop hoặc xuất ảnh để chạy lại."}.get(self.skip.get(it.path), "Chưa chạy.")
 
     def verb(self):
         """Chữ trên thanh tiến trình, kèm thời gian còn lại khi đã biết tốc độ."""
         left = len(self.queue) + (1 - self.fraction() if self.now else 0)
         s = left * sum(self.times) / len(self.times) if self.times else 0
         eta = "" if s < 20 else f", còn ~{s:.0f} giây" if s < 90 else f", còn ~{s / 60:.0f} phút"
-        return "Smart Denoise" + eta
+        return ("Phục hồi nét sau crop" if self.cropping() or not self.now and "dn" not in self.ran and self.ran else "Smart Denoise") + eta
 
     def describe(self, it):
         """-> (dòng trạng thái của một ảnh, màu)."""
         if it is None or not smartdn.active(dv.effective(it.edit)):
             return "", "#9a9a9a"
-        if it.path == self.now:
+        if it.path == self.now and not self.cropping():
             return f"AI đang khử nhiễu, phục hồi nét… {self.fraction() * 100:.0f} %", "#e0a84a"
         if it.path in self.queue:
             return f"Đang chờ, còn {len(self.queue)} ảnh.", "#e0a84a"

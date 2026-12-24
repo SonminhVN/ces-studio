@@ -18,7 +18,7 @@ use rayon::prelude::*;
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
 /// Tăng mỗi khi đổi chữ ký hàm: native.py so số này trước khi dùng.
-const ABI: i32 = 7;
+const ABI: i32 = 8;
 
 #[no_mangle]
 pub extern "C" fn ces_abi() -> i32 {

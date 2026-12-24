@@ -41,7 +41,8 @@ class View:
                               borderMode=cv2.BORDER_REPLICATE)
 
 
-def _float(a):
+def to_float(a):
+    """Ảnh cỡ gốc đang giữ (uint8, hoặc uint16 của Source) -> float."""
     if a.dtype == np.uint8:
         return a.astype(np.float32) * (1 / 255.0)
     return a.astype(np.float32) * (1 / U16)
@@ -51,7 +52,7 @@ def _u16(a):
     return (np.clip(a, 0, rawlib.TOP) * U16 + .5).astype(np.uint16)
 
 
-def _pre_edit(edit):
+def before_colour(edit):
     """Phần thiết lập đứng trước chỉnh màu; None nếu không dùng (lúc đó vùng cắt thẳng từ ảnh gốc)."""
     g = develop.get
     if not (retouch.active(edit) or flicker.changes(edit) or devlocal.geometry_active(edit) or g(edit, "spots") or g(edit, "redeye") or
@@ -140,13 +141,13 @@ class Source:
                 a = a if a is not None and a.shape == shape else None
                 raw = self._raw[1] if self._raw else None
                 if a is not None and raw is not None and raw.dtype == np.uint16:      # RAW: cùng kiểu, giữ vùng sáng lớn hơn 1
-                    a = np.where(raw > U16, raw, _u16(_float(a)))
+                    a = np.where(raw > U16, raw, _u16(to_float(a)))
                 self._clean = (file, a)
             return self._clean[1]
 
     @staticmethod
     def _key(key, edit, auto, tkey, cam):
-        pre = _pre_edit(edit)
+        pre = before_colour(edit)
         if pre is None and not auto:
             return None
         return repr((key, sorted((pre or {}).items(), key=lambda t: t[0]), bodyshape.stamp(key[0], pre), auto, tkey if auto else "", cam))
@@ -185,11 +186,11 @@ class Source:
             if k is None:
                 img = raw
             else:
-                rgb = pipeline.base_auto(_float(raw), auto, target, cfg, cam, edit)
+                rgb = pipeline.base_auto(to_float(raw), auto, target, cfg, cam, edit)
                 rgb = pipeline.before_color(rgb, edit, automask.Regions(key[0], edit, compute=False))
                 img = _u16(rgb)
             s = min(1.0, LOW / max(img.shape[:2]))
-            low = _float(cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA))
+            low = to_float(cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA))
             if k is None and cam is not None:
                 low = colorprofile.apply_matrix(low, cam)
             got = self._pre[k2] = (img, low)
@@ -236,7 +237,7 @@ def _take(img, cam, x0, y0, x1, y1, f):
     a = img[y0:y1, x0:x1]
     if f < 1:
         a = cv2.resize(a, (max(1, round((x1 - x0) * f)), max(1, round((y1 - y0) * f))), interpolation=cv2.INTER_AREA)
-    a = _float(a)
+    a = to_float(a)
     return colorprofile.apply_matrix(a, cam) if cam is not None else a
 
 
@@ -261,12 +262,15 @@ def render(geom, edit, crop, rect, f=1.0, px_scale=1.0, seed=0, regions=None):
     if develop.get(edit, "sharp_amount") and develop.get(edit, "sharp_masking"):
         thr = _threshold(img, cam, edit, f, view)
     rgb = develop.apply_global(rgb, edit, f, view)
-    masks, skin = masking.active(develop.get(edit, "masks")), skintone.active(edit) and regions and regions.ready("skin")
-    if masks or skin:
+    (lift, masks), skin = masking.first(develop.get(edit, "masks")), skintone.active(edit) and regions and regions.ready("skin")
+    if lift or masks or skin:
         s = View(max(low.shape[:2]), low)
         view.graded = develop.apply_global(low, edit, max(low.shape[:2]) / max(H, W), s)
         view.to_low = (low.shape[1] / W / fx, low.shape[0] / H / fy, px0 * fx, py0 * fy)
         view.regions = regions
+    if lift:                               # nâng người ngược sáng: đi trước Auto trắng da, như pipeline.render_stages
+        rgb = masking.apply(rgb, lift, f, view)
+        view.graded = masking.apply(view.graded, lift, max(low.shape[:2]) / max(H, W), regions=regions)
     if skin:
         seen = regions.map(skintone.PART, low.shape[:2])
         fix = skintone.measure(view.graded, seen, edit)

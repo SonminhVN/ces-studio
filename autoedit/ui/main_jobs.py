@@ -71,7 +71,7 @@ class JobsMixin:
                 ("full", self._quick_busy("full"), "FULL AUTO đang đo từng ảnh", "FULL AUTO xong", True),
                 ("flk", self.flicker.busy(), "Đang dò nháy đèn", "Đã dò nháy đèn", True),
                 ("csync", self.develop_tab.csync_busy(), "Đang so màu giữa các ảnh", "Đã đồng bộ màu", True),
-                ("sdn", self.sdn.busy(), self.sdn.verb(), "Smart Denoise xong", True),
+                ("sdn", self.sdn.busy(), self.sdn.verb(), self.sdn.finished(), True),
                 ("msk", self.masks.busy(), "AI đang nhận diện người", "Đã nhận diện người", True),
                 ("cap", self.n_files("cap"), "Đang ghi caption", "Đã ghi caption", False)):
             c = self._act(key)
@@ -777,7 +777,7 @@ class JobsMixin:
         opts = opts or self.effective()
         es = exporter.settings(es, self.cfg["output"]) if es else self.export_settings()
         for svc, todo, what in ((self.flicker, self.flicker.unmeasured(items), "Dò nháy đèn"),
-                                (self.sdn, self.sdn.pending(items) if es["use_sdn"] else [], "Smart Denoise"),
+                                (self.sdn, self.sdn.pending(items) if es["use_sdn"] else [], "AI khử nhiễu, phục hồi nét"),
                                 (self.masks, self.masks.pending(items), "Nhận diện người (Masking, Nắn dáng)")) if es["use_edit"] else ():
             if todo:                               # đã bật (copy, sync, preset) nhưng chưa chạy: làm xong mới xuất
                 self.log(f"{what} {len(todo)} ảnh trước khi xuất")

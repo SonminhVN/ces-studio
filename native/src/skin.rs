@@ -53,9 +53,9 @@ pub unsafe extern "C" fn ces_skin(
                 // giống màu da quanh đó tới đâu (alike)
                 let (cc, mm) = ((cb * cb + cr * cr).sqrt(), (mb * mb + mr * mr).sqrt() + 1e-4);
                 let near = step(0.70, 1.0 / 0.23, (cb * mb + cr * mr) / (cc * mm + 1e-5));
-                let grey = 1.0 - step(0.012, 1.0 / 0.023, cc);
-                let rich = 1.0 - step(1.75, 1.0 / 0.75, cc / mm * (my / (y0 + 0.05)).max(0.6).min(1.3));
-                let a = near.max(grey) * rich * step(0.28, 1.0 / 0.22, y0 / (my + 1e-3)) * k[i] * amount;
+                let grey = 1.0 - step(0.022, 1.0 / 0.036, cc);
+                let rich = 1.0 - step(1.75, 1.0 / 0.75, cc / mm.max(0.06) * (my / (y0 + 0.05)).max(0.6).min(1.3));
+                let a = near.max(grey) * rich * step(0.28, 1.0 / 0.22, y0 / (my + 1e-3)) * k[i] * amount * (1.0 - step(0.80, 1.0 / 0.17, y0)); // da cháy sáng: chừa ra
                 let (mut b2, mut r2) = (kr * cb - ki * cr + db, kr * cr + ki * cb + dr);
                 b2 += even * (kr * mb - ki * mr + db - b2);
                 r2 += even * (kr * mr + ki * mb + dr - r2);

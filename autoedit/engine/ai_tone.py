@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 
 from autoedit import paths
+from autoedit.engine import masking
 from autoedit.engine.core import _linear_to_srgb_exact, srgb_to_linear
 
 MODEL_FILE = "lut3d_fivek.npz"
@@ -137,6 +138,32 @@ def face_lum(L, boxes):
     return float(np.average(vals, weights=ws)), float(sum(ws))
 
 
+# phần sáng của da (trán, gò má) trên thang IRE. Album 858 ảnh đã chỉnh ưng ý: ảnh nào cũng quanh 76 (70 .. 81), trong khi độ sáng
+# cả khung nhảy từ 13 tới 55 tuỳ nền. Auto Tone đo trên bản nhỏ của ảnh, ở đó điểm sáng bị trung bình với xung quanh nên mốc là 74
+SKIN_IRE = 74.0
+FACE_IRE = 60.0             # mức giữa của cả khuôn mặt, cùng nguồn đo
+BRIGHT = 0.62               # nền tối thì cứ để tối, nhưng không vì khuôn mặt mà đẩy cả khung sáng quá mức này (ngược sáng, ban ngày)
+SKIN_TOP = 90               # "phần sáng" = mức mà 90 % điểm ảnh trên mặt nằm dưới
+MAIN_FACE = 0.3             # chỉ đo mặt to từ bấy nhiêu lần mặt to nhất: người ở xa, khán giả không tính
+
+
+def ire(x):
+    """Mức IRE (độ sáng tín hiệu 0..100) -> độ sáng L của Lab (0..1), thang dùng trong Auto Tone."""
+    y = float(srgb_to_linear(np.float32(x / 100)))
+    return (116 * y ** (1 / 3) - 16) / 100 if y > .008856 else 9.033 * y
+
+
+def skin_lum(L, boxes):
+    """Độ sáng phần sáng của da: đo riêng từng khuôn mặt chính (lõi 60 % mỗi khung) rồi lấy trung bình, để một người bị đèn chiếu gắt
+    không đại diện cho tất cả. boxes không rỗng."""
+    h, w = L.shape
+    big = max(b[2] * b[3] for b in boxes)
+    main = [b for b in boxes if b[2] * b[3] >= MAIN_FACE * big]
+    tops = [np.percentile(L[int((y + bh * .2) * h):max(int((y + bh * .8) * h), int((y + bh * .2) * h) + 1),
+                            int((x + bw * .2) * w):max(int((x + bw * .8) * w), int((x + bw * .2) * w) + 1)], SKIN_TOP) for x, y, bw, bh in main]
+    return float(np.average(tops, weights=[b[2] * b[3] for b in main]))
+
+
 def tone_vec(rgb, boxes=()):
     """Véc-tơ đặc trưng độ sáng / màu của ảnh nhỏ (FEAT_TONE)."""
     lab = cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
@@ -156,13 +183,14 @@ def tone_vec(rgb, boxes=()):
 CES_FILE = "ai_tone_ces.npz"
 _CES = None
 FRAME_GAIN, FRAME_MAX = 0.7, 0.08       # kéo trung độ cả khung lên phía quy tắc đo toàn khung (70 %, tối đa 0,08)
-INDOOR_TOP, INDOOR_FACE = 0.87, 0.72    # ảnh trong nhà: điểm sáng nhất dừng ở đây, biểu đồ lệch nhẹ sang trái
-NOVEL_START, NOVEL_END = 1.3, 2.2       # khoảng cách loại cảnh: dưới 1,3 tin hẳn mô hình CES, trên 2,2 tin ít nhất
+INDOOR_TOP = 0.87                       # ảnh trong nhà: điểm sáng nhất dừng ở đây, biểu đồ lệch nhẹ sang trái
+NOVEL_START, NOVEL_END = 1.0, 1.5       # khoảng cách loại cảnh: dưới 1,0 tin hẳn mô hình CES, trên 1,5 tin ít nhất
+DAY = 0.42                              # một phần tư tối nhất của khung sáng cỡ này là ảnh ban ngày
 
 
 class CESModel:
     """Dự đoán đích độ sáng (trung độ, vùng tối, vùng sáng, điểm trắng / đen, độ đậm màu, độ sáng mặt) mà ban
-    CES sẽ chỉnh cho ảnh này. Học từ 300 ảnh CES đã chỉnh (tools: build_dataset / export_v2). Gộp Ridge (30 %)
+    CES sẽ chỉnh cho ảnh này. Học từ 858 ảnh CES đã chỉnh. Gộp Ridge (30 %)
     + Gradient Boosting (70 %, 500 cây / đích) trên đặc trưng độ sáng + ý kiến mô hình 3D-LUT + loại cảnh."""
 
     def __init__(self, d):
@@ -235,7 +263,7 @@ def _indoor_targets(s0, t, delta):
 def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     """Nhận diện ảnh + dự đoán đích độ sáng (phong cách CES + phong cách đã học của người dùng).
     -> info: faces, emb, labels, pred (đích), delta (phần cá nhân hoá), targets (cho develop.auto_tone)..."""
-    from autoedit.engine import ai_scene, develop as dv
+    from autoedit.engine import ai_scene, colormatch, develop as dv
     base = {k: v for k, v in (base_edit or {}).items() if k not in TONE_SET}
     raw = _small(rgb)
     cur = dv.apply_global(raw, {**base, "auto": False})
@@ -268,7 +296,8 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     t = {"med": pred["med"], "p25": pred["p25"], "p75": pred["p75"], "p995": min(pred["p995"], 0.99),
          "p005": max(pred["p005"], 0.0), "spread": pred["p75"] - pred["p25"], "clip": t0["clip"],
          "hot": s0["hot"] + 0.004, "C": pred["C"] * 100.0}
-    conf = model.confidence(emb) if info["labels"] else 1.0
+    # bộ dự đoán chỉ thấy ảnh sân đêm: cảnh lạ, hoặc khung không có vùng tối (ban ngày), thì tin ít đi
+    conf = min(model.confidence(emb) if info["labels"] else 1.0, float(np.clip((DAY - s0["p25"]) / 0.17, 0.25, 1.0)))
     info["confidence"] = conf
     if conf < 0.999:                        # cảnh lạ với dữ liệu CES: nghiêng về đích an toàn kiểu v1
         safe = targets(cur)
@@ -283,25 +312,82 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     else:
         inside = float(np.clip((ai_scene.indoor(emb) - 0.4) / 0.2, 0, 1)) if info["labels"] else 0.0
     info["indoor"] = inside
-    up = min(max(0.0, t0["med"] + info["delta"].get("med", 0.0) - t["med"]) * FRAME_GAIN, FRAME_MAX)
+    by_skin = bool(info["faces"]) and tv[FEAT_TONE.index("face_on")] > 0
+    # (đo sáng theo da, hoặc sân cỏ buổi tối, thì bỏ qua: nền tối cứ để tối)
+    up = 0.0 if by_skin else (1 - colormatch.night_pitch(cur, colormatch.band_stats(cur))) * min(max(0.0, t0["med"] + info["delta"].get("med", 0.0) - t["med"]) * FRAME_GAIN, FRAME_MAX)
     for k, g in (("med", 1.0), ("p25", 0.7), ("p75", 1.0)):
         t[k] += up * g
     if inside:
         room = _indoor_targets(s0, t, info["delta"])
         t = {k: v + (room[k] - v) * inside for k, v in t.items()}
     t["spread"] = t["p75"] - t["p25"]
-    if info["faces"] and tv[FEAT_TONE.index("face_on")] > 0:
-        t["face"] = pred["face"] + (min(pred["face"], INDOOR_FACE) - pred["face"]) * inside
+    if by_skin:
+        t["face"] = ire(FACE_IRE) + info["delta"].get("face", 0.0)
+        t["skin"], t["top"] = ire(SKIN_IRE) + info["delta"].get("face", 0.0), max(BRIGHT, s0["med"] + 0.03)
+        if inside < .5 and s0["clip"] > .005:            # trời, đèn đã cháy sẵn: để trắng, kéo xuống chỉ ra màu xám
+            t["clip"], t["p995"] = max(t["clip"], s0["clip"]), max(t["p995"], min(s0["p995"], 0.995))
     info["targets"] = t
     return info
 
 
+# ------------------------------------------------------------------ ngược sáng: tách người ra nâng riêng
+LIFT_NAME = "Người (Auto)"
+LIFT_FROM = 0.05                        # da còn tối hơn mốc từ chừng này (thang L) thì mới tách
+LIFT_MAX = 1.8                          # nâng nhiều nhất, EV
+BACKLIT = 0.48                          # giữa khung sáng từ mức này: nâng cả ảnh cho đủ sáng mặt là cháy nền
+
+
+def lift_in(masks):
+    return next((m for m in masks or [] if m.get("auto") == masking.LIFT), None)
+
+
+def with_lift(masks, lift):
+    """Danh sách mask của một ảnh sau khi thay mask nâng người (lift None: bỏ). Mask người dùng tự tạo giữ nguyên."""
+    return [m for m in masks or [] if m.get("auto") != masking.LIFT] + ([lift] if lift else [])
+
+
+def _lift(rgb, edit, faces, t):
+    """Mask Chủ thể nâng người lên đúng mốc da, None nếu da đã đủ sáng. Mặt nằm trọn trong vùng chủ thể nên chỉ cần thử trên mặt; hình
+    người do AI của Masking tìm sau, riêng từng ảnh. Highlights kéo ngược lại một phần để áo trắng không cháy."""
+    from autoedit.engine import develop as dv
+    now = dv.apply_global(_small(rgb, 240), {**edit, "auto": False})
+
+    def adj(ev):
+        return {"exposure": round(ev, 2), "highlights": float(round(-22 * ev)), "contrast": float(round(6 * ev))}
+
+    def gap(ev):
+        st = dv._tone_stats(masking.local_adjust(now, adj(ev)) if ev else now, faces)
+        return (st["skin"] - t["skin"] + st["face"] - t["face"]) / 2
+    if gap(0) > -LIFT_FROM:
+        return None
+    lo, hi = 0.0, LIFT_MAX
+    for _ in range(7):
+        ev = (lo + hi) / 2
+        lo, hi = (ev, hi) if gap(ev) < 0 else (lo, ev)
+    return {"name": LIFT_NAME, "auto": masking.LIFT, "on": True, "parts": [{"type": "subject", "mode": "add"}], "adj": adj((lo + hi) / 2)}
+
+
 def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_info=False, model=None):
-    """AI Auto Tone: nhận diện ảnh -> đích độ sáng (CES + phong cách người dùng) -> dò các thanh Basic.
+    """AI Auto Tone: nhận diện ảnh -> đích độ sáng (CES + phong cách người dùng) -> dò các thanh Basic. Ảnh ngược sáng: sáng của khung
+    đặt theo cảnh, người được nâng riêng bằng một mask ("masks" trong kết quả, đã gồm các mask sẵn có của ảnh).
     with_info=True -> (thông số, info) để app hiện AI nhận ra gì và học khi người dùng chỉnh lại."""
     from autoedit.engine import develop as dv
     info = analyze(rgb, base_edit, faces, model, style)
-    res = dv.auto_tone(rgb, base_edit, vibrance=vibrance, targets=info["targets"], faces=info["faces"] or None)
+    t, faces, lift = info["targets"], info["faces"] or None, None
+    res = dv.auto_tone(rgb, base_edit, vibrance=vibrance, targets=t, faces=faces)
+    if "skin" in t:
+        st = dv._tone_stats(dv.apply_global(info["raw"], {**info["base"], **res, "auto": False}), faces)
+        if st["med"] > BACKLIT and (st["skin"] - t["skin"] + st["face"] - t["face"]) / 2 < -LIFT_FROM:
+            scene, s0 = {k: v for k, v in t.items() if k not in ("skin", "face", "top")}, dv._tone_stats(dv.apply_global(info["raw"], info["base"]))
+            for k in ("med", "p25", "p75", "p995", "clip"):          # nền không tối đi so với ảnh gốc: trời sáng mà hạ xuống là thành xám
+                scene[k] = max(t[k], s0[k])
+            scene["spread"] = scene["p75"] - scene["p25"]
+            res = dv.auto_tone(rgb, base_edit, vibrance=vibrance, targets=scene)
+            lift = _lift(rgb, {**info["base"], **res}, faces, t)
+    masks = (base_edit or {}).get("masks")
+    if lift or lift_in(masks):
+        res["masks"] = with_lift(masks, lift)
+    info["lift"] = lift
     if not with_info:
         return res
     info["ai_edit"] = {k: res.get(k, 0.0) for k in TONE_SET}
@@ -334,11 +420,13 @@ def describe(info):
         parts.append("nhận ra: " + ", ".join(labs))
     if info.get("indoor", 0) > 0.5:
         parts.append("ảnh trong nhà: chừa vùng sáng")
+    if info.get("lift"):
+        parts.append(f"ngược sáng: tách người, nâng {info['lift']['adj']['exposure']:.1f} EV".replace(".", ","))
     if info.get("confidence", 1.0) < 0.75:
         parts.append("cảnh ít gặp: chỉnh thận trọng")
     nf = len(info.get("faces") or [])
     if nf:
-        parts.append(f"{nf} khuôn mặt (đo sáng toàn khung, rồi tới mặt)")
+        parts.append(f"{nf} khuôn mặt (đo sáng theo da)")
     if info.get("delta"):
         si = info.get("style_info", {})
         parts.append(f"áp phong cách của bạn (học từ {si.get('n', 0)} ảnh" +

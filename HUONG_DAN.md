@@ -1,4 +1,4 @@
-# CES Studio 1.8.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.9.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
 
@@ -9,6 +9,13 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.9.0**
+- **AI Auto Tone đo sáng theo da người** và không kể nền: ảnh sân đêm không còn bị sáng quá, ảnh có đèn flash không cháy mặt. Ảnh ngược sáng thì AI tách người ra nâng riêng, nền giữ nguyên (xem mục *AI Auto Tone*).
+- **Auto màu**, **Auto của Color Mixer** và **Auto trắng da** tự nhận ra ảnh sân cỏ buổi tối và dùng màu học từ album ưng ý. Thêm preset **Sân cỏ đêm**.
+- **Nút Trắng da** cạnh FULL AUTO, ở cả Culling và Develop: bấm một phát là da trắng sáng (xem mục *Auto trắng da*).
+- **Phục hồi nét sau crop**: crop sâu bị mờ thì AI dựng lại cho nét, ảnh ra to gấp đôi. Hai thanh nằm trong ngăn Crop của Develop (xem mục *Phục hồi nét sau crop*).
+- **Smart Denoise nhanh hơn nhiều** khi chạy bằng CPU, nhờ mô hình AI mới gọn hơn.
 
 **1.8.0**
 - **Nhanh hơn** khi dùng khử viền tím, hạt phim, khử nhiễu và Auto trắng da, cả lúc chỉnh lẫn lúc xuất. Lọc ảnh bằng AI cũng nhanh hơn một chút.
@@ -60,8 +67,10 @@ Các bản trước: xem file `CHANGELOG.md` hoặc mục Releases trên GitHub.
 
 **AI Auto Tone (Develop → Basic, Ctrl+U)**: nút **✨ AI Auto Tone** dưới chữ "Tone" (Quick Develop → **✨ AI Auto** cũng dùng nó). Một lần bấm, AI làm 4 việc, tất cả chạy trên máy, không cần mạng, khoảng 0,6 giây mỗi ảnh:
   1. **Nhận diện ảnh**: loại cảnh (đá bóng, trong nhà, sân khấu...) bằng mô hình EfficientNet-Lite0, khuôn mặt, và ảnh chụp trong nhà hay ngoài trời. Ảnh đã áp preset có tên *nhà thi đấu*, *trong nhà*, *futsal*, *indoor*, *gym* thì luôn tính là trong nhà.
-  2. **Dự đoán độ sáng theo phong cách CES**: mô hình học từ 300 ảnh ban đã chỉnh.
-     - **Đo toàn khung trước, khuôn mặt sau**: mặt tối thì được nâng lên, còn mặt vốn đã sáng thì không kéo cả khung tối xuống. Mặt và màu áo rực được chặn để không cháy.
+  2. **Dự đoán độ sáng theo phong cách CES**: mô hình học từ 858 ảnh ban đã chỉnh.
+     - **Đo sáng theo da người, không kể nền**: phần sáng của da (trán, gò má) về khoảng **76 IRE**, giữa khuôn mặt khoảng 60 IRE. Đó là mức đo được trên ảnh đã chỉnh ưng ý. Nền tối cứ để tối. Nhiều người thì lấy trung bình các khuôn mặt chính, người ở xa không tính.
+     - **Ngược sáng, trời cháy**: nâng cả ảnh cho đủ sáng mặt thì nền trắng xoá, nên app giữ nền như ảnh gốc rồi tạo mask **Người (Auto)**: AI tách người ra và nâng riêng tới đúng mốc da. Mask nằm trong **Masking** như mask thường: kéo Exposure để chỉnh thêm, bỏ tích để tắt. Bấm Auto Tone lại thì mask này được thay, mask bạn tự tạo giữ nguyên.
+     - Ảnh không thấy mặt nào thì đo cả khung như trước.
      - **Ảnh trong nhà**: giữ dáng biểu đồ của chính ảnh, điểm sáng nhất dừng ở khoảng 87 %, nên biểu đồ lệch nhẹ sang trái và tường, áo trắng còn chi tiết.
   3. **Cộng phong cách riêng của bạn** (xem dưới).
   4. **Đặt các thanh** Exposure / Contrast / Highlights / Shadows / Whites / Blacks (+ Vibrance). Kết quả là thanh kéo, sửa tiếp được. Dòng chữ nhỏ dưới nút cho biết AI nhận ra gì.
@@ -525,6 +534,20 @@ App nhận và hiện ảnh. App **không** bấm máy, không đổi thông s�
 - **O** bật/tắt lớp phủ đỏ. **H** ẩn/hiện ghim.
 - Tích hoặc bỏ tích ở danh sách mask để bật/tắt từng mask. Nhấp đúp vào tên mask để đổi tên.
 
+### Phục hồi nét sau crop
+
+Crop sâu thì ảnh còn ít điểm ảnh, phóng to lên bị mờ. AI dựng lại phần còn lại ở cỡ gấp đôi với cạnh gọn, giữ nguyên màu và ánh sáng.
+
+- **Ở đâu:** Develop → **Crop (R)**, ngay dưới thanh Angle.
+- **Ngưỡng crop** (0–99 %, mặc định 50): cắt bỏ từ bấy nhiêu phần trăm ảnh trở lên thì AI mới chạy. 50 là khi khung còn nửa tấm ảnh hoặc ít hơn. 0 là crop bao nhiêu cũng chạy.
+- **Độ mạnh AI** (0–100): 0 là tắt, 70 là tự nhiên, 100 là nét gắt. Mặc định 0, app không tự bật.
+- **Ô so sánh** phóng to một mẩu trong khung (lấy ở khuôn mặt nếu có): bên trái là phóng to thường, bên phải là AI. Kéo thanh là thấy ngay.
+- Bấm **Xong**: AI chạy ở nền, tiến độ ở góc trên trái. Mỗi khung crop chỉ chạy một lần, sau đó đổi độ mạnh hay chỉnh màu không phải chạy lại.
+- **Ảnh xuất ra to theo**: khung 1500 × 1000 cho ra file 3000 × 2000, nhưng không bao giờ to hơn ảnh gốc. Vẫn theo cỡ bạn chọn ở Image Sizing: đặt cạnh dài 2048 thì ra 2048.
+- **Cho cả loạt:** bấm **Áp cho cả thư mục**, hoặc Copy / Sync / lưu preset mục *Phục hồi nét sau crop*. AI chỉ chạy ở ảnh crop quá ngưỡng, kể cả ảnh crop sau đó ở Culling.
+- Ảnh vừa crop sâu vừa nhiễu: bật thêm **Smart Denoise**, app khử nhiễu trước rồi mới phục hồi nét.
+- AI làm gọn cạnh và vân đang có, không vẽ lại được thứ máy ảnh chưa ghi. Mặt quá nhỏ hoặc ảnh rung nặng sẽ đỡ mờ chứ không thành nét hẳn.
+
 ### Nắn dáng (bóp mặt, chỉnh form người)
 
 Mở **Masking** (Shift+W) rồi bấm **Nắn dáng** ở đầu ngăn, hoặc menu **Tools → Nắn dáng**. AI nhận dáng người trong ảnh (thường dưới một giây, máy yếu lâu hơn), sau đó kéo thanh:
@@ -577,7 +600,9 @@ Mở **Masking** (Shift+W) rồi bấm **Nắn dáng** ở đầu ngăn, hoặc 
 Nút trong **Color Mixer → Da người**. Chỉ da người thay đổi; quần áo, sân cỏ, nền và ánh sáng chung giữ nguyên.
 
 - **Cách làm:** AI tìm vùng da (mặt, tay, chân) của mọi người trong ảnh. App đo màu da của chính ảnh đó, quay về **đường skin tone** trên vectorscope, rồi đưa độ đậm và độ sáng về mức da trắng hồng. Ảnh ám vàng, ám xanh hay ám hồng đều về cùng một tông, không phụ thuộc máy ảnh.
-- **Tự nhiên / Beauty:** Tự nhiên giữ độ đậm của da thật; Beauty sáng hơn và nhạt màu hơn. App nhớ kiểu bạn dùng lần trước.
+- **Nút Trắng da** nằm cạnh **FULL AUTO** (trên cùng Quick Develop ở Culling, và trên cùng cột phải Develop): bấm một phát là da trắng sáng, mọi ảnh đang chọn. Bấm lần nữa để tắt. Dùng kèm preset nào cũng được, bấm trước hay sau đều vậy: preset không nói gì về da thì phần da giữ nguyên.
+- **Trắng sáng** là kiểu của nút đó, rõ nhất trong ba kiểu.
+- **Tự nhiên / Beauty:** Tự nhiên giữ độ đậm của da thật, riêng ảnh sân cỏ buổi tối thì da ấm hơn và sáng vừa phải cho hợp nền đen; Beauty sáng hơn và nhạt màu hơn. App nhớ kiểu bạn dùng lần trước.
 - **Mức** chỉnh mạnh nhẹ cả hiệu ứng. **Sáng**, **Hồng**, **Đậm** chỉnh thêm theo ý bạn. Nhấp đúp tên thanh để về 0. Bấm nút lần nữa để tắt.
 - **Cả loạt:** chọn nhiều ảnh trên filmstrip rồi bấm, mỗi ảnh được đo riêng. Copy / Sync có mục **Auto trắng da**.
 - **Mask "Da":** Masking có thêm nút **Da** để tự chỉnh sáng, màu, độ mịn riêng cho vùng da.
@@ -628,6 +653,8 @@ Khử nhiễu ảnh ISO cao như Denoise của Lightroom, nhưng dùng được 
 ### Khớp màu theo ảnh mẫu (Color Mixer)
 
 Dùng khi muốn cả loạt ảnh có **tông màu giống bộ ảnh mẫu** mà bạn đã ưng (ảnh đã chỉnh của CES, ảnh của một nhiếp ảnh gia...).
+
+**Preset "Sân cỏ đêm"** (Presets → *Có sẵn · Thể thao / sự kiện*) là cùng phong cách ở dạng thanh kéo cố định: áp tức thì, mọi ảnh cùng một bộ số, sửa tiếp được. Hồ sơ dưới đây thì đo và giải riêng từng ảnh.
 
 **Hồ sơ có sẵn (★):** **bóng đá-sân cỏ-tối**: bóng đá sân cỏ buổi tối dưới đèn (cỏ xanh-vàng tươi, áo trắng sạch, màu áo rực, nền tối), đo từ 300 ảnh mẫu của CES. Hồ sơ có sẵn cũng nằm ở panel **Presets** (cột trái), nhóm **Có sẵn · Theo ảnh mẫu**: chọn các ảnh ở filmstrip rồi nhấp tên hồ sơ là khớp màu luôn. Hồ sơ bạn tự tạo cũng hiện ở nhóm này.
 

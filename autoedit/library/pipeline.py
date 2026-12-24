@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from autoedit import sysmem
-from autoedit.engine import (accel, ai_tone, automask, bodyshape, colormatch, colorprofile, colorsync, core, cropping, develop, devlocal, flicker, masking,
+from autoedit.engine import (accel, ai_tone, automask, bodyshape, colormatch, colorprofile, colorsync, core, cropai, cropping, develop, devlocal, flicker, masking,
                              photocache, retouch, skintone, smartdn, subject, watermark)
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
@@ -126,11 +126,12 @@ def render(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, nr_scal
 
 def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, nr_scale=1.0, px_scale=1.0,
                   seed=0, logo=True, cam=None, base_done=False, compose=None, stop=None, own=False, path=None, regions=None,
-                  memo=None):
+                  memo=None, size=None):
     """Như render() nhưng trả thêm ảnh trung gian: "geom" (sau lens/transform/spot, trước chỉnh màu) và
     "graded" (sau chỉnh màu + mask, trước crop) — tab Develop dùng để vẽ mask, chọn nguồn spot...
     stop: hàm kiểm tra giữa các bước; trả True thì bỏ dở và trả về None (preview có việc gấp hơn).
     path: file ảnh, để tìm kết quả AI của Masking và Nắn dáng (regions: đã chuẩn bị sẵn); thiếu cả hai thì hai phần đó không có tác dụng.
+    size: (rộng, cao) muốn có khi ảnh được AI phục hồi nét sau crop: phóng to cùng lúc với thêm nét, trước khi gắn logo.
     memo (develop.Latest): bước nào có thiết lập y như lần dựng trước của CÙNG ảnh rgb thì lấy lại kết quả (đang kéo thanh).
     own: rgb là [ảnh], được lấy ra dùng và ghi đè từng bước, không giữ ảnh trung gian (xuất file: đỡ RAM vài lần)."""
     edit = develop.effective(edit)
@@ -139,7 +140,7 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
     if not base_done:
         hold.append(base_auto(hold.pop(), auto, target, cfg, cam, edit, own))
     stop = stop or (lambda: False)
-    masks, once = develop.get(edit, "masks"), develop.once
+    (lift, masks), once = masking.first(develop.get(edit, "masks")), develop.once
     seen = None if memo is None else _steps(edit)
     regions = regions or path and automask.Regions(path, edit)
     rgb = once(memo, ("geom", seen and seen[0], seen and regions and regions.shape_stamp()), lambda: before_color(hold.pop(), edit, regions))
@@ -149,18 +150,26 @@ def render_stages(rgb, edit=None, auto=False, target=None, cfg=None, crop=None, 
     rgb = once(memo, ("colour", seen and seen[1]), lambda: develop.apply_global(rgb, edit, nr_scale, own=own, memo=memo))
     if stop():
         return None
+    if lift:                                   # ngược sáng: nâng người trước, để Auto trắng da đo trên mặt đã đủ sáng
+        rgb = once(memo, ("lift", seen and seen[1], seen and json.dumps(lift, sort_keys=True), seen and regions and regions.stamp(lift)),
+                   lambda: masking.apply(rgb, lift, nr_scale, own=own, regions=regions))
+        if stop():
+            return None
     toned = [skintone.MASK] if skintone.active(edit) else []
     if toned:
-        rgb = once(memo, ("skin", seen and seen[3], seen and regions and regions.stamp(toned)),
+        rgb = once(memo, ("skin", seen and seen[3], seen and regions and regions.stamp(toned + lift)),
                    lambda: skintone.run(rgb, edit, regions, own))
         if stop():
             return None
     if masks:
-        rgb = once(memo, ("masks", seen and seen[2], seen and regions and regions.stamp(toned + masks)),
+        rgb = once(memo, ("masks", seen and seen[2], seen and regions and regions.stamp(toned + lift + masks)),
                    lambda: masking.apply(rgb, masks, nr_scale, own=own, regions=regions))
     graded = None if own else rgb
     rgb = cropping.apply_crop(rgb, crop)
     rgb = develop.apply_output(rgb, edit, px_scale, seed, own=own)
+    crisp = path and cropai.key(edit, path, crop)
+    if crisp:
+        rgb = cropai.apply(rgb, crisp, size)
     if compose and os.path.isfile(compose):         # ghép khung / lớp thiết kế của module Edit
         from autoedit.design import compose as composelib
         rgb = composelib.apply_file(rgb, compose)
@@ -174,7 +183,7 @@ def _steps(edit):
     late = {*develop.OUTPUT_KEYS, *skintone.KEYS, "masks"}
     colour = {k: v for k, v in edit.items() if k not in late}
     geometry = {k: v for k, v in colour.items() if k not in develop.COLOUR_KEYS}
-    toned = [colour, [edit.get(k) for k in skintone.KEYS]]
+    toned = [colour, [edit.get(k) for k in skintone.KEYS], masking.first(edit.get("masks"))[0]]
     return tuple(json.dumps(x, sort_keys=True, default=str) for x in (geometry, colour, [toned, edit.get("masks")], toned))
 
 
@@ -242,7 +251,7 @@ def dup_sig_job(path):
     return cull.signature2(core.load_rgb(path, cull.SIZE))
 
 
-def export_scale(w, h, crop, cfg_or_long_edge):
+def export_scale(w, h, crop, cfg_or_long_edge, edit=None):
     """Hệ số thu nhỏ ảnh gốc khi xuất (<= 1), theo Image Sizing của tab Export (cfg["export"]).
     Nhận cả cfg (dict) lẫn số cạnh dài kiểu cũ."""
     if isinstance(cfg_or_long_edge, dict):
@@ -251,7 +260,7 @@ def export_scale(w, h, crop, cfg_or_long_edge):
         es = {"resize_on": True, "resize_mode": "long", "resize_w": cfg_or_long_edge, "no_enlarge": True}
     else:
         return 1.0
-    return min(1.0, exporter.output_scale(w, h, crop, es))
+    return min(1.0, exporter.output_scale(w, h, crop, es, cropai.enlarge(edit, crop)))
 
 
 def _export_image(job, side=None):
@@ -260,6 +269,7 @@ def _export_image(job, side=None):
     photocache.use(cfg)
     es = exporter.settings(job.get("export"), cfg.get("output"))
     crop = job.get("crop")
+    up, gpu = cropai.enlarge(job.get("edit"), crop), cfg["app"].get("ai_gpu", True)
     if side:
         with rawlib.header(job["src"]) as im:
             icc, exif, (w, h) = im.info.get("icc_profile"), None, im.size
@@ -267,28 +277,30 @@ def _export_image(job, side=None):
         rgb = core.load_rgb(job["src"], min(max(w, h), round(1.3 * side / min(crop[2:]))) if crop else side, develop=True)
     else:
         def fit(w, h):                                 # xuất nhỏ hơn gốc: thu nhỏ ngay lúc đọc, không dựng ảnh cỡ gốc
-            k = 1.0 if smartdn.active(develop.effective(job.get("edit"))) else min(1.0, exporter.output_scale(w, h, crop, es))
+            k = 1.0 if smartdn.active(develop.effective(job.get("edit"))) else min(1.0, exporter.output_scale(w, h, crop, es, up))
             return max(1, round(w * k)), max(1, round(h * k))
         rgb, exif, icc, (w, h) = core.load_image(job["src"], headroom=True, fit=fit)
     rgb = smartdn.apply(rgb, job["src"], develop.effective(job.get("edit")), compute=not side,
-                        gpu=cfg["app"].get("ai_gpu", True), own=not side)
-    f = exporter.output_scale(w, h, crop, es)
+                        gpu=gpu, own=not side)
+    if up > 1 and not side:
+        cropai.make(job["src"], job.get("edit"), crop, gpu)
+    f = exporter.output_scale(w, h, crop, es, up)
     k = min(1.0, f)
     x0, y0, x1, y1 = cropping.crop_box(crop, max(1, round(w * k)), max(1, round(h * k))) if crop else (0, 0, round(w * k), round(h * k))
     size = max(1, round((x1 - x0) * max(1.0, f))), max(1, round((y1 - y0) * max(1.0, f)))
     view = min(1.0, side / max(size)) if side else 1.0        # xem trước nhỏ hơn file thật bao nhiêu
-    pre = min(1.0, f) * view
+    pre = min(1.0, f * view)
+    final = max(1, round(size[0] * view)), max(1, round(size[1] * view))
     small = max(1, round(w * pre)), max(1, round(h * pre))
     if pre < 1 and rgb.shape[1::-1] != small:   # thu nhỏ trước để xử lý nhanh (ảnh cho web)
         rgb = cv2.resize(rgb, small, interpolation=cv2.INTER_AREA)
     auto = job.get("auto", job.get("color", True))
     hold = [rgb]
     del rgb
-    out = render_stages(hold, job.get("edit"), auto, job.get("target"), cfg, crop, nr_scale=pre, px_scale=view, seed=seed_of(job["src"]),
+    out = render_stages(hold, job.get("edit"), auto, job.get("target"), cfg, crop, nr_scale=pre, px_scale=pre / k, seed=seed_of(job["src"]), size=final if f > 1 else None,
                         logo=job.get("logo", True), cam=job.get("cam"), compose=job.get("compose"), own=True, path=job["src"])["out"]
-    if f > 1 and view == 1:     # phóng to (chỉ khi bỏ "Không phóng to")
-        oh, ow = out.shape[:2]
-        out = cv2.resize(out, (round(ow * f), round(oh * f)), interpolation=cv2.INTER_CUBIC)
+    if f > 1 and out.shape[1] < final[0]:     # phóng to thường (bỏ "Không phóng to", ảnh không dùng AI phục hồi nét)
+        out = cv2.resize(out, final, interpolation=cv2.INTER_CUBIC)
     if view == 1:
         out = exporter.output_sharpen(out, es, own=True)
     if job.get("watermark"):            # watermark từ Watermark Editor (gắn trên ảnh đã đúng cỡ xuất, như LrC)
@@ -324,8 +336,10 @@ def export_cost(job, w=6000, h=4000):
     """RAM (MB) một việc xuất cần lúc cao nhất, cho JobPool. w, h: cỡ ảnh gốc. Hệ số lấy từ đo thật (byte trên mỗi điểm ảnh)."""
     e = develop.effective(job.get("edit"))
     mp = w * h / 1e6
-    k = export_scale(w, h, job.get("crop"), {"export": job.get("export"), "output": job["config"].get("output")}) ** 2
+    k = export_scale(w, h, job.get("crop"), {"export": job.get("export"), "output": job["config"].get("output")}, e) ** 2
     per = 28 if develop.get(e, "nr_lum") > 0 else 20
+    if cropai.active(e, job.get("crop")):         # ảnh ra to hơn phần crop, thêm lớp nét
+        per = max(per, 24 + round(40 * job["crop"][2] * job["crop"][3] * cropai.enlarge(e, job["crop"]) ** 2))
     if smartdn.active(e):
         per, k = max(per, 32), 1.0
     if job.get("auto") and job.get("target") is not None:

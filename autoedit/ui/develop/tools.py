@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushB
                                QWidget)
 
 from autoedit.engine import develop as dv, devlocal as dl
+from autoedit.ui.develop.cropai_ui import CropSharpBox
 from autoedit.ui.develop.widgets import SliderRow, cap_label, muted_label
 
 ASPECTS = [("keep", "Theo khung hiện tại"), ("original", "Như ảnh gốc"), ("free", "Tự do"), ("1:1", "1 x 1"), ("4:5", "4 x 5 / 8 x 10"),
@@ -79,6 +80,8 @@ class ToolsMixin:
         h.addStretch(1)
         v.addLayout(h)
         v.addLayout(self._done_row(self._btn("Reset", self._crop_reset)))
+        self.crop_sharp = CropSharpBox(self)
+        v.addWidget(self.crop_sharp)
         v.addWidget(muted_label("Kéo góc / cạnh để cắt · kéo bên ngoài khung để xoay · nhấp đúp hoặc Enter để xong · "
                            "Esc để huỷ"))
         return w
@@ -207,6 +210,7 @@ class ToolsMixin:
         if tool == "crop" and self.item:
             p.angle = dv.get(self.item.edit, "rotate")
             self._crop_open()
+            self.crop_sharp.refresh()
         if prev == "guided":
             p.guides = []
         if tool == "mask":
@@ -322,6 +326,7 @@ class ToolsMixin:
             cx, cy = x + w / 2, y + h / 2
             p.crop = [min(max(cx - nw / 2, 0), 1 - nw), min(max(cy - nh / 2, 0), 1 - nh), nw, nh]
             p.update()
+            self.crop_sharp.refresh()
 
     def _crop_commit(self):
         c = self.preview.crop

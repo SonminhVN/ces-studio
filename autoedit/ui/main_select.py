@@ -59,6 +59,7 @@ class SelectMixin:
             self.model.changed(it.path)
         if self.catalog:
             self.catalog.dirty = True
+            self.sdn.fill(items)                   # khung crop đổi: phục hồi nét lại nếu ảnh đang bật
         self.update_info()
         if self.big_open():
             self.big.refresh_state()

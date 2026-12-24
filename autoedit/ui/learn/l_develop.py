@@ -127,6 +127,16 @@ def chapters(m):
                  ("Auto", "Tự tìm đường chân trời hoặc cạnh thẳng đứng rồi xoay cho thẳng.", lambda: by_text(dt.drawer_pages["crop"], "Auto"),
                   lambda: dt._auto_straighten()),
                  ("Constrain", "Giữ khung nằm trong ảnh, không lộ góc trống sau khi xoay.", lambda: dt.k_constrain2)]},
+            {"title": "Phục hồi nét sau crop", "target": lambda: dt.crop_sharp, "also": pv, "prepare": tool("crop", "tilt"),
+             "text": "Crop sâu thì ảnh còn ít điểm ảnh nên mờ. AI dựng lại phần còn lại ở cỡ gấp đôi với cạnh gọn, giữ nguyên màu.",
+             "learn": "Phục hồi nét sau crop", "items": [
+                 ("Ngưỡng crop", "Cắt bỏ từ bấy nhiêu phần trăm ảnh trở lên thì AI mới chạy. 50 là khung còn nửa tấm ảnh hoặc ít hơn.",
+                  lambda: dt.crop_sharp.rows["ca_from"], slide(tab, "ca_from", 90, 10)),
+                 ("Độ mạnh AI", "0 là tắt, 70 là tự nhiên, 100 là nét gắt. Kéo là thấy ngay ở ô so sánh.",
+                  lambda: dt.crop_sharp.rows["ca_amt"], slide(tab, "ca_amt", 100, 0)),
+                 ("Ô so sánh", "Cùng một mẩu ảnh phóng to gấp đôi: bên trái là phóng to thường, bên phải là AI.", lambda: dt.crop_sharp.peek),
+                 ("Áp cho cả thư mục", "Đặt hai con số này cho mọi ảnh. AI chỉ chạy ở ảnh crop quá ngưỡng, nên ảnh crop nhẹ không tốn thời gian.",
+                  lambda: dt.crop_sharp.b_all)]},
         ]},
         {"title": "Xoá đốm và mắt đỏ", "steps": [
             {"title": "Spot Removal (Q)", "target": lambda: dt.tool_btns["spot"], "also": pv, "prepare": tool("spot"),
@@ -201,7 +211,7 @@ def chapters(m):
                  ("FULL AUTO", "Nằm trên cùng cột: khử nháy đèn, AI Auto Tone, màu da, khử nhiễu trong một lần bấm. Bước nào ảnh không cần thì app bỏ qua.", lambda: dt.b_full),
                  ("Treatment", "Ảnh màu hoặc đen trắng (phím <b>V</b>).", lambda: dt.seg_treat),
                  ("Profile", "Kiểu màu nền trước khi chỉnh. <b>Amount</b> tăng giảm độ mạnh của profile.", lambda: dt.c_profile),
-                 ("AI Auto Tone", "AI đo sáng toàn khung, rồi tới khuôn mặt, và tự đặt các thanh sáng tối. Ảnh trong nhà được chừa vùng sáng (áp preset <b>Nhà thi đấu</b> là nhận ngay). Bấm trước để có điểm khởi đầu, sau đó sửa theo ý bạn. App ghi nhớ cách bạn sửa cho lần sau.",
+                 ("AI Auto Tone", "AI đo sáng theo da người rồi tự đặt các thanh sáng tối: nền tối cứ để tối, mặt vẫn rõ. Ảnh ngược sáng thì AI tách người ra nâng riêng bằng mask. Ảnh trong nhà được chừa vùng sáng (áp preset <b>Nhà thi đấu</b> là nhận ngay). Bấm trước để có điểm khởi đầu, sau đó sửa theo ý bạn. App ghi nhớ cách bạn sửa cho lần sau.",
                   lambda: dt.b_ai_tone, lambda: (shot(m, "dark"), dt.b_ai_tone.click()))]},
             {"title": "Cân bằng trắng", "target": lambda: dt.c_wb, "also": pv, "prepare": on("Basic", "warm"),
              "text": "Ảnh này chụp dưới đèn vàng nên áo trắng bị ám.", "items": [
@@ -252,7 +262,8 @@ def chapters(m):
              "prepare": on("Color Mixer", "face", lambda: dt.b_skin.isChecked() or dt.b_skin.click()),
              "text": "AI tìm da của từng người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng. "
                      "Quần áo, sân cỏ, nền và ánh sáng giữ nguyên.", "items": [
-                 ("Tự nhiên, Beauty", "<b>Tự nhiên</b> giữ độ đậm của da thật. <b>Beauty</b> sáng hơn và nhạt hơn, hợp ảnh cưới, chân dung.", lambda: dt.seg_skin),
+                 ("Trắng da", "Nút cạnh FULL AUTO ở trên cùng: bấm một phát là da trắng sáng, bấm nữa để tắt. Dùng kèm preset nào cũng được.", lambda: dt.b_bright),
+                 ("Tự nhiên, Beauty, Trắng sáng", "<b>Tự nhiên</b> giữ độ đậm của da thật, ảnh sân đêm thì da ấm hơn cho hợp nền đen. <b>Beauty</b> sáng hơn và nhạt hơn, hợp ảnh cưới, chân dung. <b>Trắng sáng</b> rõ nhất, là kiểu của nút Trắng da.", lambda: dt.seg_skin),
                  *sliders(tab, [("Mức", "Mạnh nhẹ của cả hiệu ứng. 0 là tắt.", "skin_amt", 100, 30), ("Sáng", "Da sáng lên hoặc trầm xuống.", "skin_light", 60, -60),
                                 ("Hồng", "Kéo phải thì hồng hơn, kéo trái thì vàng hơn.", "skin_pink", 60, -60), ("Đậm", "Màu da đậm hay nhạt.", "skin_sat", 60, -60)])]},
             {"title": "Hue: đổi sắc", "target": lambda: dt.rows["hue_red"], "also": pv,

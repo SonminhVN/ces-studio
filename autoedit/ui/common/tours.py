@@ -120,7 +120,7 @@ def develop(m):
          "learn": "Các panel chỉnh"},
         {"target": lambda: dt.b_ai_tone.parentWidget(), "prepare": lambda: _expand(basic()),
          "title": "AI Auto Tone",
-         "text": "1 click (<b>Ctrl+U</b>): AI đo sáng toàn khung, rồi tới khuôn mặt, và tự đặt các thanh sáng tối theo "
+         "text": "1 click (<b>Ctrl+U</b>): AI đo sáng theo da người, không để nền làm lệch, và tự đặt các thanh sáng tối theo "
                  "phong cách CES. <b>Kéo lại thanh theo ý bạn</b>: AI ghi nhớ và lần sau làm giống bạn hơn "
                  "(nút <b>⋯</b> để xem phong cách đã học).",
          "learn": "AI Auto Tone (Develop → Basic, Ctrl+U)"},

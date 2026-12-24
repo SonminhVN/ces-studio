@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-ABI = 7
+ABI = 8
 NAME = {"win32": "ces_core.dll", "darwin": "libces_core.dylib"}.get(sys.platform, "libces_core.so")
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "native", NAME)
 BLEND_IDS = {k: i for i, k in enumerate((
@@ -313,18 +313,18 @@ def brush(orig, buf, acc, color, op, kind):
 
 
 class Restore:
-    """Mô hình phục hồi ảnh của Smart Denoise (native/src/restore.rs). ok = False: CPU không đủ hoặc trọng số không khớp."""
+    """Mô hình phục hồi ảnh (native/src/restore.rs, dùng qua ai/upnet.py). ok = False: CPU không đủ hoặc trọng số không khớp."""
     def __init__(self, weights, layers):
         raw = np.ascontiguousarray(weights, np.float32)
         self.net = LIB.ces_restore_new(raw.ctypes.data, raw.size, layers) if LIB else None
         self.ok = bool(self.net)
 
     def __call__(self, img, pad, ctl=None, wide=True):
-        """img: float32 h x w x 3 (0..1), w chia hết cho 6 -> ảnh to gấp đôi của phần trong lề pad. Chạy ở luồng đang gọi.
+        """img: float32 h x w x 3 (0..1), w chia hết cho 12, h chẵn -> ảnh to gấp đôi của phần trong lề pad. Chạy ở luồng đang gọi.
         ctl: số nguyên ctypes dùng chung giữa các tiến trình: 0 chạy, 1 bỏ (kết quả None), 2 tạm dừng tới khi đổi lại 0."""
         img = np.ascontiguousarray(img, np.float32)
         h, w = img.shape[:2]
-        assert w % 6 == 0 and min(h, w) > 2 * pad
+        assert w % 12 == 0 and h % 2 == 0 and pad % 2 == 0 and min(h, w) > 2 * pad
         out = np.empty((2 * (h - 2 * pad), 2 * (w - 2 * pad), 3), np.float32)
         done = LIB.ces_restore(self.net, img.ctypes.data, w, h, pad, out.ctypes.data, wide, C.addressof(ctl) if ctl is not None else None)
         return out if done else None

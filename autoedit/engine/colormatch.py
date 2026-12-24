@@ -421,17 +421,34 @@ BALANCED_SAT = (0.28, 0.55)        # độ đậm trung bình dễ chịu của 
 # khoảng độ sáng L (Lab) tự nhiên của từng kênh: da sáng, cỏ và trời trầm hơn
 BALANCED_LUM = {"red": (38, 58), "orange": (56, 76), "yellow": (60, 84), "green": (38, 62), "aqua": (44, 72), "blue": (36, 64),
                 "purple": (34, 62), "magenta": (40, 66)}
+# Sân cỏ buổi tối dưới đèn: cỏ rực, trời và lùm cây xanh sẫm. Đo từ 215 ảnh đã chỉnh ưng ý (khoảng giữa của 60 % số ảnh):
+# kênh -> (hue, khoảng độ đậm, khoảng độ sáng L). hue None: kênh lẫn màu da hoặc hiếm gặp, dùng màu nhớ chung
+NIGHT_PITCH = {"red": (None, (.38, .58), (40, 55)), "orange": (None, (.36, .61), (45, 64)), "yellow": (78.0, (.60, .75), (59, 70)),
+               "green": (98.0, (.56, .68), (38, 62)), "aqua": (200.0, (.46, .57), (15, 34)), "blue": (224.0, (.50, .66), (18, 40))}
 
 
-def balanced_profile(st):
+def night_pitch(rgb, st):
+    """Ảnh giống sân cỏ buổi tối cỡ nào, 0..1: khung có mảng tối lớn và có cỏ. st: band_stats của chính ảnh đó."""
+    dark = float(np.percentile(cv2.cvtColor(np.clip(rgb[::3, ::3], 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)[..., 0], 25))
+    grass = sum(b["frac"] for c, b in zip(dv.COLORS8, st["bands"]) if c in ("yellow", "green"))
+    return float(np.clip((32 - dark) / 12, 0, 1) * np.clip((grass - .04) / .05, 0, 1))
+
+
+def balanced_profile(st, night=0.0):
     """Hồ sơ "màu cân đối" dựng từ chính ảnh (band_stats): hue kéo 35 % về màu nhớ (tối đa 6°), độ đậm kéo 50 % vào
-    vùng BALANCED_SAT, độ sáng kéo 50 % vào khoảng BALANCED_LUM. -> 8 x {h, s, L}"""
+    vùng BALANCED_SAT, độ sáng kéo 50 % vào khoảng BALANCED_LUM. night (0..1): nghiêng về khoảng màu của NIGHT_PITCH và kéo mạnh hơn.
+    -> 8 x {h, s, L}"""
     bands = []
     for c, b in zip(dv.COLORS8, st["bands"]):
-        d = _wrap(BALANCED_HUE[c] - b["h"])
-        # chỉ kéo khi kênh thật sự chứa màu đó (gần màu nhớ); kênh chỉ có màu tràn từ kênh bên cạnh thì để yên
-        h = b["h"] + (float(np.clip(d * 0.35, -6, 6)) if abs(d) <= 20 else 0.0)
-        s, L = (x + (float(np.clip(x, *rng)) - x) * 0.5 for x, rng in ((b["s"], BALANCED_SAT), (b["L"], BALANCED_LUM[c])))
+        hue, sat, lum = NIGHT_PITCH.get(c, (None, BALANCED_SAT, BALANCED_LUM[c]))
+        sat, lum = ([p + (q - p) * night for p, q in zip(*r)] for r in ((BALANCED_SAT, sat), (BALANCED_LUM[c], lum)))
+        known = night if hue is not None else 0.0
+        d = _wrap((BALANCED_HUE[c] if known < .5 else hue) - b["h"])
+        # chỉ kéo khi kênh thật sự chứa màu đó (gần màu nhớ); kênh chỉ có màu tràn từ kênh bên cạnh thì để yên.
+        # Cỏ dưới đèn LED hay ngả xanh ngọc (130 độ và hơn) nên sân đêm được kéo từ xa hơn
+        most = 6 + 6 * known
+        h = b["h"] + (float(np.clip(d * (0.35 + .25 * known), -most, most)) if abs(d) <= 20 + 25 * known else 0.0)
+        s, L = (x + (float(np.clip(x, *rng)) - x) * (0.5 + .25 * night) for x, rng in ((b["s"], sat), (b["L"], lum)))
         bands.append({"h": h % 360, "s": s, "L": L})
     return bands
 
@@ -450,13 +467,14 @@ def auto_balance(base, edit, parts=("hue", "sat", "lum")):
     if max(small.shape[:2]) > SOLVE_SIDE:
         small = core.resize_long(small, SOLVE_SIDE)
     out = {}
-    st = band_stats(_render(small, e))
-    for c, b, r in zip(dv.COLORS8, st["bands"], balanced_profile(st)):
+    now = _render(small, e)
+    st = band_stats(now)
+    for c, b, r in zip(dv.COLORS8, st["bands"], balanced_profile(st, night_pitch(now, st))):
         if b["frac"] < 2 * MIN_FRAC or b["s"] <= 0.05:
             continue
         dh = _wrap(r["h"] - b["h"])
         if "hue" in parts and abs(dh) > 0.5:
-            out[f"hue_{c}"] = int(round(np.clip(dh / 0.30, -20, 20)))       # 1 nấc Hue = 0,3°
+            out[f"hue_{c}"] = int(round(np.clip(dh / 0.30, -40, 40)))       # 1 nấc Hue = 0,3°
         if "sat" in parts and abs(r["s"] - b["s"]) > 0.01:
             out[f"sat_{c}"] = int(round(np.clip((r["s"] / b["s"] - 1) * 100, -30, 30)))
         if "lum" in parts and abs(r["L"] - b["L"]) > 0.5:

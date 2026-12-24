@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from autoedit import disk
+from autoedit import disk, paths
 from autoedit.engine import core, develop
 
 N_BINS = 12
@@ -256,6 +256,14 @@ def safe_name(name):
     return s or "preset"
 
 
+BUILTIN = paths.asset("auto_mau")       # đích màu đi kèm app (chỉ đọc); khoá là "@" + tên file
+
+
+def list_builtin():
+    """[(khoá, tên hiện ra)] các đích màu đi kèm app."""
+    return [("@" + n, load_preset(BUILTIN, n)["name"]) for n in list_presets(BUILTIN)]
+
+
 def list_presets(d):
     if not os.path.isdir(d):
         return []
@@ -263,6 +271,8 @@ def list_presets(d):
 
 
 def preset_path(d, name):
+    if name.startswith("@"):
+        d, name = BUILTIN, name[1:]
     return os.path.join(d, safe_name(name) + ".json")
 
 

@@ -203,6 +203,16 @@ def local_adjust(rgb, adj, amount=1.0, nr_scale=1.0, view=None):
     return out
 
 
+LIFT = "light"                 # mask["auto"]: mask nâng người ngược sáng do AI Auto Tone tạo
+
+
+def first(masks):
+    """Tách danh sách mask: (mask phải áp trước Auto trắng da, các mask còn lại). Mask nâng người đi trước để Auto trắng da đo trên mặt
+    đã đủ sáng, không thì da bị nâng hai lần."""
+    masks = active(masks)
+    return [m for m in masks if m.get("auto") == LIFT], [m for m in masks if m.get("auto") != LIFT]
+
+
 def active(masks):
     return [mk for mk in masks or () if mk.get("on", True) and mk.get("adj")]
 
