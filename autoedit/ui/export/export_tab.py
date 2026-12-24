@@ -202,6 +202,7 @@ class ExportTab(QWidget):
         self.k_skip.setChecked(ui.get("skip_rejected", True))
         lv.addWidget(self.k_skip)
         self.l_count = muted()
+        self.l_count.setWordWrap(True)
         lv.addWidget(self.l_count)
         lv.addSpacing(10)
         lv.addWidget(self._h("Preset xuất"))

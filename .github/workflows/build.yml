@@ -42,6 +42,9 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python tools/kiem_tra_nhanh.py
 
+      - name: Dò chữ bị cắt trên giao diện
+        run: python tools/kiem_tra_chu.py
+
       - name: Đóng gói app
         run: |
           pyinstaller --noconfirm --clean CES_Studio.spec
@@ -197,7 +200,7 @@ jobs:
           cache: pip
 
       - name: Cài thư viện
-        run: python -m pip install --disable-pip-version-check -r requirements.txt pyinstaller -c requirements-macos.txt
+        run: python -m pip install --disable-pip-version-check -r requirements.txt pyinstaller -c requirements-macos.txt --prefer-binary
 
       - name: Biên dịch phần Rust
         run: python tools/build_native.py --bat-buoc
@@ -206,6 +209,9 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python tools/kiem_tra_nhanh.py
+
+      - name: Dò chữ bị cắt trên giao diện
+        run: python tools/kiem_tra_chu.py
 
       - name: Đóng gói app và file .dmg
         run: python tools/dong_goi_mac_linux.py
@@ -276,6 +282,9 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python tools/kiem_tra_nhanh.py
+
+      - name: Dò chữ bị cắt trên giao diện
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" python tools/kiem_tra_chu.py
 
       - name: Đóng gói app, file .deb và .tar.xz
         run: python tools/dong_goi_mac_linux.py

@@ -514,6 +514,7 @@ GitHub Actions chạy script này trên Windows trước khi đóng gói; bướ
 - `requirements-macos.txt` giữ phiên bản thư viện còn chạy trên macOS 13 và máy Intel. Bản `.app` chỉ có chữ ký tự ký; muốn hết bước "Open Anyway" thì cần tài khoản Apple Developer để ký và gửi Apple kiểm.
 - Bản Linux dựng trên Ubuntu 22.04 để chạy được trên các bản mới hơn. Thư viện Qt cần mà không gói kèm thì khai ở `NEEDS`.
 - Tiến trình con luôn mở kiểu `spawn` như Windows (`host.prepare`).
+- `tools/kiem_tra_chu.py` mở app bằng font thật của từng hệ, báo chữ nào bị cắt, cửa sổ có rộng quá không. Chạy ở mỗi lần dựng.
 - Phần Rust: `restore.rs` chỉ có mã vector cho x86-64; trên chip Apple `ai/upnet.py` tự chuyển sang onnxruntime.
 
 ### Bộ cài / gỡ 1 click
