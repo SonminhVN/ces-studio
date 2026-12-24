@@ -332,6 +332,7 @@ Retouch khi xuất: `retouch.for_export(edit, es)` thay phần `rt_*` của từ
 ### CES Studio 2.0 (`web/`, `native/src/photo.rs`)
 - `native/src/photo.rs` là lõi chỉnh ảnh gọi thẳng từ Rust, cùng công thức với `apply_global`, `auto_tone`. `tools/doi_chieu_rust.py` so hai bản trên ảnh thật.
 - `web/`: giao diện Dioxus, dựng bằng `web/dung.sh` (WebAssembly). `web/mot_file.py` gói kết quả thành một file HTML bấm đúp là chạy, để gửi cho người khác dùng thử.
+- Trang https://sonminhvn.github.io/ces-studio/ lấy từ nhánh `gh-pages`: nhánh đó chỉ chứa nội dung `web/dist` (thêm `.nojekyll`). Dựng lại xong chép đè vào, đẩy lên là GitHub tự đăng.
 
 ### Nhận dạng cầu thủ (`ai/players.py`, `library/players.py`, `ui/culling/players_ui.py`)
 - `ai.players.look(ảnh, khung người)` tả từng người: `kit` (màu áo, màu quần, ba vùng qua lớp giữa của EfficientNet) và `face` (128 số của SFace, kèm độ rõ `clear`). `pipeline.player_job` cất kết quả cạnh ảnh (`photocache`, đuôi `.nguoi.npz`); đổi cách tả thì tăng `ai.players.VERSION`.
