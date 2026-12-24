@@ -13,7 +13,7 @@ fn shelf() -> Option<Storage> {
 }
 
 fn name(p: &Photo) -> String {
-    format!("{MARK}{}/{}", p.name, p.bytes)
+    format!("{MARK}{}", p.key())
 }
 
 /// Dãy số -> chữ, bỏ số 0 cho gọn.

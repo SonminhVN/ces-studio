@@ -189,6 +189,45 @@ impl Plane {
         self.sep(&k, &k)
     }
 
+    /// Làm mờ rất rộng: thu nhỏ rồi mới làm mờ, phóng lại. Sai khác không đáng kể so với blur mà nhẹ hơn hàng chục lần.
+    pub fn haze(&self, sigma: f64) -> Plane {
+        let k = (sigma / 1.8).floor() as usize;
+        if k < 2 {
+            return self.blur(sigma);
+        }
+        let (w, h) = (self.w.div_ceil(k).max(2).min(self.w), self.h.div_ceil(k).max(2).min(self.h));
+        let k = (self.w * self.h) as f64 / (w * h) as f64; // bình phương độ thu nhỏ
+        // thu nhỏ rồi phóng lại tự nó đã làm mờ một ít: trừ phần đó ra
+        self.area(w, h).blur(((sigma * sigma - (k - 1.0) / 12.0 - k / 6.0) / k).max(0.04).sqrt()).linear(self.w, self.h)
+    }
+
+    /// Trung bình ô (2 r + 1) x (2 r + 1), mép soi gương.
+    pub fn boxed(&self, r: usize) -> Plane {
+        let (w, h, n) = (self.w, self.h, (2 * r + 1) as f64);
+        let mut mid = vec![0f32; w * h];
+        for (s, d) in self.v.chunks_exact(w).zip(mid.chunks_exact_mut(w)) {
+            let at = |i: isize| s[mirror(i, w)] as f64;
+            let mut sum: f64 = (-(r as isize)..=r as isize).map(at).sum();
+            for (x, o) in d.iter_mut().enumerate() {
+                *o = (sum / n) as f32;
+                sum += at((x + r + 1) as isize) - at(x as isize - r as isize);
+            }
+        }
+        let line = |i: isize| &mid[mirror(i, h) * w..][..w];
+        let mut sum = vec![0f64; w];
+        for i in -(r as isize)..=r as isize {
+            sum.iter_mut().zip(line(i)).for_each(|(s, v)| *s += *v as f64);
+        }
+        let mut out = Vec::with_capacity(w * h);
+        for y in 0..h {
+            out.extend(sum.iter().map(|s| (s / n) as f32));
+            for (s, (a, b)) in sum.iter_mut().zip(line((y + r + 1) as isize).iter().zip(line(y as isize - r as isize))) {
+                *s += (*a - *b) as f64;
+            }
+        }
+        Plane { w, h, n: 1, v: out }
+    }
+
     /// Trung bình ô 3 x 3.
     pub fn box3(&self) -> Plane {
         let k = [1.0 / 3.0; 3];

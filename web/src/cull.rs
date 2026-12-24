@@ -349,6 +349,7 @@ fn Bar() -> Element {
                 }
             }
             div { class: "set",
+                button { class: "main", disabled: off || BUSY.read().is_some(), title: "Một nút làm hết: AI Auto Tone, Auto màu, trắng da nhẹ, riêng từng ảnh (Ctrl+Shift+U). Không tự xuất.", onclick: |_| acts::full(), "FULL AUTO" }
                 button { disabled: off, title: "AI nhận cảnh, đo sáng theo da rồi tự kéo các thanh, riêng từng ảnh (Ctrl+U)", onclick: |_| acts::tone(), "Auto Tone" }
                 button { disabled: off, title: "Tự cân các màu ở Color Mixer, riêng từng ảnh", onclick: |_| acts::colour(), "Auto màu" }
                 button { disabled: off, title: "Chép thiết lập của ảnh đang xem (Ctrl+Shift+C)", onclick: |_| acts::copy(), "Chép" }

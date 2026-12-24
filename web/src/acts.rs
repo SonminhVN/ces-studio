@@ -112,6 +112,39 @@ pub fn colour() {
     auto(2, "", "Auto màu");
 }
 
+/// FULL AUTO: AI Auto Tone, Auto màu và trắng da nhẹ (mức 30, kiểu Tự nhiên), riêng từng ảnh.
+pub fn full() {
+    auto(3, "tone skin", "FULL AUTO");
+}
+
+/// Tìm vùng da cho các ảnh có trắng da mà chưa có vùng da (vừa kéo thanh Trắng da, vừa dán thiết lập, hoặc mở lại ảnh cũ).
+pub fn find_skin() {
+    let ids: Vec<u32> = PHOTOS.peek().iter().filter(|p| p.lacks_skin()).map(|p| p.id).collect();
+    if ids.is_empty() || BUSY.peek().is_some() {
+        return;
+    }
+    spawn_forever(async move {
+        let note = match crew::ready("skin").await {
+            Ok(n) => {
+                crew::each(n, &ids, "AI đang tìm vùng da", || true, |id| async move {
+                    let Some(p) = photo(id) else { return };
+                    let got = crew::skin(&p).await;
+                    change(&[id], |p| (p.skin, p.no_skin) = (got.clone(), got.is_none()));
+                    load::refresh(vec![id]).await;
+                })
+                .await;
+                String::new()
+            }
+            Err(why) => {
+                change(&ids, |p| p.no_skin = true);
+                why
+            }
+        };
+        *BUSY.write() = None;
+        *NOTE.write() = note;
+    });
+}
+
 fn auto(how: u8, kit: &'static str, name: &'static str) {
     let ids = targets();
     if ids.is_empty() || BUSY.peek().is_some() {
@@ -122,8 +155,12 @@ fn auto(how: u8, kit: &'static str, name: &'static str) {
             Ok(n) => {
                 let done = crew::each(n, &ids, name, || true, |id| async move {
                     let Some(p) = photo(id) else { return };
-                    if let Some(e) = crew::tune(&p.file, p.turn, &p.edit, how).await {
-                        change(&[id], |p| p.step(name, e.clone()));
+                    let got = if how == 3 { crew::full(&p).await.map(|(e, s)| (e, Some(s))) } else { crew::tune(&p.file, p.turn, &p.edit, how).await.map(|e| (e, p.skin.clone())) };
+                    if let Some((e, skin)) = got {
+                        change(&[id], |p| {
+                            p.skin = skin.clone();
+                            p.step(name, e.clone());
+                        });
                         load::refresh(vec![id]).await;
                     }
                 })
@@ -218,7 +255,7 @@ pub fn export(side: u32) {
             *BUSY.write() = Some(("Đang xuất".into(), i, n));
             load::pause(10).await.ok();
             let Some(p) = photo(*id) else { continue };
-            let Ok(b) = load::develop(&p.file, side, p.turn, &p.edit, 0.92).await else { continue };
+            let Ok(b) = load::develop(&p.file, side, p.turn, &p.edit, p.skin.as_ref(), 0.92).await else { continue };
             let stem = p.name.rsplit_once('.').map_or(p.name.as_str(), |t| t.0);
             done += save_file(&format!("{stem}_CES.jpg"), &b).await.is_ok() as usize;
         }
@@ -256,6 +293,7 @@ fn key(e: &web_sys::KeyboardEvent) -> bool {
         (true, "c") if e.shift_key() => copy(),
         (true, "v") if e.shift_key() => paste(),
         (true, "r") if e.shift_key() => reset(),
+        (true, "u") if e.shift_key() => full(),
         (true, "u") => tone(),
         (true, _) => return false,
         (_, "ArrowRight") => walk(1),

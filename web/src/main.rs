@@ -37,6 +37,7 @@ fn App() -> Element {
             load::pause(600).await.ok();
             if *turn.peek() == me {
                 keep::save();
+                acts::find_skin();
             }
         });
     });

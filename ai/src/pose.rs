@@ -1,5 +1,5 @@
 //! Người đứng sát mép dưới có thấy đủ hai bàn chân không. Cùng cách làm với autoedit/ai/pose.py.
-use crate::{Net, Res};
+use crate::{warp, Net, Res};
 use ces_core::{cull::Box4, plane::Plane};
 
 const SIZE: usize = 256;
@@ -20,24 +20,7 @@ fn look(net: &Net, rgb: &Plane, (cx, cy): (f32, f32), half: f32, angle: f32) -> 
     let m = [cos * s, -sin * s, sin * s, cos * s];
     let mid = SIZE as f32 / 2.0;
     let t = [m[0], m[1], cx - (m[0] + m[1]) * mid, m[2], m[3], cy - (m[2] + m[3]) * mid];
-    let mut x = Vec::with_capacity(SIZE * SIZE * 3);
-    let at = |x: isize, y: isize, c: usize| {
-        if x < 0 || y < 0 || x >= rgb.w as isize || y >= rgb.h as isize { 0.0 } else { rgb.v[(y as usize * rgb.w + x as usize) * 3 + c] }
-    };
-    for v in 0..SIZE {
-        for u in 0..SIZE {
-            let (u, v) = (u as f32, v as f32);
-            // toạ độ làm tròn tới 1/32 điểm như OpenCV
-            let (px, py) = (((t[0] * u + t[1] * v + t[2]) * 32.0).round() / 32.0, ((t[3] * u + t[4] * v + t[5]) * 32.0).round() / 32.0);
-            let (fx, fy) = (px - px.floor(), py - py.floor());
-            let (ix, iy) = (px.floor() as isize, py.floor() as isize);
-            for c in 0..3 {
-                let a = at(ix, iy, c) * (1.0 - fx) + at(ix + 1, iy, c) * fx;
-                let b = at(ix, iy + 1, c) * (1.0 - fx) + at(ix + 1, iy + 1, c) * fx;
-                x.push((a * (1.0 - fy) + b * fy).clamp(0.0, 1.0));
-            }
-        }
-    }
+    let x = warp(rgb, t, SIZE, SIZE).v.iter().map(|v| v.clamp(0.0, 1.0)).collect();
     let mut out = net.run([1, SIZE, SIZE, 3], x, &["Identity", "Identity_1", "Identity_2"])?;
     let (body, sure) = (out.pop().unwrap(), out.pop().unwrap()[0]);
     let points = out[0].chunks_exact(5).map(|p| [t[0] * p[0] + t[1] * p[1] + t[2], t[3] * p[0] + t[4] * p[1] + t[5], 1.0 / (1.0 + (-p[3]).exp())]).collect();

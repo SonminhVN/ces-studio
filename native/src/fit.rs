@@ -1,7 +1,7 @@
 //! Vòng dò của Auto Tone: tìm Exposure, Contrast, Highlights, Shadows, Whites, Blacks (rồi Vibrance) để số đo của ảnh nhỏ gần các đích
 //! nhất. Mỗi lần thử là dựng lại cả ảnh nhỏ và đo, khoảng trăm lần một ảnh, nên cả vòng nằm trọn ở đây. Bản numpy cho cùng kết quả:
 //! _search trong autoedit/engine/develop.py.
-use crate::dev::{ces_dev, ces_dev_lum, clip, colour, contrast, lab_to_lin, levels, lin_to_lab, load, load1, Params, N};
+use crate::dev::{ces_dev, ces_dev_lum, clip, colour, contrast, lab_to_lin, levels, lin_to_lab, load, load1, Params, N, Fast};
 use crate::tone::levels_of;
 use crate::{cores, pool};
 use rayon::prelude::*;
@@ -143,7 +143,7 @@ unsafe fn render(p: &Params, lab: &[f32], soft: Option<&[f32]>, lum: &mut [f32])
         let mut one = [0u32; N];
         for k in 0..N {
             // 0,985 và 0,6 của sRGB
-            one[k] = ((c[0][k].max(c[1][k]).max(c[2][k]) > 0.966_36) & (c[0][k].min(c[1][k]).min(c[2][k]) < 0.318_55)) as u32;
+            one[k] = ((c[0][k].hi(c[1][k]).hi(c[2][k]) > 0.966_36) & (c[0][k].lo(c[1][k]).lo(c[2][k]) < 0.318_55)) as u32;
         }
         lin_to_lab(&mut c);
         let mut deep = [0f32; N];

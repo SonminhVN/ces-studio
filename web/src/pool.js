@@ -1,10 +1,11 @@
 // Đội thợ chạy AI ở luồng phụ (web/ai). Đồ nghề (mô hình) của việc nào thì tới lúc làm việc đó mới tải, tải một lần, chia cho cả đội.
 import { own } from "./own.js";
 
-const SIZE = { "ai/ces_worker_bg.wasm": 2.7e6, "ai/yolox_nano.onnx": 3.7e6, "ai/face_detection_yunet.onnx": 0.3e6, "ai/pose_mediapipe.onnx": 5.6e6, "ai/scene_lite0.onnx": 6.7e6, "ai/tone.bin": 2.9e6 };
+const SIZE = { "ai/ces_worker_bg.wasm": 2.7e6, "ai/yolox_nano.onnx": 3.7e6, "ai/face_detection_yunet.onnx": 0.3e6, "ai/pose_mediapipe.onnx": 5.6e6, "ai/scene_lite0.onnx": 6.7e6, "ai/tone.bin": 2.9e6, "ai/skin_multiclass.onnx": 8.3e6, "ai/face_landmarks.onnx": 2.4e6 };
 const KITS = {
   look: ["ai/yolox_nano.onnx", "ai/face_detection_yunet.onnx", "ai/pose_mediapipe.onnx"],
   tone: ["ai/face_detection_yunet.onnx", "ai/scene_lite0.onnx", "ai/tone.bin"],
+  skin: ["ai/yolox_nano.onnx", "ai/face_detection_yunet.onnx", "ai/skin_multiclass.onnx", "ai/face_landmarks.onnx"],
 };
 const files = new Map(), kits = {}, answers = new Map(), free = [], queue = [];
 let team = null, next = 1;
@@ -64,11 +65,13 @@ async function start(tell) {
   }));
 }
 
-/// Gọi đủ thợ, phát đồ nghề cho việc `kit` ("look", "tone", hay "" nếu không cần). -> số thợ.
-export async function hire(kit, tell) {
+/// Gọi đủ thợ, phát đồ nghề cho các việc trong `want` ("look", "tone", "skin", cách nhau bằng dấu cách; "" nếu không cần). -> số thợ.
+export async function hire(want, tell) {
   team ??= start(tell);
   const all = await team.catch(e => { team = null; throw e; });
-  if (kit) {
+  const names = want.split(" ").filter(Boolean);
+  await bytes([...new Set(names.flatMap(k => kits[k] ? [] : KITS[k]))], tell);          // tải gộp để thanh tiến trình chạy một lượt
+  for (const kit of names) {
     kits[kit] ??= bytes(KITS[kit], tell).then(parts => Promise.all(all.map(w => ask(w, { do: "kit", name: kit, parts }))));
     await kits[kit].catch(e => { delete kits[kit]; throw e; });
   }
@@ -90,3 +93,24 @@ async function job(msg) {
 export const look = (blob, turn) => job({ do: "look", blob, turn });
 /// Thiết lập tự động cho một ảnh. edit và kết quả: Edit::pack.
 export const tune = (blob, turn, edit, how) => job({ do: "tune", blob, turn, edit, how });
+/// Vùng da của một ảnh -> PNG. key: tên để nhớ kết quả giữa các lần mở trang (trình duyệt không cho nhớ thì tìm lại).
+export async function skin(key, blob, turn) {
+  return await stash(key) ?? stash(key, await job({ do: "skin", blob, turn }));
+}
+/// FULL AUTO -> { edit, skin }.
+export async function full(key, blob, turn, edit) {
+  const old = await stash(key);
+  if (old) return { edit: await tune(blob, turn, edit, 3), skin: old };
+  const r = await job({ do: "full", blob, turn, edit });
+  await stash(key, r.skin);
+  return r;
+}
+
+async function stash(key, blob) {
+  try {
+    const box = await caches.open("ces-da-1"), at = "https://ces.invalid/" + encodeURIComponent(key);
+    if (!blob) return (await box.match(at))?.blob();
+    await box.put(at, new Response(blob));
+  } catch { /* mở từ file, cửa sổ riêng tư, hết chỗ */ }
+  return blob;
+}

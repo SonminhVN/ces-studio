@@ -133,7 +133,7 @@ impl Tuner {
         let turned = std::mem::take(&mut base.auto_mix);
         undo(&mut base, turned);
         let (w, h) = (rgb.w as f32, rgb.h as f32);
-        let faces: Vec<Box4> = face::find(&self.face, rgb, 0.6)?.into_iter().take(6).map(|[x, y, a, b]| [x / w, y / h, a / w, b / h]).collect();
+        let faces: Vec<Box4> = face::find(&self.face, rgb, 0.6)?.into_iter().take(6).map(|f| [f.at[0] / w, f.at[1] / h, f.at[2] / w, f.at[3] / h]).collect();
         let raw = small(rgb, 320);
         let flat = without(&base, &TONE);
         let t = self.goal(&raw, &flat, &faces)?;

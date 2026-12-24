@@ -1,0 +1,305 @@
+//! Vùng da của mọi người trong ảnh (MediaPipe Selfie Multiclass, nhìn từng người một). Cùng cách làm với autoedit/ai/skin.py và _people trong
+//! autoedit/engine/automask.py.
+use crate::{face, lips, people, warp, Net, Res};
+use ces_core::cull::Box4;
+use ces_core::plane::{percentile, Plane};
+use ces_core::white::Area;
+
+pub const SIDE: usize = 1600;
+const SIZE: usize = 256;
+const BACK: usize = 0; // lớp trong kết quả mô hình
+const BODY: usize = 2;
+const FACE: usize = 3;
+const MOST: usize = 24;
+const SHARE: f32 = 0.62;
+const HIP: f32 = 0.55;
+
+/// Bộ mô hình để tìm da và môi.
+pub struct Finder {
+    people: Net,
+    face: Net,
+    skin: Net,
+    points: Net,
+}
+
+/// Một ô vuông để mô hình nhìn: tâm, nửa cạnh, khung những người nằm trong đó (x0, y0, x1, y1), đơn vị điểm ảnh.
+struct Look {
+    x: f32,
+    y: f32,
+    r: f32,
+    who: Vec<[f32; 4]>,
+}
+
+fn step(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn median(mut v: Vec<f32>) -> f32 {
+    percentile(&mut v, 50.0)
+}
+
+fn luma(p: &[f32]) -> f32 {
+    0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
+}
+
+/// Người đứng sát nhau dùng chung ô.
+fn plan(people: &[(Box4, f32)], w: f32, h: f32) -> Vec<Look> {
+    let mut all: Vec<Box4> = people.iter().map(|p| p.0).collect();
+    all.sort_by(|a, b| (b[2] * b[3]).total_cmp(&(a[2] * a[3])));
+    let mut out: Vec<Look> = vec![];
+    for b in all.into_iter().take(MOST) {
+        let (x, y, bw, bh) = (b[0] * w, b[1] * h, b[2] * w, b[3] * h);
+        let (half, who) = ((0.6 * bw.max(bh)).max(8.0), [x, y, x + bw, y + bh]);
+        let home = out.iter_mut().find(|l| half > SHARE * l.r && who[0] >= l.x - l.r && who[1] >= l.y - l.r && who[2] <= l.x + l.r && who[3] <= l.y + l.r);
+        match home {
+            Some(l) => l.who.push(who),
+            None => out.push(Look { x: x + bw / 2.0, y: y + bh / 2.0, r: half, who: vec![who] }),
+        }
+    }
+    out
+}
+
+/// Ô của ảnh, thu về SIZE x SIZE.
+fn tile(rgb: &Plane, l: &Look) -> Plane {
+    let s = 2.0 * l.r / SIZE as f32;
+    let (x0, y0) = ((l.x - l.r).max(0.0) as usize, (l.y - l.r).max(0.0) as usize);
+    let (x1, y1) = (((l.x + l.r) as usize + 2).min(rgb.w), ((l.y + l.r) as usize + 2).min(rgb.h));
+    let mut part = rgb.cut(x0.min(x1 - 1), y0.min(y1 - 1), x1, y1);
+    let k = (s as usize).max(1);
+    if k > 1 {
+        part = part.area((part.w / k).max(1), (part.h / k).max(1));
+    }
+    let k = k as f32;
+    let mut t = warp(&part, [s / k, 0.0, (l.x - l.r - x0 as f32) / k, 0.0, s / k, (l.y - l.r - y0 as f32) / k], SIZE, SIZE);
+    t.v.iter_mut().for_each(|v| *v = v.clamp(0.0, 1.0));
+    t
+}
+
+/// Xác suất từng lớp của mỗi điểm: SIZE x SIZE x 6.
+fn classes(net: &Net, t: &Plane) -> Res<Vec<f32>> {
+    let mut out = net.run([1, SIZE, SIZE, 3], t.v.clone(), &["Identity"])?.remove(0);
+    for p in out.chunks_exact_mut(6) {
+        let top = p.iter().copied().fold(f32::MIN, f32::max);
+        p.iter_mut().for_each(|v| *v = (*v - top).exp());
+        let s: f32 = p.iter().sum();
+        p.iter_mut().for_each(|v| *v /= s);
+    }
+    Ok(out)
+}
+
+/// Mỗi mảng liền nhau của mask: số thứ tự từng điểm (từ 1), khung (x0, y0, x1, y1) của từng mảng.
+fn blobs(mask: &[bool], w: usize) -> (Vec<u32>, Vec<[usize; 4]>) {
+    let h = mask.len() / w;
+    let (mut id, mut box_, mut todo) = (vec![0u32; mask.len()], vec![], vec![]);
+    for i in 0..mask.len() {
+        if !mask[i] || id[i] != 0 {
+            continue;
+        }
+        let n = box_.len() as u32 + 1;
+        let mut b = [w, h, 0, 0];
+        id[i] = n;
+        todo.push(i);
+        while let Some(i) = todo.pop() {
+            let (x, y) = (i % w, i / w);
+            b = [b[0].min(x), b[1].min(y), b[2].max(x + 1), b[3].max(y + 1)];
+            for ny in y.saturating_sub(1)..(y + 2).min(h) {
+                for nx in x.saturating_sub(1)..(x + 2).min(w) {
+                    let j = ny * w + nx;
+                    if mask[j] && id[j] == 0 {
+                        id[j] = n;
+                        todo.push(j);
+                    }
+                }
+            }
+        }
+        box_.push(b);
+    }
+    (id, box_)
+}
+
+/// Co rồi nở một điểm: bỏ các chấm lẻ.
+fn open(mask: &[bool], w: usize) -> Vec<bool> {
+    let h = mask.len() / w;
+    let near = |m: &[bool], all: bool| -> Vec<bool> {
+        (0..m.len())
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let mut it = (y.saturating_sub(1)..(y + 2).min(h)).flat_map(|ny| (x.saturating_sub(1)..(x + 2).min(w)).map(move |nx| ny * w + nx));
+                if all { it.all(|j| m[j]) } else { it.any(|j| m[j]) }
+            })
+            .collect()
+    };
+    near(&near(mask, true), false)
+}
+
+/// Độ chắc là da sau khi tìm lại chân: mô hình hay tưởng chân rám nắng là quần màu da. (xem _legs trong skin.py)
+fn legs(t: &Plane, prob: &[f32], l: &Look) -> Vec<f32> {
+    let skin: Vec<f32> = prob.chunks_exact(6).map(|p| p[BODY] + p[FACE]).collect();
+    let col: Vec<[f32; 3]> = t.v.chunks_exact(3).map(|p| { let y = luma(p); [y, (p[2] - y) / 1.8556, (p[0] - y) / 1.5748] }).collect();
+    let mut out = skin.clone();
+    for who in &l.who {
+        let [a, b, c, d] = [(0, l.x), (1, l.y), (2, l.x), (3, l.y)].map(|(i, q)| ((who[i] - q + l.r) / (2.0 * l.r) * SIZE as f32).clamp(0.0, SIZE as f32) as usize);
+        let h = d.saturating_sub(b);
+        if h < 24 || c < a + 4 {
+            continue;
+        }
+        let seen: Vec<usize> = (b..d).flat_map(|y| (a..c).map(move |x| y * SIZE + x)).filter(|i| skin[*i] > 0.6 && col[*i][0] > 0.04).collect();
+        if seen.len() < 20 {
+            continue;
+        }
+        let [my, mb, mr] = [0, 1, 2].map(|k| median(seen.iter().map(|i| col[*i][k]).collect()));
+        let (y0, y1, x0, x1) = (b + h / 2, (d + 2).min(SIZE), a.saturating_sub(2), (c + 2).min(SIZE));
+        let (w, rows) = (x1 - x0, y1 - y0);
+        let at = |i: usize| (y0 + i / w) * SIZE + x0 + i % w;
+        let base = mr.atan2(mb).to_degrees();
+        let ref_rich = mb.hypot(mr) / (my + 0.05) + 1e-4;
+        let (mut turn, mut rich, mut light, mut like) = (vec![], vec![], vec![], vec![]);
+        for i in 0..w * rows {
+            let j = at(i);
+            let [y, cb, cr] = col[j];
+            let tn = (cr.atan2(cb).to_degrees() - base + 180.0).rem_euclid(360.0) - 180.0; // dương: vàng hơn da ở mặt, tay
+            let deep = cb.hypot(cr) / (y + 0.05);
+            let (ri, li) = (deep / ref_rich, y / (my + 1e-3));
+            like.push(step(-32.0, -22.0, tn) * (1.0 - step(34.0, 44.0, tn)) * step(0.35, 0.55, ri) * (1.0 - step(2.2, 3.0, ri)) * (1.0 - step(0.5, 0.62, deep))
+                * step(0.18, 0.35, li) * (1.0 - step(0.3, 0.6, prob[j * 6 + BACK])));
+            turn.push(tn);
+            rich.push(ri);
+            light.push(li);
+        }
+        let whole = open(&(0..w * rows).map(|i| like[i] > 0.5 || skin[at(i)] > 0.5).collect::<Vec<_>>(), w);
+        let (id, boxes) = blobs(&whole, w);
+        let (mut good, mut maybe): (Vec<(u32, f32)>, Vec<(u32, f32)>) = (vec![], vec![]);
+        for (k, [bx0, by0, bx1, by1]) in boxes.into_iter().enumerate() {
+            let k = k as u32 + 1;
+            let here: Vec<usize> = (by0..by1).flat_map(|y| (bx0..bx1).map(move |x| y * w + x)).filter(|i| id[*i] == k).collect();
+            let g: Vec<usize> = here.iter().copied().filter(|i| like[*i] > 0.5 && skin[at(*i)] < 0.5).collect();
+            // dòng mà từ đó trở lên mới có 4 % số điểm: gấu quần, hay chỗ chân bắt đầu
+            let mut count = vec![0usize; by1 - by0];
+            here.iter().for_each(|i| count[i / w - by0] += 1);
+            let (mut sum, mut top) = (0, 0);
+            for (y, n) in count.iter().enumerate() {
+                sum += n;
+                top = y;
+                if sum as f64 >= 0.04 * here.len() as f64 {
+                    break;
+                }
+            }
+            if (g.len() as f32) < (0.0015 * (h * h) as f32).max(12.0) || (by0 + top + h / 2) as f32 / h as f32 <= HIP {
+                continue;
+            }
+            let of = |v: &[f32]| median(g.iter().map(|i| v[*i]).collect());
+            let doubt = step(0.04, 0.10, g.iter().map(|i| skin[at(*i)]).sum::<f32>() / g.len() as f32);
+            let (lean, bright, ri) = (of(&turn), of(&light), of(&rich));
+            let fits = ri > 0.8 && ri < 1.35 && bright > 0.75 && bright < 1.45;
+            let most = 8.0 + 32.0 * doubt * (1.0 - step(0.95, 1.15, bright));
+            if -8.0 - 14.0 * doubt < lean && lean < most && bright < 1.5 && (doubt > 0.3 || fits) {
+                good.push((k, lean));
+            } else if doubt > 0.3 && bright < 1.15 {
+                maybe.push((k, lean));
+            }
+        }
+        let other: Vec<_> = maybe.into_iter().filter(|m| good.iter().any(|g| (m.1 - g.1).abs() < 8.0)).collect(); // chân kia cùng màu với chân vừa nhận
+        good.extend(other);
+        if good.is_empty() {
+            continue;
+        }
+        let found = Plane::new(w, rows, 1, (0..w * rows).map(|i| good.iter().find(|g| g.0 == id[i]).map_or(0.0, |g| like[i] * (1.0 - step(16.0, 24.0, (turn[i] - g.1).abs())))).collect()).blur(0.8);
+        for i in 0..w * rows {
+            out[at(i)] = out[at(i)].max(found.v[i]);
+        }
+    }
+    out
+}
+
+impl Finder {
+    /// Nội dung các file yolox_nano.onnx, face_detection_yunet.onnx, skin_multiclass.onnx, face_landmarks.onnx.
+    pub fn new(people: Vec<u8>, face_net: Vec<u8>, skin: Vec<u8>, points: Vec<u8>) -> Res<Finder> {
+        Ok(Finder { people: Net::load(people)?, face: Net::load(face::any_size(face_net))?, skin: Net::load(skin)?, points: Net::load(points)? })
+    }
+
+    /// Nhìn một ô rồi ghép vào whole.
+    fn paste(&self, rgb: &Plane, l: &Look, whole: &mut [f32]) -> Res<()> {
+        let t = tile(rgb, l);
+        let mid = percentile(&mut (40..216).flat_map(|y| (64..192).map(move |x| y * SIZE + x)).map(|i| luma(&t.v[i * 3..])).collect::<Vec<_>>(), 70.0);
+        let gamma = (0.55f32.ln() / mid.clamp(0.02, 0.95).ln()).clamp(0.45, 1.0); // người trong tối: làm sáng cho mô hình dễ nhìn
+        let prob = classes(&self.skin, &Plane { v: t.v.iter().map(|v| v.powf(gamma)).collect(), ..t })?;
+        let m = Plane::new(SIZE, SIZE, 1, legs(&t, &prob, l));
+        let (x0, y0) = ((l.x - l.r).max(0.0) as usize, (l.y - l.r).max(0.0) as usize);
+        let (x1, y1) = (((l.x + l.r) as usize + 2).min(rgb.w), ((l.y + l.r) as usize + 2).min(rgb.h));
+        let k = SIZE as f32 / (2.0 * l.r);
+        let back = warp(&m, [k, 0.0, (x0 as f32 - (l.x - l.r)) * k, 0.0, k, (y0 as f32 - (l.y - l.r)) * k], x1 - x0, y1 - y0);
+        for (y, line) in back.v.chunks_exact(back.w).enumerate() {
+            for (o, v) in whole[(y0 + y) * rgb.w + x0..].iter_mut().zip(line) {
+                *o = o.max(*v);
+            }
+        }
+        Ok(())
+    }
+
+    /// Vùng da và môi của ảnh. rgb: cạnh dài SIDE, chưa chỉnh.
+    pub fn find(&self, rgb: &Plane) -> Res<Area> {
+        let (w, h) = (rgb.w as f32, rgb.h as f32);
+        let faces = face::on_large(&self.face, rgb, 0.6)?;
+        let (mouth, lips) = lips::find(&self.points, rgb, &faces[..faces.len().min(40)])?;
+        let mut m = vec![0f32; rgb.w * rgb.h];
+        let mut jobs = plan(&people::detect(&self.people, rgb)?, w, h);
+        if jobs.is_empty() && faces.is_empty() {
+            jobs.push(Look { x: w / 2.0, y: h / 2.0, r: w.max(h) / 2.0, who: vec![] }); // chân dung cận mặt có khi không lọt khung người nào
+        }
+        for l in &jobs {
+            self.paste(rgb, l, &mut m)?;
+        }
+        // mặt nào chưa được nhận là da thì nhìn riêng: ảnh tập thể hay sót người đứng khuất
+        let missed: Vec<Look> = faces
+            .iter()
+            .take(40)
+            .filter_map(|f| {
+                let [x, y, fw, fh] = f.at;
+                let (x0, x1, y0, y1) = ((x + fw * 0.25) as usize, ((x + fw * 0.75) as usize + 1).min(rgb.w), (y + fh * 0.3) as usize, ((y + fh * 0.8) as usize + 1).min(rgb.h));
+                let n = x1.saturating_sub(x0) * y1.saturating_sub(y0);
+                let s: f32 = (y0..y1).flat_map(|y| m[y * rgb.w + x0..y * rgb.w + x1.max(x0)].iter()).sum();
+                (n > 0 && s / (n as f32) < 0.5).then(|| Look { x: x + fw / 2.0, y: y + fh * 0.9, r: (2.4 * fh).max(8.0), who: vec![] })
+            })
+            .take(MOST)
+            .collect();
+        for l in &missed {
+            self.paste(rgb, l, &mut m)?;
+        }
+        let skin = edge(rgb, &m).iter().zip(&mouth).map(|(m, k)| byte(m * (1.0 - k))).collect();
+        Ok(Area { w: rgb.w, h: rgb.h, skin, lips: lips.into_iter().map(byte).collect() })
+    }
+}
+
+fn byte(v: f32) -> u8 {
+    (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
+
+/// Kéo mép vùng da về đúng mép trong ảnh (lọc dẫn hướng theo kênh Cr: da tách khỏi vải và cỏ rõ nhất). Chỉ tính quanh chỗ có da.
+fn edge(rgb: &Plane, m: &[f32]) -> Vec<f32> {
+    let r = ((rgb.long() as f64 / 400.0).round_ties_even() as usize).max(2);
+    let mut b = [rgb.w, rgb.h, 0, 0];
+    for (i, _) in m.iter().enumerate().filter(|v| *v.1 > 0.0) {
+        let (x, y) = (i % rgb.w, i / rgb.w);
+        b = [b[0].min(x), b[1].min(y), b[2].max(x + 1), b[3].max(y + 1)];
+    }
+    if b[2] == 0 {
+        return m.to_vec();
+    }
+    let [x0, y0, x1, y1] = [b[0].saturating_sub(4 * r), b[1].saturating_sub(4 * r), (b[2] + 4 * r).min(rgb.w), (b[3] + 4 * r).min(rgb.h)];
+    let c = rgb.cut(x0, y0, x1, y1);
+    let (w, h) = (c.w, c.h);
+    let plane = |v: Vec<f32>| Plane::new(w, h, 1, v);
+    let i = plane(c.v.chunks_exact(3).map(|p| (p[0] - (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2])) * 0.713 + 0.5).collect());
+    let p = Plane::new(rgb.w, rgb.h, 1, m.to_vec()).cut(x0, y0, x1, y1);
+    let mul = |a: &Plane, b: &Plane| plane(a.v.iter().zip(&b.v).map(|(a, b)| a * b).collect()).boxed(r);
+    let (mi, mp, ip, ii) = (i.boxed(r), p.boxed(r), mul(&i, &p), mul(&i, &i));
+    let a: Vec<f32> = (0..w * h).map(|k| (ip.v[k] - mi.v[k] * mp.v[k]) / (ii.v[k] - mi.v[k] * mi.v[k] + 2e-5)).collect();
+    let b: Vec<f32> = (0..w * h).map(|k| mp.v[k] - a[k] * mi.v[k]).collect();
+    let (a, b) = (plane(a).boxed(r), plane(b).boxed(r));
+    let mut out = m.to_vec();
+    for k in 0..w * h {
+        out[(y0 + k / w) * rgb.w + x0 + k % w] = ((a.v[k] * i.v[k] + b.v[k]) * 1.25 - 0.12).clamp(0.0, 1.0);
+    }
+    out
+}
