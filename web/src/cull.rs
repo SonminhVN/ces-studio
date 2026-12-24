@@ -349,7 +349,8 @@ fn Bar() -> Element {
                 }
             }
             div { class: "set",
-                button { disabled: off, title: "Tự cân sáng từng ảnh (Ctrl+U)", onclick: |_| acts::tone(), "Auto Tone" }
+                button { disabled: off, title: "AI nhận cảnh, đo sáng theo da rồi tự kéo các thanh, riêng từng ảnh (Ctrl+U)", onclick: |_| acts::tone(), "Auto Tone" }
+                button { disabled: off, title: "Tự cân các màu ở Color Mixer, riêng từng ảnh", onclick: |_| acts::colour(), "Auto màu" }
                 button { disabled: off, title: "Chép thiết lập của ảnh đang xem (Ctrl+Shift+C)", onclick: |_| acts::copy(), "Chép" }
                 button { disabled: off || CLIP.read().is_none(), title: "Dán cho các ảnh đang chọn (Ctrl+Shift+V)", onclick: |_| acts::paste(), "Dán" }
                 button { disabled: off, title: "Bỏ mọi chỉnh sửa (Ctrl+Shift+R)", onclick: |_| acts::reset(), "Bỏ chỉnh" }

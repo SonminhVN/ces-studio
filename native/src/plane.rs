@@ -78,6 +78,25 @@ impl Plane {
         self.area(even(self.w as f64 * s), even(self.h as f64 * s))
     }
 
+    /// Đổi cỡ như INTER_AREA của OpenCV khi có chiều phải phóng to: mỗi điểm đích trộn hai điểm nguồn theo phần diện tích phủ lên nhau.
+    pub fn stretch(&self, w: usize, h: usize) -> Plane {
+        if w <= self.w && h <= self.h {
+            return self.area(w, h);
+        }
+        let axis = |src: usize, dst: usize| -> Vec<(usize, usize, f32)> {
+            let (k, back) = (src as f64 / dst as f64, dst as f64 / src as f64);
+            (0..dst)
+                .map(|d| {
+                    let i = (d as f64 * k).floor();
+                    let f = (d as f64 + 1.0) - (i + 1.0) * back;
+                    let i = i as usize;
+                    if i + 1 >= src { (src - 1, src - 1, 0.0) } else { (i, i + 1, if f <= 0.0 { 0.0 } else { (f - f.floor()) as f32 }) }
+                })
+                .collect()
+        };
+        self.mix(axis(self.w, w), axis(self.h, h))
+    }
+
     /// Đổi cỡ bằng nội suy hai chiều (INTER_LINEAR).
     pub fn linear(&self, w: usize, h: usize) -> Plane {
         let axis = |src: usize, dst: usize| -> Vec<(usize, usize, f32)> {
@@ -96,7 +115,12 @@ impl Plane {
                 })
                 .collect()
         };
-        let (ax, ay, n) = (axis(self.w, w), axis(self.h, h), self.n);
+        self.mix(axis(self.w, w), axis(self.h, h))
+    }
+
+    /// Mỗi điểm đích là hai điểm nguồn (số thứ tự, số thứ tự, phần của điểm sau) theo mỗi chiều.
+    fn mix(&self, ax: Vec<(usize, usize, f32)>, ay: Vec<(usize, usize, f32)>) -> Plane {
+        let (w, h, n) = (ax.len(), ay.len(), self.n);
         let mut out = Vec::with_capacity(w * h * n);
         for &(y0, y1, fy) in &ay {
             for &(x0, x1, fx) in &ax {

@@ -15,8 +15,13 @@ pub fn any_size(mut data: Vec<u8>) -> Vec<u8> {
     data
 }
 
-/// -> tối đa 8 khung (x, y, rộng, cao) theo điểm ảnh của rgb, to trước.
+/// -> tối đa 8 khung (x, y, rộng, cao) theo điểm ảnh của rgb, làm tròn, to trước.
 pub fn detect(net: &Net, rgb: &Plane, sure: f32) -> Res<Vec<[f32; 4]>> {
+    Ok(find(net, rgb, sure)?.into_iter().take(8).map(|f| f.map(f32::round_ties_even)).collect())
+}
+
+/// Mọi khung mặt, to trước.
+pub fn find(net: &Net, rgb: &Plane, sure: f32) -> Res<Vec<[f32; 4]>> {
     let up = |n: usize| n.div_ceil(32) * 32;
     let (w, h) = (up(rgb.w), up(rgb.h));
     let mut x = vec![0f32; 3 * w * h];
@@ -51,6 +56,5 @@ pub fn detect(net: &Net, rgb: &Plane, sure: f32) -> Res<Vec<[f32; 4]>> {
         })
         .collect();
     faces.sort_by(|a, b| (b[2] * b[3]).total_cmp(&(a[2] * a[3])));
-    faces.truncate(8);
-    Ok(faces.into_iter().map(|f| f.map(f32::round_ties_even)).collect())
+    Ok(faces)
 }

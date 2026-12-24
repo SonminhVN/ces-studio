@@ -4,14 +4,19 @@
 //!   face.rs     dò mặt (YuNet)
 //!   pose.rs     người có thấy đủ bàn chân không (MediaPipe Pose)
 //!   salient.rs  vùng nổi bật của ảnh không có người
+//!   taste.rs    gu chỉnh sáng: đoán độ sáng đích theo cảnh
+//!   tune.rs     AI Auto Tone, Auto màu
 //!
 //! Mô hình là chính các file .onnx trong autoedit/models, chạy bằng rten (Rust thuần) nên dùng được cả trên máy tính lẫn trong trình duyệt.
 mod face;
 mod people;
 mod pose;
 mod salient;
+mod taste;
+mod tune;
 
 pub use ces_core::cull::Report;
+pub use tune::{colour, Tuner, SIDE as TUNE};
 use ces_core::{cull, plane::{Bytes, Plane}};
 use rten::{op_registry, ModelOptions, Model, ValueOrView};
 use rten_tensor::{prelude::*, NdTensor};
@@ -27,7 +32,7 @@ struct Net(Model);
 impl Net {
     fn load(data: Vec<u8>) -> Res<Net> {
         // chỉ mang theo các phép tính mà mô hình của app dùng: gói tải về của bản web nhẹ đi hơn nửa
-        let ops = op_registry!(Add, Cast, Clip, Concat, Conv, ConvTranspose, MaxPool, Mul, Pad, ReduceSum, Relu, Reshape, Resize, Sigmoid, Slice, Softmax, Transpose);
+        let ops = op_registry!(Add, Cast, Clip, Concat, Conv, ConvTranspose, GlobalAveragePool, MaxPool, Mul, Pad, ReduceSum, Relu, Reshape, Resize, Sigmoid, Slice, Softmax, Transpose);
         ModelOptions::with_ops(ops).load(data).map(Net).map_err(|e| e.to_string())
     }
 

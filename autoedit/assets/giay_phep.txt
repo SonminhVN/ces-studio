@@ -90,4 +90,5 @@ Bản web (thư mục web/, https://sonminhvn.github.io/ces-studio/) dùng thêm
   rten: MIT hoặc Apache-2.0, Copyright (c) Robert Knight. https://github.com/robertknight/rten
   Dioxus: MIT hoặc Apache-2.0. https://github.com/DioxusLabs/dioxus
   kamadak-exif: BSD-2-Clause, Copyright (c) KAMADA Ken'ichi. https://github.com/kamadak/exif-rs
-  Mô hình đi kèm trang: YOLOX-Nano (Apache-2.0), YuNet (BSD-3-Clause), MediaPipe Pose (Apache-2.0); chi tiết trong autoedit/models/README.txt.
+  Mô hình đi kèm trang: YOLOX-Nano (Apache-2.0), YuNet (BSD-3-Clause), MediaPipe Pose, EfficientNet-Lite0 của MediaPipe (Apache-2.0),
+  Image-Adaptive 3D LUT (Apache-2.0); chi tiết trong autoedit/models/README.txt và ai/models/README.md.

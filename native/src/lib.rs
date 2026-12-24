@@ -10,6 +10,7 @@ mod dev;
 mod fit;
 mod head;
 mod mask;
+pub mod mixer;
 mod net;
 mod noise;
 pub mod photo;

@@ -299,7 +299,7 @@ pub fn Develop() -> Element {
                 {row!("Clarity", clarity)}
                 {row!("Vibrance", vibrance)}
                 {row!("Saturation", saturation)}
-                h2 { "Color Mixer" }
+                h2 { class: "with", "Color Mixer" button { title: "Tự cân các màu của ảnh này", onclick: |_| acts::colour(), "Auto" } }
                 div { class: "tabs3",
                     for (i, n) in ["Hue", "Saturation", "Luminance"].into_iter().enumerate() {
                         button { key: "{n}", class: if part() == i { "on" }, onclick: move |_| part.set(i), "{n}" }
