@@ -5,6 +5,7 @@ và chỉ với ảnh đủ lớn (chép dữ liệu sang GPU tốn thời gian)
 và chỉ bật nếu GPU thực sự nhanh hơn. Máy không có OpenCL: mọi thứ chạy CPU như cũ."""
 from __future__ import annotations
 
+import sys
 import time
 
 import cv2
@@ -15,6 +16,8 @@ _on = False
 
 
 def available():
+    if sys.platform == "darwin":            # Apple đã ngừng OpenCL, chưa có máy thật để thử: chạy CPU cho chắc
+        return False
     try:
         return bool(cv2.ocl.haveOpenCL())
     except cv2.error:

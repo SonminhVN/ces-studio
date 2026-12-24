@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from autoedit import host
 from autoedit.ui import tabs
 
 
@@ -67,7 +68,7 @@ class HelpMixin:
         self.start_tour()
 
     def show_keys(self):
-        QMessageBox.information(self, "Phím tắt", (
+        QMessageBox.information(self, "Phím tắt", host.keys(
             "G  Culling   ·   D  Develop   ·   P  bật/tắt ô preview   ·   Space  xem ảnh lớn\n"
             "T  Tag   ·   X  loại   ·   0–5  sao   ·   6–9, `  nhãn màu\n"
             "C  crop   ·   E  xem bản chỉnh   ·   ← →  ảnh trước/sau\n"

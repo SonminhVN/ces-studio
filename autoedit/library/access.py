@@ -15,9 +15,12 @@ import hashlib
 import json
 import os
 import platform
+import re
+import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 
 from autoedit import APP_VERSION, LITE, disk, paths
 from autoedit.library import download
@@ -70,9 +73,21 @@ def _usb_id(folder):
     return f"usb-{serial.value:08x}"
 
 
+def _mac_id():
+    """Số hiệu phần cứng của máy Mac. None nếu không đọc được."""
+    try:
+        out = subprocess.run(["/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r'"IOPlatformUUID"\s*=\s*"([^"]+)"', out)
+    return m and m[1]
+
+
 def _raw_id():
     if sys.platform == "win32":
         return LITE and _usb_id(paths.APP_ROOT) or _windows_id()
+    if sys.platform == "darwin":
+        return _mac_id() or f"mac-{uuid.getnode():012x}"
     for p in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
         if os.path.isfile(p):
             with open(p, encoding="utf-8") as f:

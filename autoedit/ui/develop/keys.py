@@ -11,6 +11,7 @@ from PySide6.QtCore import QEvent, QRect, QUrl, Qt
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+from autoedit import host
 from autoedit.ui import tabs
 
 # thanh Basic theo đúng thứ tự LrC (phím , . để chọn, + - để chỉnh)
@@ -115,7 +116,7 @@ class _ShortcutDialog(QDialog):
             bl.addWidget(h)
             for k, text in rows:
                 rl = QHBoxLayout()
-                kl = QLabel(k)
+                kl = QLabel(host.keys(k))
                 kl.setFixedWidth(230)
                 kl.setStyleSheet("color:#ffffff;font-family:Consolas,monospace")
                 rl.addWidget(kl)

@@ -32,6 +32,7 @@ class Login(QDialog):
         top.setSpacing(16)
         logo = QLabel()
         logo.setPixmap(QPixmap(paths.asset("app_icon.png")).scaled(64, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        logo.setMinimumSize(64, 64)
         top.addWidget(logo)
         top.addWidget(QLabel(f"<div style='font-size:19px;font-weight:600'>{APP_NAME}</div><div style='color:#a8a8a8'>{APP_SUB}</div>"), 1)
         v.addLayout(top)

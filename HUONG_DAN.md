@@ -1,6 +1,6 @@
-# CES Studio 1.9.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.9.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
-> **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*.
+> **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
 Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng có bốn module như Lightroom: **Culling** (thay cho Library, giao diện kiểu contact sheet của Photo Mechanic), **Develop** (chỉnh màu chuyên sâu kiểu Develop của LrC), **Retouch** (làm sạch da, Dodge & Burn, tạo khối chân dung) và **Export** (xuất ảnh). Bấm tên module, phím **G** / **D**, hoặc **Ctrl+Alt+1 … 4** để chuyển. Mới dùng lần đầu: bấm **🎓 Learn** ở đầu cột trái tab Culling.
 
@@ -275,7 +275,7 @@ Caption lưu **vào file JPG gốc** theo chuẩn IPTC và XMP, nên Photo Mecha
    - cài thư viện vào môi trường riêng của app (lần đầu 3–10 phút, cần mạng), rồi tự kiểm tra nhanh;
    - tạo shortcut **"CES Studio"** ngoài Desktop và trong Start Menu;
    - đăng ký app trong **Settings → Apps**.
-3. Xong, bộ cài hỏi có mở app ngay không. Mỗi lần chạy app sẽ hiện màn hình khởi động có logo CES.
+3. Xong, bộ cài hỏi có mở app ngay không. Mỗi lần mở app sẽ hiện màn hình khởi động khoảng 5 giây với ảnh hoạt động của CES, nhấp chuột vào đó để vào app ngay khi nạp xong.
 4. Đặt logo xuất ảnh vào `logo\logo.png` trong thư mục cài (PNG nền trong suốt; nhiều logo thì ghép sẵn thành 1 file).
 
 **Cập nhật bản mới**: giải nén bản mới rồi nhấp đúp `Cai_Dat.bat` lần nữa. Bộ cài tự đóng app nếu đang mở (có hỏi trước). Cài đặt và FTP (`config.json`), preset, logo được **giữ nguyên**.
@@ -322,6 +322,34 @@ Ghi chú:
 - **Đổi logo màn hình khởi động**: đặt file `splash_logo.png` (PNG nền trong suốt) cạnh `CES Studio.exe` (hoặc cạnh `run_gui.py`). Logo đóng kèm: `autoedit/assets/club_logo.png`. Biểu tượng app: `autoedit/assets/app.ico` (đổi xong thì đóng gói lại).
 - File `.exe` tự đóng gói chưa có chữ ký số nên lần đầu Windows SmartScreen có thể hỏi: bấm **More info → Run anyway**. Một số phần mềm diệt virus báo nhầm với app đóng gói bằng PyInstaller; nếu bị chặn, thêm thư mục app vào danh sách loại trừ.
 - `config.json`, `logo\`, `presets\` nằm cạnh file exe, sửa trực tiếp được.
+
+## Cài đặt trên macOS và Linux
+
+Có từ bản 1.9.1, đủ bốn tab như bản đầy đủ trên Windows. Tải ở mục Releases trên GitHub.
+
+**macOS 13 trở lên**
+
+1. Tải đúng file cho máy: chip Apple (M1, M2, M3...) dùng file `..._macOS_AppleSilicon.dmg`, máy Intel dùng `..._macOS_Intel.dmg`. Không rõ máy nào thì xem ở menu Apple → **About This Mac**.
+2. Mở file, kéo **CES Studio** thả vào **Applications**.
+3. App chưa có chữ ký của Apple nên lần đầu máy sẽ chặn:
+   - macOS 15 trở lên: mở app, bấm **Done**, vào **System Settings → Privacy & Security**, kéo xuống cuối, bấm **Open Anyway**.
+   - macOS 13, 14: trong Applications, giữ **Control** và nhấp vào CES Studio, chọn **Open**, rồi **Open** lần nữa.
+4. Máy hỏi quyền vào thư mục ảnh, thẻ nhớ thì bấm **Allow**.
+
+Phím tắt: chỗ nào sách ghi **Ctrl** thì bấm **⌘**, **Alt** thì bấm **⌥**. Phím F1 – F12 có thể phải giữ thêm **fn**.
+
+**Linux 64 bit** (Ubuntu 22.04, Debian 12, Mint 21, Fedora 36 trở lên)
+
+- Ubuntu, Debian, Mint: tải file `.deb`, nhấp đúp để cài, mở CES Studio trong menu ứng dụng. Gỡ như mọi app khác.
+- Bản Linux khác: tải file `.tar.xz`, giải nén, nhấp đúp file `CES Studio`. Chạy `them_vao_menu.sh` để có biểu tượng trong menu.
+
+**Khác bản Windows**
+
+- Cài đặt, preset, logo nằm ở `~/Library/Application Support/CES Studio` (Mac) hoặc `~/.local/share/CES Studio` (Linux). Cài bản mới không đụng tới thư mục này.
+- Xử lý ảnh bằng CPU, chưa dùng card đồ hoạ cho AI. Riêng Linux vẫn dùng được OpenCL cho các phép lọc.
+- Máy ảnh gửi ảnh thẳng vào app: cổng FTP mặc định là **2121**, không phải 21. Nhập đúng số app đang hiện vào máy ảnh.
+- Mã thành viên dùng chung với bản Windows, mỗi máy tính tính là một máy.
+- Chưa có bản Lite.
 
 ## Chế độ Learn
 
@@ -416,7 +444,7 @@ Sửa crop một ảnh đã xuất thì ảnh đó **tự được xuất lại*
 | **S** · **Ctrl+K** · **Ctrl+Shift+K** | mở / gộp stack · gom ảnh đang chọn thành stack · unstack |
 | **Ctrl+H** | Photo Merge: HDR (Panorama ở menu Image) |
 | **Ctrl+U** | upload FTP các ảnh đang chọn (đã xuất) |
-| **F11** | ẩn / hiện thanh Windows (toàn màn hình) |
+| **F11** | ẩn / hiện thanh của hệ điều hành (toàn màn hình) |
 | **Ctrl+A** | chọn tất cả (Shift / Ctrl + nhấp chuột để chọn nhiều) |
 
 Các thao tác tag, sao, nhãn, loại áp dụng cho mọi ảnh đang chọn. Thanh lọc phía trên lưới cho phép xem theo: Đã Tag / Chưa Tag / Ảnh đạt / Bị loại / Đã xuất / Chưa xuất / Lỗi, theo số sao, theo nhãn màu, tìm theo tên. Sắp xếp được theo giờ chụp (ảnh từ nhiều máy xếp chung theo thời gian), tên file, thứ tự nhận, hoặc điểm chất lượng.
@@ -876,7 +904,7 @@ Mở bằng **Ctrl+,**, nút **Cài đặt** ở cột trái hoặc menu Edit. R
 | **Giao diện** | Cỡ chữ và nút (80–150 %); các dòng thanh kéo Thoáng / Gọn; màu nền quanh ảnh, nền toàn màn hình; màu và mức che của Lights Out; dấu, sao, thông tin trên dải phim; ảnh nhỏ đổi theo thông số đã chỉnh; cách phóng to khi nhấp; thẻ mô tả khi rê chuột |
 | **Hiệu năng** | GPU tự động / bật / tắt, tên card đang thấy, GPU cho Smart Denoise, GPU cho dò mặt (kèm kết quả đo), **Thông tin hệ thống** (chép được, dùng khi báo lỗi); **giới hạn RAM cho app**, số tiến trình chạy cùng lúc; **thư mục cache và dung lượng tối đa**, nút xoá cache; số ảnh nhỏ giữ trong bộ nhớ; số R G B dưới con trỏ; xem thử khi rê chuột |
 | **Màn hình** | Mở app và cửa sổ xem ảnh lớn ở màn hình nào, có toàn màn hình không |
-| **Mạng** | Proxy (theo Windows, không dùng, tự nhập); FTP chờ bao lâu, thử lại mấy lần; mở cài đặt máy chủ gửi và nhận |
+| **Mạng** | Proxy (theo hệ điều hành, không dùng, tự nhập); FTP chờ bao lâu, thử lại mấy lần; mở cài đặt máy chủ gửi và nhận |
 
 - Định dạng, chất lượng JPG và cỡ ảnh xuất đặt ở tab **Export**.
 - **Giới hạn RAM**: nên để *Tự động*. Máy yếu hoặc phải mở thêm app khác thì chọn một mức, ví dụ máy 8 GB chọn 4 GB. Mức này tính cả giao diện lẫn các tiến trình chạy nền. Mức càng thấp thì xuất càng ít ảnh cùng lúc, chậm hơn nhưng không treo máy. App giữ mức này bằng cách tự tính trước, nên lúc cao điểm có thể vượt chút ít.

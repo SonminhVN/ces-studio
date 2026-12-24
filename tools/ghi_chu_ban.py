@@ -10,12 +10,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from autoedit import APP_VERSION  # noqa: E402
 
-HEAD = """Hai cách dùng, chọn một:
+HEAD = """Chọn file theo máy của bạn:
 
-- **`CES_Studio_Setup_{v}.exe`**: bản đầy đủ, nhấp đúp để cài. Cài đè lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
-- **`CES_Studio_Lite_{v}_Portable.zip`**: bản Lite chạy thẳng từ USB, giải nén là dùng. Có Culling, Develop, Export.
+| Máy | File |
+|---|---|
+| Windows 10, 11 | **`CES_Studio_Setup_{v}.exe`**: nhấp đúp để cài |
+| Windows, chạy từ USB | **`CES_Studio_Lite_{v}_Portable.zip`**: giải nén là dùng, có Culling, Develop, Export |
+| Mac chip Apple (M1 trở lên) | **`CES_Studio_{v}_macOS_AppleSilicon.dmg`** |
+| Mac chip Intel | **`CES_Studio_{v}_macOS_Intel.dmg`** |
+| Ubuntu, Debian, Mint | **`CES_Studio_{v}_Linux_amd64.deb`** |
+| Linux khác | **`CES_Studio_{v}_Linux_x86_64.tar.xz`** |
 
-File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**.
+Cài đè lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
+
+App chưa có chữ ký số nên lần đầu máy sẽ hỏi. Windows: bấm **More info → Run anyway**. macOS 15 trở lên: mở app, bấm **Done**, vào **System Settings → Privacy & Security**, bấm **Open Anyway**. macOS 13, 14: giữ **Control**, nhấp vào app, chọn **Open**.
 """
 
 

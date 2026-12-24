@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTabWidget, QVBoxLayout,
                                QWidget)
 
-from autoedit import sysmem
+from autoedit import host, sysmem
 from autoedit.engine import accel
 from autoedit.engine import colorprofile as cp
 from autoedit.library import naming
@@ -300,7 +300,7 @@ class PrefsDialog(QDialog):
     # ------------------------------------------------------------ Mở app ngoài
     def _external(self, p):
         s = Section("Mở ảnh bằng app khác (Ctrl+Alt+E)", p)
-        self.path_row(s, "Ứng dụng", "prefs.ext_app", "Ứng dụng (*.exe *.lnk);;Mọi file (*)" if os.name == "nt" else "Mọi file (*)")
+        self.path_row(s, "Ứng dụng", "prefs.ext_app", host.APPS)
         fmt = s.row("Định dạng gửi đi", self.combo([("jpg", "JPEG chất lượng 100"), ("tif", "TIFF"), ("png", "PNG"), ("raw", "File gốc, không kèm chỉnh sửa")],
                                                    "prefs.ext_format"))
         bits = s.row("Độ sâu màu", self.combo([(8, "8 bit"), (16, "16 bit")], "prefs.ext_bits"))
@@ -470,8 +470,8 @@ class PrefsDialog(QDialog):
         items = [(x.name(), f"{i + 1}. {x.name()}  {x.geometry().width()} × {x.geometry().height()}" + (" (chính)" if x is QGuiApplication.primaryScreen()
                                                                                                      else "")) for i, x in enumerate(ss)]
         s = Section("Cửa sổ", p)
-        s.row("Mở app ở màn hình", self.combo([("", "Windows tự chọn")] + items, "prefs.screen_main"))
-        s.row("", self.check("Mở app ở chế độ toàn màn hình, ẩn cả thanh Windows (F11)", "app.fullscreen", False))
+        s.row("Mở app ở màn hình", self.combo([("", f"{host.NAME} tự chọn")] + items, "prefs.screen_main"))
+        s.row("", self.check(f"Mở app ở chế độ toàn màn hình, ẩn cả {host.BAR} (F11)", "app.fullscreen", False))
         s.row("Cửa sổ xem ảnh lớn", self.combo([("", "Cùng màn hình với app")] + items, "prefs.screen_big"), tip="Cửa sổ mở bằng phím Space ở Culling")
         s.row("", self.check("Cửa sổ xem ảnh lớn mở đầy màn hình", "app.big_maximized", True))
         s.wide(note(f"Đang nối {len(ss)} màn hình." + ("" if len(ss) > 1 else " Nối thêm màn hình thứ hai thì có thể xem ảnh lớn ở đó, còn lưới ảnh ở màn hình này.")))
@@ -479,7 +479,7 @@ class PrefsDialog(QDialog):
     # ------------------------------------------------------------ Mạng
     def _net(self, p):
         s = Section("Proxy", p)
-        c = s.row("Kết nối mạng", self.combo([("system", "Theo cài đặt của Windows"), ("none", "Không dùng proxy"), ("manual", "Tự nhập")], "prefs.proxy"))
+        c = s.row("Kết nối mạng", self.combo([("system", f"Theo cài đặt của {host.NAME}"), ("none", "Không dùng proxy"), ("manual", "Tự nhập")], "prefs.proxy"))
         e = s.row("Địa chỉ proxy", self.bind(QLineEdit(), "prefs.proxy_host"))
         e.setPlaceholderText("vd 192.168.1.10:8080")
         c.currentIndexChanged.connect(lambda *_: e.setEnabled(c.currentData() == "manual"))

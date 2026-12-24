@@ -17,6 +17,8 @@ from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QPen, QP
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                                QTextBrowser, QVBoxLayout, QWidget)
 
+from autoedit import host
+
 BUBBLE_W = 340
 CSS = """
 QFrame#tourBubble { background:#2b2f36; border:1px solid #4b84d8; border-radius:10px; }
@@ -137,7 +139,7 @@ class Tour(QWidget):
             QApplication.processEvents()
             self.setFocus()                      # bước chuẩn bị có thể đổi tab và kéo focus đi: Esc, mũi tên phải còn chạy
         self.l_title.setText(st["title"])
-        self.l_text.setText(st["text"])
+        self.l_text.setText(host.keys(st["text"]))
         self.b_learn.setVisible(bool(st.get("learn")) and self.on_learn is not None)
         self.l_step.setText(f"{i + 1} / {len(self.steps)}")
         self.b_back.setVisible(i > 0)
@@ -294,7 +296,7 @@ class HelpWindow(QDialog):
         self.view.setOpenExternalLinks(True)
         self.view.setStyleSheet("QTextBrowser{background:#1f1f1f;color:#dcdcdc;border:none;padding:10px}")
         try:
-            self.view.setMarkdown("\n\n".join(_read(p) for p in md_paths))
+            self.view.setMarkdown(host.keys("\n\n".join(_read(p) for p in md_paths)))
         except OSError as e:
             self.view.setPlainText(f"Không tìm thấy file hướng dẫn: {e.filename}")
         v.addWidget(self.view, 1)
@@ -330,7 +332,7 @@ def help_window(main):
     if hw is None:
         from autoedit import paths
         from autoedit.ui import tabs
-        books = [os.path.join(paths.APP_ROOT, "HUONG_DAN.md")]
+        books = [paths.BOOK]
         if tabs.has("edit"):                    # phần của tab Edit nằm cạnh mã nguồn của nó
             books.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), "edit", "HUONG_DAN_EDIT.md"))
         hw = main._help_win = HelpWindow(main, books)

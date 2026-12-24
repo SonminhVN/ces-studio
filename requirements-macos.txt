@@ -1,0 +1,5 @@
+# Bản cuối của mỗi thư viện còn chạy trên macOS 13 và máy Mac Intel. Dùng kèm: pip install -r requirements.txt -c requirements-macos.txt
+PySide6<6.12
+shiboken6<6.12
+onnxruntime<1.24
+opencv-python-headless<4.13

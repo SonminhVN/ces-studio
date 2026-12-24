@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 import os
 
+from autoedit import host
 from autoedit.engine import develop as dv
 from autoedit.engine import flicker
 from autoedit.library import exporter
@@ -172,7 +173,7 @@ class DevMenus:
                 ("Panel bên trái", [(name, lambda n=name: t.toggle_panel(n, left=True), f"Ctrl+Shift+{k}", {"check": lambda n=name: self.panel_open(n, True)})
                                     for k, name in LEFT_KEYS.items()]),
                 ("Ẩn / hiện hai cột bên", t.toggle_side_panels, "Tab"), ("Ẩn / hiện mọi panel", t.toggle_all_panels, "Shift+Tab"), None,
-                ("Chỉ xem ảnh, toàn màn hình", t.toggle_fullscreen, "F"), ("Toàn màn hình (ẩn thanh Windows)", m.toggle_window_fs, "F11"),
+                ("Chỉ xem ảnh, toàn màn hình", t.toggle_fullscreen, "F"), (f"Toàn màn hình (ẩn {host.BAR})", m.toggle_window_fs, "F11"),
                 ("Cửa sổ xem ảnh riêng (màn hình thứ hai)", m.toggle_big_preview, "", {"check": m.big_open})]),
             ("&Help", [
                 ("Phím tắt của Develop", t.show_shortcuts, "Ctrl+/"), ("Learn: học từng công cụ trên ảnh demo...", m.start_learn),

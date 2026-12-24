@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import multiprocessing
 import os
+import sys
 import threading
 import time
 from concurrent.futures.process import BrokenProcessPool
@@ -42,10 +43,27 @@ def _linux():
     return total, free
 
 
+def _mac():
+    import ctypes
+    n = ctypes.c_uint32
+    q = ctypes.c_uint64
+
+    class Pages(ctypes.Structure):                            # vm_statistics64, đơn vị là trang nhớ
+        _fields_ = [(k, n) for k in ("free", "active", "inactive", "wire")] + [(f"q{i}", q) for i in range(9)] + [
+            ("purgeable", n), ("speculative", n)] + [(f"r{i}", q) for i in range(4)] + [(f"n{i}", n) for i in range(4)] + [("last", q)]
+    lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    lib.mach_host_self.restype = n
+    v, size = Pages(), n(ctypes.sizeof(Pages) // 4)
+    if lib.host_statistics64(lib.mach_host_self(), 4, ctypes.byref(v), ctypes.byref(size)):        # 4 = HOST_VM_INFO64
+        raise OSError("host_statistics64")
+    page = os.sysconf("SC_PAGE_SIZE")
+    return os.sysconf("SC_PHYS_PAGES") * page >> 20, (v.free + v.inactive + v.purgeable) * page >> 20
+
+
 def read():
     """-> (tổng RAM, RAM còn trống). Không đọc được: coi như máy 8 GB còn một nửa."""
     try:
-        return _windows() if os.name == "nt" else _linux()
+        return _windows() if os.name == "nt" else _mac() if sys.platform == "darwin" else _linux()
     except (OSError, ValueError, KeyError, AttributeError):
         return 8192, 4096
 
@@ -64,6 +82,11 @@ def free():
 
 def _private(pid):
     """RAM riêng của một tiến trình (không tính phần dùng chung), MB."""
+    if sys.platform == "darwin":
+        import ctypes
+        buf = (ctypes.c_uint64 * 32)()                        # rusage_info_v0: uuid (2 ô), sáu số đếm, đang nằm trong RAM, phần của riêng nó
+        bad = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(pid, 0, buf)
+        return 0 if bad else buf[9] >> 20
     if os.name != "nt":
         with open(f"/proc/{pid}/statm", encoding="ascii") as f:
             v = f.read().split()
@@ -103,6 +126,8 @@ def give_back():
         import ctypes
         if os.name == "nt":
             ctypes.cdll.msvcrt._heapmin()
+        elif sys.platform == "darwin":
+            ctypes.CDLL(None).malloc_zone_pressure_relief(None, ctypes.c_size_t(0))
         else:
             ctypes.CDLL("libc.so.6").malloc_trim(0)
     except (OSError, AttributeError):

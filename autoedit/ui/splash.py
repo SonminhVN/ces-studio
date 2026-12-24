@@ -1,5 +1,8 @@
-"""Màn hình khởi động (splash): logo CES + tên app + một câu nói của danh nhân (quotes.py) + thanh tiến trình, kiểu màn hình tải của
-các phần mềm đồ hoạ. Chỉ dùng PySide6 để hiện ngay, trước khi nạp các module nặng.
+"""Màn hình khởi động (splash): logo, tên app, hai ảnh hoạt động của CES tan vào nền và thanh tiến trình.
+Chỉ dùng PySide6 để hiện ngay, trước khi nạp các module nặng.
+
+Mỗi lần mở app hiện hai ảnh kế tiếp trong PHOTOS, mỗi ảnh hơn 2 giây, cả màn hình khoảng 5 giây (nhấp chuột để vào ngay).
+Thêm ảnh: đặt file JPG cao 940 điểm vào autoedit/assets/khoi_dong rồi thêm một dòng vào PHOTOS.
 
 Đổi logo: đặt file `splash_logo.png` (nền trong suốt) cạnh file chạy / thư mục dự án — app ưu tiên file đó,
 nếu không có thì dùng logo đóng kèm (autoedit/assets/club_logo.png)."""
@@ -17,14 +20,20 @@ from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIcon, QLinearGradien
                            QPixmap, QRadialGradient)
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
-from autoedit import APP_NAME, APP_SUB, APP_VERSION, LITE, paths
+from autoedit import APP_NAME, APP_SUB, APP_VERSION, LITE, host, paths
 from autoedit.ui import prefs, tabs
-from autoedit.ui.common import quotes
 
 ASSETS = paths.ASSETS_DIR
-W, H = 760, 440
+W, H = 940, 470
 AGAIN = False               # Cài đặt > Khởi động lại app: thoát xong thì again() mở bản mới
-READ_SECONDS = 3.0          # giữ màn hình khởi động ít nhất chừng này để đọc câu nói (nhấp chuột để vào ngay)
+SECONDS = 5.0               # giữ màn hình khởi động ít nhất chừng này
+PHOTO_SECONDS = 2.3         # rồi chuyển sang ảnh thứ hai
+EARLY = 1.5                 # sắp tới bước làm app đứng hình thì chuyển sớm, miễn là ảnh đầu đã hiện được chừng này
+FADE = 0.5                  # thời gian hiện dần / chuyển ảnh
+CREDIT = "Sản phẩm được phát triển bởi\nThanh Sơn và Trung Hiếu"
+# (file, mép trái tan dài, xoá góc trên trái). Ảnh đông người thì mép tan ngắn để ai cũng rõ mặt
+PHOTOS = (("1_cup.jpg", True, False), ("2_bong.jpg", False, False), ("3_lau_san.jpg", True, False),
+          ("4_tap_the.jpg", False, True), ("5_may_quay.jpg", True, False))
 
 
 def app_root():
@@ -46,19 +55,47 @@ def app_icon():
     return QIcon()
 
 
+def pick():
+    """-> ([hai ảnh của lần mở này], số thứ tự ảnh đầu cho lần mở sau). Đọc thẳng config vì lúc này app chưa nạp xong."""
+    try:
+        with open(paths.CONFIG_PATH, encoding="utf-8") as f:
+            n = int(json.load(f)["app"]["splash_next"])
+    except (OSError, ValueError, KeyError, TypeError):
+        n = 0
+    two = [PHOTOS[(n + i) % len(PHOTOS)] for i in range(2)]
+    return two, (n + 2) % len(PHOTOS)
+
+
+def _ease(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def _font(px, weight=QFont.Normal):
+    f = QFont()
+    f.setPixelSize(px)
+    f.setWeight(weight)
+    return f
+
+
 class Splash(QSplashScreen):
     def __init__(self):
-        self.ratio = QGuiApplication.primaryScreen().devicePixelRatio() if QGuiApplication.primaryScreen() else 1.0
+        scr = QGuiApplication.primaryScreen()
+        self.ratio = scr.devicePixelRatio() if scr else 1.0
+        room = scr.availableGeometry() if scr else QRectF(0, 0, W, H)
+        self.k = min(1.0, room.width() * 0.94 / W, room.height() * 0.9 / H)      # màn hình nhỏ: thu lại cho vừa
         self.logo = QPixmap(logo_path() or "")
-        self.quote, self.quotes_seen = quotes.pick(paths.CONFIG_PATH)
         self.msg = "Đang khởi động…"
         self.prog = 0.0
         self.skip = False
-        self.back = self._backdrop()
+        self.plain = self._scene(None)
+        two, self.next_photo = pick()
+        self.scenes = [self._scene(p) for p in two]
+        self.t0 = time.time()
+        self.t_swap = None                     # lúc bắt đầu chuyển sang ảnh thứ hai
         super().__init__(self._compose())
         self.setWindowFlags(Qt.SplashScreen | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)     # góc bo tròn trong suốt
-        self.t0 = time.time()
         self.t_modal = QTimer(self, interval=200, timeout=self._yield_to_dialog)
         self.t_modal.start()
 
@@ -69,87 +106,78 @@ class Splash(QSplashScreen):
             self.hide()
 
     # --- vẽ
-    def _backdrop(self):
-        """Phần không đổi (nền, logo, chữ): vẽ một lần, mỗi nhịp chỉ vẽ thêm dòng trạng thái và thanh tiến trình."""
-        r = self.ratio
-        pm = QPixmap(int(W * r), int(H * r))
-        pm.setDevicePixelRatio(r)
+    def _canvas(self):
+        pm = QPixmap(round(W * self.k * self.ratio), round(H * self.k * self.ratio))
+        pm.setDevicePixelRatio(self.ratio)
         pm.fill(Qt.transparent)
+        return pm
+
+    def _painter(self, pm):
+        """Vẽ theo toạ độ W x H, bất kể màn hình thu nhỏ hay độ phân giải cao."""
         p = QPainter(pm)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform | QPainter.TextAntialiasing)
+        p.scale(self.k, self.k)
+        return p
+
+    def _photo(self, name, long_fade, corner):
+        """Ảnh nằm bên phải, mép trái và mép dưới tan dần vào nền. None nếu thiếu file."""
+        im = QPixmap(os.path.join(ASSETS, "khoi_dong", name))
+        if im.isNull():
+            return None
+        pm = self._canvas()
+        w = H * im.width() / im.height()
+        left = W - w
+        p = self._painter(pm)
+        p.drawPixmap(QRectF(left, 0, w, H), im, QRectF(im.rect()))
+        p.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+        side = QLinearGradient(left, 0, left + (150 if long_fade else 64), 0)
+        for t, a in ((0, 0), (.18, .11), (.46, .52), (.74, .89), (1, 1)):
+            side.setColorAt(t, QColor(0, 0, 0, int(a * 255)))
+        p.fillRect(QRectF(0, 0, W, H), side)
+        foot = QLinearGradient(0, 0, 0, H)
+        for t, a in ((0, 1), (.72, 1), (.80, .86), (.90, .42), (1, .12)):
+            foot.setColorAt(t, QColor(0, 0, 0, int(a * 255)))
+        p.fillRect(QRectF(0, 0, W, H), foot)
+        if corner:                             # ảnh có logo đóng sẵn ở góc trên trái: góc đó tan hẳn vào nền
+            p.setCompositionMode(QPainter.CompositionMode_DestinationOut)
+            c = QRadialGradient(left + 14, 10, 112)
+            for t, a in ((0, 255), (.52, 255), (.75, 120), (1, 0)):
+                c.setColorAt(t, QColor(0, 0, 0, a))
+            p.fillRect(QRectF(left - 98, -102, 224, 224), c)
+        p.end()
+        return pm
+
+    def _scene(self, photo):
+        """Một cảnh đủ nền, ảnh, logo và chữ: vẽ một lần, mỗi nhịp chỉ chồng cảnh và vẽ thêm dòng trạng thái, thanh tiến trình."""
+        pm = self._canvas()
+        p = self._painter(pm)
         path = QPainterPath()
         path.addRoundedRect(QRectF(0, 0, W, H), 10, 10)
         p.setClipPath(path)
-        # nền: xanh than -> đỏ đô (màu CES), thêm quầng sáng sau logo
-        g = QLinearGradient(0, 0, W, H)
+        g = QLinearGradient(0, 0, W, H)                    # xanh than -> đỏ đô (màu CES)
         g.setColorAt(0.0, QColor(10, 14, 38))
         g.setColorAt(0.55, QColor(28, 16, 40))
         g.setColorAt(1.0, QColor(110, 14, 18))
         p.fillRect(QRectF(0, 0, W, H), g)
-        rg = QRadialGradient(W * 0.72, H * 0.42, 260)
-        rg.setColorAt(0, QColor(255, 196, 40, 70))
-        rg.setColorAt(1, QColor(255, 196, 40, 0))
-        p.fillRect(QRectF(0, 0, W, H), rg)
-        # sọc chéo trang trí
-        p.setPen(Qt.NoPen)
-        for i, a in enumerate((18, 12, 8)):
-            p.setBrush(QColor(255, 255, 255, a))
-            x = W * 0.42 + i * 60
-            poly = QPainterPath()
-            poly.moveTo(x, H)
-            poly.lineTo(x + 140, 0)
-            poly.lineTo(x + 175, 0)
-            poly.lineTo(x + 35, H)
-            p.drawPath(poly)
-        # logo bên phải
+        im = self._photo(*photo) if photo else None
+        if im is not None:
+            p.drawPixmap(QRectF(0, 0, W, H), im, QRectF(im.rect()))
         if not self.logo.isNull():
-            box = QRectF(W - 300, 40, 250, 290)
-            lg = self.logo.scaled(int(box.width() * r), int(box.height() * r), Qt.KeepAspectRatio,
-                                  Qt.SmoothTransformation)
-            lg.setDevicePixelRatio(r)
-            lw, lh = lg.width() / r, lg.height() / r
-            p.drawPixmap(QRectF(box.center().x() - lw / 2, box.center().y() - lh / 2, lw, lh), lg,
-                         QRectF(0, 0, lg.width(), lg.height()))
-        # chữ bên trái
-        p.setPen(QColor(255, 200, 40))
-        f = QFont()
-        f.setPointSizeF(10.5)
-        f.setBold(True)
-        f.setLetterSpacing(QFont.AbsoluteSpacing, 1.0)
-        p.setFont(f)
-        p.drawText(QRectF(44, 58, 460, 22), Qt.AlignLeft | Qt.AlignVCenter, APP_SUB.upper())
+            z = self.k * self.ratio
+            lg = self.logo.scaled(round(84 * z), round(92 * z), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            w, h = lg.width() / z, lg.height() / z
+            p.drawPixmap(QRectF(76 - w / 2, 82 - h / 2, w, h), lg, QRectF(lg.rect()))
         p.setPen(QColor(255, 255, 255))
-        f = QFont()
-        f.setPointSizeF(30)
-        f.setBold(True)
-        p.setFont(f)
-        p.drawText(QRectF(42, 88, 420, 110), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, APP_NAME)
-        f = QFont()
-        f.setPointSizeF(13)
-        f.setWeight(QFont.DemiBold)
-        p.setFont(f)
+        p.setFont(_font(35, QFont.Bold))
+        p.drawText(QRectF(34, 146, 220, 48), Qt.AlignLeft | Qt.AlignVCenter, APP_NAME)
+        p.setPen(QColor(255, 200, 40))
+        p.setFont(_font(14, QFont.DemiBold))
+        p.drawText(QRectF(36, 196, 180, 44), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, APP_SUB)
         p.setPen(QColor(236, 232, 240))
-        p.drawText(QRectF(44, 160, 410, 60), Qt.AlignLeft | Qt.AlignTop, quotes.TAGLINE)
-        # câu nói của danh nhân, có vạch vàng bên trái
-        f = QFont()
-        f.setPointSizeF(10.5)
-        f.setItalic(True)
-        p.setFont(f)
-        room, flags = QRectF(58, 244, 372, 78), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap
-        text = "“" + self.quote[0] + "”"
-        used = p.boundingRect(room, flags, text)
-        p.setPen(QColor(205, 203, 216))
-        p.drawText(room, flags, text)
-        f = QFont()
-        f.setPointSizeF(9)
-        p.setFont(f)
-        p.setPen(QColor(255, 200, 40, 220))
-        p.drawText(QRectF(58, used.bottom() + 5, 372, 18), Qt.AlignLeft | Qt.AlignVCenter, self.quote[1])
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 200, 40, 170))
-        p.drawRoundedRect(QRectF(44, 246, 2.5, used.height() + 20), 1.2, 1.2)
-        p.setPen(QColor(160, 160, 175))
-        p.drawText(QRectF(W - 244, H - 64, 200, 20), Qt.AlignRight | Qt.AlignVCenter, f"Phiên bản {APP_VERSION}")
+        p.setFont(_font(12))
+        p.drawText(QRectF(36, 248, 210, 60), Qt.AlignLeft | Qt.AlignTop, CREDIT)
+        p.setPen(QColor(226, 216, 226))
+        p.drawText(QRectF(W - 236, H - 52, 200, 20), Qt.AlignRight | Qt.AlignVCenter, f"Phiên bản {APP_VERSION}")
         p.setClipping(False)
         p.setPen(QPen(QColor(255, 255, 255, 30), 1))
         p.setBrush(Qt.NoBrush)
@@ -158,22 +186,28 @@ class Splash(QSplashScreen):
         return pm
 
     def _compose(self):
-        pm = QPixmap(self.back)
-        p = QPainter(pm)
-        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
-        f = QFont()
-        f.setPointSizeF(9.5)
-        p.setFont(f)
-        p.setPen(QColor(230, 230, 235))
-        p.drawText(QRectF(44, H - 64, W - 88, 20), Qt.AlignLeft | Qt.AlignVCenter, self.msg)
+        now = time.time()
+        pm = QPixmap(self.plain)
+        p = self._painter(pm)
+        box, src = QRectF(0, 0, W, H), QRectF(self.plain.rect())
+        swap = _ease((now - self.t_swap) / FADE) if self.t_swap else 0.0
+        for scene, a in ((self.scenes[0], _ease((now - self.t0) / FADE)), (self.scenes[1], swap)):
+            if a > 0:
+                p.setOpacity(a)
+                p.drawPixmap(box, scene, src)
+        p.setOpacity(1.0)
+        p.setFont(_font(12))
+        p.setPen(QColor(236, 232, 240))
+        p.drawText(QRectF(36, H - 52, 460, 20), Qt.AlignLeft | Qt.AlignVCenter, self.msg)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 40))
-        p.drawRoundedRect(QRectF(44, H - 36, W - 88, 4), 2, 2)
-        gp = QLinearGradient(44, 0, W - 44, 0)
+        p.setBrush(QColor(255, 255, 255, 46))
+        p.drawRoundedRect(QRectF(36, H - 24, W - 72, 3), 1.5, 1.5)
+        gp = QLinearGradient(36, 0, W - 36, 0)
         gp.setColorAt(0, QColor(255, 200, 40))
         gp.setColorAt(1, QColor(230, 40, 40))
         p.setBrush(gp)
-        p.drawRoundedRect(QRectF(44, H - 36, max(4.0, (W - 88) * self.prog), 4), 2, 2)
+        done = self.prog if self.skip else min(self.prog, (now - self.t0) / SECONDS)      # máy nhanh: thanh chạy đều cho tới lúc vào app
+        p.drawRoundedRect(QRectF(36, H - 24, max(4.0, (W - 72) * done), 3), 1.5, 1.5)
         p.end()
         return pm
 
@@ -183,22 +217,40 @@ class Splash(QSplashScreen):
         self.setPixmap(self._compose())
         QApplication.processEvents()
 
-    def glide(self, msg, prog, until):
-        """Cho thanh chạy êm tới `prog` trong lúc chờ until() thành đúng."""
+    def fading(self):
+        """Ảnh đang hiện dần hoặc đang chuyển."""
+        return not self.skip and time.time() - (self.t_swap or self.t0) < FADE
+
+    def glide(self, msg, prog, until, last=False):
+        """Cho thanh chạy êm và ảnh chuyển mượt trong lúc chờ until() thành đúng. Ảnh luôn chuyển xong rồi mới trả về, vì bước sau
+        (dựng cửa sổ) làm app đứng hình một lúc. last: sắp vào app, còn quá ít thời gian thì thôi không chuyển ảnh nữa."""
         while True:
+            t = time.time() - self.t0
+            if last:
+                due = PHOTO_SECONDS <= t < SECONDS - 1.5
+            else:
+                due = t >= PHOTO_SECONDS or (t >= EARLY and until())
+            if due and self.t_swap is None and not self.skip:
+                self.t_swap = time.time()
             left = prog - self.prog
-            if msg != self.msg or left > 0.002:
+            if msg != self.msg or left > 0.002 or t < SECONDS or self.fading():
                 self.step(msg, self.prog + max(0.003, left * 0.08) if left > 0.002 else self.prog)
             QApplication.processEvents()
-            if until():
+            if until() and not self.fading():
                 return
-            time.sleep(0.03)
+            time.sleep(0.02)
 
     def mousePressEvent(self, _e):
-        self.skip = True                       # nhấp vào màn hình khởi động: không chờ đọc hết câu nói nữa
+        self.skip = True                       # nhấp vào màn hình khởi động: vào app ngay khi nạp xong
 
-    def read_done(self):
-        return self.skip or time.time() - self.t0 >= READ_SECONDS
+    def shown_enough(self):
+        return self.skip or time.time() - self.t0 >= SECONDS
+
+
+def _load_libs():
+    """Nạp ở luồng nền để ảnh đầu tiên hiện dần mượt."""
+    __import__("numpy")
+    __import__("cv2")
 
 
 def _load_models():
@@ -235,8 +287,14 @@ def run():
     if pf["scale"] != 100:
         os.environ["QT_SCALE_FACTOR"] = str(pf["scale"] / 100)       # Qt chỉ đọc lúc khởi động
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts, True)
+    if host.MAC:
+        QApplication.setAttribute(Qt.AA_DontUseNativeMenuBar, True)      # menu nằm trong cửa sổ như Windows: mỗi tab một bộ menu riêng
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    if not host.WIN:                                                     # cùng cỡ chữ với Windows, bố cục mới vừa
+        f = app.font()
+        f.setPointSizeF(host.pt(9))
+        app.setFont(f)
     app.setWindowIcon(app_icon())
     sp = Splash()
     if pf["splash"]:
@@ -244,9 +302,9 @@ def run():
     else:
         sp.skip = True
     app.processEvents()
-    sp.step("Đang nạp thư viện xử lý ảnh…", 0.06)
-    __import__("numpy")
-    __import__("cv2")
+    libs = threading.Thread(target=_load_libs, daemon=True)
+    libs.start()
+    sp.glide("Đang nạp thư viện xử lý ảnh…", 0.16, lambda: not libs.is_alive())
     sp.step("Đang nạp giao diện…", 0.18)
     from autoedit.ui import mainwindow as mw
     models = threading.Thread(target=_load_models, daemon=True)
@@ -258,16 +316,20 @@ def run():
     acc = None if os.environ.get("APD_SMOKE_TEST") else login.allowed()       # chạy thử bản đóng gói: tự thoát ngay, không cần mã
     if acc is False:
         return 0
+    t = time.time()
     w = mw.MainWindow()
     if acc:
         w.setup_access(acc)
     w.setWindowIcon(app_icon())
-    w.cfg["app"]["quotes_seen"] = sp.quotes_seen
+    w.cfg["app"]["splash_next"] = sp.next_photo
+    w.cfg["app"].pop("quotes_seen", None)      # của các bản trước 1.9.1
     w.save_cfg()
-    sp.step("Đang chuẩn bị Export…" if LITE else "Đang chuẩn bị Retouch và Export…", 0.82)
-    w.retouch_tab.ensure()                     # hai tab này bình thường chỉ dựng khi mở lần đầu
-    w.export_tab.ensure()
-    sp.glide("Sẵn sàng", 1.0, lambda: sp.read_done())
+    took = time.time() - t
+    sp.glide("Đang chuẩn bị Export…" if LITE else "Đang chuẩn bị Retouch và Export…", 0.82, lambda: True)
+    w.export_tab.ensure()                      # hai tab này bình thường chỉ dựng khi mở lần đầu
+    if time.time() - sp.t0 + took * 0.6 < SECONDS + 1:           # Retouch tốn cỡ 0,6 lần cửa sổ chính; máy chậm thì để lúc mở tab
+        w.retouch_tab.ensure()
+    sp.glide("Sẵn sàng", 1.0, sp.shown_enough, last=True)
     sp.step("Sẵn sàng", 1.0)
     w.open_window()
     sp.finish(w)

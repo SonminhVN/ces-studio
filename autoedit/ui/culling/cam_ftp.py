@@ -9,6 +9,7 @@ from PySide6.QtGui import QGuiApplication, QRegularExpressionValidator
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QVBoxLayout)
 
+from autoedit import host
 from autoedit.library import cards, ftp_server
 from autoedit.ui.common import theme
 from autoedit.ui.common.shell import preset_combo
@@ -17,8 +18,9 @@ from autoedit.ui.culling.ftp_receive import _Sig
 USER = "ces"
 GREEN, AMBER, GREY = "#5fce87", "#e8b04b", "#6e6e6e"
 HELP = ("Máy ảnh và máy tính nối cùng một Wi-Fi hoặc cùng một bộ phát. Trong máy ảnh, mở phần FTP, tạo máy chủ mới kiểu <b>FTP</b> "
-        "(không phải FTPS hay SFTP), nhập bốn dòng trên, thư mục đích để trống hoặc “/”, rồi bật gửi ảnh tự động.<br>"
-        "Lần đầu bật, Windows hỏi về tường lửa: bấm <b>Cho phép (Allow access)</b>, nếu không máy ảnh sẽ báo không nối được.")
+        "(không phải FTPS hay SFTP), nhập bốn dòng trên, thư mục đích để trống hoặc “/”, rồi bật gửi ảnh tự động.<br>" +
+        ("Lần đầu bật, máy hỏi về tường lửa: bấm <b>Cho phép (Allow)</b>, nếu không máy ảnh sẽ báo không nối được." if not host.LINUX else
+         "Máy có bật tường lửa thì cho phép cổng ghi ở trên, nếu không máy ảnh sẽ báo không nối được."))
 
 
 def networks():

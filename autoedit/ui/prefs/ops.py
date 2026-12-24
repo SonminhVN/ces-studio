@@ -7,18 +7,18 @@ import platform
 import shutil
 import threading
 
-from PySide6.QtCore import QFileSystemWatcher, QProcess, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication
+from PySide6.QtCore import QFileSystemWatcher, QTimer
+from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from autoedit import APP_NAME, APP_VERSION, LITE, disk, sysmem
+from autoedit import APP_NAME, APP_VERSION, LITE, disk, host, sysmem
 from autoedit.engine import accel, native, photocache, raw
 from autoedit.library import exporter, ftpup, naming, pipeline
 from autoedit.library.catalog import CAT_DIR, read_metas
 from autoedit.ui import prefs, splash
 from autoedit.ui.develop.widgets import SliderRow
 
-SOUNDS = [("none", "Không"), ("beep", "Tiếng bíp"), ("windows", "Âm báo của Windows")]
+SOUNDS = [("none", "Không"), ("beep", "Tiếng bíp"), ("windows", f"Âm báo của {host.NAME}")]
 SOUND_OF = {"ing": "import", "fin": "import", "cp": "import", "ex": "export", "tone": "ai", "mix": "ai", "full": "ai", "sdn": "ai", "flk": "ai"}   # loại việc -> âm báo
 
 
@@ -30,7 +30,8 @@ def play(kind):
     try:
         import winsound
     except ImportError:                       # không phải Windows
-        QApplication.beep()
+        if kind == "beep" or not (host.chime() if kind == "windows" else host.sound(kind)):
+            QApplication.beep()
         return
     try:
         if kind == "beep":
@@ -296,8 +297,7 @@ class PrefsMixin:
         timer.start(80)
 
     def _launch(self, app, files):
-        ok = QDesktopServices.openUrl(QUrl.fromLocalFile(app)) if app.lower().endswith(".lnk") else QProcess.startDetached(app, files)
-        ok = ok[0] if isinstance(ok, tuple) else ok
+        ok = host.open_with(app, files)
         self.statusBar().showMessage(f"Đã mở {len(files)} ảnh bằng {os.path.basename(app)}" if ok else f"Không mở được {os.path.basename(app)}", 6000)
 
     def _watch_outside(self, pairs):

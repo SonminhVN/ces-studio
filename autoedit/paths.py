@@ -1,6 +1,9 @@
 """Mọi đường dẫn cố định của app ở một chỗ (chạy từ mã nguồn hoặc bản đóng gói .exe).
 
-APP_ROOT   thư mục chứa config.json, presets/, HUONG_DAN.md (cạnh file .exe khi đóng gói)
+APP_ROOT   dữ liệu của người dùng: config.json, presets/, logo/. Bản đóng gói: Windows để cạnh file .exe; macOS và Linux không cho app ghi
+           vào chỗ cài nên để trong thư mục riêng của người dùng
+BOOK       HUONG_DAN.md
+SEED_DIR   cài đặt mẫu đi kèm bản đóng gói cho macOS, Linux (host.seed chép ra lần đầu mở)
 PKG_DIR    thư mục package autoedit (trong _internal/ khi đóng gói)
 MODELS_DIR mô hình AI (.onnx / .tflite)
 ASSETS_DIR logo CES, icon app, ảnh nhỏ cho giao diện (assets/ui)
@@ -12,10 +15,21 @@ import os
 import sys
 
 PKG_DIR = os.path.dirname(os.path.abspath(__file__))
-if getattr(sys, "frozen", False):
-    APP_ROOT = os.path.dirname(sys.executable)
-else:
-    APP_ROOT = os.path.dirname(PKG_DIR)
+FROZEN = bool(getattr(sys, "frozen", False))
+SEED_DIR = os.path.join(os.path.dirname(PKG_DIR), "mau")
+
+
+def _user_dir():
+    if not FROZEN:
+        return os.path.dirname(PKG_DIR)
+    if sys.platform == "win32":
+        return os.path.dirname(sys.executable)
+    base = "~/Library/Application Support" if sys.platform == "darwin" else os.environ.get("XDG_DATA_HOME") or "~/.local/share"
+    return os.path.join(os.path.expanduser(base), "CES Studio")
+
+
+APP_ROOT = _user_dir()
+BOOK = os.path.join(SEED_DIR if FROZEN and sys.platform != "win32" else APP_ROOT, "HUONG_DAN.md")
 MODELS_DIR = os.path.join(PKG_DIR, "models")
 ASSETS_DIR = os.path.join(PKG_DIR, "assets")
 UI_ASSETS_DIR = os.path.join(ASSETS_DIR, "ui")
