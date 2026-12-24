@@ -4,18 +4,12 @@ Vùng da do MaskService tìm ở luồng nền; khối này chỉ ghi thiết l�
 vì mỗi ảnh được đo riêng."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from autoedit.engine import automask, develop as dv, skintone
-from autoedit.ui.common.icons import icon
+from autoedit.engine import develop as dv, skintone
 from autoedit.ui.culling.quick_develop import is_bright
-from autoedit.ui.develop.smartdn_ui import BTN_CSS
-from autoedit.ui.develop.widgets import GRADIENTS, grad, muted_label
-
-ROWS = (("skin_amt", "Mức", 0, None, "Hoà ảnh gốc với da đã chỉnh: 0 = tắt, 100 = trọn vẹn"),
-        ("skin_light", "Sáng", -100, None, "Da sáng hơn hoặc tối hơn mức app chọn"),
-        ("skin_pink", "Hồng", -100, grad("#d9b45f", "#e58fa0"), "Trái: ngả vàng · phải: ngả hồng"),
-        ("skin_sat", "Đậm", -100, grad(*GRADIENTS["saturation"]), "Màu da nhạt đi hoặc đậm lên"))
+from autoedit.ui.develop import skin_box
+from autoedit.ui.develop.widgets import muted_label
 
 
 class SkinMixin:
@@ -23,16 +17,10 @@ class SkinMixin:
         p.caption("Da người")
         h = QHBoxLayout()
         h.setContentsMargins(6, 0, 6, 0)
-        self.b_skin = QPushButton(icon("spark", 16, "#bcd8ff"), "Auto trắng da")
-        self.b_skin.setObjectName("smartDenoise")
-        self.b_skin.setCheckable(True)
-        self.b_skin.setStyleSheet(BTN_CSS)
-        self.b_skin.setToolTip("AI tìm da của từng người, kéo màu da về đúng đường skin tone trên vectorscope,\n"
-                               "rồi chỉnh độ đậm và độ sáng thành da trắng hồng. Màu xung quanh và ánh sáng giữ nguyên.\n"
-                               "Chọn nhiều ảnh thì áp cho cả loạt, mỗi ảnh đo riêng. Bấm lần nữa để tắt.")
+        self.b_skin = skin_box.button()
         self.b_skin.clicked.connect(self.auto_skin)
         h.addWidget(self.b_skin, 1)
-        self.seg_skin = self._seg([(k, v[0]) for k, v in skintone.LOOKS.items()], lambda k: self.set_value("skin_look", k))
+        self.seg_skin = self._seg(skin_box.looks(), lambda k: self.set_value("skin_look", k))
         h.addWidget(self.seg_skin)
         p.add_layout(h)
         self.l_skin = muted_label("")
@@ -42,7 +30,7 @@ class SkinMixin:
         v = QVBoxLayout(self.skin_rows)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(3)
-        for key, label, lo, groove, tip in ROWS:
+        for key, label, lo, groove, tip in skin_box.ROWS:
             r = self._make_row(key, label, lo, 100, groove=groove)
             r.setToolTip(tip)
             v.addWidget(r)
@@ -77,12 +65,6 @@ class SkinMixin:
         self._seg_set(self.seg_skin, dv.get(e, "skin_look"))
         self.seg_skin.setVisible(on)
         self.skin_rows.setVisible(on)
-        text, region = "", automask.find(it.path, "skin") if on else None
-        if on and dv.get(e, "bw"):
-            text = "Ảnh đang ở chế độ đen trắng nên không chỉnh màu da."
-        elif on and region is None:
-            text = "Không tìm được người trong ảnh này." if it.path in svc.failed else "AI đang tìm da…"
-        elif on and region.max() < 128:
-            text = "Không thấy da người trong ảnh này, ảnh giữ nguyên."
+        text = skin_box.describe(it, svc)
         self.l_skin.setText(text)
         self.l_skin.setVisible(bool(text))

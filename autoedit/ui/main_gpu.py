@@ -5,9 +5,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from autoedit import APP_VERSION
-from autoedit.ai import faceai
 from autoedit.engine import accel
+from autoedit.library import pipeline
 from autoedit.ui.common.jobs import FnJob, FnSignal
+
+NETS = {"face": "Dò mặt", "people": "Dò người", "skin": "Tách da, dáng người", "burn": "Vùng cháy"}        # các mô hình của pipeline.gpu_benchmark
 
 
 class GpuMixin:
@@ -61,7 +63,7 @@ class GpuMixin:
         self.save_cfg()
 
     def measure_face_gpu(self):
-        """Lần phân tích đầu tiên của mỗi phiên bản app: đo dò mặt bằng CPU và GPU ở tiến trình phân tích."""
+        """Lần phân tích đầu tiên của mỗi phiên bản app: đo các mô hình AI nhỏ bằng CPU và GPU ở tiến trình phân tích."""
         a = self.cfg["app"]
         if self.__dict__.get("_face_asked") or not a.get("face_gpu", True) or (a.get("face_gpu_test") or {}).get("app") == APP_VERSION:
             return
@@ -69,17 +71,18 @@ class GpuMixin:
 
         def done(f):
             if not f.cancelled():
-                self.bridge.face_gpu.emit((None, None) if f.exception() else f.result())
-        self.pool.submit(faceai.benchmark, first=True).add_done_callback(done)
+                self.bridge.face_gpu.emit({} if f.exception() else f.result())
+        self.pool.submit(pipeline.gpu_benchmark, first=True).add_done_callback(done)
 
     def on_face_gpu(self, res):
-        cpu, gpu = res
-        # GPU chỉ có một mà mọi tiến trình cùng dùng: phải nhanh tới mức xếp hàng vẫn lợi hơn tự tính bằng CPU
-        use = bool(cpu and gpu and gpu < cpu * .7 and gpu * self.pool.workers < cpu * 5)
-        self.cfg["app"]["face_gpu_test"] = {"app": APP_VERSION, "cpu": cpu, "gpu": gpu, "use": use}
+        """res: pipeline.gpu_benchmark(). GPU chỉ có một mà mọi tiến trình cùng dùng: phải nhanh tới mức xếp hàng vẫn lợi hơn tự tính bằng CPU."""
+        good = {k for k, (cpu, gpu) in res.items() if cpu and gpu and gpu < cpu * .7 and gpu * self.pool.workers < cpu * 5}
+        cpu, gpu = res.get("face", (None, None))
+        self.cfg["app"]["face_gpu_test"] = {"app": APP_VERSION, "cpu": cpu, "gpu": gpu, "use": "face" in good, "nets": sorted(good - {"face"})}
         self.save_cfg()
-        if gpu:
-            self.log(f"Dò mặt: CPU {cpu:.0f} ms, GPU {gpu:.0f} ms mỗi lần → chạy bằng {'GPU' if use else 'CPU'}")
+        for k, (cpu, gpu) in res.items():
+            if gpu:
+                self.log(f"{NETS[k]}: CPU {cpu:.0f} ms, GPU {gpu:.0f} ms mỗi lần → chạy bằng {'GPU' if k in good else 'CPU'}")
 
     def enable_gpu(self):
         """Bật GPU (OpenCL): đo so sánh trên máy này, chỉ bật nếu GPU nhanh hơn CPU. -> trạng thái cuối."""

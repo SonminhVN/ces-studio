@@ -71,6 +71,13 @@ Học từ hai nguồn: kết quả của RealESRGAN_x2plus (Xintao Wang, BSD-3-
 được làm mờ, thu nhỏ rồi yêu cầu dựng lại đúng bản nét. File chỉ chứa trọng số, không chứa ảnh.
 Dùng để: phục hồi nét sau crop (engine/cropai.py). Thiếu file -> hai thanh trong ngăn Crop không có tác dụng.
 
+highlight.onnx — mô hình phục hồi vùng cháy, tự huấn luyện (U-Net 6 tầng, 977.000 tham số, trọng số float16).
+Cách làm tham khảo từ các nghiên cứu dựng ảnh HDR từ một ảnh (Eilertsen và cộng sự, "HDR image reconstruction from a single exposure using
+deep CNNs", 2017): đoán phần sáng vượt khung ở chỗ bị cắt. Không dùng mã hay trọng số của họ. Ảnh học: 2.200 ảnh Open Images (Google;
+nhãn CC BY 4.0, ảnh CC BY 2.0) và 380 ảnh của ban, được phơi thừa giả rồi cắt như máy ảnh, mô hình phải đoán lại phần đã cắt. File chỉ chứa trọng số, không chứa ảnh.
+Dùng để: thanh Vùng cháy (AI) trong Develop (engine/highlight.py). Đầu vào 1×6×H×W (RGB hiển thị và mức bị cắt của từng kênh, H và W chia
+hết cho 32), đầu ra 1×3×H×W: số nấc sáng bị mất. Đo trên 63 ảnh không dùng để học: sai số độ sáng ở vùng cháy 0,41 còn 0,18 nấc. Thiếu file -> thanh không có tác dụng.
+
 scene_indoor.npz — bộ phân biệt ảnh trong nhà / ngoài trời, tự huấn luyện (hồi quy logistic trên đặc trưng của
 scene_efficientnet_lite0.tflite). Ảnh học: 640 ảnh Open Images (Google; nhãn CC BY 4.0, ảnh CC BY 2.0) và ảnh của ban.
 File chỉ chứa 1280 trọng số, không chứa ảnh. Dùng để: AI Auto Tone chừa vùng sáng cho ảnh trong nhà

@@ -18,6 +18,7 @@ from autoedit.ui import prefs
 from autoedit.ui.common import theme
 from autoedit.ui.common.dialogs import FtpDialog
 from autoedit.ui.common.shell import RAW_JPG, fill_presets
+from autoedit.ui.main_gpu import NETS
 from autoedit.ui.prefs import ops
 
 POSITIONS = [("top-left", "Trên trái"), ("top-center", "Trên giữa"), ("top-right", "Trên phải"), ("center", "Chính giữa"),
@@ -325,6 +326,9 @@ class PrefsDialog(QDialog):
         s = Section("Nơi lưu", p)
         self.path_row(s, "Thư mục xuất mặc định", "app.output", "dir")
         s.wide(note("Định dạng, chất lượng và cỡ ảnh xuất đặt ở tab Export."))
+        s.row("", self.check("Tự xuất lại khi sửa ảnh đã xuất", "app.reexport",
+                             tip="Bật: ảnh có dấu ↻ (đã xuất rồi mới sửa) được xuất đè lên file cũ khi bạn chuyển sang ảnh khác hoặc về tab Culling.\n"
+                                 "Tắt: chỉ hiện dấu ↻, app chờ bạn bấm xuất"))
         s = Section("Tên file khi xuất, đổi tên, Ingest", p)
         bad = s.row("Thay ký tự cấm  / \\ : * ? \" < > |", self.combo([("_", "Gạch dưới  _"), ("-", "Gạch nối  -")], "prefs.name_bad"))
         space = s.row("Khoảng trắng", self.combo([(" ", "Để nguyên"), ("_", "Đổi thành  _"), ("-", "Đổi thành  -")], "prefs.name_space"))
@@ -407,9 +411,9 @@ class PrefsDialog(QDialog):
         s.row("Card đang thấy", QLabel(accel.device_name() if have else "Không có card nào hỗ trợ OpenCL"))
         s.row("Đang chạy bằng", QLabel("GPU" if accel.enabled() else "CPU" + (" (đo thấy nhanh hơn GPU)" if have and self.gpu0 == "auto" and a.get("gpu_test") else "")))
         s.row("", self.check("Smart Denoise dùng GPU (DirectML)", "app.ai_gpu", True, "App tự thử trước, chỉ dùng nếu nhanh hơn CPU. Bỏ tick nếu driver gặp lỗi"))
-        s.row("", self.check("Dò mặt khi phân tích ảnh dùng GPU (DirectML)", "app.face_gpu", True,
+        s.row("", self.check("Dò mặt, dò người, tách da dùng GPU (DirectML)", "app.face_gpu", True,
                              "App tự đo cả hai trên máy này, chỉ dùng GPU nếu có lợi. Bỏ tick rồi tick lại để đo lần nữa"))
-        s.row("", note("Dò mặt: " + self._face_note(a)))
+        s.row("", note(self._face_note(a)))
         s.row("", self.button("Thông tin hệ thống...", self._info))
         s = Section("Bộ nhớ (RAM)", p)
         total, free = sysmem.read()
@@ -443,10 +447,11 @@ class PrefsDialog(QDialog):
     def _face_note(a):
         t = a.get("face_gpu_test")
         if not t:
-            return "sẽ đo ở lần phân tích ảnh kế tiếp"
+            return "Sẽ đo ở lần chạy cả loạt ảnh kế tiếp"
         if not t.get("gpu"):
-            return "không đo được GPU, đang dùng CPU"
-        return f"CPU {t['cpu']:.0f} ms, GPU {t['gpu']:.0f} ms, đang dùng {'GPU' if t.get('use') and a.get('face_gpu', True) else 'CPU'}"
+            return "Không đo được GPU, đang dùng CPU"
+        on = [NETS[k] for k in (["face"] if t.get("use") else []) + list(t.get("nets") or ()) if k in NETS] if a.get("face_gpu", True) else []
+        return f"Dò mặt: CPU {t['cpu']:.0f} ms, GPU {t['gpu']:.0f} ms. Đang chạy bằng GPU: {', '.join(on) or 'không có'}"
 
     def _info(self):
         d = QDialog(self)

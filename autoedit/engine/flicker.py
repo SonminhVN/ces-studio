@@ -472,6 +472,19 @@ def _same_setup(a, b):
     return True
 
 
+DAYLIGHT = 12.0            # EV100: cỡ 10.000 lux, ngoài trời ban ngày. Đèn sân vận động mạnh nhất cũng chỉ khoảng 10
+
+
+def daylight(s):
+    """Thông số chụp cho thấy cảnh sáng như ngoài trời ban ngày: đèn, nếu có, không đáng kể nên không thể nháy."""
+    return bool(s["t"] and s["f"] and s["iso"]) and float(np.log2(s["f"] ** 2 / s["t"] * 100 / s["iso"])) >= DAYLIGHT
+
+
+def nothing(n):
+    """Kết quả "không nháy" của một ảnh trong loạt n ảnh."""
+    return {"kind": "", "ev": 0.0, "band": 0.0, "tint": 0.0, "n": n, "fix": None}
+
+
 def analyse(ms, sens="medium"):
     """ms: số đo các ảnh của một loạt -> [kết quả] cùng thứ tự: {"kind": "" | "frame" | "band" | "both" | "area", "ev", "band", "tint",
     "n": số ảnh đã so, "fix": thiết lập cho edit["flicker"] hoặc None}."""

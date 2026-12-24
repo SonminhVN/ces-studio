@@ -56,10 +56,10 @@ def before_colour(edit):
     """Phần thiết lập đứng trước chỉnh màu; None nếu không dùng (lúc đó vùng cắt thẳng từ ảnh gốc)."""
     g = develop.get
     if not (retouch.active(edit) or flicker.changes(edit) or devlocal.geometry_active(edit) or g(edit, "spots") or g(edit, "redeye") or
-            any(g(edit, k) for k in ("lens_ca", "defringe_purple", "defringe_green", "lens_vig")) or bodyshape.part(edit)):
+            any(g(edit, k) for k in ("burn_amt", "lens_ca", "defringe_purple", "defringe_green", "lens_vig")) or bodyshape.part(edit)):
         return None
     return {k: v for k, v in edit.items() if k.startswith(("rt_", "sh_", "shape_", "lens_", "defringe_", "tr_", "up_"))
-            or k in ("rotate", "spots", "redeye", "flicker", "flicker_amt", "flicker_even")}
+            or k in ("rotate", "spots", "redeye", "flicker", "flicker_amt", "flicker_even", "burn_amt")}
 
 
 class _Memo:
@@ -150,7 +150,7 @@ class Source:
         pre = before_colour(edit)
         if pre is None and not auto:
             return None
-        return repr((key, sorted((pre or {}).items(), key=lambda t: t[0]), bodyshape.stamp(key[0], pre), auto, tkey if auto else "", cam))
+        return repr((key, sorted((pre or {}).items(), key=lambda t: t[0]), automask.Regions(key[0], edit, compute=False).shape_stamp(), auto, tkey if auto else "", cam))
 
     def ready(self, key, edit, auto, tkey, cam):
         """Có sẵn để dựng ngay (dùng lúc đang kéo thanh)."""

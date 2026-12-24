@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import multiprocessing
 import os
 import pickle
 import time
@@ -14,20 +15,28 @@ import numpy as np
 from PIL import Image
 
 from autoedit import sysmem
-from autoedit.engine import (accel, ai_tone, automask, bodyshape, colormatch, colorprofile, colorsync, core, cropai, cropping, develop, devlocal, flicker, masking,
+from autoedit.engine import (accel, ai_tone, automask, bodyshape, colormatch, colorprofile, colorsync, core, cropai, cropping, develop, devlocal, flicker, highlight, masking,
                              photocache, retouch, skintone, smartdn, subject, watermark)
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
 from autoedit.library import cull, exporter, iptc
-from autoedit.ai import faceai, people, players
+from autoedit.ai import faceai, ort, people, players, skin
 
 ANALYZE_SIDE = 1500
 ANALYZE_MB = 350               # RAM một lượt phân tích cần thêm lúc cao nhất
 
 
+def _threads(n):
+    """Số nhân CPU mỗi phép tính trong tiến trình này được dùng."""
+    develop.use_threads(n)
+    if multiprocessing.get_start_method() != "fork":         # sau fork, OpenCV chờ các luồng không còn tồn tại rồi treo
+        cv2.setNumThreads(n)
+
+
 def worker_init():
     """Tiến trình phân tích / xuất chạy ưu tiên thấp hơn giao diện: lọc 2000 ảnh app vẫn mượt."""
-    faceai.threads = people.threads = 1          # đã có một tiến trình cho mỗi nhân
+    faceai.threads = people.threads = ort.cap = 1          # đã có một tiến trình cho mỗi nhân: mỗi tiến trình mà còn chia ra mọi nhân thì giành nhau
+    _threads(1)
     sysmem.follow_app()
     try:
         if os.name == "nt":
@@ -42,34 +51,35 @@ def worker_init():
 
 
 class _Source:
-    """Ảnh ở nhiều cỡ cho một lượt phân tích: file chỉ đọc một lần (ổ mạng), hai cỡ cùng ra một bản giải mã thì dùng chung, cỡ vừa thì
-    thu nhỏ từ bản lớn của sharp() nếu đã có."""
+    """Ảnh ở nhiều cỡ cho một lượt phân tích: file chỉ đọc một lần (ổ mạng), hai cỡ cùng ra một bản giải mã thì dùng chung."""
 
     def __init__(self, path):
         self.path, self.raw, self.u8, self.out, self.data = path, rawlib.is_raw(path), {}, {}, None
-        self.big = None
         if not self.raw:
             with open(path, "rb") as f:
                 self.data = f.read()
 
     def __call__(self, side):
-        if side not in self.out and self.big is not None and max(self.big.shape[:2]) >= 1.3 * side:
-            self.out[side] = core.to_float(self.big, side)
-        elif side not in self.out:
+        if side not in self.out:
             size = side if self.raw else core.open_small(io.BytesIO(self.data), side).size
             if size not in self.u8:
                 self.u8 = {size: core.load_u8(self.path, side, self.data)}
             self.out[side] = core.to_float(self.u8[size], side)
         return self.out[side]
 
-    def sharp(self, side=4000):
-        """Bản lớn 8 bit để xem mắt của mặt nhỏ (bằng 1/4 RAM của bản float)."""
+    def half(self, side):
+        """Bản vừa để đo độ nét mặt nhỏ: 8 bit nếu giải mã ra đã sát cỡ `side`, khỏi đổi cả ảnh sang float để dùng vài khuôn mặt."""
         if self.raw:
             return self(side)
         u8 = core.load_u8(self.path, side, self.data)
-        k = side / max(u8.shape[:2])
-        self.big = cv2.resize(u8, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else u8
-        return self.big
+        return u8 if max(u8.shape[:2]) < side * 1.04 else core.to_float(u8, side)
+
+    def sharp(self):
+        """Bản lớn 8 bit để xem mắt của mặt nhỏ. Không thu nhỏ: chỉ vài khuôn mặt được cắt ra dùng."""
+        return self(faceai.HIRES_SIDE) if self.raw else core.load_u8(self.path, faceai.HIRES_SIDE, self.data)
+
+
+GPU_NETS = {"people": (people.NET, (1, 3, 416, 416)), "skin": (skin.NET, (1, 256, 256, 3)), "burn": (highlight.NET, (1, 6, 320, 480))}
 
 
 def face_gpu(cfg):
@@ -78,24 +88,80 @@ def face_gpu(cfg):
     return bool(a.get("face_gpu", True) and (a.get("face_gpu_test") or {}).get("use"))
 
 
-def analyze_job(path, cfg):
-    t0 = time.time()
+def _use_gpu(cfg):
+    """Các mô hình nào đo thấy GPU có lợi thì tiến trình này chạy bằng GPU."""
     faceai.use_gpu(face_gpu(cfg))
+    a = cfg["app"]
+    ort.on = frozenset((a.get("face_gpu_test") or {}).get("nets") or ()) if a.get("face_gpu", True) else frozenset()
+
+
+def gpu_benchmark():
+    """Đo ở tiến trình phân tích -> {tên mô hình: (ms CPU, ms GPU hoặc None)}. "face" là dò mặt."""
+    r = np.random.default_rng(0)
+    return {"face": faceai.benchmark(), **{k: net.benchmark(r.random(shape, np.float32) * (255 if k == "people" else 1)) for k, (net, shape) in GPU_NETS.items()}}
+
+
+def _look_faces(rgb):
+    """Mặt trong ảnh phân tích, tìm trên bản nhỏ của nó. -> (toạ độ px trên bản nhỏ cho subject_box, toạ độ trên rgb cho faceai.analyze)."""
+    small = core.resize_long(rgb, subject.ANALYZE_SIZE)
+    found = faceai.detect(small)
+    return [tuple(int(round(v)) for v in f["box"]) for f in found[:8]], faceai.scaled(found, max(rgb.shape[:2]) / max(small.shape[:2]))
+
+
+def eyes_job(path, cfg):
+    """Chỉ phần mắt, nụ cười của một ảnh đã phân tích -> phần thêm vào kết quả phân tích."""
+    _use_gpu(cfg)
+    src = _Source(path)
+    try:
+        rgb = src(ANALYZE_SIDE)
+        return {"eyes": cull.eyes_part(faceai.analyze(rgb, _look_faces(rgb)[1], src.sharp))}
+    except Exception:  # noqa: BLE001  (lỗi mô hình mặt -> lọc như không có mặt nào chấm được)
+        return {"eyes": {"ai": faceai.AI_VERSION, "eyes_open": None, "smile": None, "faces_ai": []}}
+
+
+def flicker_job(paths, sens):
+    """Dò nháy đèn một loạt chụp -> {đường dẫn: kết quả của flicker.analyse}. Ảnh không đọc được thì bỏ khỏi loạt."""
+    ms = {}
+    for p in paths:
+        try:
+            ms[p] = flicker.measure(p)
+        except Exception:  # noqa: BLE001
+            pass
+    return dict(zip(ms, flicker.analyse(list(ms.values()), sens)))
+
+
+def mask_job(path, kinds, cfg):
+    """Tìm da, dáng người, vùng cháy của một ảnh (engine/automask.py) rồi cất cạnh ảnh."""
+    photocache.use(cfg)
+    _use_gpu(cfg)
+    return [automask.make(path, k) is not None for k in kinds]
+
+
+def analyze_job(path, cfg, eyes=False):
+    """Chấm một ảnh để lọc. eyes: đo luôn mắt nhắm, nụ cười (tốn hơn cả phần còn lại, xem cull.eyes_needed)."""
+    t0 = time.time()
+    _use_gpu(cfg)
     src = _Source(path)
     rgb = src(ANALYZE_SIDE)
     try:
         dets = people.detect(rgb)          # chạy mô hình người một lần, dùng chung cho mọi bước lọc
     except Exception:  # noqa: BLE001  (thiếu/hỏng mô hình -> tìm chủ thể bằng HOG, lọc không dùng người)
         dets = None
-    box, faces = subject.subject_box(rgb, dets=dets)
+    eyes, small_faces, found = eyes and faceai.eyes_available(), None, None
+    if eyes:
+        try:
+            small_faces, found = _look_faces(rgb)          # tìm mặt một lần, dùng cho cả chủ thể lẫn mắt
+        except Exception:  # noqa: BLE001  (lỗi mô hình mặt -> lọc như trước, không chấm mắt)
+            eyes = False
+    box, faces = subject.subject_box(rgb, small_faces, dets)
     pp = people.analyze_people(rgb, faces, dets) if dets is not None else None
     fa = None
-    if faceai.eyes_available():
+    if eyes:
         try:
-            fa = faceai.analyze(rgb, path, hires_loader=src.sharp)
+            fa = faceai.analyze(rgb, found, src.sharp)
         except Exception:  # noqa: BLE001  (lỗi mô hình mặt -> lọc như trước, không chấm mắt)
             fa = None
-    a = cull.analyze(rgb, faces, box, pp, load=src, fa=fa)
+    a = cull.analyze(rgb, faces, box, pp, load=src.half, fa=fa)
     ok, reason = cull.verdict(a, cfg["cull"])
     return {
         "analysis": a,
@@ -190,6 +256,8 @@ def _steps(edit):
 
 def before_color(rgb, edit, regions=None):
     """Các bước làm trên cả ảnh, đứng trước chỉnh màu. regions (automask.Regions): thiếu thì không nắn dáng."""
+    if regions:
+        rgb = highlight.apply(rgb, edit, regions.burn())    # dựng lại vùng cháy: đầu tiên, vì mọi bước sau đều cần màu và sáng tối đúng
     rgb = retouch.apply(rgb, edit)                          # tab Retouch: trên ảnh gốc, trước mọi chỉnh hình / màu
     if regions:
         rgb = regions.reshape(rgb)                          # Nắn dáng: trước Lens / Transform, nên đổi hai mục đó không phải nắn lại
@@ -217,6 +285,12 @@ def base_auto(rgb, auto, target, cfg, cam=None, edit=None, own=False):
 _style = None, None
 
 
+def tone_image(path, edit, auto, target, cfg, cam):
+    """Ảnh mà mọi nút AI Auto đem đo (Develop, Quick Develop, FULL AUTO, Live Ingest), để cùng một ảnh luôn ra cùng bộ số: cùng cỡ, ảnh RAW
+    giải mã thật, đã khử nháy, chỉnh ống kính, xoay, xoá vết. Không kể khử nhiễu, màu da, vùng cháy, nắn dáng: các phần đó chạy nền, xong lúc nào không biết trước."""
+    return before_color(base_auto(core.load_rgb(path, 512, develop=True), auto, target, cfg, cam, edit), develop.effective(edit))
+
+
 def tone_job(path, edit, auto, target, cfg, cam, style=None):
     """AI Auto Tone cho một ảnh -> các thanh Basic. style: StyleMemory đã đóng gói (pickle), chung cho cả loạt nên mỗi
     tiến trình chỉ mở một lần."""
@@ -224,8 +298,7 @@ def tone_job(path, edit, auto, target, cfg, cam, style=None):
     global _style
     if style != _style[0]:
         _style = style, style and pickle.loads(style)
-    rgb = base_auto(core.load_rgb(path, 512), auto, target, cfg, cam, edit)
-    return ai_tone.auto_tone(rgb, edit, style=_style[1])
+    return ai_tone.auto_tone(tone_image(path, edit, auto, target, cfg, cam), edit, style=_style[1])
 
 
 def full_job(path, edit, auto, target, cfg, cam, style=None):
@@ -358,7 +431,7 @@ def export_job(job):
     iptc (caption chưa ghi được vào file gốc; bình thường caption đọc thẳng từ file gốc)."""
     t0 = time.time()
     accel.configure(job["config"]["app"].get("gpu", False))     # tiến trình xuất là tiến trình riêng: bật GPU theo cài đặt
-    develop.use_threads(job.get("threads", 1))
+    _threads(job.get("threads", 1))
     out, exif, icc, es, _size = _export_image(job)
     hold = [out]
     del out

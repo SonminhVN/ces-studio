@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 from autoedit import host
 from autoedit.design import compose
 from autoedit import disk, paths, sysmem
+from autoedit.ai import faceai
 from autoedit.engine import flicker, retouch, watermark
 from autoedit.ui import tabs
 from autoedit.ui.culling.photo_ops import steady
@@ -156,19 +157,28 @@ class JobsMixin:
     def analyze_new(self, items, force=False):
         """Phân tích các ảnh chưa có kết quả. force: người dùng yêu cầu. -> số ảnh đưa vào hàng chờ."""
         todo = [it for it in items if not it.analysis and it.status not in ("analyzing", "exporting", "error")] if force or self.analyze_now() else []
-        for it in todo:
-            self.submit_analysis(it)
+        self.submit_all(todo)
         return len(todo)
 
-    def submit_analysis(self, it):
-        it.status = "analyzing"
+    def submit_all(self, items):
+        """Phân tích các ảnh này. Ảnh nào nhìn giờ chụp đã biết sẽ cần xét mắt thì làm luôn trong một lượt."""
+        c = self.cfg["cull"]
+        eyes = {id(i) for i in (items if c.get("players") and cull.eyes_check(c) else cull.eyes_needed(items, c))}
+        for it in items:
+            self.submit_analysis(it, id(it) in eyes)
+
+    def submit_analysis(self, it, eyes=False, eyes_only=False):
+        """eyes: xét cả mắt nhắm. eyes_only: ảnh đã phân tích, chỉ xét thêm mắt (trạng thái của ảnh giữ nguyên)."""
+        if not eyes_only:
+            it.status = "analyzing"
+        job = (pipeline.eyes_job, it.path, self.cfg) if eyes_only else (pipeline.analyze_job, it.path, self.cfg, eyes)
         if self.n_analyzing == 0:
             self._act("an").update(total=0, done=0, err=0, cancel=0)
         self._act("an")["total"] += 1
         self._act_kick()
         self.n_analyzing += 1
         self.measure_face_gpu()
-        fut = self.pool.submit(pipeline.analyze_job, it.path, self.cfg, mb=pipeline.ANALYZE_MB)
+        fut = self.pool.submit(*job, mb=pipeline.ANALYZE_MB)
         path = it.path
         self.__dict__.setdefault("_an_futs", {})[path] = fut
 
@@ -212,7 +222,7 @@ class JobsMixin:
         self._count_done("an", err)
         it = self.catalog.by_path.get(path) if self.catalog else None
         if err == CANCELLED:
-            if it:
+            if it and it.status == "analyzing":
                 it.status = "new" if not it.analysis else ("exported" if it.export_path else "ready")
                 self.model.changed(path)
             self.cull_wait.discard(path)
@@ -238,6 +248,10 @@ class JobsMixin:
 
     def _store_analysis(self, it, res):
         it.extra.pop("err_sig", None)
+        if "eyes" in res:                              # chỉ đo thêm mắt
+            it.analysis = {**(it.analysis or {}), **res["eyes"]}
+            it.score = round(cull.score(it.analysis), 2)
+            return
         if res.get("truncated"):
             if not it.extra.get("truncated"):
                 self.log(f"Cảnh báo: {it.name} bị thiếu dữ liệu cuối file (thẻ nhớ lỗi / chép dở). "
@@ -369,31 +383,28 @@ class JobsMixin:
                 self.view.scrollTo(self.proxy.index(r, 0))
                 return
 
-    @staticmethod
-    def _needs_reanalysis(it, c):
-        a = it.analysis
-        if not a:
-            return True
-        from autoedit.ai import faceai
-        if a.get("ai", 0) < faceai.AI_VERSION and faceai.eyes_available():
-            return True        # chưa có / phân tích AI khuôn mặt bản cũ (mắt nhắm, biểu cảm) -> phân tích lại 1 lần
-        return "subj_sharp" not in a      # phân tích của bản cũ (chưa có thang nét mặt/chủ thể)
+    def _wait_analysis(self, items, waiting, items_again, callback, eyes_only=False):
+        """Phân tích xong các ảnh này rồi lọc lại từ đầu. waiting: ảnh đang phân tích dở từ trước, chờ luôn."""
+        self.cull_wait = {it.path for it in (*items, *waiting)}
+        self.cull_after, self.cull_note = lambda: self.run_cull(items_again, callback), callback
+        if eyes_only:
+            for it in items:
+                self.submit_analysis(it, eyes_only=True)
+        else:
+            self.submit_all(items)
+        self.log(f"Lọc ảnh: {'xét mắt' if eyes_only else 'phân tích'} {len(self.cull_wait)} ảnh trước khi lọc")
+        if callback:
+            callback({"eyes" if eyes_only else "waiting": len(self.cull_wait)})
 
     def run_cull(self, items, callback=None, skip_players=False):
         """Áp các lựa chọn lọc hiện tại cho items. Ảnh loại thủ công / đã Tag không bị đổi. skip_players: vừa huỷ nhận dạng cầu thủ."""
         c = self.cfg["cull"]
         items = list(items)
-        need = [it for it in items if self._needs_reanalysis(it, c) and it.status != "analyzing"
+        need = [it for it in items if "subj_sharp" not in (it.analysis or {}) and it.status != "analyzing"
                 and not (it.status == "error" and it.extra.get("err_sig") == _file_sig(it.path))]
         late = [it for it in items if it.status == "analyzing"]           # đang phân tích dở từ trước: chờ luôn, không thì lượt lọc này bỏ sót
         if need or late:
-            self.cull_wait = {it.path for it in (*need, *late)}
-            self.cull_after, self.cull_note = lambda: self.run_cull(items, callback), callback
-            for it in need:
-                self.submit_analysis(it)
-            self.log(f"Lọc ảnh: phân tích {len(self.cull_wait)} ảnh trước khi lọc")
-            if callback:
-                callback({"waiting": len(self.cull_wait)})
+            self._wait_analysis(need, late, items, callback)
             return
         need_sig = [it for it in items if cull.group_mode(c) == "dup" and it.analysis and "sig2" not in it.analysis]
         if need_sig:                    # ảnh phân tích bằng bản cũ: chỉ tính chữ ký ảnh trùng (nhanh)
@@ -415,6 +426,15 @@ class JobsMixin:
                 self.players.scan(seen, lambda ok: self.run_cull(items, callback, skip_players=not ok))
                 if callback:
                     callback({"scanning": len(seen)})
+                return
+        if faceai.eyes_available():
+            live, squads = [it for it in items if it.analysis and not (it.reject or it.tag)], {}
+            for it in live if who else ():
+                if who.get(it.path) is not None:
+                    squads.setdefault(who[it.path], []).append(it)
+            blind = [it for it in cull.eyes_needed(live, c, squads.values()) if it.analysis.get("ai", 0) < faceai.AI_VERSION]
+            if blind:
+                self._wait_analysis(blind, (), items, callback, eyes_only=True)
                 return
         st = {"n": len(items), "kept": 0, "rejected": 0, "quality": 0, "noface": 0, "faceblur": 0, "subjblur": 0, "eyes": 0, "dup": 0, "pick": 0,
               "groups": 0, "skipped": 0, "players": 0}
@@ -731,7 +751,7 @@ class JobsMixin:
         """-> [(ảnh, file đích)] sau khi áp mục "Existing Files"; None nếu người dùng huỷ."""
         policy = es.get("existing", "ask")
         if not interactive and policy == "ask":
-            policy = "overwrite"            # xuất tự động (tự xuất lại ảnh đã sửa): ghi đè như trước
+            policy = "overwrite"            # "Xuất ngay khi Tag", "Tự xuất lại": không hỏi, ghi đè bản xuất cũ của chính ảnh
         plan, taken, conflicts = [], set(), []
         same = os.path.normcase
         originals = {same(p) for p in self.catalog.by_path} if self.catalog else set()
@@ -740,7 +760,7 @@ class JobsMixin:
             dst = own if (own and not interactive) else self.out_path(it, es, i, len(items))
             if dst != own and os.path.exists(dst) and (same(dst) in originals or same(dst) in map(same, self.catalog.mates(it.path))):
                 dst = exporter.unique_path(dst, taken)      # không bao giờ đè lên ảnh gốc (kể cả JPG đi kèm RAW)
-            # tự xuất lại (không hỏi) được ghi đè bản xuất cũ của chính ảnh; người dùng bấm xuất thì hỏi như LrC
+            # hai ô tự xuất đó được ghi đè bản xuất cũ của chính ảnh; người dùng bấm xuất thì hỏi như LrC
             clash = dst in taken or (os.path.exists(dst) and (interactive or dst != own))
             plan.append([it, dst, clash])
             taken.add(dst)
@@ -825,7 +845,7 @@ class JobsMixin:
             self.export_items(items, force=True, es=es)
 
     def export_items(self, items, opts=None, force=False, es=None):
-        """Xuất ảnh. force=True: người dùng bấm xuất (hỏi khi trùng tên file); False: xuất tự động.
+        """Xuất ảnh. force=True: người dùng bấm xuất (hỏi khi trùng tên file); False: tự xuất theo ô người dùng đã bật.
         es: thiết lập của tab Export (mặc định: lần trước)."""
         if not self.catalog or not items:
             return
@@ -864,10 +884,9 @@ class JobsMixin:
             job["threads"] = max(1, self.pool.workers // side_by_side)       # ít ảnh một lúc: mỗi ảnh được nhiều nhân hơn
             it.extra.pop("stale", None)
             it.status = "exporting"
-            it.extra["last_opts"] = opts
             self.n_exporting += 1
             self.model.changed(it.path)
-            fut = self.pool.submit(pipeline.export_job, job, mb=mb)
+            fut = self.pool.submit(pipeline.export_job, job, now=True, mb=mb)          # trước cả FULL AUTO đang chạy dở
             path = it.path
 
             futs[path] = fut

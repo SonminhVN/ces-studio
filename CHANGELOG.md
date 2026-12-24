@@ -2,6 +2,33 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.11.0 (24/12/2026)
+
+### Tính năng mới
+
+- **Live Ingest tự FULL AUTO, tự Trắng da.** Hai ô tích mới trong Quick Develop (và trong Cài đặt Live Ingest): ảnh vừa vào là được chỉnh luôn, sau preset khi nhập. Mặc định tắt, không tự xuất. Ảnh vào dồn dập thì xếp hàng, không tấm nào bị bỏ sót.
+- **Các thanh chỉnh da ngay ở Culling.** Bấm Trắng da thì khối Da người mở ra bên dưới: ba kiểu Tự nhiên / Beauty / Trắng sáng, các thanh Mức, Sáng, Hồng, Đậm. Áp được cho cả loạt ảnh đang chọn.
+- **Phân tích ảnh để lọc nhanh gấp đôi.** Phần xét mắt nhắm tốn hơn nửa thời gian nay chỉ chạy khi cần: ảnh nằm trong nhóm trùng hoặc stack cầu thủ, hay khi bạn tích "Loại theo ngưỡng mắt". Bớt cả những lần giải mã, tìm mặt thừa. Điểm nét, cháy sáng y như trước; khi có xét mắt, hai tấm gần như ngang nhau trong một nhóm có thể đổi chỗ.
+- **FULL AUTO và Trắng da cho cả thư mục nhanh gấp đôi.** Đo trên 100 ảnh: 106 giây còn 53 giây, máy càng nhiều nhân càng lợi.
+  - Tìm da nay chia cho mọi nhân CPU. Trước đây làm lần lượt từng ảnh.
+  - Các tiến trình phụ không còn giành nhân CPU của nhau.
+  - Dò nháy đèn bỏ qua ảnh chụp ngoài nắng (nhìn tốc độ, khẩu, ISO), và cũng chia cho mọi nhân.
+  - Đo tone: một mạng nhỏ viết lại bằng Rust, bỏ phần bị tính hai lần. Kết quả y như cũ.
+- **Thêm việc cho GPU** (Windows, DirectML): dò người, tách da, vùng cháy, cùng với dò mặt và Smart Denoise đã có. App tự đo từng mô hình trên máy bạn, GPU nhanh hơn và ra cùng kết quả thì mới dùng. Xem ở Cài đặt → Hiệu năng.
+- **Vùng cháy (AI)**: thanh mới trong Develop, panel Basic, dưới Blacks. Dành cho ảnh JPG bị cháy sáng: trời trắng xoá, áo trắng bệt, da loá đèn flash.
+  - Một mô hình nhỏ tự huấn luyện nhìn cả tấm ảnh, đoán ở chỗ cháy từng kênh màu thật ra sáng tới đâu, rồi app gom phần đó về lại trong khung.
+  - Chỗ còn ít nhất một kênh màu chưa cháy thì vân và nếp gấp thật được lấy lại từ kênh đó. Chỗ trắng xoá cả ba kênh thì chỉ nội suy được mảng sáng tối và màu cho hợp với xung quanh; vân vải, nét chữ đã mất thì không có gì để lấy lại.
+  - Mặc định 0, tức là tắt. AI chạy một lần cho mỗi ảnh, kéo thanh thì thấy ngay. Ảnh không cháy thì giữ nguyên.
+  - Copy, Sync, preset và xuất hàng loạt đều dùng được. Ảnh RAW không cần: kéo Highlights xuống là lấy lại được dữ liệu thật.
+
+### Sửa lỗi
+
+- **Bấm Xuất là xuất ngay, kể cả khi FULL AUTO đang chạy dở.** Trước đây ảnh cần xuất phải xếp sau hàng trăm ảnh đang chờ FULL AUTO, tìm da, khử nhiễu. Nay lệnh xuất đi trước mọi việc khác.
+- **App không còn tự xuất ảnh.** Trước đây ảnh đã xuất mà chỉnh lại (kể cả bằng FULL AUTO) thì tự xuất lại ngay khi bấm sang ảnh khác, đổi tab hoặc crop. Nay chỉ xuất khi bạn bấm xuất; ảnh sửa sau khi xuất có dấu ↻. Ai cần thì bật ô "Tự xuất lại khi sửa ảnh đã xuất" ở Cài đặt → File, mặc định tắt.
+- **FULL AUTO, AI Auto và AI Auto Tone ra cùng một bộ số.** Trước đây nút ở Develop đo trên ảnh xem trước, hai nút kia đo trên file gốc (ảnh RAW thì đo JPG nhúng), nên Whites, Blacks lệch vài nấc. Nay cả ba đo chung một ảnh. Bật Auto Sync thì mỗi ảnh được đo riêng thay vì chép số của ảnh đang mở.
+- Bấm FULL AUTO khi đang bật Trắng da thì da vẫn giữ kiểu trắng sáng. Trước đây bị đổi về kiểu da thường.
+- Bấm FULL AUTO cho nhóm ảnh khác trong lúc đang chạy thì nhóm đó được xếp hàng làm tiếp. Trước đây bị bỏ qua.
+
 ## 1.10.0 (24/12/2026)
 
 ### Tính năng mới

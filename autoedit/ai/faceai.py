@@ -26,7 +26,8 @@ LM_SIZE = 256               # cỡ ảnh vào của mô hình 478 điểm
 ROI_SCALE = 1.5             # khung cắt = 1.5 lần khung mặt (như MediaPipe)
 DET_SIDE = 1280             # cạnh dài ảnh khi dò mặt
 EYE_MIN_PX = 140            # mặt nhỏ hơn (cao, px) -> đo mắt trên bản ảnh lớn hơn (mí mắt cần đủ điểm ảnh)
-EYE_JUDGE_PX = 34           # mặt nhỏ hơn mức này (sau khi đã lấy bản lớn) -> không chấm mắt
+EYE_JUDGE_PX = 34           # mặt nhỏ hơn mức này (tính trên ảnh cạnh dài HIRES_SIDE) -> không chấm mắt
+HIRES_SIDE = 4000
 FLAG_MIN = 0.6              # độ tin "đây là mặt" của mô hình 478 điểm
 MAIN_FACE_RATIO = 0.55      # chỉ chấm mắt các mặt cao >= 55% mặt lớn nhất (mặt chính, không phải người phía sau)
 MAX_FACES = 5
@@ -233,6 +234,11 @@ def detect(rgb, side=DET_SIDE, min_score=0.6):
     return out
 
 
+def scaled(faces, k):
+    """Mặt tìm trên bản nhỏ -> toạ độ trên bản lớn gấp k lần."""
+    return [{**f, "box": tuple(v * k for v in f["box"]), "pts": [(x * k, y * k) for x, y in f["pts"]]} for f in faces]
+
+
 def faces_px(small_rgb, max_n=8):
     """Thay cho bộ dò mặt cũ: [(x, y, w, h)] px trên ảnh small."""
     return [tuple(int(round(v)) for v in f["box"]) for f in detect(small_rgb)[:max_n]]
@@ -340,12 +346,12 @@ def face_state(rgb, face):
     return st
 
 
-def analyze(rgb, path=None, hires_loader=None):
-    """Phân tích mặt cho lọc ảnh. rgb: ảnh phân tích (float 0..1). Mặt nhỏ được đo lại trên bản lớn hơn
-    (hires_loader(): -> rgb lớn hơn). -> {"faces": [...chuẩn hoá...], "eyes_open": điểm mắt tệ nhất trong các mặt
+def analyze(rgb, found, hires_loader=None):
+    """Phân tích mặt cho lọc ảnh. rgb: ảnh phân tích (float 0..1), found: kết quả detect trên chính ảnh đó ở cỡ nào cũng được
+    (scaled đưa về cỡ của rgb). Mặt nhỏ được đo lại trên ảnh cỡ gốc (hires_loader(): -> rgb lớn hơn). -> {"faces": [...chuẩn hoá...], "eyes_open": điểm mắt tệ nhất trong các mặt
     chính (None nếu không chấm được), "eyes_closed": số mặt chính nhắm mắt (theo 25), "smile": 0..1 hoặc None}."""
     H, W = rgb.shape[:2]
-    faces = detect(rgb)
+    faces = found
     res = {"faces": [], "eyes_open": None, "smile": None, "ai": AI_VERSION}
     if not faces:
         return res
@@ -369,7 +375,7 @@ def analyze(rgb, path=None, hires_loader=None):
                 img = hi
                 ff = {"box": tuple(v * k for v in f["box"]), "pts": [(px * k, py * k) for px, py in f["pts"]]}
             fh = ff["box"][3]
-            if fh >= EYE_JUDGE_PX:
+            if fh * min(1.0, HIRES_SIDE / max(img.shape[:2])) >= EYE_JUDGE_PX:
                 st = face_state(img, ff)
                 if st is not None and st["flag"] >= FLAG_MIN:
                     item.update(st)
@@ -391,4 +397,4 @@ def analyze(rgb, path=None, hires_loader=None):
     return res
 
 
-__all__ = ["AI_VERSION", "available", "eyes_available", "detect", "faces_px", "analyze", "face_state"]
+__all__ = ["AI_VERSION", "available", "eyes_available", "detect", "scaled", "faces_px", "analyze", "face_state"]

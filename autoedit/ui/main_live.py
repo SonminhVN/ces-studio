@@ -42,6 +42,7 @@ class LiveMixin:
         if self.catalog:
             self.catalog.pairs = v["raw_jpg"]
         self.set_ingest_preset(preset)
+        self.sync_quick_devs()
         if folder and (not self.catalog or os.path.abspath(folder) != os.path.abspath(self.catalog.folder)):
             self.open_folder(folder)
         else:
@@ -89,6 +90,14 @@ class LiveMixin:
         k = self.sess_tabs.tabData(i) if i >= 0 else None
         if k != self.proxy.subfolder:
             self.proxy.set_filter(subfolder=k)
+
+    def sync_quick_devs(self):
+        """Các ô về Live Ingest giống nhau ở mọi bảng Quick Develop (Culling, cửa sổ xem lớn)."""
+        for q in self.__dict__.get("_quick_devs", []):
+            try:
+                q.sync_live()
+            except RuntimeError:           # bảng đã bị huỷ
+                pass
 
     def _fill_ingest_preset(self):
         """Danh sách preset ở cột trái và ở mọi bảng Quick Develop (preset mới tạo hiện ngay, đồng bộ lựa chọn)."""

@@ -623,6 +623,17 @@ class LiveIngestDialog(QDialog):
         f.addRow("Trùng tên khi xuất:", self.k_prefix)
         self.c_preset = preset_combo(main, main.ingest_preset())
         f.addRow("Preset khi nhập ảnh:", self.c_preset)
+        from autoedit.ui.culling.quick_develop import LIVE_AUTO
+        self.autos, h = {}, QHBoxLayout()
+        for key, (name, tip) in LIVE_AUTO.items():
+            k = self.autos[key] = QCheckBox(name)
+            k.setToolTip(tip)
+            k.setChecked(bool(lc.get(key)))
+            h.addWidget(k)
+        h.addStretch(1)
+        self.autos["full_auto"].toggled.connect(self.autos["ai_tone"].setDisabled)       # FULL AUTO đã gồm AI Auto Tone
+        self.autos["ai_tone"].setDisabled(self.autos["full_auto"].isChecked())
+        f.addRow("Tự chỉnh ảnh mới:", h)
         self.copy_row = CopyToRow("Chép thêm một bản sang", "Mỗi ảnh mới nhận được chép thêm một bản sang thư mục này\n"
                                   "(vd ổ cứng ngoài, thư mục dùng chung). Ảnh có sẵn từ trước không được chép.",
                                   lc.get("copy_on"), lc.get("copy_to"))
@@ -650,4 +661,4 @@ class LiveIngestDialog(QDialog):
         on, to = self.copy_row.value()
         return {"copy_on": on, "copy_to": to, "folder": self.e_dir.text().strip(), "subdirs": self.c_sub.currentData(),
                 "raw_jpg": self.c_pair.currentData(), "dup": self.c_dup.currentData(), "export_prefix": self.k_prefix.isChecked(),
-                "preset": self.c_preset.currentData()}
+                "preset": self.c_preset.currentData(), **{key: k.isChecked() for key, k in self.autos.items()}}

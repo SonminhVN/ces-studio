@@ -84,7 +84,7 @@ pub(crate) fn to_linear(x: f32) -> f32 {
 }
 
 #[inline(always)]
-fn to_srgb(x: f32) -> f32 {
+pub(crate) fn to_srgb(x: f32) -> f32 {
     pick(x <= 0.003_130_8, x * 12.92, 1.055 * pow(x.max(0.003), 1.0 / 2.4) - 0.055)
 }
 

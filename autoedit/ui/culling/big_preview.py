@@ -577,7 +577,7 @@ class BigPreview(QWidget):
         items = self._items()
         for it in items:
             it.crop = list(self.crop_clip) if self.crop_clip else None
+        m.mark_stale(items)
         m._touch(items)
-        m.export_items([i for i in items if i.export_path])
         m.refresh_preview()
         m.log(f"Paste crop cho {len(items)} ảnh")

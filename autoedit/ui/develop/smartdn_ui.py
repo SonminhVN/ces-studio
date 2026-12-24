@@ -127,6 +127,9 @@ class DenoiseService(QObject):
         if then:
             if todo:
                 self.waiters.append((set(todo), then))
+                for p in reversed(todo):                 # có việc (xuất ảnh) đang chờ các ảnh này: làm trước
+                    if p in self.queue:
+                        self.queue.move_to_end(p, last=False)
             else:
                 then()
         self._next()
@@ -198,7 +201,7 @@ class DenoiseService(QObject):
                 self.wait.start()
                 return
         cur = self.main.develop_tab.item
-        p = cur.path if cur is not None and cur.path in self.queue else next(iter(self.queue))
+        p = cur.path if cur is not None and cur.path in self.queue and not self.waiters else next(iter(self.queue))
         del self.queue[p]
         if self.pool is None:
             ctx = mp.get_context("spawn")

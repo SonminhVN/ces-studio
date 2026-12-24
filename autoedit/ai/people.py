@@ -18,29 +18,12 @@ from autoedit.ai import ort
 
 MODEL = paths.model("yolox_nano.onnx")
 INPUT = 416
-_net = None
 threads = 2                 # số luồng CPU (tiến trình phân tích đặt 1)
+NET = ort.Net("people", "yolox_nano.onnx", lambda: threads)          # (1, 3, 416, 416) -> (1, 3549, 85)
 
 
 def available():
     return os.path.exists(MODEL)
-
-
-def _get_net():
-    """-> hàm (1, 3, 416, 416) -> (3549, 85)."""
-    global _net
-    if _net is None:
-        data = paths.read_model(MODEL)
-        try:
-            s = ort.session(data.tobytes(), threads=threads)
-            _net = lambda x: s.run(None, {"images": x})[0][0]
-        except Exception:  # noqa: BLE001   thiếu onnxruntime
-            n = cv2.dnn.readNetFromONNX(data)
-
-            def _net(x):
-                n.setInput(x)
-                return n.forward()[0]
-    return _net
 
 
 def _grid():
@@ -66,7 +49,7 @@ def detect(rgb, conf=0.35):
     img = np.full((INPUT, INPUT, 3), 114, np.float32)
     rs = cv2.resize(rgb, (max(1, int(w * r)), max(1, int(h * r))), interpolation=cv2.INTER_AREA)
     img[:rs.shape[0], :rs.shape[1]] = rs[..., ::-1] * 255.0          # mô hình nhận BGR 0..255
-    out = _get_net()(img.transpose(2, 0, 1)[None])
+    out = NET(np.ascontiguousarray(img.transpose(2, 0, 1)[None]))[0]
     sc = out[:, 4] * out[:, 5]                                      # điểm "người" (lớp 0 COCO)
     k = sc > conf
     if not k.any():

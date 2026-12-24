@@ -125,6 +125,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.11.0** | Live Ingest tự FULL AUTO, tự Trắng da cho ảnh vừa vào; chỉnh da ngay ở Culling; không còn tự xuất ảnh; phân tích ảnh và FULL AUTO cả thư mục nhanh gấp đôi; bấm Xuất là xuất ngay; thêm phần AI chạy GPU; Vùng cháy (AI): dựng lại chỗ cháy sáng của ảnh JPG |
 | **1.10.0** | Nhận dạng cầu thủ: mỗi người một stack, chọn giúp 50, 100, 200 ảnh đẹp nhất; Trắng da giữ nguyên hình xăm |
 | **1.9.2** | Trắng da nhận cả chân và giữ sắc môi; bấm Auto Tone với ảnh ngược sáng không còn chờ 5 giây; vòng dò Auto Tone viết lại bằng Rust |
 | **1.9.1** | Có bản macOS và Linux; màn hình khởi động bằng ảnh hoạt động của CES |

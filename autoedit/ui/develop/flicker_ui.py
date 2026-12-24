@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QMenu
 
 from autoedit import quiet
 from autoedit.engine import develop as dv, flicker as fl
+from autoedit.library import pipeline
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.smartdn_ui import KEYS as SMART_KEYS, SmartBox
 
@@ -31,6 +32,8 @@ class FlickerService(QObject):
         self.pool = QThreadPool()
         self.pool.setMaxThreadCount(max(1, (os.cpu_count() or 2) // 2))
         self.pool.setThreadPriority(QThread.LowPriority)
+        self.crew = QThreadPool()           # dò cả loạt lớn: các luồng này chỉ giao việc cho main.pool rồi chờ
+        self.crew.setMaxThreadCount(16)
         self.sig = FnSignal()
         self.sig.done.connect(self._done)
         self.gen = 0
@@ -87,8 +90,8 @@ class FlickerService(QObject):
             shots = [(i.path, i.camera, i.capture) for i in g]
             if progress:
                 self.main._act("flk")["total"] += len(paths)
-            self.pool.start(FnJob(self.gen, lambda s=shots, w=set(paths), n=self.n: self._work(s, w, sens, n), self.sig, self.n),
-                            -1 if progress else 0)
+            (self.crew if progress else self.pool).start(
+                FnJob(self.gen, lambda s=shots, w=set(paths), n=self.n: self._work(s, w, sens, n, progress), self.sig, self.n))
         if todo and progress:
             self.main._act_kick()
         return sum(len(p) for _g, p in todo.values())
@@ -156,6 +159,7 @@ class FlickerService(QObject):
         """Đổi / đóng thư mục."""
         self.gen += 1
         self.pool.clear()
+        self.crew.clear()
         self.jobs, self.want, self.waiters, self.later = {}, {}, [], {}
         with self.lock:
             self.meas.clear()
@@ -191,27 +195,52 @@ class FlickerService(QObject):
                 self.meas.popitem(last=False)
         return m
 
-    def _work(self, shots, want, sens, n):
+    def _share(self, groups, sens, n):
+        """Chia các loạt chụp cho các tiến trình phụ, mỗi nhân một loạt. -> {đường dẫn: kết quả}; dừng giữa chừng nếu bị huỷ."""
+        out, futs = {}, [self.main.pool.submit(pipeline.flicker_job, g, sens, first=True, mb=300) for g in groups]
+        for f in futs:
+            while n in self.jobs:
+                try:
+                    out.update(f.result(.2))
+                    break
+                except TimeoutError:
+                    continue
+                except Exception:       # noqa: BLE001   tiến trình sập, app đang đóng: coi như chưa dò được loạt này
+                    break
+            else:
+                for x in futs:
+                    x.cancel()
+                break
+        return out
+
+    def _work(self, shots, want, sens, n, share=False):
         info = {}
         for p, _c, _t in shots:
             try:
                 info[p] = fl.shot_info(p)
             except Exception:   # noqa: BLE001   file vừa bị xoá / đang chép: bỏ khỏi loạt
                 pass
-        out = {}
+        out, left = {}, []
         for g in fl.groups([(p, c, t, info[p]) for p, c, t in shots if p in info]):
             if want & set(g):
-                if n not in self.jobs:
-                    return out
-                ms = {}
-                for p in g:
-                    quiet.wait()
-                    try:
-                        ms[p] = self._measure(p)
-                    except Exception:   # noqa: BLE001
-                        pass
-                for p, r in zip(ms, fl.analyse(list(ms.values()), sens)):
-                    out[p] = {**r, "sens": sens, "cl": len(shots)}
+                if sens != "high" and all(fl.daylight(info[p]) for p in g):           # chụp ngoài nắng: khỏi dò
+                    out.update({p: {**fl.nothing(len(g)), "sens": sens, "cl": len(shots)} for p in g})
+                else:
+                    left.append(g)
+        if share:
+            return out | {p: {**r, "sens": sens, "cl": len(shots)} for p, r in self._share(left, sens, n).items()}
+        for g in left:
+            if n not in self.jobs:
+                return out
+            ms = {}
+            for p in g:
+                quiet.wait()
+                try:
+                    ms[p] = self._measure(p)
+                except Exception:   # noqa: BLE001
+                    pass
+            for p, r in zip(ms, fl.analyse(list(ms.values()), sens)):
+                out[p] = {**r, "sens": sens, "cl": len(shots)}
         return out
 
     # ------------------------------------------------------------ kết quả

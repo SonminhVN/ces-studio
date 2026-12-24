@@ -150,9 +150,9 @@ class PreviewMixin:
         old = self.current_item()
         if old is not None and old is not it:
             self.preview.exit_crop(apply=True)       # đang kéo khung crop: áp cho ảnh cũ, như LrC
-            self.reexport_stale([old])
             self.prev_path = old.path
         self.current_path = it.path if it else None
+        self.reexport_stale(it)
         self._unpin(it)
         self.develop_tab.load_item(it)
         if self.in_retouch():
@@ -372,6 +372,8 @@ class PreviewMixin:
             line += f" · <span style='color:#ffb74d'>Cảnh báo: {esc(it.cull_reason)}</span>"
         if it.export_path:
             line += f" · {esc(it.export_path)}"
+        if it.extra.get("stale"):
+            line += " · <span style='color:#ffb74d'>↻ đã sửa sau khi xuất, bấm xuất để có file mới</span>"
         if it.ftp:
             line += f" · FTP: {it.ftp}"
         if it.message:
@@ -396,15 +398,13 @@ class PreviewMixin:
             self.log(f"Crop {it.name}: " + ("bỏ crop" if not crop else f"{crop[2] * 100:.0f}% x {crop[3] * 100:.0f}%"))
 
     def _set_crops(self, pairs):
-        """[(ảnh, khung)] -> số ảnh thật sự đổi. Ảnh đã xuất được xuất lại với crop mới (và upload lại nếu bật)."""
+        """[(ảnh, khung)] -> số ảnh thật sự đổi. Không tự xuất: ảnh đã xuất được gắn dấu ↻."""
         pairs = [(it, c) for it, c in pairs if it.crop != c]
         for it, c in pairs:
             it.crop = c
         if pairs:
+            self.mark_stale([it for it, _c in pairs])
             self._touch([it for it, _c in pairs])
-        for it, _c in pairs:
-            if it.export_path:
-                self.export_items([it], opts=it.extra.get("last_opts") or self.effective())
         return len(pairs)
 
     def clear_crop(self):

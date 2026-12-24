@@ -51,6 +51,7 @@ DEFAULT_CONFIG = {
     # Live Ingest: thư mục con (tabs / merge_time / merge_name / merge_ingest / top), ảnh bị chép đè (update / skip),
     # thêm tên thư mục con khi xuất, preset Develop áp cho ảnh mới khi nhập, AI Auto Tone cho ảnh mới (Quick Develop)
     "live": {"subdirs": "merge_time", "raw_jpg": "raw", "dup": "update", "export_prefix": True, "preset": "", "preset_on": True, "ai_tone": False,
+             "full_auto": False, "bright": False,          # tự FULL AUTO, tự Trắng da cho ảnh mới
              "copy_on": False, "copy_to": ""},     # copy_*: chép thêm một bản ảnh mới sang thư mục khác
     # lọc hỗ trợ: thang nét 0..100 (0 = rất mờ, 100 = nét); mỗi tiêu chí bật/tắt riêng và có ngưỡng
     "cull": {"require_face": False, "face_blur_on": False, "face_min": 40, "subj_blur_on": True, "subj_min": 30,
@@ -63,7 +64,7 @@ DEFAULT_CONFIG = {
              # nhận dạng cầu thủ: mỗi người một stack; mức tách; chỉ lấy bấy nhiêu ảnh đẹp nhất (0 = tất cả)
              "players": False, "players_tight": "medium", "players_most": 0},
     "app": {"incoming": "", "output": "", "ref": "", "preset": "",
-            "auto_logo": True, "export_on_tag": False,
+            "auto_logo": True, "export_on_tag": False, "reexport": False,       # reexport: tự xuất lại ảnh đã xuất rồi sửa
             "auto_ftp": False, "analyze_open": False, "workers": 0, "ram_limit": 0, "cache_dir": "", "cache_gb": 10, "thumb_size": 180,
             "tours_on": True, "tours_seen": []},          # hướng dẫn trực quan cho người mới (đã xem module nào)
     "ftp": {"host": "", "port": 21, "user": "", "password": "", "remote_dir": "/", "tls": False,

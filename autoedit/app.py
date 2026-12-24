@@ -34,7 +34,7 @@ def _init_worker(target, config, cams=None):
 
 def _analyze(src):
     try:
-        return src, pipeline.analyze_job(src, _W_CONFIG), None
+        return src, pipeline.analyze_job(src, _W_CONFIG, True), None
     except Exception as e:  # noqa: BLE001
         return src, None, f"{type(e).__name__}: {e}"
 
@@ -43,7 +43,7 @@ def _work(src, dst, pre=None):
     try:
         c = _W_CONFIG
         if c.get("_cull"):
-            a = pre or pipeline.analyze_job(src, c)
+            a = pre or pipeline.analyze_job(src, c, True)
             if not a["cull_ok"]:
                 return src, {"bo_qua": a["cull_reason"]}, None
         cam = cp.camera_matrix(_W_CAMS, read_meta(src).get("camera")) if _W_CAMS else None

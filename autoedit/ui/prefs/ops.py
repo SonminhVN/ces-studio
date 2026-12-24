@@ -138,7 +138,7 @@ def system_info(main):
     rows = [("App", f"{APP_NAME}{' Lite' if LITE else ''} {APP_VERSION}"), ("Hệ điều hành", platform.platform()), ("CPU", f"{cpu}, {os.cpu_count()} luồng"),
             ("RAM", ram), ("GPU (OpenCL)", accel.device_name() if accel.available() else "không có"),
             ("Lọc ảnh chạy bằng", f"{on}, {'người dùng chọn' if a.get('gpu_by_user') else 'app tự chọn'}"),
-            ("Dò mặt chạy bằng", "GPU" if pipeline.face_gpu(main.cfg) else "CPU"),
+            ("Chạy bằng GPU", ", ".join((["dò mặt"] if pipeline.face_gpu(main.cfg) else []) + list((a.get("face_gpu_test") or {}).get("nets") or ())) or "không có"),
             ("AI chạy được bằng", ", ".join(x.replace("ExecutionProvider", "") for x in onnxruntime.get_available_providers())),
             ("Phần viết bằng Rust", "có" if native.LIB else "không, đang chạy bằng Python"),
             ("Thư viện RAW", raw.version() if hasattr(raw, "version") else "có" if raw.available() else "không"),
@@ -276,7 +276,7 @@ class PrefsMixin:
             dst = exporter.unique_path(os.path.join(os.path.dirname(it.path), exporter.file_name(it.path, es, n, len(items))), taken)
             taken.add(dst)
             job = self.make_job(it, es, dst=dst)
-            jobs.append((it, dst, self.pool.submit(pipeline.export_job, job, mb=pipeline.export_cost(job, it.width or 6000, it.height or 4000))))
+            jobs.append((it, dst, self.pool.submit(pipeline.export_job, job, now=True, mb=pipeline.export_cost(job, it.width or 6000, it.height or 4000))))
         self.statusBar().showMessage(f"Đang dựng {len(jobs)} ảnh để mở bằng {os.path.splitext(os.path.basename(app))[0]}...")
         timer = QTimer(self)
 

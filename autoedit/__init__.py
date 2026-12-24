@@ -15,7 +15,7 @@ import os as _os
 _os.environ["ORT_DISABLE_TELEMETRY"] = "1"       # onnxruntime trên macOS, Linux tự gửi thống kê về Microsoft; phải tắt trước khi nạp nó
 
 APP_NAME = "CES Studio"          # tên hiển thị (cửa sổ, splash, file cài đặt); đổi thì chạy lại tools/installer/ve_hinh.py
-APP_VERSION = "1.10.0"            # phiên bản; đổi bằng tools/doi_phien_ban.py (sửa lỗi: số cuối, thêm tính năng: số giữa)
+APP_VERSION = "1.11.0"            # phiên bản; đổi bằng tools/doi_phien_ban.py (sửa lỗi: số cuối, thêm tính năng: số giữa)
 APP_SUB = "Ban điều hành Thể thao Nhân văn CES"   # dòng chữ nhỏ phía trên tên app ở góc trên trái (logo chữ 2 dòng)
 
 # bản Lite chạy từ USB (xem portable.py); CES_LITE=0 / 1 để thử

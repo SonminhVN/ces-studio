@@ -1,4 +1,4 @@
-# CES Studio 1.10.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.11.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
@@ -9,6 +9,16 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.11.0**
+- **App không còn tự xuất ảnh**: bấm qua lại giữa các ảnh hay đổi tab không tạo file nữa, chỉ xuất khi bạn bấm xuất. Ai cần thì bật lại ở Cài đặt → File.
+- **Bấm Xuất là xuất ngay**, không còn phải chờ FULL AUTO, tìm da chạy xong cả thư mục.
+- **FULL AUTO, Trắng da cho cả thư mục nhanh gấp đôi**, và thêm nhiều phần AI chạy được bằng card đồ hoạ.
+- **Phân tích ảnh để lọc nhanh gấp đôi**: mắt nhắm chỉ được xét khi lựa chọn lọc cần tới.
+- **AI Auto Tone, AI Auto và FULL AUTO ra cùng một bộ số** cho cùng một ảnh, cả JPG lẫn RAW.
+- **Bấm Trắng da ở Culling là hiện luôn các thanh Mức, Sáng, Hồng, Đậm** và ba kiểu Tự nhiên / Beauty / Trắng sáng.
+- **Live Ingest tự FULL AUTO, tự Trắng da**: hai ô tích mới trong Quick Develop và Cài đặt Live Ingest, ảnh vừa vào là được chỉnh luôn.
+- **Vùng cháy (AI)** trong panel Basic: dựng lại trời, áo trắng, da bị cháy sáng của ảnh JPG (xem mục *Vùng cháy (AI)*).
 
 **1.10.0**
 - **Nhận dạng cầu thủ** (Culling, panel Lọc hỗ trợ): mỗi cầu thủ một stack, và chọn giúp 50, 100, 200 ảnh đẹp nhất chia đều cho mọi người (xem mục *Nhận dạng cầu thủ*).
@@ -93,7 +103,7 @@ Các bản trước: xem file `CHANGELOG.md` hoặc mục Releases trên GitHub.
 
   - Bài đo này cho biết AI bắt được phong cách CES tốt tới đâu, vì ảnh đích là ảnh ban đã chỉnh. Ảnh học gần như toàn bóng đá.
   - Với cảnh lạ (quán cà phê, sân khấu, lễ), AI tự nhận ra và **chỉnh thận trọng** hơn. Ở ảnh quán cà phê bạn gửi, v2 lệch Auto của Lightroom Classic nhiều hơn v1 (2,80 so với 1,31) vì nó theo gu CES: mặt người sáng hơn. Chỉnh lại vài ảnh loại đó là AI học theo.
-  - **Tự áp cho ảnh Live Ingest**: tab Culling → Quick Develop → tích **"Tự AI Auto Tone cho ảnh Live Ingest"**. Ảnh đã xuất sẽ tự xuất lại.
+  - **Tự áp cho ảnh Live Ingest**: tab Culling → Quick Develop → tích **"Tự AI Auto Tone cho ảnh Live Ingest"**.
 
 **Auto Tone (Develop) viết lại**: mỗi ảnh tự tính riêng Exposure, Contrast, Highlights, Shadows, Whites, Blacks và Vibrance theo biểu đồ sáng của chính nó, ưu tiên vùng giữa ảnh (chủ thể). Ảnh khác nhau cho số khác nhau, kết quả gần với Auto của Lightroom Classic trên ảnh mẫu của CES. Phím Ctrl+U như cũ.
 
@@ -108,7 +118,11 @@ Các bản trước: xem file `CHANGELOG.md` hoặc mục Releases trên GitHub.
   - **Không theo dõi thư mục con**.
 - **Ảnh bị chép đè cùng tên**: **Cập nhật** (phân tích lại, giữ chỉnh màu / cờ / sao) hoặc **Bỏ qua**.
 - **Khi xuất, thêm tên thư mục con vào tên file** (CamA/DSC_0001 → CamA_DSC_0001.jpg) để 2 máy không trùng tên.
-- **AI Auto Tone tự động**: tích ô trong Quick Develop để ảnh Live Ingest được AI Auto Tone ngay khi vào (xem *AI Auto Tone*).
+- **Tự chỉnh ảnh mới**: ba ô tích trong Quick Develop, cũng có ở ⚙ Cài đặt Live Ingest. Mặc định tắt.
+  - **AI Auto Tone**: đặt độ sáng cho từng ảnh vừa vào (xem *AI Auto Tone*).
+  - **FULL AUTO**: khử nháy đèn, AI Auto Tone, màu da, khử nhiễu cho từng ảnh vừa vào. Đã gồm AI Auto Tone. Không tự xuất.
+  - **Trắng da**: da mọi người trong ảnh vừa vào trắng sáng ngay. Dùng cùng FULL AUTO hay preset nào cũng được.
+  - Ảnh vào dồn dập thì xếp hàng làm lần lượt, bạn vẫn lọc và chỉnh ảnh khác bình thường.
 - **Chép thêm một bản sang** (tuỳ chọn): mỗi ảnh mới nhận được chép thêm sang thư mục bạn chọn, giữ thư mục con của từng máy. Ảnh có sẵn từ trước không được chép.
 - **Ảnh đang xem đứng yên**: ảnh mới vào không làm đổi ảnh đang chọn. Nếu ảnh đang xem bị tự loại hoặc bị gom vào stack, nó vẫn hiện cho tới khi bạn chuyển sang ảnh khác.
 - **Preset khi nhập**: chọn một preset Develop (có sẵn, theo ảnh mẫu, hoặc của bạn) để tự áp cho mọi ảnh mới vào (Live Ingest, Ingest, mở thư mục). Ô chọn nằm ở cột trái Culling, trong Quick Develop (có ô tích bật / tắt), hộp Ingest và Cài đặt Live Ingest; đổi ở một nơi thì các nơi kia đổi theo.
@@ -123,7 +137,7 @@ Các bản trước: xem file `CHANGELOG.md` hoặc mục Releases trên GitHub.
 
 **Tăng tốc GPU**: app **tự bật**. Lần chạy đầu (và mỗi khi đổi card) app đo ngầm vài giây rồi bật nếu GPU nhanh hơn CPU; máy không có GPU rời thường giữ CPU. Kết quả ghi ở nhật ký. Muốn tự quyết: ⚙ Cài đặt → **Tăng tốc GPU (OpenCL)**, app sẽ giữ theo lựa chọn của bạn. Tăng tốc phần làm mờ / khử nhiễu của preview Develop và khi xuất.
 
-**Dò mặt bằng GPU**: khi phân tích ảnh đầu tiên sau mỗi lần cập nhật, app đo thời gian dò mặt bằng CPU và bằng GPU (DirectML) rồi chọn cách có lợi. Kết quả đo hiện ở ⚙ Cài đặt → *Hiệu năng*. Bỏ tick ô **Dò mặt khi phân tích ảnh dùng GPU** để luôn dùng CPU; tick lại thì app đo lần nữa. Dò mặt chỉ là một phần của việc phân tích, nên có GPU mạnh thì tổng thời gian cũng chỉ giảm một phần.
+**Dò mặt, dò người, tách da, vùng cháy bằng GPU** (Windows): lần đầu chạy cả loạt ảnh sau mỗi lần cập nhật, app đo từng mô hình bằng CPU và bằng GPU (DirectML) rồi chọn cách có lợi. Kết quả đo hiện ở ⚙ Cài đặt → *Hiệu năng*. Bỏ tick ô **Dò mặt, dò người, tách da dùng GPU** để luôn dùng CPU; tick lại thì app đo lần nữa. Đọc file JPG và đo nét vẫn do CPU làm, nên có GPU mạnh thì tổng thời gian cũng chỉ giảm một phần.
 
 ## Giao diện Culling (tối, kiểu Library của Lightroom Classic)
 
@@ -147,7 +161,7 @@ Tab Culling dùng giao diện tối giống Library của LrC (cùng tông với
     - Bấm **◀ / ▼** ở Tone Control để thu gọn (chỉ Exposure, Clarity, Vibrance) hoặc mở chi tiết (Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Clarity, Vibrance, Saturation).
   - **Nút « ‹ › »**: cộng / trừ **tương đối** vào thiết lập hiện có của từng ảnh, như Lightroom. Exposure: ‹ › = 1/3 stop, « » = 1 stop. Các thanh khác: ‹ › = 5, « » = 20.
   - **Reset All**: xoá chỉnh tay. **↶ Hoàn tác**: lùi lại các lần áp gần nhất (tối đa 20 lần).
-  - Ảnh đã xuất mà bị chỉnh lại sẽ được tự xuất lại.
+  - Ảnh đã xuất mà bị chỉnh lại thì có dấu **↻**. App không tự xuất, bấm xuất khi bạn muốn file mới.
 - **Bảng "Tác vụ"** (dưới cột trái): thanh tiến độ phân tích / xuất / FTP và nhật ký.
 - **Thanh trên lưới**: kéo cỡ ô ảnh (Ctrl+= / Ctrl+-), Sắp xếp, Đảo ngược, Hiện (Tất cả / Đã Tag / Bị loại / nhóm ảnh lặp...), tìm tên file, và các chip lọc **0★–5★** và **nhãn màu** (bấm nhiều chip để lọc kết hợp, bấm lại để bỏ).
 - **Lưới ảnh** kiểu ô mở rộng (Expanded Cells) của LrC: ô xám bo góc, ô đang chọn sáng hơn. Dải trên: số thứ tự mờ lớn, tên file, giờ chụp + độ nét, các huy hiệu (LOẠI, ⧉ nhóm lặp, ✓ đã xuất, FTP...). Dải dưới: **cờ** ở góc trái (nhấp để Tag / bỏ Tag; cờ đỏ có dấu X = bị loại), sao ở giữa, nhãn màu và dấu **±** (đã chỉnh), ✂ (có crop) ở góc phải. Ảnh bị loại mờ đi và có dấu X đỏ.
@@ -407,6 +421,7 @@ AI đo **riêng từng ảnh** rồi tự đặt thông số, theo thứ tự:
 | **Auto trắng da** | mọi ảnh; ảnh không có người thì không đổi gì | Color Mixer → Da người |
 | **Smart Denoise** | chỉ ảnh đo thấy có nhiễu; nhiễu càng nhiều mức khử càng cao | Detail → Smart Denoise |
 
+- **Cùng số với AI Auto Tone.** Các thanh sáng tối của Basic giống hệt khi bấm riêng AI Auto Tone. Ảnh cuối vẫn khác nếu ảnh có người, nhiễu hay nháy đèn, vì FULL AUTO còn làm thêm màu da, khử nhiễu và khử nháy.
 - **Không tự xuất.** Nút chỉ đặt thông số. Ảnh đã xuất trước đó cũng không bị xuất lại.
 - Những thanh khác bạn đã chỉnh (Color Grading, Texture, crop, mask...) giữ nguyên. Các thanh sáng tối của Basic được đặt lại.
 - Thông số có sau vài giây; khử nhiễu chạy tiếp ở nền, xem tiến độ ở góc trên trái.
@@ -414,7 +429,10 @@ AI đo **riêng từng ảnh** rồi tự đặt thông số, theo thứ tự:
 
 Mục *Chế độ xử lý* (Thủ công / Auto 1 phần / Full Auto) của các bản trước đã bỏ. App không còn tự lọc ảnh mới đến: bấm **Chạy lọc** khi cần. Ô *Auto màu / sáng* chung cũng bỏ; **Auto màu** cho từng ảnh vẫn có ở Basic. Người dùng cũ của chế độ Full Auto vẫn được bật sẵn Gắn logo.
 
-Sửa crop một ảnh đã xuất thì ảnh đó **tự được xuất lại** (và upload lại nếu đang bật tự upload). 
+**App chỉ xuất khi bạn bấm xuất.** Sửa màu, crop, FULL AUTO, bấm qua lại giữa các ảnh hay đổi tab đều không tạo file. Muốn app tự xuất thì có hai ô, cả hai mặc định tắt:
+
+- **Xuất ngay khi Tag**: ở cột trái Culling, mục Xuất & gửi.
+- **Tự xuất lại khi sửa ảnh đã xuất**: ở Cài đặt → File. Ảnh có dấu ↻ được xuất đè lên file cũ khi bạn chuyển sang ảnh khác hoặc về tab Culling.
 
 ## Lọc ảnh thủ công: phím tắt
 
@@ -633,12 +651,24 @@ Nút trong **Color Mixer → Da người**. Chỉ da người thay đổi; quầ
 
 - **Cách làm:** AI tìm vùng da (mặt, tay, chân) của mọi người trong ảnh. App đo màu da của chính ảnh đó, quay về **đường skin tone** trên vectorscope, rồi đưa độ đậm và độ sáng về mức da trắng hồng. Ảnh ám vàng, ám xanh hay ám hồng đều về cùng một tông, không phụ thuộc máy ảnh.
 - **Nút Trắng da** nằm cạnh **FULL AUTO** (trên cùng Quick Develop ở Culling, và trên cùng cột phải Develop): bấm một phát là da trắng sáng, mọi ảnh đang chọn. Bấm lần nữa để tắt. Dùng kèm preset nào cũng được, bấm trước hay sau đều vậy: preset không nói gì về da thì phần da giữ nguyên.
+- Ở **Culling**, bật Trắng da rồi thì khối **Da người** mở ra ngay dưới nút: ba kiểu Tự nhiên / Beauty / Trắng sáng và các thanh Mức, Sáng, Hồng, Đậm, giống khối trong Color Mixer. Đang chọn nhiều ảnh thì cả loạt cùng đổi.
 - **Trắng sáng** là kiểu của nút đó, rõ nhất trong ba kiểu.
 - **Tự nhiên / Beauty:** Tự nhiên giữ độ đậm của da thật, riêng ảnh sân cỏ buổi tối thì da ấm hơn và sáng vừa phải cho hợp nền đen; Beauty sáng hơn và nhạt màu hơn. App nhớ kiểu bạn dùng lần trước.
 - **Mức** chỉnh mạnh nhẹ cả hiệu ứng. **Sáng**, **Hồng**, **Đậm** chỉnh thêm theo ý bạn. Nhấp đúp tên thanh để về 0. Bấm nút lần nữa để tắt.
 - **Cả loạt:** chọn nhiều ảnh trên filmstrip rồi bấm, mỗi ảnh được đo riêng. Copy / Sync có mục **Auto trắng da**.
 - **Mask "Da":** Masking có thêm nút **Da** để tự chỉnh sáng, màu, độ mịn riêng cho vùng da.
 - Lần đầu mỗi ảnh mất khoảng một giây để tìm da, sau đó kéo thanh là thấy ngay. Người quá nhỏ hoặc quay lưng xa có thể không nhận ra. Da vốn tối được nâng nhẹ, không ép thành trắng. Ảnh đen trắng thì nút không có tác dụng.
+
+### Vùng cháy (AI)
+
+Thanh **Vùng cháy (AI)** nằm trong panel **Basic**, dưới Blacks. Dành cho ảnh JPG bị cháy sáng: trời trắng xoá, áo trắng bệt, da loá đèn flash.
+
+- Kéo lên lần đầu, AI nhìn cả tấm ảnh rồi đoán ở chỗ cháy từng kênh màu thật ra sáng tới đâu (chạy một lần cho mỗi ảnh). Sau đó kéo thanh thì thấy ngay. 100 = dựng lại trọn vẹn phần AI đoán được.
+- **Được gì:** chỗ còn ít nhất một kênh màu chưa cháy (trời xanh nhạt, da loá, áo màu) lấy lại được cả màu lẫn vân thật. Chỗ trắng xoá cả ba kênh thì app nội suy mảng sáng tối và màu cho hợp với xung quanh.
+- **Không được gì:** vân vải, nét chữ, đám mây đã mất hoàn toàn thì không có gì để lấy lại. App không vẽ thêm chi tiết giả.
+- Vùng sáng còn nguyên cũng dịu xuống một chút, để chỗ vừa dựng lại nối liền với xung quanh. Ảnh không có chỗ cháy thì không đổi gì.
+- Ảnh **RAW** không cần thanh này: dữ liệu thật vẫn còn trong file, kéo **Highlights** hoặc **Exposure** xuống là thấy.
+- Copy, Sync, preset, xuất hàng loạt đều dùng được. Bấm **J** để xem chỗ đang cháy.
 
 ### Smart Denoise
 
@@ -747,7 +777,7 @@ Chọn chế độ cũng được ở thanh công cụ dưới ảnh. Bấm lạ
 
 Chọn nhiều ảnh ở filmstrip bằng Ctrl/Shift + nhấp (dùng chung lựa chọn với Culling). Quy trình nhanh: chọn và chỉnh một ảnh chuẩn → giữ Ctrl / Shift chọn thêm cả loạt cùng ánh sáng → nút chuyển xanh **Quick Sync** → bấm → Enter.
 
-Ảnh đã chỉnh có huy hiệu **✎**. Nếu ảnh **đã xuất** rồi mới chỉnh, ảnh có huy hiệu **↻** và **tự xuất lại** (cùng upload lại nếu đang bật tự upload) khi bạn chuyển sang ảnh khác hoặc quay về Culling.
+Ảnh đã chỉnh có huy hiệu **✎**. Nếu ảnh **đã xuất** rồi mới chỉnh, ảnh có huy hiệu **↻**: file đã xuất là bản cũ. App không tự xuất lại (trừ khi bạn bật ô đó ở Cài đặt → File); muốn xuất gọn các ảnh này thì vào tab Export, chọn **Chưa xuất hoặc đã sửa sau khi xuất**.
 
 **Phóng to bằng chuột (giống LrC):** con trỏ là kính lúp. **Nhấp chuột trái một lần** để phóng to **đúng chỗ nhấp** (điểm đó nằm yên dưới con trỏ), **nhấp lần nữa** để về Fit. Khi đang phóng to, giữ chuột trái và kéo để di chuyển (con trỏ bàn tay). Mức phóng khi nhấp là mức chọn gần nhất ở Navigator (mặc định 1:1, chọn 2:1 thì nhấp sẽ phóng 2:1).
 
@@ -819,6 +849,7 @@ Mọi lựa chọn lọc đều nằm trong panel **Lọc hỗ trợ** ở cột
    - Cạnh mỗi thanh có **biểu đồ phân bố độ nét** của cả thư mục (cột đỏ = sẽ bị loại; bấm lên biểu đồ để đặt ngưỡng) và số **"loại N/M"**. Các con số cập nhật ngay khi kéo, từ dữ liệu đã phân tích, không cần chạy lại. Chưa có gì bị đánh dấu cho tới khi bấm **Chạy lọc**.
    - **Loại theo ngưỡng mắt (AI, thử nghiệm)**: loại hẳn ảnh có mặt chính mở mắt dưới ngưỡng, kể cả khi ảnh nét. AI đo **độ mở mắt** (0 = nhắm hẳn, 20–30 = lim dim / nhìn xuống, 50+ = mở). Mặt đang **cúi đầu** (nhìn bóng) hoặc **quay ngang** không bị xét, vì mí che mắt dù mắt vẫn mở. Mức mở mắt khác nhau theo từng người, nên tiêu chí này **mặc định tắt**: muốn dùng thì xem biểu đồ rồi đặt ngưỡng.
    - **Xét mắt nhắm (AI)** — công tắc chính cho mọi xét mắt, có ở ngay dưới các tiêu chí, ở menu **Tools**. **Tắt** cho cảnh cảm xúc (cầu thủ nhắm mắt ăn mừng, cầu nguyện...): khi đó chỉ cần ảnh nét. Áp dụng ở lần bấm Chạy lọc tiếp theo.
+     Xét mắt tốn thời gian hơn cả phần còn lại, nên app chỉ làm khi kết quả được dùng tới: ảnh nằm trong nhóm trùng, loạt chụp, stack cầu thủ, hoặc khi bạn tích **Loại theo ngưỡng mắt**. Trước đó số đếm ở dòng mắt hiện "—".
    - **Bỏ qua mặt đang biểu cảm** (mặc định bật): AI nhận ra miệng há to (hét, ăn mừng, cười to): mắt khép lúc đó coi là cảm xúc, không phải chớp mắt. Cười mỉm / cười khép miệng vẫn được xét bình thường.
    - **Cháy sáng quá**: loại ảnh cháy sáng quá X% diện tích (và ảnh quá tối).
 
@@ -995,7 +1026,7 @@ Action và panel Photoshop chỉ chạy bên trong Photoshop, nên app giao ản
 - Thiết lập tự lưu, không cần bấm lưu.
 - **Ctrl+Shift+E** ở bất cứ tab nào xuất ngay ảnh đang chọn theo thiết lập này.
 - Khi **tự bấm xuất** mà file đã có và mục Existing Files là "Hỏi tôi", app hỏi: Đặt tên mới / Ghi đè / Bỏ qua các file đó / Huỷ.
-- **Xuất tự động** (tự xuất lại ảnh đã xuất sau khi chỉnh) không hỏi: ảnh đã xuất được ghi đè lên đúng file cũ của nó.
+- **Xuất ngay khi Tag** và **Tự xuất lại** (nếu bạn tích các ô đó) không hỏi: ảnh đã xuất được ghi đè lên đúng file cũ của nó.
 - Đăng thư viện web thì đặt cạnh dài **2048–3000 px**: file nhẹ và xuất nhanh hơn nhiều so với để nguyên 24 MP.
 - Đăng web hoặc gửi điện thoại thì để **sRGB**. Adobe RGB xem trên web hay điện thoại thường bị nhạt màu.
 

@@ -254,10 +254,10 @@ def _version():
 @step("Mô hình AI (people / segment / faceai)")
 def _models():
     from autoedit.ai import faceai, people, players, pose, segment, skin
-    from autoedit.engine import cropai, smartdn
+    from autoedit.engine import cropai, highlight, smartdn
     st = {"people": people.available(), "segment": segment.available(), "face": faceai.available(),
           "eyes": faceai.eyes_available(), "pose": os.path.isfile(pose.MODEL), "skin": os.path.isfile(skin.MODEL),
-          "smart denoise": smartdn.available(), "crop": cropai.available(), "cầu thủ": players.available() and os.path.isfile(players.FACE)}
+          "smart denoise": smartdn.available(), "crop": cropai.available(), "vùng cháy": highlight.available(), "cầu thủ": players.available() and os.path.isfile(players.FACE)}
     missing = [k for k, v in st.items() if not v]
     if missing:
         raise RuntimeError("thiếu mô hình: " + ", ".join(missing) + " (xem autoedit/models/README.txt)")
@@ -327,7 +327,7 @@ def _skin():
     rgb = sample_image(640, 480)
     rgb[:] = (.62, .47, .30)                                       # da ngả vàng, có chút chênh sáng
     rgb *= np.linspace(.9, 1.1, 640, dtype=np.float32)[None, :, None]
-    out = skin._net()(np.zeros((1, skin.SIZE, skin.SIZE, 3), np.float32))      # ảnh tổng hợp không có người: chỉ kiểm mô hình chạy được
+    out = skin.NET(np.zeros((1, skin.SIZE, skin.SIZE, 3), np.float32))      # ảnh tổng hợp không có người: chỉ kiểm mô hình chạy được
     assert out.shape[-1] == 6 and np.isfinite(out).all(), out.shape
     m = np.zeros((480, 640), np.float32)
     m[100:380, 150:490] = 1

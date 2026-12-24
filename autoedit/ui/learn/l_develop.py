@@ -220,13 +220,15 @@ def chapters(m):
                      ("Temp", "Trái là lạnh (xanh), phải là ấm (vàng). Ảnh đèn vàng thì kéo sang trái.", "temp", -45, 30),
                      ("Tint", "Trái là xanh lá, phải là hồng. Đèn nhà thi đấu hay bị ám xanh lá, kéo nhẹ sang phải.", "tint", 40, -40)])},
             {"title": "Sáng tối", "target": lambda: dt.rows["exposure"], "also": pv, "prepare": on("Basic"),
-             "text": "Sáu thanh cho độ sáng, mỗi thanh lo một vùng.", "items": sliders(tab, [
+             "text": "Sáu thanh cho độ sáng, mỗi thanh lo một vùng, và một thanh cứu chỗ cháy.", "items": sliders(tab, [
                  ("Exposure", "Độ sáng chung của ảnh. +1 là sáng gấp đôi.", "exposure", 1.2, -1.2),
                  ("Contrast", "Khoảng cách sáng tối. Cao thì gắt, thấp thì dịu.", "contrast", 70, -70),
                  ("Highlights", "Vùng sáng: áo trắng, trời, đèn. Kéo xuống để lấy lại chi tiết sắp cháy.", "highlights", -100, 60),
                  ("Shadows", "Vùng tối: mặt trong bóng, tóc, quần sẫm. Kéo lên để thấy rõ hơn.", "shadows", 90, -70),
                  ("Whites", "Điểm sáng nhất. Kéo lên cho ảnh trong, dừng trước khi cháy (phím J để kiểm tra).", "whites", 70, -60),
-                 ("Blacks", "Điểm tối nhất. Kéo xuống một chút cho ảnh có chiều sâu.", "blacks", -70, 60)])},
+                 ("Blacks", "Điểm tối nhất. Kéo xuống một chút cho ảnh có chiều sâu.", "blacks", -70, 60)]) + [
+                     ("Vùng cháy (AI)", "Dành cho JPG bị cháy: trời trắng xoá, áo trắng bệt, mặt loá đèn flash. AI đoán lại phần sáng và màu đã mất từ xung quanh. "
+                                        "Chỗ mất trắng hoàn toàn thì chỉ có lại mảng màu, không có lại vân vải hay nét chữ.", lambda: dt.rows["burn_amt"])]},
             {"title": "Presence: chi tiết và độ đậm màu", "target": lambda: dt.rows["texture"], "also": pv, "prepare": on("Basic"),
              "text": "Năm thanh cho độ nổi và độ rực màu.", "items": sliders(tab, [
                  ("Texture", "Vân nhỏ: vải, tóc, cỏ. Âm thì mịn da.", "texture", 90, -90),

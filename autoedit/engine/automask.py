@@ -13,11 +13,13 @@ import numpy as np
 from PIL import Image
 
 from autoedit.ai import faceai, lips, people, segment, skin
-from autoedit.engine import bodyshape, core, develop, devlocal, photocache, skintone
+from autoedit.engine import bodyshape, core, develop, devlocal, highlight, photocache, skintone
+from autoedit.engine import raw as rawlib
 
 KINDS = ("subject", "person", "skin", "lips", "background", "sky")
-SAVED = {"subject": ".png", "person": ".ng.png", "skin": ".da.png", "lips": ".moi.png"}    # loại chạy lâu: cất trên đĩa, đuôi file
+SAVED = {"subject": ".png", "person": ".ng.png", "skin": ".da.png", "lips": ".moi.png", "burn": ".chay.png"}    # loại chạy lâu: cất trên đĩa, đuôi file
 TWINS = ("skin", "person", "lips")     # một lượt AI ra cả ba; "lips" chỉ để Auto trắng da giữ sắc môi, không chọn được trong Masking
+# "burn" không phải vùng chọn mà là bản đồ sáng ba kênh của highlight.py; đi chung ở đây để dùng chung hàng đợi AI và chỗ cất
 SIDE = 1600                    # cạnh dài của vùng cất trên đĩa
 VERSION = {"skin": 3}          # đổi cách nhận diện thì tăng: các vùng đã cất được tính lại; loại không ghi ở đây là 1
 _GEOMETRY = ("lens_distort", "rotate")
@@ -27,11 +29,11 @@ _known: OrderedDict = OrderedDict()        # (đường dẫn, mã nội dung, l
 _fitted: OrderedDict = OrderedDict()       # vùng float đã nắn, đã đổi cỡ (kéo thanh dùng lại liên tục)
 
 
-def needed(edit):
-    """Các vùng AI mà thiết lập này cần: thành phần của Masking, và vùng da của Auto trắng da."""
+def needed(edit, path=None):
+    """Các vùng AI mà thiết lập này cần: thành phần của Masking, vùng da của Auto trắng da, bản đồ vùng cháy (ảnh RAW không cần)."""
     e = develop.effective(edit)
     out = {p["type"] for m in develop.get(e, "masks") or [] if m.get("on", True) for p in m.get("parts", []) if p.get("type") in KINDS}
-    return out | {"skin"} if skintone.active(e) else out
+    return out | ({"skin"} if skintone.active(e) else set()) | ({"burn"} if highlight.active(e) and not rawlib.is_raw(path or "") else set())
 
 
 # ------------------------------------------------------------------ nhận diện
@@ -63,7 +65,7 @@ def find(path, kind):
         if file:
             try:
                 with Image.open(file) as im:
-                    got = _remember(_known, key, np.array(im.convert("L")), 18)
+                    got = _remember(_known, key, np.array(im.convert("RGB" if kind == "burn" else "L")), 18)
             except OSError:                    # file cất bị hỏng: tính lại
                 return None
     return got
@@ -77,7 +79,7 @@ def make(path, kind):
         if got is not None:
             return got
         rgb = core.load_rgb(path, SIDE, develop=True)
-        found = dict(zip(TWINS, _people(rgb))) if kind in TWINS else {kind: {"subject": _subject, "sky": _sky}[kind](rgb)}
+        found = dict(zip(TWINS, _people(rgb))) if kind in TWINS else {kind: {"subject": _subject, "sky": _sky, "burn": highlight.estimate}[kind](rgb)}
         for k, m in found.items():
             m, version = (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8), VERSION.get(k, 1)
             if k in SAVED:
@@ -166,7 +168,8 @@ class Regions:
     def __init__(self, path, edit, compute=True):
         self.path, self.compute = path, compute
         self.geometry = {k: v for k, v in (edit or {}).items() if k in _GEOMETRY or k.startswith(("tr_", "up_"))}
-        self.shape = bodyshape.part(develop.effective(edit))
+        self.edit = develop.effective(edit)
+        self.shape = bodyshape.part(self.edit)
 
     # ------------------------------------------------ Nắn dáng
     def _field(self, img):
@@ -179,8 +182,12 @@ class Regions:
         return img if D is None else bodyshape.warp(img, D)
 
     def shape_stamp(self):
-        """Dấu nhận biết số đo dáng người đang dùng: đổi khi vừa nhận dáng xong."""
-        return bodyshape.stamp(self.path, self.shape)
+        """Dấu nhận biết số đo dáng người và bản đồ vùng cháy đang dùng: đổi khi vừa nhận diện xong."""
+        return bodyshape.stamp(self.path, self.shape), highlight.active(self.edit) and id(self.burn())
+
+    def burn(self):
+        """Bản đồ vùng cháy của ảnh gốc (highlight.py), None nếu không dùng hoặc chưa nhận diện xong."""
+        return self._find("burn") if "burn" in needed(self.edit, self.path) else None
 
     # ------------------------------------------------ vùng chọn
 

@@ -596,6 +596,10 @@ class CullPanel(QWidget):
         if st.get("waiting"):
             self.result.setText(f"Đang phân tích {st['waiting']} ảnh, kết quả hiện khi xong.")
             return
+        if st.get("eyes"):
+            self.result.setText(f"Đang xét mắt {st['eyes']} ảnh trong các nhóm, kết quả hiện khi xong." if not self.main.cfg["cull"].get("eyes_on") else
+                                f"Đang xét mắt {st['eyes']} ảnh, kết quả hiện khi xong.")
+            return
         if st.get("cancelled"):
             self.b_run.setEnabled(True)
             self.result.setText("Đã huỷ. Bấm Chạy lọc để làm tiếp.")

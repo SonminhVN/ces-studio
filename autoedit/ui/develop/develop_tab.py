@@ -14,6 +14,7 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QWidget
 
 from autoedit.engine import ai_tone, denoise, develop as dv, region, skintone
+from autoedit.library import pipeline
 from autoedit.ui.common.jobs import FnSignal
 from autoedit.ui.develop.colormatch_ui import ColorMatchMixin
 from autoedit.ui.develop.colorsync_ui import ColorSyncMixin
@@ -409,26 +410,30 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
         self._wb_preset("auto")
 
     def auto_tone(self):
-        rgb = self.last.get("geom")
-        if rgb is None or not self.item:
+        """Nút AI Auto Tone: cùng phép đo với FULL AUTO và AI Auto của Quick Develop, thêm phần cho biết AI nhận ra gì và học khi bạn chỉnh lại."""
+        it, m = self.item, self.main
+        if not it:
             return
         self.ai_learn_flush(rerun=True)
-        style = self.main.ai_style()
+        auto = m.item_auto(it)
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            res, info = ai_tone.auto_tone(rgb, self.item.edit or {}, style=style, with_info=True)
+            rgb = pipeline.tone_image(it.path, it.edit, auto, m.target_for(it) if auto else None, m.cfg, m.cam_of(it))
+            res, info = ai_tone.auto_tone(rgb, it.edit or {}, style=m.ai_style(), with_info=True)
+        except (OSError, ValueError) as e:
+            m.statusBar().showMessage(f"Không đọc được {it.name}: {e}", 6000)
+            return
         finally:
             QApplication.restoreOverrideCursor()
-        items = self.targets()
-        masks = res.pop("masks", None)
-        self._write(items, res, drop=dv.TONE_KEYS + ("vibrance",))
-        if masks is not None:                    # ảnh ngược sáng: mask nâng người (ảnh khác trong nhóm giữ mask riêng của nó)
-            for it in items:
-                self._write([it], {"masks": ai_tone.with_lift((it.edit or {}).get("masks"), ai_tone.lift_in(masks))})
+        others = [i for i in self.targets() if i is not it]
+        self._write([it], res, drop=dv.TONE_KEYS + ("vibrance",))
+        if "masks" in res:                       # ảnh ngược sáng: có mask nâng người
             self._load_tool_data()
         for k in dv.TONE_KEYS + ("vibrance",):
-            self._show_value(k, dv.get(self.item.edit, k))
-        self._commit(items, "AI Auto Tone")
+            self._show_value(k, dv.get(it.edit, k))
+        self._commit([it], "AI Auto Tone")
+        if others:                               # Auto Sync: mỗi ảnh được đo riêng, không chép số của ảnh này
+            m.quick_dev.run_tone(others, manual=True)
         self._ai_pending = {"path": self.item.path, "info": info}
         self.l_ai.setText(ai_tone.describe(info))
         self.l_ai.setVisible(True)

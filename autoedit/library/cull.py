@@ -239,7 +239,7 @@ def _faces(faces, people):
 
 
 def face_scores(rgb, faces, load=None):
-    """Điểm nét của từng mặt -> [(x, y, w, h, điểm hoặc None)]. Mặt nhỏ đo lại trên bản 3000px (load(cạnh dài) -> rgb)."""
+    """Điểm nét của từng mặt -> [(x, y, w, h, điểm hoặc None)]. Mặt nhỏ đo lại trên bản 3000px (load(cạnh dài) -> rgb, float hoặc uint8)."""
     H = rgb.shape[0]
     hi = None
     res = []
@@ -256,6 +256,8 @@ def face_scores(rgb, faces, load=None):
         sc = None
         if fh >= FACE_JUDGE_PX:
             c = _crop(img, f, 0.1)
+            if c.dtype == np.uint8:                     # chỉ đổi sang float đúng khuôn mặt, không đổi cả bản lớn
+                c = c.astype(np.float32) / 255
             if fh > FACE_CAP_PX:
                 k = FACE_CAP_PX / fh
                 c = cv2.resize(c, (max(1, int(c.shape[1] * k)), max(1, int(c.shape[0] * k))),
@@ -302,12 +304,25 @@ def analyze(rgb, faces_small=None, subject=None, people=None, load=None, fa=None
         "hash": ahash(small),
         "sig2": signature2(small),
         "people": people,
-        **({"ai": fa.get("ai", 1), "eyes_open": fa.get("eyes_open"), "smile": fa.get("smile"),
-            "faces_ai": fa.get("faces", []),
-            **({"eyes_open_calm": fa.get("eyes_open_calm"), "emotion": fa.get("emotion", 0)}
-               if "eyes_open_calm" in fa else {})}
-           if fa is not None else {}),
+        **(eyes_part(fa) if fa is not None else {}),
     }
+
+
+def eyes_part(fa):
+    """Phần mắt, nụ cười trong kết quả phân tích. fa: kết quả faceai.analyze."""
+    calm = {"eyes_open_calm": fa.get("eyes_open_calm"), "emotion": fa.get("emotion", 0)} if "eyes_open_calm" in fa else {}
+    return {"ai": fa.get("ai", 1), "eyes_open": fa.get("eyes_open"), "smile": fa.get("smile"), "faces_ai": fa.get("faces", []), **calm}
+
+
+def eyes_needed(items, cfg, squads=()):
+    """Những ảnh phải biết mắt mở hay nhắm mới lọc được. Đo mắt tốn hơn cả phần còn lại nên chỉ đo khi dùng tới: mọi ảnh nếu loại theo
+    ngưỡng mắt, không thì chỉ ảnh nằm trong một nhóm (để chọn tấm đẹp nhất). squads: nhóm có sẵn, vd ảnh của từng cầu thủ."""
+    if not eyes_check(cfg):
+        return []
+    if cfg.get("eyes_on"):
+        return list(items)
+    groups = group_items([i for i in items if not i.extra.get("nostack")], cfg) if group_mode(cfg) != "off" else []
+    return list({id(i): i for g in (*groups, *squads) if len(g) > 1 for i in g}.values())
 
 
 def score(a):

@@ -257,7 +257,7 @@ def _load_models():
     """Nạp sẵn các mô hình AI ở luồng nền, để lần bấm đầu tiên trong app không phải chờ. Thiếu file thì bỏ qua."""
     def people():
         from autoedit.ai import people as m
-        m._get_net()
+        m.NET.get(False)
 
     def subject():
         from autoedit.ai import segment as m
@@ -387,7 +387,7 @@ def _smoke(w, out):
             dev = ex.submit(smartdn.device).result(300)
             cpu, gpu = ex.submit(faceai.benchmark).result(300)
         ai_scene._load()
-        nets = {"mặt": faceai._detector(), "mắt": all(faceai._nets()), "người": people._get_net(), "tách người": LITE or segment._get_net(),
+        nets = {"mặt": faceai._detector(), "mắt": all(faceai._nets()), "người": people.NET.get(False), "tách người": LITE or segment._get_net(),
                 "cảnh": ai_scene._net, "phần Rust": native.LIB, "ảnh RAW": raw.available()}
         bad = [k for k, n in nets.items() if n is None or n is False]
         good = not bad and access.device()[0].startswith("m")

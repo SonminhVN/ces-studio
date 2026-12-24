@@ -7,7 +7,6 @@ nâng người của AI Auto Tone (engine/ai_tone.py).
 Mô hình học chủ yếu từ ảnh chân dung nên hay tưởng chân rám nắng là quần màu da: _legs() tìm lại chân theo màu da của chính người đó."""
 from __future__ import annotations
 
-import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -25,33 +24,11 @@ SHARE = .62                     # người thấp hơn không quá mức này m�
 HIP = .55                       # gấu quần đùi luôn thấp hơn mức này của chiều cao; quần dài màu da bắt đầu cao hơn nên không bị nhầm là chân
 LUMA = np.float32([.2126, .7152, .0722])
 
-_run, _lock = None, threading.Lock()
-
-
-def _net():
-    global _run
-    with _lock:
-        if _run is None:
-            data = paths.read_model(MODEL).tobytes()
-            try:
-                s = ort.session(data)                 # mỗi người một luồng, chạy song song
-                name = s.get_inputs()[0].name
-                _run = lambda x: s.run(None, {name: x})[0]
-            except Exception:  # noqa: BLE001   thiếu onnxruntime: dùng OpenCV
-                n, use = cv2.dnn.readNetFromONNX(np.frombuffer(data, np.uint8)), threading.Lock()
-
-                def _run(x):
-                    with use:
-                        n.setInput(x)
-                        return n.forward()
-    return _run
+NET = ort.Net("skin", "skin_multiclass.onnx", lambda: 1)          # mỗi người một luồng, chạy song song
 
 
 def release():
-    """Trả lại bộ nhớ của mô hình."""
-    global _run
-    with _lock:
-        _run = None
+    NET.release()
 
 
 def _step(a, b, x):
@@ -138,7 +115,7 @@ def _legs(tile, prob, boxes, cx, cy, r):
 
 def classes(tile):
     """Ô RGB SIZE x SIZE -> xác suất từng lớp (tóc, da, quần áo...) của mỗi điểm."""
-    out = _net()(tile.astype(np.float32)[None])[0]
+    out = NET(tile.astype(np.float32)[None])[0]
     out = np.exp(out - out.max(-1, keepdims=True))
     return out / out.sum(-1, keepdims=True)
 
@@ -159,7 +136,6 @@ def read(rgb, dets=None, faces=None):
     Không thấy ai: nhìn cả ảnh (chân dung cận mặt có khi không lọt khung người nào)."""
     H, W = rgb.shape[:2]
     out = np.zeros((H, W), np.float32), np.zeros((H, W), np.float32)
-    _net()                                                 # nạp ở đây, không để các luồng cùng nạp
     with ThreadPoolExecutor(ort.spare(0)) as pool:
         def paste(jobs):
             for (cx, cy, r, _b), got in zip(jobs, pool.map(lambda j: _look(rgb, j), jobs)):

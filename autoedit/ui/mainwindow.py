@@ -59,7 +59,7 @@ class Bridge(QObject):
     ftp = Signal(str, str, str)
     sig = Signal(str, object)              # chữ ký ảnh trùng (pipeline.dup_sig_job)
     crashed = Signal()                     # một tiến trình phân tích / xuất vừa sập (JobPool đã mở nhóm mới)
-    face_gpu = Signal(object)              # kết quả đo dò mặt: (ms CPU, ms GPU hoặc None)
+    face_gpu = Signal(object)              # pipeline.gpu_benchmark()
 
 
 def save_config(cfg):
@@ -220,10 +220,16 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.proxy.set_filter(sort_key=self.c_sort.currentData())
         self.analyze_new(self.model.items)              # xếp theo điểm thì phải chấm điểm trước
 
-    def on_edit_changed(self, items):
+    @staticmethod
+    def mark_stale(items):
+        """Ảnh đã xuất rồi mới sửa: gắn dấu ↻ để biết file xuất đã cũ. Không xuất gì cả, chờ người dùng bấm xuất."""
         for it in items:
             if it.export_path:
                 it.extra["stale"] = True
+
+    def on_edit_changed(self, items):
+        self.mark_stale(items)
+        for it in items:
             self.model.changed(it.path)
         if self.catalog:
             self.catalog.dirty = True
@@ -245,12 +251,14 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
                 b.refresh()
         self.quick_dev.show_bright()                # cả khi đang ở tab khác: lúc quay về Culling nút đã đúng
 
-    def reexport_stale(self, items):
-        todo = [it for it in items if it.extra.get("stale") and it.export_path and it.status != "exporting"]
+    def reexport_stale(self, skip=None):
+        """Chỉ khi bật ô "Tự xuất lại" trong Cài đặt (mặc định tắt): xuất lại các ảnh có dấu ↻, trừ ảnh đang mở (skip) vì còn đang sửa."""
+        if not self.cfg["app"].get("reexport") or self.__dict__.get("_ex_measuring"):
+            return
+        todo = [i for i in self.model.items if i.extra.get("stale") and i is not skip and i.status != "exporting"]
         if todo:
-            self.log(f"Xuất lại {len(todo)} ảnh đã sửa")
-            for it in todo:
-                self.export_items([it], opts=it.extra.get("last_opts") or self.effective())
+            self.log(f"Tự xuất lại {len(todo)} ảnh đã sửa")
+            self.export_items(todo)
 
     def open_in_edit(self):
         """Mở ảnh đang chọn ở tab Edit; bản không có tab Edit thì mở bằng app ngoài đã chọn trong Cài đặt."""
@@ -295,10 +303,8 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
             t.film.setFocus()
         elif self.in_export():
             self.export_tab.ensure().activate()
-        elif self.tabs.widget(idx) is self.edit_module:
-            QTimer.singleShot(400, lambda: self.reexport_stale(self.model.items))   # để tab Edit hiện ra trước
-        else:
-            self.reexport_stale(self.model.items)
+        elif self.tabs.widget(idx) is not self.edit_module:
+            self.reexport_stale()
             self.refresh_preview()
             self._fill_ingest_preset()           # preset Develop mới tạo hiện ngay trong "Preset khi nhập"
             self.view.setFocus()
@@ -351,11 +357,11 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
 
     def on_pool_crash(self):
         t = self.cfg["app"].get("face_gpu_test") or {}
-        off = t.get("use")
-        if off:                                   # nghi driver: từ giờ dò mặt bằng CPU
-            t["use"] = False
+        off = t.get("use") or t.get("nets")
+        if off:                                   # nghi driver: từ giờ các mô hình nhỏ chạy bằng CPU
+            t["use"], t["nets"] = False, []
             self.save_cfg()
-        self.log("Một tiến trình phân tích / xuất bị sập, app đã mở lại và làm tiếp" + (" (dò mặt chuyển về CPU)" if off else ""))
+        self.log("Một tiến trình phân tích / xuất bị sập, app đã mở lại và làm tiếp" + (" (dò mặt, dò người, tách da chuyển về CPU)" if off else ""))
 
     def _left_panel_saved(self, key, on):
         self.cfg["app"].setdefault("left_panels", {})[key] = bool(on)

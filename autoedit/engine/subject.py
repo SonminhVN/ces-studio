@@ -58,7 +58,7 @@ def saliency_map(small_rgb):
 
 
 def subject_box(rgb, faces=None, dets=None):
-    """Hộp chủ thể theo toạ độ chuẩn hoá (x0, y0, x1, y1) và danh sách mặt (chuẩn hoá)."""
+    """Hộp chủ thể theo toạ độ chuẩn hoá (x0, y0, x1, y1) và danh sách mặt (chuẩn hoá). faces: mặt đã tìm sẵn trên bản cạnh dài ANALYZE_SIZE."""
     small = core.resize_long(rgb, ANALYZE_SIZE)
     H, W = small.shape[:2]
     if faces is None:

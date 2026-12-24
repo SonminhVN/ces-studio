@@ -184,8 +184,8 @@ def chapters(m):
                   lambda: [m.quick_dev.smart.k_fl, m.quick_dev.smart.rows["flicker_amt"]]),
                  ("Nút « ‹ › »", "Một mũi tên là bước nhỏ, hai mũi tên là bước lớn. Exposure: 1/3 và 1 stop. Thanh khác: 5 và 20.",
                   lambda: m.quick_dev.tone_box),
-                 ("Tự áp cho ảnh mới", "Bật để ảnh vừa vào qua Live Ingest được áp preset hoặc AI Auto Tone ngay.",
-                  lambda: [m.quick_dev.k_live_preset, m.quick_dev.c_live_preset, m.quick_dev.k_live_tone]),
+                 ("Tự áp cho ảnh mới", "Bật để ảnh vừa vào qua Live Ingest được áp preset, AI Auto Tone, FULL AUTO hoặc Trắng da ngay.",
+                  lambda: [m.quick_dev.k_live_preset, m.quick_dev.c_live_preset, *m.quick_dev.live_boxes.values()]),
                  ("Hoàn tác", "Lùi lại lần áp gần nhất, tối đa 20 lần.", lambda: m.quick_dev.b_undo)]},
         ]},
         {"title": "Xuất & gửi, Tác vụ", "steps": [

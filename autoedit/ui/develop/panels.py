@@ -113,6 +113,12 @@ class PanelsMixin:
         self._row(p, "shadows", "Shadows", -100, 100)
         self._row(p, "whites", "Whites", -100, 100)
         self._row(p, "blacks", "Blacks", -100, 100)
+        p.gap(4)
+        self._row(p, "burn_amt", "Vùng cháy (AI)", 0, 100)
+        self.rows["burn_amt"].setToolTip("Dựng lại vùng cháy sáng của ảnh JPG: AI đoán phần sáng và màu đã mất từ các điểm xung quanh.\n"
+                                         "Chỗ còn một kênh màu chưa cháy thì chi tiết thật được lấy lại. Chỗ trắng xoá hoàn toàn thì chỉ có lại\n"
+                                         "mảng sáng tối và màu, không có lại vân vải hay nét chữ.\n"
+                                         "Ảnh không cháy thì không đổi. Ảnh RAW không cần thanh này: kéo Highlights xuống là lấy lại được.")
         p.caption("Presence")
         self._row(p, "texture", "Texture", -100, 100)
         self._row(p, "clarity", "Clarity", -100, 100)

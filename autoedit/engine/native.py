@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-ABI = 9
+ABI = 10
 NAME = {"win32": "ces_core.dll", "darwin": "libces_core.dylib"}.get(sys.platform, "libces_core.so")
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "native", NAME)
 BLEND_IDS = {k: i for i, k in enumerate((
@@ -56,7 +56,8 @@ def _declare(lib):
                        "ces_screen": (p, s, p, s, n, n), "ces_clip": (p, s, p, s, n, n, i, i), "ces_stats": (p, s, n, n, p, p, p, f),
                        "ces_mask": (p, s, p, s, n, n, i, p, i, i), "ces_mask_mix": (p, s, p, s, p, s, n, n),
                        "ces_tint": (p, s, p, s, n, n, C.c_uint32, f), "ces_tone_stats": (p, s, p, n, n, p),
-                       "ces_tone_fit": (p, s, n, n, p, n, f, p, p, n, p, p, n, p), "ces_lut3d": (p, p, n, p, n),
+                       "ces_tone_fit": (p, s, n, n, p, n, f, p, p, n, p, p, n, p), "ces_lut3d": (p, p, n, p, n), "ces_burn": (p, s, p, s, n, n, p, n, n, f, f),
+                       "ces_conv": (p, n, n, n, p, p, n, n, n, n, p),
                        "ces_restore_new": (p, n, n), "ces_restore": (p, p, n, n, n, p, i, p)}.items():
         fn = getattr(lib, name)
         fn.argtypes, fn.restype = args, {"ces_over": i, "ces_embedded": n, "ces_head_size": n, "ces_params_size": n, "ces_restore_new": p, "ces_restore": i, "ces_tone_fit": n}.get(name)
@@ -220,6 +221,17 @@ def tone_fit(src, params, r, eps, lims, steps, rounds, goal, faces):
     return out.tolist()
 
 
+def conv(x, weight, bias, stride, pad):
+    """Tích chập x (c, h, w) với weight (o, c, k, k). None nếu không có thư viện."""
+    if LIB is None:
+        return None
+    x, weight, bias = (np.ascontiguousarray(a, np.float32) for a in (x, weight, bias))
+    (c, h, w), o, k = x.shape, weight.shape[0], weight.shape[2]
+    out = np.empty((o, (h + 2 * pad - k) // stride + 1, (w + 2 * pad - k) // stride + 1), np.float32)
+    LIB.ces_conv(x.ctypes.data, c, h, w, weight.ctypes.data, bias.ctypes.data, o, k, stride, pad, out.ctypes.data)
+    return out
+
+
 def lut3d(src, lut):
     """Áp bảng màu 3 chiều (3, d, d, d) đánh số [kênh, b, g, r], ra 0..1. None nếu không có thư viện."""
     if LIB is None:
@@ -228,6 +240,15 @@ def lut3d(src, lut):
     out = np.empty_like(src)
     LIB.ces_lut3d(src.ctypes.data, out.ctypes.data, src.size // 3, lut.ctypes.data, lut.shape[1])
     return out
+
+
+def burn(src, dst, low, top, knee):
+    """Áp bản đồ vùng cháy (xem native/src/burn.rs). low: (lh, lw, 6). -> True nếu đã làm (có thư viện)."""
+    if LIB is None:
+        return False
+    low = np.ascontiguousarray(low, np.float32)
+    LIB.ces_burn(*_ps(src), *_ps(dst), src.shape[1], src.shape[0], low.ctypes.data, low.shape[1], low.shape[0], top, knee)
+    return True
 
 
 # loại thành phần và cách gộp của mask(); khớp với ces_mask trong native/src/mask.rs

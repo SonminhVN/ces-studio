@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QCheckBox, QGridLayout, QHBoxLayout, QListWidget,
 from autoedit import quiet, sysmem
 from autoedit.ai import pose, segment, skin
 from autoedit.engine import automask, bodyshape, develop as dv
+from autoedit.library import pipeline
 from autoedit.ui.common import theme
 from autoedit.ui.common.jobs import FnJob, FnSignal
 from autoedit.ui.develop.widgets import ColorWheel, GRADIENTS, SliderRow, cap_label, grad, hue_grad, muted_label
@@ -45,10 +46,14 @@ PART_ROWS = (("shift", "Nở / co mép", -100, 100, 0, automask.KINDS), ("feathe
 
 def ai_missing(it, shape=False):
     """Những gì ảnh này cần AI làm mà chưa có: các vùng của Masking, "shape" = đo dáng người (shape=True: đo dù chưa kéo thanh nào)."""
-    out = [k for k in automask.needed(it.edit) if automask.find(it.path, k) is None]
+    out = [k for k in automask.needed(it.edit, it.path) if automask.find(it.path, k) is None]
     if (shape or bodyshape.needs_ai(it.edit)) and bodyshape.find(it.path) is None:
         out.append("shape")
     return out
+
+
+FAR = {"skin", "person", "lips", "burn"}         # mô hình nhẹ, kết quả cất trên đĩa: cả loạt ảnh thì chia cho các tiến trình của main.pool
+FAR_MB = 350
 
 
 def _release():
@@ -68,7 +73,8 @@ class MaskService(QObject):
         self.sig.done.connect(self._done)
         self.gen = 0
         self.queue = OrderedDict()          # đường dẫn -> ảnh đang chờ
-        self.now = None                     # đường dẫn đang chạy
+        self.now = None                     # đường dẫn đang chạy ngay trong app
+        self.far = {}                       # đường dẫn -> Future: đã giao cho main.pool
         self.failed = {}                    # đường dẫn -> lý do; không tự chạy lại
         self.asked = set()                  # ảnh đang mở ở trang Nắn dáng: đo dáng ngay để sẵn sàng khi kéo
         self.waiters = []                   # [(tập đường dẫn, hàm gọi khi xong)]
@@ -92,8 +98,10 @@ class MaskService(QObject):
 
     def fill(self, items, then=None):
         """Xếp hàng các ảnh có mask AI hoặc nắn dáng chưa nhận diện. then: gọi khi mọi ảnh đã xong."""
-        todo = self.pending(items)
-        new = [it for it in todo if it.path != self.now and it.path not in self.queue]
+        todo, cur = self.pending(items), self.main.develop_tab.item
+        if cur in todo:                             # đang mở ở Develop: khỏi chờ lượt trong loạt
+            self._take_back(cur)
+        new = [it for it in todo if it.path != self.now and it.path not in self.queue and it.path not in self.far]
         self.queue.update({it.path: it for it in new})
         if new:
             self.main._act("msk")["total"] += len(new)
@@ -101,16 +109,30 @@ class MaskService(QObject):
         if then:
             if todo:
                 self.waiters.append(({it.path for it in todo}, then))
+                for it in reversed(todo):            # có việc (xuất ảnh) đang chờ các ảnh này: làm trước
+                    self._take_back(it)
+                    if it.path in self.queue:
+                        self.queue.move_to_end(it.path, last=False)
             else:
                 then()
         self._next()
 
+    def _take_back(self, it):
+        """Ảnh đã giao cho main.pool mà còn xếp hàng: lấy lại để làm sớm hơn."""
+        f = self.far.get(it.path)
+        if f is not None and f.cancel():
+            del self.far[it.path]
+            self.queue[it.path] = it
+
     def busy(self, path=None):
-        return path in (self.now, *self.queue) if path else self.now is not None or bool(self.queue)
+        return path in (self.now, *self.queue, *self.far) if path else self.now is not None or bool(self.queue or self.far)
 
     def cancel(self):
         """Bỏ các ảnh đang chờ (ảnh đang chạy làm nốt). -> (số ảnh bỏ, có lượt xuất đang chờ bị dừng theo không)."""
-        c, n, stopped = self.main._act("msk"), len(self.queue), bool(self.waiters)
+        far = [p for p, f in self.far.items() if f.cancel()]
+        for p in far:
+            del self.far[p]
+        c, n, stopped = self.main._act("msk"), len(self.queue) + len(far), bool(self.waiters)
         c["cancel"] += n
         c["done"] += n
         self.queue.clear()
@@ -123,6 +145,9 @@ class MaskService(QObject):
         """Đổi / đóng thư mục."""
         self.gen += 1
         self.queue.clear()
+        for f in self.far.values():
+            f.cancel()
+        self.far = {}
         self.failed.clear()
         self.asked.clear()
         self.waiters, self.now = [], None
@@ -134,7 +159,28 @@ class MaskService(QObject):
             self.main.pool.leave(self.seat)
             self.seat = None
 
+    def _share(self):
+        """Cả loạt ảnh: chia cho các tiến trình phụ, mỗi nhân một ảnh. Ảnh đang mở ở Develop thì làm ngay trong app cho nhanh thấy."""
+        self.main.measure_face_gpu()                 # máy này chưa đo GPU: đo luôn, các ảnh sau hưởng
+        cur, rush = self.main.develop_tab.item, {p for paths, _fn in self.waiters for p in paths}
+        for p, it in list(self.queue.items()):
+            kinds = self._missing(it)
+            if not set(kinds) <= FAR or (cur is not None and p == cur.path and self.now is None):
+                continue
+            del self.queue[p]
+            f = self.far[p] = self.main.pool.submit(pipeline.mask_job, p, kinds, self.main.cfg, now=p in rush, mb=FAR_MB)
+            f.add_done_callback(lambda f, p=p, gen=self.gen: self._report(gen, f, p))
+
+    def _report(self, gen, f, path):
+        if not f.cancelled():
+            try:
+                self.sig.done.emit(gen, str(f.exception()) if f.exception() else f.result(), path)
+            except RuntimeError:            # app đang đóng
+                pass
+
     def _next(self):
+        if len(self.queue) + len(self.far) > 1:
+            self._share()
         if self.now is not None or not self.queue:
             return
         self.idle.stop()
@@ -155,10 +201,12 @@ class MaskService(QObject):
         self.pool.start(FnJob(self.gen, work, self.sig, it.path))
 
     def _done(self, gen, res, path):
-        if gen != self.gen or path != self.now:
+        if gen != self.gen or path not in (self.now, *self.far):
             return
-        m, self.now = self.main, None
-        self._leave()
+        m = self.main
+        if self.far.pop(path, None) is None:
+            self.now = None
+            self._leave()
         self.asked.discard(path)
         c = m._act("msk")
         c["done"] += 1
@@ -180,8 +228,9 @@ class MaskService(QObject):
                 dt.mask_note()
                 dt._shape_ui()
                 dt._skin_ui()
+        m.smart_kick()                              # câu báo "AI đang tìm da" của Quick Develop
         self._next()
-        if self.now is None:
+        if not self.busy():
             self.idle.start(0 if sysmem.small() else IDLE)
 
 

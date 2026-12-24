@@ -42,6 +42,9 @@ def _weights():
 
 def _conv(x, w, b, stride=2, pad=1):
     """Tích chập 2D: x (C, H, W), w (O, C, k, k) -> (O, H', W')."""
+    fast = native.conv(x, w, b, stride, pad)
+    if fast is not None:
+        return fast
     o, c, k, _ = w.shape
     if pad:
         x = np.pad(x, ((0, 0), (pad, pad), (pad, pad)))
@@ -111,11 +114,11 @@ def enhance(rgb, side=512) -> np.ndarray:
     return apply_lut(small, build_lut(small))
 
 
-def targets(cur):
-    """Đích độ sáng cho ảnh `cur` (đã áp các chỉnh khác, cỡ nhỏ): trung độ = trung bình mô hình + quy tắc cũ."""
+def targets(cur, better=None):
+    """Đích độ sáng cho ảnh `cur` (đã áp các chỉnh khác, cỡ nhỏ): trung độ = trung bình mô hình + quy tắc cũ. better: enhance(cur, 320) đã có."""
     from autoedit.engine import develop as dv
     t = dv.auto_targets(dv._tone_stats(cur))
-    med = (dv._tone_stats(enhance(cur, 320))["med"] + t["med"]) / 2
+    med = (dv._tone_stats(enhance(cur, 320) if better is None else better)["med"] + t["med"]) / 2
     return {**t, "med": float(med), "p25": float(t["p25"] + (med - t["med"]) * 0.8)}
 
 
@@ -286,7 +289,8 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     if emb is None:
         emb = model.d["pca_mean"]
     tv = tone_vec(cur, faces)
-    lut = tone_vec(enhance(cur, 320), faces)
+    better = enhance(cur, 320)
+    lut = tone_vec(better, faces)
     pred = dict(zip(model.keys, (float(v) for v in model.predict(tv, lut, emb))))
     if style is not None and len(style):
         delta, sinfo = style.predict(emb)
@@ -302,7 +306,7 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     conf = min(model.confidence(emb) if info["labels"] else 1.0, float(np.clip((DAY - s0["p25"]) / 0.17, 0.25, 1.0)))
     info["confidence"] = conf
     if conf < 0.999:                        # cảnh lạ với dữ liệu CES: nghiêng về đích an toàn kiểu v1
-        safe = targets(cur)
+        safe = targets(cur, better)
         delta = info["delta"]
         for k in ("med", "p25", "p995", "p005", "spread", "C"):
             sk = safe[k] + (delta.get(k, 0.0) * (100.0 if k == "C" else 1.0) if k != "spread" else 0.0)

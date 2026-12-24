@@ -1,7 +1,7 @@
 """Nhóm tiến trình chạy việc nặng (phân tích, xuất, AI Auto Tone) với hàng chờ riêng của app.
 
 Khác ProcessPoolExecutor ở ba điểm:
-- Việc người dùng vừa bấm (first=True) chen lên trước hàng trăm ảnh đang chờ phân tích.
+- Lệnh xuất (now=True) đi trước mọi thứ; việc người dùng vừa bấm (first=True) đi trước việc nền (phân tích, tìm da cả loạt).
 - Mỗi việc khai trước cần khoảng bao nhiêu RAM (mb). Chỉ giao thêm việc khi RAM trống của máy còn đủ, nên máy 8 GB xuất ảnh
   24 MP chậm hơn chứ không hết RAM.
 - Việc hết RAM, hoặc một tiến trình sập (driver card đồ hoạ), được làm lại một lần. Việc hết RAM thì chạy lại một mình."""
@@ -46,13 +46,13 @@ class JobPool:
     def running(self):
         return len(self.live)
 
-    def submit(self, fn, *args, first=False, mb=LIGHT):
+    def submit(self, fn, *args, first=False, now=False, mb=LIGHT):
         """-> Future; huỷ được chừng nào việc còn nằm trong hàng chờ. mb: RAM việc này cần lúc cao nhất."""
         f = Future()
         with self.lock:
             if self.closed:
                 raise RuntimeError("nhóm tiến trình đã đóng")
-            heapq.heappush(self.queue, _Job(0 if first else 1, next(self.seq), f, fn, args, mb))
+            heapq.heappush(self.queue, _Job(-1 if now else 0 if first else 1, next(self.seq), f, fn, args, mb))
             if self.clock:
                 self.clock.cancel()
         self._feed()
@@ -130,7 +130,7 @@ class JobPool:
                     self._drop(heapq.heappop(self.queue))
                 if self.closed or not self.queue or len(self.live) > self.workers or not self._room(self.queue[0]):
                     return
-                if self.live and self.queue[0].rank and time.monotonic() - self.asked < 2:
+                if self.live and self.queue[0].rank > 0 and time.monotonic() - self.asked < 2:
                     return
                 job = heapq.heappop(self.queue)
                 if not (job.future.running() or job.future.set_running_or_notify_cancel()):

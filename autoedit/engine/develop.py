@@ -34,6 +34,7 @@ DEFAULTS: dict = {
     "bw": False,
     "profile": "color", "profile_amount": 100.0,
     "temp": 0.0, "tint": 0.0,
+    "burn_amt": 0.0,         # Vùng cháy (AI): dựng lại phần sáng bị cắt của JPG, 0 = tắt (engine/highlight.py)
     "exposure": 0.0, "contrast": 0.0, "highlights": 0.0, "shadows": 0.0, "whites": 0.0, "blacks": 0.0,
     "texture": 0.0, "clarity": 0.0, "dehaze": 0.0, "vibrance": 0.0, "saturation": 0.0,
     "pc_highlights": 0.0, "pc_lights": 0.0, "pc_darks": 0.0, "pc_shadows": 0.0,
@@ -93,6 +94,7 @@ GROUPS = {
                                                              "profile_amount"]),
     "wb": ("Cân bằng trắng", ["temp", "tint"]),
     "tone": ("Tone cơ bản", ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"]),
+    "burn": ("Vùng cháy (AI)", ["burn_amt"]),
     "presence": ("Presence", ["texture", "clarity", "dehaze", "vibrance", "saturation"]),
     "curve": ("Tone Curve", ["pc_highlights", "pc_lights", "pc_darks", "pc_shadows", "pc_split1", "pc_split2",
                              "pc_split3", "curve_rgb", "curve_r", "curve_g", "curve_b"]),
@@ -152,7 +154,7 @@ COPY_LAYOUT = [
     [("treatment", "Treatment & Profile", []),
      ("basic", "Basic", [("wb", "White Balance"), ("exposure", "Exposure"), ("contrast", "Contrast"),
                          ("highlights", "Highlights"), ("shadows", "Shadows"), ("whites", "Whites"),
-                         ("blacks", "Blacks"), ("texture", "Texture"), ("clarity", "Clarity"), ("dehaze", "Dehaze"),
+                         ("blacks", "Blacks"), ("burn", "Vùng cháy (AI)"), ("texture", "Texture"), ("clarity", "Clarity"), ("dehaze", "Dehaze"),
                          ("vibrance", "Vibrance"), ("saturation", "Saturation")]),
      ("curve", "Curve", [("pcurve", "Parametric Curve"), ("pointcurve", "Point Curve")])],
     [("mixer", "Color Mixer", [("hsl", "Mixer (HSL)"), ("bwmix", "B&W Mix"), ("skin_tone", "Auto trắng da")]),
@@ -176,7 +178,7 @@ COPY_LAYOUT = [
 # nhóm cũ -> mục con tương ứng (để mở lại lựa chọn / preset cũ trong hộp mới)
 GROUP_ITEMS = {"tone": ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"],
                "presence": ["texture", "clarity", "dehaze", "vibrance", "saturation"],
-               "basic": ["wb", "exposure", "contrast", "highlights", "shadows", "whites", "blacks", "texture",
+               "basic": ["wb", "exposure", "contrast", "highlights", "shadows", "whites", "blacks", "burn", "texture",
                          "clarity", "dehaze", "vibrance", "saturation"],
                "remove": ["spots", "redeye"]}
 for _col in COPY_LAYOUT:

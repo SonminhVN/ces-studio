@@ -248,6 +248,7 @@ class FolderMixin:
     # ------------------------------------------------------------ Live Ingest
     def poll_ingest(self, settle=True):
         """Quét thư mục ở luồng nền. settle: chỉ nhận file có cỡ không đổi qua hai lần quét (đã chép xong)."""
+        self.quick_dev.next_full()                     # ảnh tới trong lúc lượt FULL AUTO trước chưa xong
         if not self.catalog or self._opening is not None or (self._poll_thread and self._poll_thread.is_alive()):
             return
         lc, cat, gen, out = dict(self.live_cfg()), self.catalog, self._fgen, self.cfg["app"].get("output")
@@ -304,5 +305,4 @@ class FolderMixin:
                 self.tether.arrived(items)
             if items:
                 self.copy_new([i.path for i in items])
-                if self.live_cfg().get("ai_tone"):     # Quick Develop: "Tự AI Auto Tone cho ảnh Live Ingest"
-                    self.quick_dev.run_tone(items, "AI Auto Tone (Live Ingest)")
+                self.quick_dev.live_arrived(items)     # các ô "Tự ... cho ảnh Live Ingest" của Quick Develop

@@ -57,7 +57,7 @@ class Session(QObject):
                             export_on_tag=False, output=os.path.join(folder(), "_XUAT"), ingest_preset="")
         m.cfg["ftp"] = {**m.cfg.get("ftp", {}), "host": "", "user": "", "password": ""}      # bài học không gửi gì ra ngoài
         m.__dict__.update(save_cfg=lambda: None)             # thiết lập thử trong bài học không ghi xuống đĩa
-        m.develop_tab.__dict__["ai_learn_flush"] = lambda *_: None
+        m.develop_tab.__dict__["ai_learn_flush"] = lambda *_a, **_k: None
         real = m.open_folder
 
         def other(path):                                     # người dùng tự mở thư mục khác: nghỉ học, mở thư mục đó

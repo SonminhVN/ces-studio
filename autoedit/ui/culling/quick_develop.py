@@ -15,6 +15,7 @@ from autoedit.library import jobpool, pipeline
 from autoedit.engine.develop import TONE_KEYS
 from autoedit.ui.common.icons import icon
 from autoedit.ui.common.jobs import FnJob, FnSignal
+from autoedit.ui.develop.skin_box import SkinBox
 from autoedit.ui.develop.smartdn_ui import SmartBox
 
 QD_CSS = """
@@ -60,6 +61,16 @@ TONE_FULL = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"
 FEW = 2                 # từng này ảnh trở xuống thì tính ngay trong app, khỏi chờ mở tiến trình
 FULL = "FULL AUTO"
 
+# việc tự làm cho ảnh mới của Live Ingest: khoá trong cfg["live"] -> (tên, mô tả). Dùng ở đây và ở hộp Cài đặt Live Ingest
+LIVE_AUTO = {
+    "ai_tone": ("AI Auto Tone", "Bật: mỗi ảnh mới vào qua Live Ingest được AI Auto Tone ngay (chạy nền),\n"
+                                "sau preset khi nhập (nếu có). Không tự xuất."),
+    "full_auto": (FULL, "Bật: mỗi ảnh mới vào qua Live Ingest được FULL AUTO ngay (chạy nền): khử nháy đèn nếu có, AI Auto Tone,\n"
+                        "màu da, khử nhiễu nếu ảnh có nhiễu. Đã gồm AI Auto Tone. Không tự xuất."),
+    "bright": ("Trắng da", "Bật: da mọi người trong mỗi ảnh mới vào qua Live Ingest được làm trắng sáng ngay, như nút Trắng da.\n"
+                           "Dùng cùng FULL AUTO, AI Auto Tone hay preset nào cũng được."),
+}
+
 JOBS = {"tone": pipeline.tone_job, "mix": pipeline.mix_job, "full": pipeline.full_job}
 # các thanh bị thay khi chạy Auto (thanh khác giữ nguyên)
 TONE = {*TONE_KEYS, "vibrance"}
@@ -100,7 +111,7 @@ def skin_button(run):
     b.setCursor(Qt.PointingHandCursor)
     b.setToolTip("Bấm một phát, da mọi người trong các ảnh đang chọn trắng sáng lên. Chỉ da đổi: áo, nền, ánh sáng giữ nguyên.\n"
                  "Dùng kèm preset nào cũng được, bấm trước hay sau đều vậy. Bấm lần nữa để tắt.\n"
-                 "Chỉnh thêm Mức, Sáng, Hồng, Đậm ở Develop > Color Mixer > Da người.")
+                 "Bật rồi thì các thanh Mức, Sáng, Hồng, Đậm hiện ra ngay bên dưới (ở Develop: Color Mixer > Da người).")
     b.clicked.connect(lambda: run())
     return b
 
@@ -131,6 +142,8 @@ class QuickDevelop(QWidget):
         lay.setSpacing(4)
 
         self.b_full = full_button(self.full_auto)
+        self.full_items = []                   # ảnh của lượt FULL AUTO gần nhất
+        self.wait_full = []                    # ảnh tới lúc FULL AUTO đang chạy (Live Ingest, hoặc bấm nút cho nhóm khác): làm ngay sau đó
         self.full_since = None                 # đang chờ dò nháy đèn cho lượt FULL AUTO: số lượt của flicker lúc bấm
         self.b_bright = skin_button(self.bright_skin)
         top = QHBoxLayout()
@@ -138,6 +151,10 @@ class QuickDevelop(QWidget):
         top.addWidget(self.b_full, 1)
         top.addWidget(self.b_bright)
         lay.addLayout(top)
+        self.skin = SkinBox(main, self.items, self._first, self._skin_write, label_w=80)       # hiện ra khi ảnh đang bật Trắng da
+        for row in self.skin.rows.values():
+            row.make_flat()
+        lay.addWidget(self.skin)
         lay.addSpacing(4)
         self._ui_presets(scope_combo, main, lay)
         self.rows = {}
@@ -210,13 +227,15 @@ class QuickDevelop(QWidget):
         self.c_live_preset.activated.connect(lambda _i: self._live_preset_chosen())
         g.addWidget(self.c_live_preset, r, 0, 1, 3)
         r += 1
-        self.k_live_tone = QCheckBox("Tự AI Auto Tone cho ảnh Live Ingest")
-        self.k_live_tone.setToolTip("Bật: mỗi ảnh mới vào qua Live Ingest được AI Auto Tone ngay (chạy nền),\n"
-                                    "sau preset khi nhập (nếu có). Ảnh đã xuất sẽ tự xuất lại với độ sáng mới.")
-        self.k_live_tone.setChecked(bool(main.live_cfg().get("ai_tone")))
-        self.k_live_tone.toggled.connect(self._live_tone_toggled)
+        self.live_boxes = {}
+        for key, (name, tip) in LIVE_AUTO.items():
+            k = self.live_boxes[key] = QCheckBox(f"Tự {name} cho ảnh Live Ingest")
+            k.setToolTip(tip)
+            k.toggled.connect(partial(self._live_toggled, key))
+            g.addWidget(k, r, 0, 1, 3)
+            r += 1
+        self.k_live_tone, self.k_live_full, self.k_live_bright = (self.live_boxes[k] for k in ("ai_tone", "full_auto", "bright"))
         main.__dict__.setdefault("_quick_devs", []).append(self)     # cửa sổ chính + cửa sổ xem lớn
-        g.addWidget(self.k_live_tone, r, 0, 1, 3)
         lay.addLayout(g)
 
     def _ui_bottom(self, main, lay):
@@ -326,6 +345,11 @@ class QuickDevelop(QWidget):
         self.k_live_preset.setChecked(bool(self.main.ingest_preset()))
         self.k_live_preset.blockSignals(False)
         self.c_live_preset.setCurrentIndex(max(0, self.c_live_preset.findData(self.main.live_cfg().get("preset") or "")))
+        for key, k in self.live_boxes.items():
+            k.blockSignals(True)
+            k.setChecked(bool(self.main.live_cfg().get(key)))
+            k.blockSignals(False)
+        self.k_live_tone.setEnabled(not self.k_live_full.isChecked())            # FULL AUTO đã gồm AI Auto Tone
 
     def _live_preset_toggled(self, on):
         name = self.c_live_preset.currentData()
@@ -346,19 +370,35 @@ class QuickDevelop(QWidget):
         super().showEvent(e)
         self.reload_presets()
 
-    def _live_tone_toggled(self, on):
-        self.main.live_cfg()["ai_tone"] = bool(on)
+    def _live_toggled(self, key, on):
+        self.main.live_cfg()[key] = bool(on)
         self.main.save_cfg()
-        for q in self.main.__dict__.get("_quick_devs", []):      # đồng bộ ô tick ở mọi bảng Quick Develop
-            if q is not self:
-                try:
-                    q.k_live_tone.blockSignals(True)
-                    q.k_live_tone.setChecked(bool(on))
-                    q.k_live_tone.blockSignals(False)
-                except RuntimeError:       # bảng đã bị huỷ
-                    pass
-        self.l_status.setText("Ảnh mới vào qua Live Ingest sẽ được AI Auto Tone." if on else
-                              "Đã tắt AI Auto Tone tự động cho ảnh Live Ingest.")
+        self.main.sync_quick_devs()
+        name = LIVE_AUTO[key][0]
+        self.l_status.setText(f"Ảnh mới vào qua Live Ingest sẽ được {name}." if on else f"Đã tắt {name} tự động cho ảnh Live Ingest.")
+
+    # ------------------------------------------------------------ ảnh mới của Live Ingest
+    def live_arrived(self, items):
+        """Làm những gì đang tích cho ảnh vừa vào, sau preset khi nhập."""
+        lc = self.main.live_cfg()
+        if lc.get("bright"):
+            self.set_bright(items, True, "Trắng da (Live Ingest)")
+        if lc.get("full_auto"):
+            self.wait_full += items
+            self.next_full()
+        elif lc.get("ai_tone"):
+            self.run_tone(items, "AI Auto Tone (Live Ingest)")
+
+    def next_full(self):
+        """FULL AUTO cho các ảnh đang chờ, nếu không có lượt nào đang chạy."""
+        cat = self.main.catalog
+        self.wait_full = [i for i in self.wait_full if cat and cat.by_path.get(i.path) is i]         # ảnh vừa bị gỡ, thư mục vừa đổi: thôi
+        if self.wait_full and not self.full_busy():
+            items, self.wait_full = self.wait_full, []
+            self._full(items, False)
+
+    def full_busy(self):
+        return self.busy("full") or self.full_since == self.main.flicker.gen
 
     # ------------------------------------------------------------ áp dụng
     def items(self):
@@ -386,21 +426,30 @@ class QuickDevelop(QWidget):
             it.edit = dv.clean(fix(it, {**(it.edit or {}), **updates}))
         self._commit(items, f"{label} cho {len(items)} ảnh")
 
+    def _skin_write(self, items, updates, label, dragging):
+        """Khối Da người: ảnh nào trong loạt chưa bật thì nhận trọn thiết lập da của ảnh mẫu, để cả loạt cùng đổi."""
+        if dragging or not items:
+            return
+        self._snapshot(items, label)
+        ref = self._first()
+        whole = {k: dv.get(ref.edit, k) for k in skintone.KEYS} if ref else {}
+        for it in items:
+            it.edit = dv.clean({**(it.edit or {}), **(whole if dv.get(it.edit, "skin_amt") <= 0 else {}), **updates})
+        self.main.develop_tab._push_history(items, label)
+        self._commit(items, f"{label} cho {len(items)} ảnh")
+
     def _snapshot(self, items, label):
         self.undo_stack.append((label, [(it, dict(it.edit or {})) for it in items]))
         del self.undo_stack[:-20]
         self.b_undo.setEnabled(True)
 
-    def _commit(self, items, msg, export=True):
-        """export: ảnh nào đã xuất thì xuất lại với thiết lập mới."""
+    def _commit(self, items, msg):
+        """Báo cho cả app biết các ảnh này vừa đổi thiết lập."""
         if not items:
             return
         m = self.main
         m.develop_tab.editChanged.emit(items)
         m.develop_tab.refresh()
-        if export:
-            cur = m.current_item()
-            m.reexport_stale([i for i in items if i is not cur])
         self.l_status.setText(msg)
         m.log("Quick Develop: " + msg)
         if getattr(m, "big", None) is not None and m.big_open():
@@ -431,8 +480,6 @@ class QuickDevelop(QWidget):
             return
         self._snapshot(items, "preset")
         self.main.develop_tab.apply_dev_preset(name, items)
-        cur = self.main.current_item()
-        self.main.reexport_stale([i for i in items if i is not cur])
         self.l_status.setText(f"Preset '{name}' cho {len(items)} ảnh")
 
     def _wb_chosen(self, _i):
@@ -465,13 +512,24 @@ class QuickDevelop(QWidget):
 
     def full_auto(self, items=None):
         """Nút FULL AUTO: khử nháy trước (độ sáng đổi thì mới đo tone được), rồi tone, màu da và khử nhiễu cho từng ảnh.
-        Dừng ở thiết lập, không xuất."""
-        m = self.main
+        Dừng ở thiết lập, không xuất. Đang chạy cho nhóm khác thì xếp hàng."""
         items = self.items() if items is None else items
-        if not items or self.busy("full") or self.full_since == m.flicker.gen:
-            self.l_status.setText(f"{FULL} đang chạy, xem tiến độ ở góc trái thanh trên." if items else "Chưa chọn ảnh nào.")
-            return
-        self._snapshot(items, FULL)
+        if not items:
+            self.l_status.setText("Chưa chọn ảnh nào.")
+        elif self.full_busy():
+            known = {i.path for i in (*self.full_items, *self.wait_full)}
+            late = [i for i in items if i.path not in known]
+            if late:
+                self._snapshot(late, FULL)
+            self.wait_full = late + self.wait_full
+            self.l_status.setText(f"{FULL} đang chạy, " + (f"{len(late)} ảnh này sẽ làm ngay sau đó." if late else "xem tiến độ ở góc trái thanh trên."))
+        else:
+            self._snapshot(items, FULL)
+            self._full(items, True)
+
+    def _full(self, items, manual):
+        """manual: bấm nút (nút mờ đi tới khi xong); False: ảnh mới của Live Ingest, không chiếm chỗ trong Hoàn tác."""
+        m, self.full_items = self.main, items
         for it in items:
             m.develop_tab._ensure_history(it)
         self.full_since = m.flicker.gen
@@ -479,7 +537,7 @@ class QuickDevelop(QWidget):
 
         def rest():
             self.full_since = None
-            self._run("full", items, FULL, manual=True)
+            self._run("full", items, FULL if manual else f"{FULL} (Live Ingest)", manual)
         m.flicker.remove(items, then=rest)
 
     def bright_skin(self, items=None):
@@ -489,8 +547,11 @@ class QuickDevelop(QWidget):
             self.l_status.setText("Chưa chọn ảnh nào.")
             self.show_bright()
             return
-        on = not all(is_bright(i.edit) for i in items)
         self._snapshot(items, "Trắng da")
+        self.set_bright(items, not all(is_bright(i.edit) for i in items))
+
+    def set_bright(self, items, on, label="Trắng da"):
+        """Bật hoặc tắt Trắng da cho các ảnh này."""
         dt = self.main.develop_tab
         for it in items:
             dt._ensure_history(it)
@@ -498,26 +559,31 @@ class QuickDevelop(QWidget):
             if on and "mixer" in (e.get("off") or []):              # panel đang tắt: bật lại để thấy kết quả
                 e["off"] = [g for g in e["off"] if g != "mixer"]
             it.edit = dv.clean(e)
-        dt._push_history(items, "Trắng da" if on else "Tắt Trắng da")
-        self._commit(items, f"{'Trắng da' if on else 'Tắt Trắng da'} cho {len(items)} ảnh", export=False)
+        dt._push_history(items, label if on else f"Tắt {label}")
+        self._commit(items, f"{label if on else f'Tắt {label}'} cho {len(items)} ảnh")
         self.show_bright()
 
     def show_bright(self):
-        """Nút sáng lên khi mọi ảnh đang chọn đều đã bật."""
+        """Nút sáng lên khi mọi ảnh đang chọn đều đã bật; khối Da người mở ra theo ảnh đang chọn."""
         items = self.items() if self.main.catalog else []
         self.b_bright.setChecked(bool(items) and all(i is not None and is_bright(i.edit) for i in items))
+        self.skin.refresh()
 
     def _full_done(self, items, note):
         """Mọi ảnh đã có thông số: ghi History, báo kết quả. Smart Denoise và tìm da chạy tiếp ở nền."""
         n = {"khử nháy": sum(flicker.active(i.edit) for i in items), "khử nhiễu": sum(dv.get(i.edit, "sd_amt") > 0 for i in items)}
         found = ", ".join(f"{k} {v}" for k, v in n.items() if v)
         self.main.develop_tab._push_history(items, FULL)
-        self._commit(items, f"{note}: " + (found + " ảnh" if found else "không ảnh nào bị nhiễu hay nháy đèn"), export=False)
+        self._commit(items, f"{note}: " + (found + " ảnh" if found else "không ảnh nào bị nhiễu hay nháy đèn"))
+        self.next_full()
 
     def _run(self, kind, items, label, manual):
         """Tính riêng từng ảnh ở nền rồi ghi vào thiết lập. kind: khoá của JOBS (= tên trên thanh tiến trình)."""
         if not items:
             return
+        pending = getattr(self.main.develop_tab, "_ai_pending", None)
+        if kind != "mix" and pending and any(i.path == pending["path"] for i in items):       # học phần bạn đã chỉnh trước khi AI đặt số mới
+            self.main.develop_tab.ai_learn_flush(rerun=True)
         m, btn = self.main, {"tone": self.b_auto, "mix": self.b_mix, "full": self.b_full}[kind]
         if manual:
             if kind != "full":                 # FULL AUTO đã ghi trước khi khử nháy
@@ -540,7 +606,8 @@ class QuickDevelop(QWidget):
             if len(items) <= FEW:
                 self.pool.start(FnJob(0, partial(job, *args), self.sig, (b, it)))
                 continue
-            mb = jobpool.LIGHT if kind != "full" else 700 if raw.is_raw(it.path) else 350       # FULL AUTO đo nhiễu trên ảnh cỡ gốc
+            r = raw.is_raw(it.path)
+            mb = {"mix": jobpool.LIGHT, "tone": 350 if r else jobpool.LIGHT, "full": 700 if r else 350}[kind]       # FULL AUTO đo nhiễu trên ảnh cỡ gốc
             f = m.pool.submit(job, *args, first=True, mb=mb)
             w["futs"].append(f)
             f.add_done_callback(partial(self._from_pool, (b, it)))
@@ -554,6 +621,8 @@ class QuickDevelop(QWidget):
 
     def stop(self, kind):
         """Bấm Huỷ trên thanh tiến trình: bỏ các ảnh còn trong hàng chờ, ảnh đang tính dở vẫn tính nốt. -> số ảnh đã bỏ."""
+        if kind == "full":
+            self.wait_full = []              # nhóm xếp hàng phía sau cũng thôi
         ids = {b for b, w in self.batches.items() if w["kind"] == kind}
         self.stopped |= ids
         return sum(f.cancel() for b in ids for f in self.batches[b]["futs"])
@@ -570,7 +639,9 @@ class QuickDevelop(QWidget):
         c = self.main._act(w["kind"])
         c["done"] += 1
         if isinstance(res, dict):
-            drop = DROP[w["kind"]]
+            drop, bright = DROP[w["kind"]], is_bright(it.edit)
+            if w["kind"] == "full" and bright:                 # đang bật Trắng da: FULL AUTO không đổi về kiểu da thường
+                drop, res = drop - set(skintone.KEYS), {k: v for k, v in res.items() if k not in skintone.KEYS}
             e = {k: v for k, v in (it.edit or {}).items() if k not in drop}
             e.update(res)
             if w["kind"] == "full" and e.get("off"):            # panel đang tắt: bật lại để thấy kết quả
