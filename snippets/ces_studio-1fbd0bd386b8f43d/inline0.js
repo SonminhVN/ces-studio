@@ -8,6 +8,3 @@ export async function save_file(name, blob) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-export function own(name) {
-  return globalThis.CES_FILES?.[name] ?? name;
-}
