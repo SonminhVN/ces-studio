@@ -42,7 +42,9 @@ jobs:
       - name: Dựng APK
         run: app/dung_android.sh ${{ matrix.arch }} ${{ matrix.extra }}
       - uses: actions/upload-artifact@v5
-        with: { name: apk-${{ matrix.arch }}, path: app/ra/*.apk }
+        with:
+          name: apk-${{ matrix.arch }}
+          path: app/ra/*.apk
       - name: Cho phép dùng KVM
         if: matrix.extra == 'tu_thu'
         run: |
