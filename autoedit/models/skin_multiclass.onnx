@@ -1,4 +1,4 @@
-tf2onnx1.17.0 None:ßàü
+tf2onnx1.17.0 None:Áàü
 ã
 imodel/segmentation_model_3/xeno_former_3/linear_attention_32/conv2d_5/BiasAdd/ReadVariableOp/resource_f16emodel/segmentation_model_3/xeno_former_3/linear_attention_32/conv2d_5/BiasAdd/ReadVariableOp/resource"Cast*	
 to 
@@ -1407,11 +1407,12 @@ half_pixel *
 exclude_outside  *
 mode"linear *
 nearest_mode"floor : 
-ô
+ê
 ³model/segmentation_model_3/fpn_3/separable_conv2d_27/BiasAdd;model/segmentation_model_3/segmentation_head_2/segmentation_head_depthwise_conv_0/depthwise;model/segmentation_model_3/fpn_3/separable_conv2d_27/separable_conv2d;model/segmentation_model_3/fpn_3/separable_conv2d_27/BiasAdd/ReadVariableOp/resource
 roi__372
-scales__362Resize__363:0Resize__363"Resize*9
-coordinate_transformation_mode"tf_half_pixel_for_nn *
+scales__362Resize__363:0Resize__363"Resize*/
+coordinate_transformation_mode"
+asymmetric *
 exclude_outside  *
 mode"nearest *
 nearest_mode"floor : 
@@ -1461,11 +1462,12 @@ half_pixel *
 exclude_outside  *
 mode"linear *
 nearest_mode"floor : 
-ë
+á
 +model/segmentation_model_3/fpn_3/add_81/add
 roi__372
-scales__362Resize__387:0Resize__387"Resize*9
-coordinate_transformation_mode"tf_half_pixel_for_nn *
+scales__362Resize__387:0Resize__387"Resize*/
+coordinate_transformation_mode"
+asymmetric *
 exclude_outside  *
 mode"nearest *
 nearest_mode"floor : 
@@ -1515,11 +1517,12 @@ half_pixel *
 exclude_outside  *
 mode"linear *
 nearest_mode"floor : 
-ë
+á
 +model/segmentation_model_3/fpn_3/add_82/add
 roi__372
-scales__362Resize__411:0Resize__411"Resize*9
-coordinate_transformation_mode"tf_half_pixel_for_nn *
+scales__362Resize__411:0Resize__411"Resize*/
+coordinate_transformation_mode"
+asymmetric *
 exclude_outside  *
 mode"nearest *
 nearest_mode"floor : 

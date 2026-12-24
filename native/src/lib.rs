@@ -21,6 +21,7 @@ mod restore;
 mod show;
 mod skin;
 mod tone;
+pub mod white;
 
 #[cfg(not(target_family = "wasm"))]
 use rayon::prelude::*;

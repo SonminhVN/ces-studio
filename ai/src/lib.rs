@@ -6,16 +6,21 @@
 //!   salient.rs  vùng nổi bật của ảnh không có người
 //!   taste.rs    gu chỉnh sáng: đoán độ sáng đích theo cảnh
 //!   tune.rs     AI Auto Tone, Auto màu
+//!   skin.rs     vùng da của mọi người, cho trắng da (ces_core::white)
+//!   lips.rs     vùng môi, theo 478 điểm trên mặt
 //!
 //! Mô hình là chính các file .onnx trong autoedit/models, chạy bằng rten (Rust thuần) nên dùng được cả trên máy tính lẫn trong trình duyệt.
 mod face;
+mod lips;
 mod people;
 mod pose;
 mod salient;
+mod skin;
 mod taste;
 mod tune;
 
 pub use ces_core::cull::Report;
+pub use skin::{Finder, SIDE as SKIN};
 pub use tune::{colour, Tuner, SIDE as TUNE};
 use ces_core::{cull, plane::{Bytes, Plane}};
 use rten::{op_registry, ModelOptions, Model, ValueOrView};
@@ -32,7 +37,7 @@ struct Net(Model);
 impl Net {
     fn load(data: Vec<u8>) -> Res<Net> {
         // chỉ mang theo các phép tính mà mô hình của app dùng: gói tải về của bản web nhẹ đi hơn nửa
-        let ops = op_registry!(Add, Cast, Clip, Concat, Conv, ConvTranspose, GlobalAveragePool, MaxPool, Mul, Pad, ReduceSum, Relu, Reshape, Resize, Sigmoid, Slice, Softmax, Transpose);
+        let ops = op_registry!(Add, Cast, Clip, Concat, Conv, ConvTranspose, GlobalAveragePool, Flatten, MaxPool, Mul, Pad, PRelu, ReduceSum, Relu, Reshape, Resize, Sigmoid, Slice, Softmax, Transpose);
         ModelOptions::with_ops(ops).load(data).map(Net).map_err(|e| e.to_string())
     }
 
@@ -68,6 +73,28 @@ impl Eyes {
         let crowd = found.iter().map(|(at, sure)| cull::Person { at: *at, sure: *sure, face: people::face_of(rgb, *at, &faces) }).collect();
         Ok(cull::analyze(rgb, big, &faces, crowd, Some(area), |b| pose::feet_shown(&self.pose, rgb, b).unwrap_or(false)))
     }
+}
+
+/// Lấy ô w x h từ ảnh theo phép đổi điểm của ô -> điểm của ảnh (x = t0 u + t1 v + t2, y = t3 u + t4 v + t5), nội suy hai chiều, ngoài ảnh là 0.
+/// Toạ độ làm tròn tới 1/32 điểm như OpenCV.
+fn warp(p: &Plane, t: [f32; 6], w: usize, h: usize) -> Plane {
+    let n = p.n;
+    let mut out = Vec::with_capacity(w * h * n);
+    let at = |x: isize, y: isize, c: usize| if x < 0 || y < 0 || x >= p.w as isize || y >= p.h as isize { 0.0 } else { p.v[(y as usize * p.w + x as usize) * n + c] };
+    for v in 0..h {
+        for u in 0..w {
+            let (u, v) = (u as f32, v as f32);
+            let (px, py) = (((t[0] * u + t[1] * v + t[2]) * 32.0).round() / 32.0, ((t[3] * u + t[4] * v + t[5]) * 32.0).round() / 32.0);
+            let (fx, fy) = (px - px.floor(), py - py.floor());
+            let (ix, iy) = (px.floor() as isize, py.floor() as isize);
+            for c in 0..n {
+                let a = at(ix, iy, c) * (1.0 - fx) + at(ix + 1, iy, c) * fx;
+                let b = at(ix, iy + 1, c) * (1.0 - fx) + at(ix + 1, iy + 1, c) * fx;
+                out.push(a * (1.0 - fy) + b * fy);
+            }
+        }
+    }
+    Plane { w, h, n, v: out }
 }
 
 /// Bỏ các khung trùng nhau, giữ khung điểm cao. -> số thứ tự, điểm cao trước.

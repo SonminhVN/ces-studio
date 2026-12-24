@@ -32,6 +32,17 @@ pub struct Edit {
     /// kéo lại thì giữ số của họ. auto_mix: Auto của Color Mixer; auto_lum: phần nâng da cho ảnh ngược sáng.
     pub auto_mix: Vec<Mark>,
     pub auto_lum: Vec<Mark>,
+    pub skin: Skin,
+}
+
+/// Trắng da (white.rs). amt 0: tắt.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Skin {
+    pub amt: f32,
+    pub look: u8, // 0 Tự nhiên, 1 Beauty, 2 Trắng sáng
+    pub light: f32,
+    pub pink: f32,
+    pub sat: f32,
 }
 
 pub type Mark = (u8, f32, f32);
@@ -102,6 +113,8 @@ impl Edit {
             v.push(m.len() as f32);
             v.extend(m.iter().flat_map(|m| [m.0 as f32, m.1, m.2]));
         }
+        let s = self.skin;
+        v.extend([s.amt, s.look as f32, s.light, s.pink, s.sat]);
         v
     }
 
@@ -115,6 +128,9 @@ impl Edit {
             let n = *rest.get(at)? as usize;
             *list = rest.get(at + 1..at + 1 + n * 3)?.chunks_exact(3).map(|m| ((m[0] as u8).min(35), m[1], m[2])).collect();
             at += 1 + n * 3;
+        }
+        if let Some(&[amt, look, light, pink, sat]) = rest.get(at..at + 5) {
+            e.skin = Skin { amt, look: look as u8, light, pink, sat };
         }
         Some(e)
     }

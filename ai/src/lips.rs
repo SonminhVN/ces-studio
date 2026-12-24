@@ -1,0 +1,80 @@
+//! Môi của từng khuôn mặt, để trắng da giữ sắc môi. Cùng cách làm với autoedit/ai/lips.py và landmarks trong autoedit/ai/faceai.py.
+use crate::{face::Face, warp, Net, Res};
+use ces_core::plane::Plane;
+
+const SIZE: usize = 256;
+const OUTER: [usize; 20] = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185];
+const INNER: [usize; 20] = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191];
+
+type Spot = [f32; 2];
+
+/// 478 điểm trên mặt (toạ độ ảnh) và độ tin.
+fn points(net: &Net, rgb: &Plane, f: &Face) -> Res<(Vec<Spot>, f32)> {
+    let [x, y, w, h] = f.at;
+    let [a, b] = [f.points[0], f.points[1]];
+    let (sin, cos) = (b[1] - a[1]).atan2(b[0] - a[0]).sin_cos();
+    let k = w.max(h) * 1.5 / SIZE as f32;
+    let (cx, cy, half) = (x + w / 2.0, y + h / 2.0, SIZE as f32 / 2.0);
+    let t = [cos * k, -sin * k, cx - (cos - sin) * k * half, sin * k, cos * k, cy - (sin + cos) * k * half];
+    let tile = warp(rgb, t, SIZE, SIZE);
+    let planes = (0..3).flat_map(|c| tile.v.iter().skip(c).step_by(3).map(|v| v.clamp(0.0, 1.0)).collect::<Vec<_>>()).collect();
+    let out = net.run([1, 3, SIZE, SIZE], planes, &["points", "sure"])?;
+    let p = out[0].chunks_exact(3).map(|p| [t[0] * p[0] + t[1] * p[1] + t[2], t[3] * p[0] + t[4] * p[1] + t[5]]).collect();
+    Ok((p, 1.0 / (1.0 + (-out[1][0]).exp())))
+}
+
+/// Môi đoán từ hai khoé miệng.
+fn oval(f: &Face) -> Vec<Spot> {
+    let (a, b) = (f.points[3], f.points[4]);
+    let (dx, dy) = ((b[0] - a[0]) / 2.0, (b[1] - a[1]) / 2.0);
+    (0..24)
+        .map(|i| {
+            let (sin, cos) = (i as f32 / 23.0 * std::f32::consts::TAU).sin_cos();
+            [(a[0] + b[0]) / 2.0 + 1.05 * dx * cos - 0.42 * dy * sin, (a[1] + b[1]) / 2.0 + 1.05 * dy * cos + 0.42 * dx * sin]
+        })
+        .collect()
+}
+
+/// Tô đa giác lên khung w x h có góc ở (x0, y0). Mép mềm và lấn ra nửa điểm ảnh, như fillPoly của OpenCV.
+fn fill(ring: &[Spot], x0: f32, y0: f32, w: usize, h: usize) -> Plane {
+    let v = (0..w * h)
+        .map(|i| {
+            let (x, y) = (x0 + (i % w) as f32, y0 + (i / w) as f32);
+            let (mut near, mut inside) = (f32::MAX, false);
+            for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let t = (((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0);
+                near = near.min((a[0] + t * dx - x).hypot(a[1] + t * dy - y));
+                inside ^= (a[1] <= y) != (b[1] <= y) && x < a[0] + (y - a[1]) / dy * dx;
+            }
+            (1.0 + if inside { near } else { -near }).clamp(0.0, 1.0)
+        })
+        .collect();
+    Plane::new(w, h, 1, v)
+}
+
+/// -> (miệng, môi), mỗi cái w x h số 0..1. Miệng gồm cả răng khi đang há; môi thì không.
+pub fn find(net: &Net, rgb: &Plane, faces: &[Face]) -> Res<(Vec<f32>, Vec<f32>)> {
+    let (mut mouth, mut lips) = (vec![0f32; rgb.w * rgb.h], vec![0f32; rgb.w * rgb.h]);
+    for f in faces.iter().filter(|f| f.at[2] >= 16.0) {
+        let (p, sure) = points(net, rgb, f)?;
+        let sure = sure > 0.4;
+        let rings = if sure { vec![OUTER.map(|i| p[i]).to_vec(), INNER.map(|i| p[i]).to_vec()] } else { vec![oval(f)] };
+        let ends = |k: usize| rings[0].iter().fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p[k]), m.1.max(p[k])));
+        let ((ax, bx), (ay, by)) = (ends(0), ends(1));
+        let (x0, y0) = ((ax.floor() - 6.0).max(0.0) as usize, (ay.floor() - 6.0).max(0.0) as usize);
+        let (x1, y1) = (((bx.ceil() + 7.0).max(0.0) as usize).min(rgb.w), ((by.ceil() + 7.0).max(0.0) as usize).min(rgb.h));
+        if x1 < x0 + 3 || y1 < y0 + 3 {
+            continue;
+        }
+        let soft = (0.015 * f.at[2]).max(0.6) as f64;
+        let drawn: Vec<Plane> = rings.iter().map(|r| fill(r, x0 as f32, y0 as f32, x1 - x0, y1 - y0).blur(soft)).collect();
+        for i in 0..drawn[0].v.len() {
+            let at = (y0 + i / drawn[0].w) * rgb.w + x0 + i % drawn[0].w;
+            let whole = drawn[0].v[i];
+            mouth[at] = mouth[at].max(whole);
+            lips[at] = lips[at].max(if sure { (whole - drawn[1].v[i]).clamp(0.0, 1.0) } else { 0.8 * whole });
+        }
+    }
+    Ok((mouth, lips))
+}
