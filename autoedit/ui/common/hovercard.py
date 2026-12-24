@@ -13,6 +13,7 @@ from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QFormLayout, QHBoxLayout, QLabel, QVBoxLayout,
                                QWidget)
 
+from autoedit import host
 from autoedit.ui import tabs
 from autoedit.ui.common.hovertext import more
 
@@ -64,9 +65,9 @@ class Card(QWidget):
 
     def fill(self, title, key, text, learn):
         self.title.setText(title)
-        self.key.setText(key)
+        self.key.setText(host.keys(key))
         self.key.setVisible(bool(key))
-        self.text.setText(text)
+        self.text.setText(host.keys(text))
         self.text.setVisible(bool(text))
         self.foot.setVisible(bool(learn))
         self.setFixedHeight(self.layout().totalHeightForWidth(WIDTH))

@@ -2,6 +2,24 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.9.1 (24/12/2026)
+
+### Tính năng mới
+
+- **Bản macOS và Linux**, đủ bốn tab Culling, Develop, Retouch, Export:
+  - macOS 13 trở lên, file `.dmg` riêng cho chip Apple và chip Intel. Phím tắt hiện theo bàn phím Mac (⌘, ⌥, ⇧).
+  - Linux 64 bit: file `.deb` cho Ubuntu, Debian, Mint; file `.tar.xz` cho các bản khác.
+  - Khác bản Windows: AI chạy bằng CPU, chưa có bản Lite. Cách cài xem HUONG_DAN.md, mục *Cài đặt trên macOS và Linux*.
+- **Màn hình khởi động mới**: ảnh hoạt động của CES hoà vào nền, mỗi lần mở hiện hai ảnh rồi lần sau sang ảnh khác, khoảng 5 giây. Không còn câu trích dẫn. Nhấp chuột để vào app ngay khi nạp xong.
+
+### Sửa lỗi
+
+- Tắt phần gửi thống kê sử dụng có sẵn trong thư viện AI của Microsoft (onnxruntime). App không gửi gì ngoài những việc ghi trong README.
+
+### Nhanh hơn
+
+- Máy chậm không phải chờ dựng sẵn tab Retouch lúc mở app, tab này được dựng khi bạn mở tới.
+
 ## 1.9.0 (24/12/2026)
 
 ### Tính năng mới

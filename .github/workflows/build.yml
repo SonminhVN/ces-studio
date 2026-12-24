@@ -1,10 +1,11 @@
-# Đóng gói file cài đặt Windows: cùng các bước với Dong_Goi_EXE.bat, thêm phần chạy thử bản đóng gói.
+# Đóng gói bản Windows, macOS, Linux, chạy thử từng bản, đạt cả ba thì đăng ở Releases.
 # Tự chạy khi đổi số phiên bản trên nhánh main, hoặc bấm tay ở Actions -> Build installer -> Run workflow.
+# Đẩy lên nhánh thu/... thì chỉ dựng và chạy thử, không đăng.
 name: Build installer
 
 on:
   push:
-    branches: [main]
+    branches: [main, "thu/**"]
     paths:
       - autoedit/__init__.py
       - .github/workflows/build.yml
@@ -40,6 +41,9 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python tools/kiem_tra_nhanh.py
+
+      - name: Dò chữ bị cắt trên giao diện
+        run: python tools/kiem_tra_chu.py
 
       - name: Đóng gói app
         run: |
@@ -161,25 +165,192 @@ jobs:
 
       - uses: actions/upload-artifact@v6
         with:
-          name: CES_Studio_Setup
+          name: windows
           path: |
             dist/CES_Studio_Setup_*.exe
             dist/CES_Studio_Lite_*_Portable.zip
-            dist/man_hinh_dang_nhap.png
           compression-level: 0
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: hinh-windows
+          path: dist/man_hinh_dang_nhap.png
+          retention-days: 3
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {may: AppleSilicon, runner: macos-15}
+          - {may: Intel, runner: macos-15-intel}
+    name: macos (${{ matrix.may }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Cài thư viện
+        run: python -m pip install --disable-pip-version-check -r requirements.txt pyinstaller -c requirements-macos.txt --prefer-binary
+
+      - name: Biên dịch phần Rust
+        run: python tools/build_native.py --bat-buoc
+
+      - name: Kiểm tra mã nguồn
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python tools/kiem_tra_nhanh.py
+
+      - name: Dò chữ bị cắt trên giao diện
+        run: python tools/kiem_tra_chu.py
+
+      - name: Đóng gói app và file .dmg
+        run: python tools/dong_goi_mac_linux.py
+
+      - name: Chạy thử từ file .dmg (chép ra thư mục tên có dấu)
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/dia" -nobrowse
+          ls -la "$RUNNER_TEMP/dia"
+          mkdir "$RUNNER_TEMP/Thử có dấu"
+          ditto "$RUNNER_TEMP/dia/CES Studio.app" "$RUNNER_TEMP/Thử có dấu/CES Studio.app"
+          hdiutil detach "$RUNNER_TEMP/dia"
+          export APD_SMOKE_TEST="$RUNNER_TEMP/smoke.txt"
+          "$RUNNER_TEMP/Thử có dấu/CES Studio.app/Contents/MacOS/CES Studio" & pid=$!
+          for i in $(seq 420); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+          kill -9 $pid 2>/dev/null && echo "App không tự thoát sau 7 phút"
+          cat "$APD_SMOKE_TEST"; grep -q "SMOKE OK" "$APD_SMOKE_TEST"
+          ls -la "$HOME/Library/Application Support/CES Studio"
+          test -f "$HOME/Library/Application Support/CES Studio/config.json"
+          codesign --verify --deep --strict "$RUNNER_TEMP/Thử có dấu/CES Studio.app"      # app không ghi gì vào chính nó
+
+      - name: Mở như người dùng mới, phải hiện cửa sổ đăng nhập
+        run: |
+          open "$RUNNER_TEMP/Thử có dấu/CES Studio.app"
+          sleep 30
+          screencapture -x dist/man_hinh.png || true
+          pgrep -f "CES Studio.app/Contents/MacOS" || { echo "App không chạy"; exit 1; }
+          osascript -e 'tell application "System Events" to get name of windows of process "CES Studio"' | tee cua_so.txt || echo "không đọc được tên cửa sổ"
+          pkill -f "CES Studio.app/Contents/MacOS"
+          if [ -s cua_so.txt ]; then grep -q "Đăng nhập" cua_so.txt; fi
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos-${{ matrix.may }}
+          path: dist/*.dmg
+          compression-level: 0
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hinh-macos-${{ matrix.may }}
+          path: dist/man_hinh.png
+          retention-days: 3
+
+  linux:
+    runs-on: ubuntu-22.04            # bản cũ nhất còn được hỗ trợ: app dựng ở đây chạy được trên các bản mới hơn
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Cài thư viện
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb xdotool imagemagick libegl1 libgl1 libopengl0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libdbus-1-3 fonts-noto-core
+          python -m pip install --disable-pip-version-check -r requirements.txt pyinstaller
+
+      - name: Biên dịch phần Rust
+        run: python tools/build_native.py --bat-buoc
+
+      - name: Kiểm tra mã nguồn
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python tools/kiem_tra_nhanh.py
+
+      - name: Dò chữ bị cắt trên giao diện
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" python tools/kiem_tra_chu.py
+
+      - name: Đóng gói app, file .deb và .tar.xz
+        run: python tools/dong_goi_mac_linux.py
+
+      - name: Cài .deb rồi chạy thử, gỡ ra không để lại gì
+        run: |
+          sudo apt-get install -yq ./dist/*.deb
+          export APD_SMOKE_TEST="$RUNNER_TEMP/smoke.txt"
+          timeout 420 xvfb-run -a -s "-screen 0 1920x1080x24" ces-studio
+          cat "$APD_SMOKE_TEST"; grep -q "SMOKE OK" "$APD_SMOKE_TEST"
+          test -f "$HOME/.local/share/CES Studio/config.json"
+          sudo apt-get remove -yq ces-studio
+          test ! -e /opt/ces-studio
+
+      - name: Mở bản .tar.xz như người dùng mới, phải hiện cửa sổ đăng nhập
+        run: |
+          rm -rf "$HOME/.local/share/CES Studio"; mkdir "$RUNNER_TEMP/Thử có dấu"
+          tar xf dist/*.tar.xz -C "$RUNNER_TEMP/Thử có dấu"
+          "$RUNNER_TEMP/Thử có dấu/CES Studio/them_vao_menu.sh"; cat "$HOME/.local/share/applications/ces-studio.desktop"
+          export APP="$RUNNER_TEMP/Thử có dấu/CES Studio/CES Studio"
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash -c '
+            "$APP" & pid=$!
+            for i in $(seq 90); do sleep 1; id=$(xdotool search --name "Đăng nhập" | head -1); [ -n "$id" ] && break; done
+            sleep 2; import -window root dist/man_hinh.png; echo "Cửa sổ: $id"; kill $pid; [ -n "$id" ]'
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux
+          path: |
+            dist/*.deb
+            dist/*.tar.xz
+          compression-level: 0
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hinh-linux
+          path: dist/man_hinh.png
+          retention-days: 3
+
+  release:
+    needs: [windows, macos, linux]
+    if: github.ref_name == 'main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: ra
+          pattern: "{windows,linux,macos-*}"
+          merge-multiple: true
 
       - name: Đăng ở Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $PSNativeCommandUseErrorActionPreference = $false
-          $f = "dist\CES_Studio_Setup_$env:VER.exe", "dist\CES_Studio_Lite_${env:VER}_Portable.zip"
-          python tools/ghi_chu_ban.py $env:VER notes.md
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          gh release view "v$env:VER" *> $null
-          if ($LASTEXITCODE -eq 0) { gh release upload "v$env:VER" $f --clobber; gh release edit "v$env:VER" --notes-file notes.md }
-          else {
-            $trial = @(if ($env:GITHUB_REF_NAME -ne "main") { "--prerelease" })       # dựng từ nhánh khác main: bản thử, "latest" vẫn là bản cũ
-            gh release create "v$env:VER" $f --target $env:GITHUB_SHA --title "CES Studio $env:VER" --notes-file notes.md @trial
-          }
-          exit $LASTEXITCODE
+          ver=$(python3 tools/installer/version.py)
+          python3 tools/ghi_chu_ban.py "$ver" notes.md
+          ls -la ra
+          [ "$(ls ra | wc -l)" -eq 6 ] || { echo "Thiếu file"; exit 1; }
+          if gh release view "v$ver" > /dev/null 2>&1; then
+            gh release upload "v$ver" ra/* --clobber
+            gh release edit "v$ver" --notes-file notes.md
+          else
+            [ "$GITHUB_REF_NAME" = main ] || trial=--prerelease       # dựng từ nhánh khác main: bản thử, "latest" vẫn là bản cũ
+            gh release create "v$ver" ra/* --target "$GITHUB_SHA" --title "CES Studio $ver" --notes-file notes.md $trial
+          fi

@@ -26,6 +26,7 @@ def session(model, gpu=False, threads=1, lean=False):
     và kết quả y như cũ. RAM sắp hết thì bỏ thêm bước đổi cách xếp điểm ảnh: còn 570 MB, chậm hơn khoảng 40%."""
     import onnxruntime as ort
     ort.set_default_logger_severity(3)
+    ort.disable_telemetry_events()
     o = ort.SessionOptions()
     o.intra_op_num_threads = threads
     prov = ["CPUExecutionProvider"]

@@ -1,10 +1,12 @@
 # CES Studio
 
-Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao trong một cửa sổ: nhận ảnh từ thẻ nhớ, máy ảnh hoặc máy chủ FTP, lọc ảnh, chỉnh màu, khử nhiễu, retouch, xuất và gửi FTP. Đọc ảnh **JPG và RAW**. Làm cho Ban điều hành Thể thao Nhân văn CES, dùng cá nhân.
+Phần mềm cho Windows, macOS và Linux, làm trọn một buổi chụp sự kiện thể thao trong một cửa sổ: nhận ảnh từ thẻ nhớ, máy ảnh hoặc máy chủ FTP, lọc ảnh, chỉnh màu, khử nhiễu, retouch, xuất và gửi FTP. Đọc ảnh **JPG và RAW**. Làm cho Ban điều hành Thể thao Nhân văn CES, dùng cá nhân.
 
 [**Tải bản mới nhất**](https://github.com/SonminhVN/ces-studio/releases/latest) · [Nhật ký thay đổi](CHANGELOG.md) · [Sách hướng dẫn](HUONG_DAN.md)
 
 ## Chọn bản nào
+
+### Windows
 
 | | Bản đầy đủ | CES Studio Lite |
 |---|---|---|
@@ -14,6 +16,21 @@ Phần mềm Windows làm trọn một buổi chụp sự kiện thể thao tron
 | Nơi lưu cài đặt | Thư mục cài trên máy | Cạnh file chạy, đi theo USB |
 
 Cần Windows 10 hoặc 11, 64 bit, RAM từ 4 GB (nên có 8 GB trở lên). File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**. Cài đè bản mới lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
+
+### macOS và Linux (từ bản 1.9.1)
+
+| Máy | File | Cách cài |
+|---|---|---|
+| Mac chip Apple (M1 trở lên) | `CES_Studio_<phiên bản>_macOS_AppleSilicon.dmg` | Mở file, kéo CES Studio vào Applications |
+| Mac chip Intel | `CES_Studio_<phiên bản>_macOS_Intel.dmg` | như trên |
+| Ubuntu, Debian, Mint | `CES_Studio_<phiên bản>_Linux_amd64.deb` | Nhấp đúp để cài |
+| Linux khác | `CES_Studio_<phiên bản>_Linux_x86_64.tar.xz` | Giải nén rồi chạy `CES Studio` |
+
+Cần macOS 13 trở lên; Linux 64 bit từ Ubuntu 22.04, Debian 12 hoặc tương đương. Đủ bốn tab như bản đầy đủ trên Windows, xử lý ảnh bằng CPU.
+
+App chưa có chữ ký của Apple nên lần đầu macOS sẽ chặn: mở app một lần, bấm **Done**, vào **System Settings → Privacy & Security**, kéo xuống cuối rồi bấm **Open Anyway** (macOS 13, 14: giữ **Control**, nhấp vào app, chọn **Open**). Chỉ làm một lần. Trên Mac, chỗ nào hướng dẫn ghi Ctrl thì bấm **⌘**, Alt thì bấm **⌥**.
+
+### Mọi máy
 
 Từ bản 1.7.0, mở app lần đầu cần nhập **mã thành viên** do người quản lý cấp.
 
@@ -108,6 +125,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.9.1** | Có bản macOS và Linux; màn hình khởi động bằng ảnh hoạt động của CES |
 | **1.9.0** | Phục hồi nét sau crop bằng AI, Smart Denoise nhanh hơn nhiều, AI Auto Tone đo sáng theo da, các nút Auto học màu sân cỏ đêm |
 | **1.8.1** | App vừa màn hình laptop nhỏ hoặc để Windows phóng 125 – 150 %, không còn tràn bên phải |
 | **1.8.0** | Viết tiếp bằng Rust: khử viền tím, hạt phim, khử nhiễu, Auto trắng da nhanh hơn 1,5 – 6 lần |
@@ -168,9 +186,9 @@ Cấu trúc mã nguồn: [KIEN_TRUC.md](KIEN_TRUC.md).
    python tools/doi_phien_ban.py tinh-nang
    ```
 
-3. Đẩy lên nhánh `main`. GitHub Actions tự đóng gói cả hai bản, chạy thử trên Windows, tạo file cài đặt và đăng ở mục Releases. Có thể chạy tay ở **Actions → Build installer → Run workflow**.
+3. Đẩy lên nhánh `main`. GitHub Actions tự đóng gói bản Windows, macOS, Linux, chạy thử từng bản rồi đăng ở mục Releases. Muốn dựng thử mà không đăng thì đẩy lên nhánh `thu/...`. Có thể chạy tay ở **Actions → Build installer → Run workflow**.
 
-Đóng gói trên máy của bạn thì nhấp đúp `Dong_Goi_EXE.bat`.
+Đóng gói trên máy của bạn: Windows nhấp đúp `Dong_Goi_EXE.bat`; macOS, Linux chạy `python tools/dong_goi_mac_linux.py`.
 
 `config.json` trong kho này là bản mẫu. App ghi mật khẩu FTP vào `config.json` trên máy bạn, nên đừng đẩy bản đang dùng lên đây.
 

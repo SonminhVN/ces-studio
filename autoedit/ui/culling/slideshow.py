@@ -7,6 +7,7 @@ from PySide6.QtCore import QPropertyAnimation, QRectF, Qt, QThreadPool, QTimer, 
 from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
 from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
+from autoedit import host
 from autoedit.ui.common import theme
 from autoedit.ui.common.jobs import FnJob, FnSignal
 
@@ -228,7 +229,7 @@ class SlideShow(QWidget):
                 p.drawPixmap(self._fit(x), x, QRectF(x.rect()))
         p.setOpacity(1)
         f = QFont(self.font())
-        f.setPointSize(13)
+        f.setPointSizeF(host.pt(13))
         p.setFont(f)
         if pm is None or pm.isNull():
             p.setPen(QColor("#9a9a9a"))
@@ -245,7 +246,7 @@ class SlideShow(QWidget):
             p.setPen(QColor("#f0f0f0"))
             p.drawText(r, Qt.AlignCenter, text)
         if self.bar.isVisible():
-            f.setPointSize(10)
+            f.setPointSizeF(host.pt(10))
             p.setFont(f)
             p.setPen(QColor(230, 230, 230, 200))
             p.drawText(QRectF(0, self.bar.y() - 30, self.width(), 24), Qt.AlignCenter, HELP)

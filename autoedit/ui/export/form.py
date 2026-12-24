@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMenu, QPushButton, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget)
 
-from autoedit import LITE
+from autoedit import LITE, host
 from autoedit.engine import retouch, watermark as wm
 from autoedit.library import exporter
 
@@ -37,7 +37,7 @@ TIF_COMP = [("lzw", "LZW"), ("zip", "ZIP"), ("none", "Không nén")]
 SHARP_FOR = [("screen", "Màn hình (Screen)"), ("matte", "Giấy mờ (Matte Paper)"), ("glossy", "Giấy bóng (Glossy Paper)")]
 SHARP_AMOUNT = [("low", "Nhẹ (Low)"), ("standard", "Vừa (Standard)"), ("high", "Mạnh (High)")]
 METADATA = [("all", "Tất cả metadata (EXIF, caption)"), ("copyright", "Chỉ bản quyền (Artist, Copyright)"), ("none", "Không có")]
-AFTER = [("nothing", "Không làm gì (Do nothing)"), ("explorer", "Mở thư mục chứa ảnh xuất (Show in Explorer)"),
+AFTER = [("nothing", "Không làm gì (Do nothing)"), ("explorer", f"Mở thư mục chứa ảnh xuất (Show in {host.FILES})" if host.FILES[0].isupper() else "Mở thư mục chứa ảnh xuất"),
          ("app", "Mở bằng ứng dụng khác (Open in Other Application)")]
 WM_EDIT = "__edit__"
 
@@ -325,7 +325,7 @@ class ExportForm(QWidget):
         self.c_after.setToolTip("After Export\nXuất xong thì mở thư mục, mở bằng ứng dụng khác hoặc không làm gì.")
         s.row("After Export:", self.c_after, stretch_last=False)
         self.e_app = QLineEdit()
-        self.e_app.setPlaceholderText("Chọn ứng dụng (vd Photoshop.exe, Zalo.exe)...")
+        self.e_app.setPlaceholderText("Chọn ứng dụng (vd Photoshop, Zalo)...")
         self.b_app = QPushButton("Choose...")
         self.b_app.clicked.connect(self._choose_app)
         s.row("Application:", self.e_app, self.b_app)
@@ -521,7 +521,7 @@ class ExportForm(QWidget):
     # ======================================================== chọn file / thư mục
     def _choose_app(self):
         p, _ = QFileDialog.getOpenFileName(self, "Chọn ứng dụng mở ảnh sau khi xuất", "",
-                                           "Ứng dụng (*.exe *.app *.bat);;Tất cả (*)")
+                                           host.APPS)
         if p:
             self.e_app.setText(p)
             pick(self.c_after, "app")

@@ -13,6 +13,7 @@ from PySide6.QtCore import (QAbstractListModel, QEasingCurve, QModelIndex, QObje
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QListView, QStyle, QStyledItemDelegate, QWidget
 
+from autoedit import host
 from autoedit.library import cull
 from autoedit.engine import develop, fastjpeg, flicker, native
 from autoedit.library.catalog import COLORS, Item
@@ -346,12 +347,12 @@ class ThumbDelegate(QStyledItemDelegate):
         self.on_toggle_tag = on_toggle_tag
         self.size = 180
         self.f_small = QFont()
-        self.f_small.setPointSize(8)
+        self.f_small.setPointSizeF(host.pt(8))
         self.f_name = QFont()
-        self.f_name.setPointSize(8)
+        self.f_name.setPointSizeF(host.pt(8))
         self.f_name.setBold(True)
         self.f_badge = QFont()
-        self.f_badge.setPointSize(7)
+        self.f_badge.setPointSizeF(host.pt(7))
         self.f_badge.setBold(True)
 
     def sizeHint(self, option, index):

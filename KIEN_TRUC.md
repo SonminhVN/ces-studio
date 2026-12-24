@@ -54,7 +54,8 @@ autoedit/
   sysmem.py         RAM của máy, phần app đang dùng, giới hạn RAM trong Cài đặt; follow_app() cho tiến trình phụ
   quiet.py          việc nền đứng lại khi người dùng đang thao tác (touch / wait) hoặc đang chờ AI họ vừa bấm (asked)
   disk.py           đổi tên / thay / xoá file có chờ khi file bận (Windows), dọn file tạm, giữ cache trong mức GB
-  paths.py          mọi đường dẫn cố định: APP_ROOT, CONFIG_PATH, MODELS_DIR, ASSETS_DIR, model(), asset()
+  paths.py          mọi đường dẫn cố định: APP_ROOT (dữ liệu người dùng, mỗi hệ điều hành một chỗ), CONFIG_PATH, MODELS_DIR, ASSETS_DIR, model(), asset()
+  host.py           mọi chỗ khác nhau giữa Windows, macOS, Linux: chuẩn bị lúc mở app, tên phím, cỡ chữ, mở app khác, âm báo
   app.py            chạy dòng lệnh (theo dõi thư mục, xử lý hàng loạt bằng ProcessPoolExecutor)
   engine/           xử lý ảnh thuần, KHÔNG import Qt (dùng được ở tiến trình phụ và dòng lệnh)
     core.py           cấu hình mặc định (DEFAULT_CONFIG, load_config), đọc / ghi ảnh (load_image, load_u8 giải mã nhanh cỡ nhỏ), sRGB <-> linear, auto màu, logo
@@ -122,14 +123,14 @@ autoedit/
     inpaint.py        content-aware fill (shift-map + belief propagation; dự phòng PatchMatch nhiều tầng) + heal (trộn liền mép)
     compose.py        Document / Layer, dựng ảnh nhiều lớp (27 blend mode, mask, clipping, layer style), lưu .apd
   ui/               giao diện PySide6
-    splash.py         màn hình khởi động + run() (điểm vào của run_gui.py): nạp sẵn mô hình AI ở luồng nền, dựng sẵn tab, giữ ít nhất READ_SECONDS
+    splash.py         màn hình khởi động + run() (điểm vào của run_gui.py): nạp sẵn mô hình AI ở luồng nền, dựng sẵn tab, ảnh ở assets/khoi_dong (bảng PHOTOS), giữ ít nhất SECONDS
     tabs.py           bản này có những tab nào, tên và phím tắt của chúng (một chỗ duy nhất)
     mainwindow.py     MainWindow: trạng thái chung, đổi tab, lưu cài đặt, mở / đóng cửa sổ
     main_*.py         các mixin của MainWindow, mỗi file một việc (bảng ở mục 5)
     folder_io.py      mixin của MainWindow: mở thư mục, thêm ảnh, quét Live Ingest ở luồng nền
     edited_thumbs.py  ảnh nhỏ theo thiết lập đã chỉnh cho dải phim và lưới: chỉ dựng ô đang nhìn thấy, ở luồng nền
     memory.py         canh RAM, tự thu gọn bộ nhớ đệm khi máy sắp hết RAM
-    common/           dùng chung: theme, widgets, shell, dialogs, jobs, tour (lớp phủ hướng dẫn) + tours (nội dung), hovercard + hovertext (thẻ mô tả khi rê chuột), quotes (câu nói ở màn hình khởi động)
+    common/           dùng chung: theme, widgets, shell, dialogs, jobs, tour (lớp phủ hướng dẫn) + tours (nội dung), hovercard + hovertext (thẻ mô tả khi rê chuột)
     prefs/            cửa sổ Cài đặt: __init__ (DEFAULTS, get), window (PrefsDialog), ops (PrefsMixin của MainWindow: áp dụng, âm báo, mở app ngoài, khởi động lại)
     culling/          tab Culling: cull_panel, quick_develop, big_preview, color_dialogs, merge_dialog, copy_dialog, caption,
                       ingest_dialog, rename_dialog, print_dialog, slideshow, ftp_browser (cây thư mục FTP);
@@ -505,7 +506,16 @@ GitHub Actions chạy script này trên Windows trước khi đóng gói; bướ
   - Biên dịch được cả trên Linux (`apt install nsis`) để kiểm tra script: `makensis -WX -DDIST=<thư mục dist> tools/installer/CES_Studio.nsi`.
 - Spec đã loại các thư viện Qt không dùng: Quick / QML / PDF / WebEngine / bàn phím ảo / opengl32sw / file dịch Qt. Nếu sau này dùng thêm module Qt nào, kiểm tra danh sách `DROP` và `excludes` trong spec.
 - Kiểm tra bản đóng gói: đặt biến môi trường `APD_SMOKE_TEST=<file kết quả>` rồi chạy exe. App mở xong, chạy thử AI khử nhiễu ở tiến trình riêng, ghi `SMOKE OK ...` vào file đó và tự thoát.
-- GitHub: `.github/workflows/build.yml` làm đúng các bước của `Dong_Goi_EXE.bat` trên máy Windows của GitHub, chạy thử bản đóng gói rồi tạo file cài đặt. Tự chạy khi đổi `APP_VERSION` trên nhánh `main` (hoặc bấm Run workflow), file cài đặt được đăng ở mục Releases với thẻ `v<phiên bản>`.
+- GitHub: `.github/workflows/build.yml` làm đúng các bước của `Dong_Goi_EXE.bat` trên máy Windows của GitHub, cùng lúc dựng bản macOS (hai loại chip) và Linux, chạy thử từng bản. Đạt cả ba hệ mới đăng. Tự chạy khi đổi `APP_VERSION` trên nhánh `main` (hoặc bấm Run workflow); đẩy lên nhánh `thu/...` thì chỉ dựng và thử. File cài đặt được đăng ở mục Releases với thẻ `v<phiên bản>`.
+
+### macOS và Linux
+- `tools/dong_goi_mac_linux.py` chạy ngay trên hệ cần đóng gói: PyInstaller với cùng `CES_Studio.spec`, rồi macOS ra `.dmg`, Linux ra `.deb` và `.tar.xz`. Không đóng gói chéo được.
+- Chỗ cài của hai hệ này không ghi được, nên `paths.APP_ROOT` trỏ về thư mục của người dùng; `host.seed()` chép cài đặt mẫu (`mau/` trong bản đóng gói) ra đó ở lần mở đầu tiên. Không ghi gì vào trong `.app`: ghi là hỏng chữ ký, máy không cho mở nữa.
+- `requirements-macos.txt` giữ phiên bản thư viện còn chạy trên macOS 13 và máy Intel. Bản `.app` chỉ có chữ ký tự ký; muốn hết bước "Open Anyway" thì cần tài khoản Apple Developer để ký và gửi Apple kiểm.
+- Bản Linux dựng trên Ubuntu 22.04 để chạy được trên các bản mới hơn. Thư viện Qt cần mà không gói kèm thì khai ở `NEEDS`.
+- Tiến trình con luôn mở kiểu `spawn` như Windows (`host.prepare`).
+- `tools/kiem_tra_chu.py` mở app bằng font thật của từng hệ, báo chữ nào bị cắt, cửa sổ có rộng quá không. Chạy ở mỗi lần dựng.
+- Phần Rust: `restore.rs` chỉ có mã vector cho x86-64; trên chip Apple `ai/upnet.py` tự chuyển sang onnxruntime.
 
 ### Bộ cài / gỡ 1 click
 - `Cai_Dat.bat` gọi `tools/installer/cai_dat.ps1`, `Go_Cai_Dat.bat` gọi `tools/installer/go_cai_dat.ps1`. Cả hai chạy bằng Windows PowerShell 5.1, không cần Admin.

@@ -6,10 +6,11 @@ from __future__ import annotations
 import os
 import shutil
 
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, QProcess, Qt, QTimer, QUrl
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
+from autoedit import host
 from autoedit.design import compose
 from autoedit import disk, paths, sysmem
 from autoedit.engine import flicker, retouch, watermark
@@ -885,7 +886,7 @@ class JobsMixin:
         if batch.get("after") == "explorer" and batch["dirs"]:
             QDesktopServices.openUrl(QUrl.fromLocalFile(batch["dirs"][-1]))
         elif batch.get("after") == "app" and batch.get("app") and batch["files"]:
-            if not all([QProcess.startDetached(batch["app"], some) for some in exporter.handfuls(batch["files"])]):
+            if not all([host.open_with(batch["app"], some) for some in exporter.handfuls(batch["files"])]):
                 self.log(f"Không mở được ứng dụng {batch['app']}")
 
     # ------------------------------------------------------------ FTP

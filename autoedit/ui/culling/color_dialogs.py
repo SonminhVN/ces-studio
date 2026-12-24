@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QRadioButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from autoedit import host
 from autoedit.engine import colorprofile as cp
 from autoedit.engine import core, raw
 from autoedit.ui.common.widgets import rgb_to_qimage
@@ -86,11 +87,11 @@ class PresetSwatches(QWidget):
         for i, n in enumerate(cp.BIN_NAMES[:len(bins)]):
             p.setPen(QColor(130, 130, 130))
             f = p.font()
-            f.setPointSizeF(7)
+            f.setPointSizeF(host.pt(7))
             p.setFont(f)
             p.drawText(QRectF(8 + i * bw, 90, bw, 12), Qt.AlignCenter, n)
         f = p.font()
-        f.setPointSizeF(9)
+        f.setPointSizeF(host.pt(9))
         p.setFont(f)
         y = 112
         x = 8

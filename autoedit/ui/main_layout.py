@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLay
                                QPlainTextEdit, QProgressBar, QPushButton, QSlider, QSplitter, QTabBar, QTabWidget,
                                QVBoxLayout, QWidget)
 
+from autoedit import host
 from autoedit.ui import tabs
 from autoedit.ui.common.dialogs import ASPECT_LABELS
 from autoedit.ui.common.hovercard import HoverCards
@@ -67,7 +68,7 @@ class MainLayout:
         self.acts = {}
 
         def act(key, text, fn, shortcut=None, checkable=False, tip=""):
-            ac = QAction(text, self)
+            ac = QAction(host.keys(text), self)
             if key in ACT_ICONS:
                 ac.setIcon(icon(ACT_ICONS[key], 16, "#a8a8a8"))
                 ac.setIconVisibleInMenu(False)
@@ -140,7 +141,7 @@ class MainLayout:
             tip="Đọc chỉnh màu Lightroom lưu trong ảnh (hoặc file .xmp cạnh ảnh) cho các ảnh đang chọn")
         act("camcal", "Hiệu chỉnh màu theo máy...", lambda: CameraDialog(self).exec())
         act("settings", "Cài đặt...", self.settings)
-        act("fullscreen", "Toàn màn hình (ẩn cả thanh Windows)", self.toggle_window_fs, "F11")
+        act("fullscreen", f"Toàn màn hình (ẩn cả {host.BAR})", self.toggle_window_fs, "F11")
         act("help", "Sách hướng dẫn đầy đủ", lambda: self.open_help(), "F1")
         act("quit", "Thoát", self.close, "Ctrl+Q")
 
