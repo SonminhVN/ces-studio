@@ -1,0 +1,89 @@
+# Dựng app điện thoại (thư mục app/) và chạy bài tự thử trên máy ảo Android, iOS Simulator. Kết quả, ảnh chụp màn hình và file cài nằm ở Artifacts.
+# Chạy khi đẩy lên nhánh dt/..., hoặc bấm tay ở Actions. Không đăng gì ở Releases.
+name: Dien thoai
+
+on:
+  push:
+    branches: ["dt/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  DX: https://github.com/DioxusLabs/dioxus/releases/download/v0.7.10/dx-x86_64-unknown-linux-gnu.zip
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, extra: "", target: aarch64-linux-android }
+          - { arch: x64, extra: tu_thu, target: x86_64-linux-android }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: and-${{ matrix.arch }}-${{ hashFiles('app/Cargo.lock') }}
+      - name: Cài Rust, dx
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal && rustup default 1.97.0 && rustup target add ${{ matrix.target }}
+          mkdir -p ~/bin && curl -sSL "$DX" -o /tmp/dx.zip && unzip -qo /tmp/dx.zip -d ~/bin && chmod +x ~/bin/dx && echo ~/bin >> "$GITHUB_PATH"
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/27* | tail -1); echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"; echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - name: Dựng APK
+        run: app/dung_android.sh ${{ matrix.arch }} ${{ matrix.extra }}
+      - uses: actions/upload-artifact@v5
+        with: { name: apk-${{ matrix.arch }}, path: app/ra/*.apk }
+      - name: Cho phép dùng KVM
+        if: matrix.extra == 'tu_thu'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Chạy thử trên máy ảo Android
+        if: matrix.extra == 'tu_thu'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          cores: 4
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash app/thu_android.sh
+      - uses: actions/upload-artifact@v5
+        if: matrix.extra == 'tu_thu' && !cancelled()
+        with: { name: thu-android, path: app/ra/thu }
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: ios-${{ hashFiles('app/Cargo.lock') }}
+      - name: Cài Rust
+        run: rustup toolchain install 1.97.0 --profile minimal && rustup default 1.97.0 && rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - name: Dựng bản cho Simulator, chạy thử
+        run: app/dung_ios.sh gia tu_thu && app/thu_ios.sh
+      - uses: actions/upload-artifact@v5
+        if: "!cancelled()"
+        with: { name: thu-ios, path: app/ra/thu }
+      - name: Dựng bản cho máy thật
+        run: app/dung_ios.sh may
+      - uses: actions/upload-artifact@v5
+        with: { name: ipa, path: app/ra/*.ipa }
