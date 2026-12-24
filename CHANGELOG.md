@@ -2,6 +2,26 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.11.1 (24/12/2026)
+
+### Sửa lỗi
+
+- **Hết viền sáng quanh người sau FULL AUTO, AI Auto Tone.** Khi khung đã sáng mà da còn tối (ngược sáng, tường sáng sau lưng), app từng tách người ra nâng bằng một mask. Mép mask lấn ra nền thành viền, áo sáng màu bị cháy theo.
+  - Nay app nâng da bằng Luminance kênh Cam và Đỏ trong Color Mixer, còn thiếu thì thêm Shadows. Không có mask nên không có mép nào để lộ. Đo trên tường sát người: viền 2,5% còn 0,1%.
+  - Bấm lại không bị cộng dồn. Số bạn tự kéo ở Color Mixer được giữ làm gốc.
+  - Ảnh đã bị viền: bấm FULL AUTO hoặc AI Auto Tone lại một lần là mask cũ "Người (Auto)" được gỡ. Mask bạn tự tạo giữ nguyên.
+- **FULL AUTO làm luôn Auto của Color Mixer.** Trước đây nút này bỏ sót, phải bấm riêng. Ảnh đã có màu riêng ở Color Mixer (do preset hoặc tự kéo) và ảnh đen trắng thì giữ nguyên.
+  - Nút Auto của Color Mixer ở Develop và Culling nay đo trên cùng một ảnh nên ra cùng số, cả JPG lẫn RAW.
+- **Trắng da nằm sẵn trong FULL AUTO, ở mức 30, kiểu Tự nhiên.** Nút Trắng da bên cạnh được bỏ. Bấm FULL AUTO xong, khối Da người hiện ra ngay bên dưới (Culling) hoặc trong Color Mixer (Develop) để kéo mức, đổi kiểu. Ô *Tự Trắng da* của Live Ingest dùng cùng mức này.
+- **Tiêu chí lọc mới: "Chủ thể bị cắt đầu, cắt chân"** (mặc định bật). Ảnh mà người chính bị mép khung cắt mất đầu, chân hay một bên người thì bị loại, lý do ghi rõ cắt ở đâu.
+  - Chọn ảnh cầu thủ cũng theo tiêu chí này, nên không còn lấy tấm người bị cắt. Ít ảnh đạt hơn số muốn lấy thì app báo.
+  - Thử trên 31 ảnh đã xem bằng mắt: đúng 29. Chụp chân dung, nửa người, trao giải thì bỏ tích ô này trước khi Chạy lọc.
+- **Ảnh RAW không còn cháy trắng ở ô xem Culling sau FULL AUTO.** Từ 1.11.0, AI đo trên bản giải mã thật của ảnh RAW, nhưng ô xem lại áp số đó lên JPG nhúng trong file. RAW có JPG nhúng nhỏ thì hai bản lệch sáng nhau nhiều nên ô xem cháy trắng, dù Develop và file xuất vẫn đúng.
+  - Nay ô xem dựng từ cùng bản giải mã với Develop và file xuất. RAW có JPG nhúng nhỏ cũng được khớp sáng với JPG của máy.
+- **Đo nét người chính xác hơn.** Người nhoè mà lưới, cây phía sau nét từng được chấm tới 100 điểm và lọt qua bộ lọc "Chủ thể mờ".
+  - Nay app chỉ đo trên đầu và thân người, xem từng mép gọn hay nhoè. Người nhoè đứng sát ống kính mà phía sau có người được lấy nét thì chấm người phía sau. Thử trên 94 ảnh đã xem bằng mắt, ở ngưỡng mặc định 30: bắt được 8 trong 13 ảnh nhoè (cách cũ: 0), không loại nhầm ảnh nét nào. Muốn chặt hơn thì kéo ngưỡng lên 40 đến 50.
+  - Điểm nét vì vậy khác bản cũ: ảnh thường nằm trong khoảng 60 đến 100 thay vì gần như toàn 100. Ảnh đã phân tích bằng bản cũ được phân tích lại một lần khi bấm Chạy lọc.
+
 ## 1.11.0 (24/12/2026)
 
 ### Tính năng mới

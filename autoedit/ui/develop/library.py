@@ -386,7 +386,7 @@ class LibraryMixin:
     def _merge_preset(cur, pe, groups):
         """Áp preset nhưng giữ các tuỳ chọn riêng của ảnh (auto màu, crop tự động, logo...)."""
         pe = {k: v for k, v in pe.items() if k not in dv.OVERRIDES}
-        if not dv.get(pe, "skin_amt") > 0:          # preset không nói gì về da: Trắng da đang bật vẫn còn, bấm trước hay sau đều được
+        if not dv.get(pe, "skin_amt") > 0:          # preset không nói gì về da: phần da đang bật vẫn còn, FULL AUTO bấm trước hay sau đều được
             pe = {k: v for k, v in pe.items() if k not in skintone.KEYS} | {k: v for k, v in (cur or {}).items() if k in skintone.KEYS}
         if groups:
             return dv.merge(cur, pe, groups)        # các tuỳ chọn riêng (auto...) được _apply_preset giữ lại

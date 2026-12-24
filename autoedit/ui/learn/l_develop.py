@@ -208,10 +208,10 @@ def chapters(m):
             {"title": "Basic", "target": lambda: panel(dt.panels, "Basic"), "also": pv, "prepare": on("Basic"), "learn": detail,
              "text": "Panel dùng nhiều nhất. Làm từ trên xuống: cân bằng trắng, độ sáng, rồi độ đậm màu. Nhấp đúp vào tên thanh để về 0, giữ <b>Shift</b> khi kéo để chỉnh thật nhẹ. "
                      "Bấm <b>Xem lại</b> để xem thanh tự chạy, hoặc tự kéo.", "items": [
-                 ("FULL AUTO", "Nằm trên cùng cột: khử nháy đèn, AI Auto Tone, màu da, khử nhiễu trong một lần bấm. Bước nào ảnh không cần thì app bỏ qua.", lambda: dt.b_full),
+                 ("FULL AUTO", "Nằm trên cùng cột: khử nháy đèn, AI Auto Tone, Color Mixer, màu da, khử nhiễu trong một lần bấm. Bước nào ảnh không cần thì app bỏ qua.", lambda: dt.b_full),
                  ("Treatment", "Ảnh màu hoặc đen trắng (phím <b>V</b>).", lambda: dt.seg_treat),
                  ("Profile", "Kiểu màu nền trước khi chỉnh. <b>Amount</b> tăng giảm độ mạnh của profile.", lambda: dt.c_profile),
-                 ("AI Auto Tone", "AI đo sáng theo da người rồi tự đặt các thanh sáng tối: nền tối cứ để tối, mặt vẫn rõ. Ảnh ngược sáng thì AI tách người ra nâng riêng bằng mask. Ảnh trong nhà được chừa vùng sáng (áp preset <b>Nhà thi đấu</b> là nhận ngay). Bấm trước để có điểm khởi đầu, sau đó sửa theo ý bạn. App ghi nhớ cách bạn sửa cho lần sau.",
+                 ("AI Auto Tone", "AI đo sáng theo da người rồi tự đặt các thanh sáng tối: nền tối cứ để tối, mặt vẫn rõ. Ảnh ngược sáng thì da được nâng riêng bằng kênh Cam của Color Mixer, nền không cháy. Ảnh trong nhà được chừa vùng sáng (áp preset <b>Nhà thi đấu</b> là nhận ngay). Bấm trước để có điểm khởi đầu, sau đó sửa theo ý bạn. App ghi nhớ cách bạn sửa cho lần sau.",
                   lambda: dt.b_ai_tone, lambda: (shot(m, "dark"), dt.b_ai_tone.click()))]},
             {"title": "Cân bằng trắng", "target": lambda: dt.c_wb, "also": pv, "prepare": on("Basic", "warm"),
              "text": "Ảnh này chụp dưới đèn vàng nên áo trắng bị ám.", "items": [
@@ -264,8 +264,8 @@ def chapters(m):
              "prepare": on("Color Mixer", "face", lambda: dt.b_skin.isChecked() or dt.b_skin.click()),
              "text": "AI tìm da của từng người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng. "
                      "Quần áo, sân cỏ, nền và ánh sáng giữ nguyên.", "items": [
-                 ("Trắng da", "Nút cạnh FULL AUTO ở trên cùng: bấm một phát là da trắng sáng, bấm nữa để tắt. Dùng kèm preset nào cũng được.", lambda: dt.b_bright),
-                 ("Tự nhiên, Beauty, Trắng sáng", "<b>Tự nhiên</b> giữ độ đậm của da thật, ảnh sân đêm thì da ấm hơn cho hợp nền đen. <b>Beauty</b> sáng hơn và nhạt hơn, hợp ảnh cưới, chân dung. <b>Trắng sáng</b> rõ nhất, là kiểu của nút Trắng da.", lambda: dt.seg_skin),
+                 ("Có sẵn trong FULL AUTO", "FULL AUTO tự bật khối này ở mức 30, kiểu Tự nhiên. Muốn trắng hơn thì kéo Mức hoặc đổi kiểu.", lambda: dt.b_full),
+                 ("Tự nhiên, Beauty, Trắng sáng", "<b>Tự nhiên</b> giữ độ đậm của da thật, ảnh sân đêm thì da ấm hơn cho hợp nền đen. <b>Beauty</b> sáng hơn và nhạt hơn, hợp ảnh cưới, chân dung. <b>Trắng sáng</b> rõ nhất.", lambda: dt.seg_skin),
                  *sliders(tab, [("Mức", "Mạnh nhẹ của cả hiệu ứng. 0 là tắt.", "skin_amt", 100, 30), ("Sáng", "Da sáng lên hoặc trầm xuống.", "skin_light", 60, -60),
                                 ("Hồng", "Kéo phải thì hồng hơn, kéo trái thì vàng hơn.", "skin_pink", 60, -60), ("Đậm", "Màu da đậm hay nhạt.", "skin_sat", 60, -60)])]},
             {"title": "Hue: đổi sắc", "target": lambda: dt.rows["hue_red"], "also": pv,

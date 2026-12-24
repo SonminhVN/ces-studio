@@ -24,7 +24,7 @@ KY = np.float32([0.2126, 0.7152, 0.0722])
 SKIN_DEG = 123.0               # đường màu da trên vectorscope, độ tính từ trục Cb
 # kiểu -> (tên, lệch khỏi đường màu da (độ, + = hồng hơn), độ đậm màu, độ sáng Y). Đo từ ba bộ ảnh nhà thi đấu đã chỉnh ưng ý
 # (107 ảnh, giữa bộ: đậm .081 / .099 / .110, Y .58 .. .63); Beauty theo nhóm ảnh da sáng và nhạt nhất (đậm .07 .. .08, Y .69 .. .72)
-# "Trắng sáng": kiểu của nút Trắng da cạnh FULL AUTO, bấm một phát là thấy ngay (da lên 7 .. 15 IRE); sáng hơn nữa thì bắt đầu bệch
+# "Trắng sáng": thấy rõ ngay (da lên 7 .. 15 IRE); sáng hơn nữa thì bắt đầu bệch
 LOOKS = {"natural": ("Tự nhiên", 0.0, .095, .67), "beauty": ("Beauty", 1.5, .078, .75), "bright": ("Trắng sáng", 1.5, .080, .80)}
 # kiểu Tự nhiên trên ảnh sân cỏ buổi tối: da ấm, có màu, sáng vừa phải để hợp với nền đen. Đo từ album đã chỉnh ưng ý (93 ảnh, Y .56 .. .62)
 NIGHT = (-2.0, .105, .62)
@@ -42,7 +42,8 @@ LIPS = {"type": "lips"}        # môi, cũng trong Regions
 LIP_TURN = math.radians(10), math.radians(36)      # môi đỏ hơn da ít nhất, nhiều nhất bấy nhiêu độ trên vectorscope
 LIP_RED = math.radians(100)    # và không đỏ quá mức này (đỏ thuần là 103 độ)
 LIP_SAT, LIP_LIGHT = (1.35, 2.3), (.66, .85)        # độ đậm, độ sáng của môi so với da quanh đó
-LEVEL = 100.0                  # mức khi bấm nút
+LEVEL = 100.0                  # mức khi bấm nút Auto trắng da
+AUTO = {"skin_amt": 30.0, "skin_look": "natural"}            # FULL AUTO và Live Ingest: nhẹ, giữ màu da thật
 KEYS = ("skin_amt", "skin_look", "skin_light", "skin_pink", "skin_sat")
 
 

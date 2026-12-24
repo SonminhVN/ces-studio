@@ -249,7 +249,7 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         for b in self.__dict__.get("_smart_boxes", []):
             if b.isVisible():
                 b.refresh()
-        self.quick_dev.show_bright()                # cả khi đang ở tab khác: lúc quay về Culling nút đã đúng
+        self.quick_dev.skin.refresh()               # cả khi đang ở tab khác: lúc quay về Culling khối đã đúng
 
     def reexport_stale(self, skip=None):
         """Chỉ khi bật ô "Tự xuất lại" trong Cài đặt (mặc định tắt): xuất lại các ảnh có dấu ↻, trừ ảnh đang mở (skip) vì còn đang sửa."""

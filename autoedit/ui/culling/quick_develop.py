@@ -66,9 +66,9 @@ LIVE_AUTO = {
     "ai_tone": ("AI Auto Tone", "Bật: mỗi ảnh mới vào qua Live Ingest được AI Auto Tone ngay (chạy nền),\n"
                                 "sau preset khi nhập (nếu có). Không tự xuất."),
     "full_auto": (FULL, "Bật: mỗi ảnh mới vào qua Live Ingest được FULL AUTO ngay (chạy nền): khử nháy đèn nếu có, AI Auto Tone,\n"
-                        "màu da, khử nhiễu nếu ảnh có nhiễu. Đã gồm AI Auto Tone. Không tự xuất."),
-    "bright": ("Trắng da", "Bật: da mọi người trong mỗi ảnh mới vào qua Live Ingest được làm trắng sáng ngay, như nút Trắng da.\n"
-                           "Dùng cùng FULL AUTO, AI Auto Tone hay preset nào cũng được."),
+                        "Color Mixer, màu da, khử nhiễu nếu ảnh có nhiễu. Đã gồm AI Auto Tone. Không tự xuất."),
+    "bright": ("Trắng da", "Bật: da mọi người trong mỗi ảnh mới vào qua Live Ingest được làm trắng hồng nhẹ (mức 30, kiểu Tự nhiên).\n"
+                           "FULL AUTO đã gồm việc này; ô này để dùng cùng AI Auto Tone hay preset."),
 }
 
 JOBS = {"tone": pipeline.tone_job, "mix": pipeline.mix_job, "full": pipeline.full_job}
@@ -89,36 +89,11 @@ def full_button(run):
     b.setStyleSheet(FULL_CSS)
     b.setCursor(Qt.PointingHandCursor)
     b.setToolTip("Một nút cho các ảnh đang chọn, AI tự đo và tự đặt thông số cho từng ảnh:\n"
-                 "1. Khử nháy đèn, nếu ảnh bị nháy   2. AI Auto Tone   3. Auto trắng da   4. Smart Denoise, nếu ảnh có nhiễu\n"
-                 "Các thanh khác bạn đã chỉnh giữ nguyên. Không tự xuất: bạn xem lại rồi mới xuất.")
+                 "1. Khử nháy đèn, nếu ảnh bị nháy   2. AI Auto Tone   3. Auto của Color Mixer\n"
+                 "4. Trắng da mức 30, kiểu Tự nhiên   5. Smart Denoise, nếu ảnh có nhiễu\n"
+                 "Ảnh đã có màu riêng ở Color Mixer (preset, tự kéo) thì bước 3 bỏ qua. Các thanh khác bạn đã chỉnh giữ nguyên. Không tự xuất: bạn xem lại rồi mới xuất.")
     b.clicked.connect(lambda: run())
     return b
-
-
-SKIN_CSS = ("QPushButton#brightSkin{background:#3a3436;color:#ffe3e0;border:1px solid #7d6163;border-radius:7px;padding:8px 10px;"
-            "min-height:18px;font-size:13px;font-weight:600} QPushButton#brightSkin:hover{background:#4a4043}"
-            "QPushButton#brightSkin:pressed{background:#2f2a2c}"
-            "QPushButton#brightSkin:checked{background:#d98f8a;color:#2a1614;border-color:#efb3ae}"
-            "QPushButton#brightSkin:checked:hover{background:#e39d98}")
-
-
-def skin_button(run):
-    """Nút Trắng da cạnh FULL AUTO, dùng chung cho Quick Develop và cột phải tab Develop."""
-    b = QPushButton(icon("face", 18, "#ffcfca", "#2a1614"), "Trắng da")
-    b.setObjectName("brightSkin")
-    b.setCheckable(True)
-    b.setStyleSheet(SKIN_CSS)
-    b.setCursor(Qt.PointingHandCursor)
-    b.setToolTip("Bấm một phát, da mọi người trong các ảnh đang chọn trắng sáng lên. Chỉ da đổi: áo, nền, ánh sáng giữ nguyên.\n"
-                 "Dùng kèm preset nào cũng được, bấm trước hay sau đều vậy. Bấm lần nữa để tắt.\n"
-                 "Bật rồi thì các thanh Mức, Sáng, Hồng, Đậm hiện ra ngay bên dưới (ở Develop: Color Mixer > Da người).")
-    b.clicked.connect(lambda: run())
-    return b
-
-
-def is_bright(edit):
-    """Ảnh đang bật Trắng da của nút này."""
-    return dv.get(edit, "skin_amt") > 0 and dv.get(edit, "skin_look") == "bright"
 
 
 class QuickDevelop(QWidget):
@@ -145,13 +120,8 @@ class QuickDevelop(QWidget):
         self.full_items = []                   # ảnh của lượt FULL AUTO gần nhất
         self.wait_full = []                    # ảnh tới lúc FULL AUTO đang chạy (Live Ingest, hoặc bấm nút cho nhóm khác): làm ngay sau đó
         self.full_since = None                 # đang chờ dò nháy đèn cho lượt FULL AUTO: số lượt của flicker lúc bấm
-        self.b_bright = skin_button(self.bright_skin)
-        top = QHBoxLayout()
-        top.setSpacing(6)
-        top.addWidget(self.b_full, 1)
-        top.addWidget(self.b_bright)
-        lay.addLayout(top)
-        self.skin = SkinBox(main, self.items, self._first, self._skin_write, label_w=80)       # hiện ra khi ảnh đang bật Trắng da
+        lay.addWidget(self.b_full)
+        self.skin = SkinBox(main, self.items, self._first, self._skin_write, label_w=80)       # hiện ra khi da của ảnh đang được làm trắng
         for row in self.skin.rows.values():
             row.make_flat()
         lay.addWidget(self.skin)
@@ -382,7 +352,7 @@ class QuickDevelop(QWidget):
         """Làm những gì đang tích cho ảnh vừa vào, sau preset khi nhập."""
         lc = self.main.live_cfg()
         if lc.get("bright"):
-            self.set_bright(items, True, "Trắng da (Live Ingest)")
+            self.whiten(items, "Trắng da (Live Ingest)")
         if lc.get("full_auto"):
             self.wait_full += items
             self.next_full()
@@ -540,34 +510,17 @@ class QuickDevelop(QWidget):
             self._run("full", items, FULL if manual else f"{FULL} (Live Ingest)", manual)
         m.flicker.remove(items, then=rest)
 
-    def bright_skin(self, items=None):
-        """Nút Trắng da: bật cho mọi ảnh đang chọn; tất cả đã bật rồi thì tắt. Mỗi ảnh được đo riêng, AI tìm da ở nền."""
-        items = self.items() if items is None else items
-        if not items:
-            self.l_status.setText("Chưa chọn ảnh nào.")
-            self.show_bright()
-            return
-        self._snapshot(items, "Trắng da")
-        self.set_bright(items, not all(is_bright(i.edit) for i in items))
-
-    def set_bright(self, items, on, label="Trắng da"):
-        """Bật hoặc tắt Trắng da cho các ảnh này."""
+    def whiten(self, items, label):
+        """Trắng da như trong FULL AUTO, cho ảnh mới của Live Ingest. Mỗi ảnh được đo riêng, AI tìm da ở nền."""
         dt = self.main.develop_tab
         for it in items:
             dt._ensure_history(it)
-            e = {**(it.edit or {}), **({"skin_amt": skintone.LEVEL, "skin_look": "bright"} if on else {"skin_amt": 0.0})}
-            if on and "mixer" in (e.get("off") or []):              # panel đang tắt: bật lại để thấy kết quả
+            e = {**(it.edit or {}), **skintone.AUTO}
+            if "mixer" in (e.get("off") or []):              # panel đang tắt: bật lại để thấy kết quả
                 e["off"] = [g for g in e["off"] if g != "mixer"]
             it.edit = dv.clean(e)
-        dt._push_history(items, label if on else f"Tắt {label}")
-        self._commit(items, f"{label if on else f'Tắt {label}'} cho {len(items)} ảnh")
-        self.show_bright()
-
-    def show_bright(self):
-        """Nút sáng lên khi mọi ảnh đang chọn đều đã bật; khối Da người mở ra theo ảnh đang chọn."""
-        items = self.items() if self.main.catalog else []
-        self.b_bright.setChecked(bool(items) and all(i is not None and is_bright(i.edit) for i in items))
-        self.skin.refresh()
+        dt._push_history(items, label)
+        self._commit(items, f"{label} cho {len(items)} ảnh")
 
     def _full_done(self, items, note):
         """Mọi ảnh đã có thông số: ghi History, báo kết quả. Smart Denoise và tìm da chạy tiếp ở nền."""
@@ -639,10 +592,7 @@ class QuickDevelop(QWidget):
         c = self.main._act(w["kind"])
         c["done"] += 1
         if isinstance(res, dict):
-            drop, bright = DROP[w["kind"]], is_bright(it.edit)
-            if w["kind"] == "full" and bright:                 # đang bật Trắng da: FULL AUTO không đổi về kiểu da thường
-                drop, res = drop - set(skintone.KEYS), {k: v for k, v in res.items() if k not in skintone.KEYS}
-            e = {k: v for k, v in (it.edit or {}).items() if k not in drop}
+            e = {k: v for k, v in (it.edit or {}).items() if k not in DROP[w["kind"]]}
             e.update(res)
             if w["kind"] == "full" and e.get("off"):            # panel đang tắt: bật lại để thấy kết quả
                 e["off"] = [g for g in e["off"] if g not in ("mixer", "detail")]

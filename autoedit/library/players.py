@@ -5,7 +5,7 @@ Cách gom:
      rất chắc vì người chưa kịp chạy đi đâu, đèn cũng chưa đổi.
   2. Ghép các loạt giống nhau (_merge). So trung bình của cả loạt nên bớt nhiễu hơn nhiều so với so từng ảnh. Hai loạt cùng có mặt
      trong một ảnh thì chắc chắn là hai người khác nhau, không bao giờ ghép.
-  3. Mỗi ảnh về với người chính của nó: to, gần giữa, nét.
+  3. Mỗi ảnh về với người chính của nó: to, gần giữa, nét, và trọn người trong khung (whole). Ảnh chỉ có người bị cắt ở mép thì không của ai.
 
 Độ giống gồm bộ đồ và mặt. Mặt chỉ được tính khi cả hai bên đều thấy mặt; thấy rõ mà khác nhau thì trừ điểm, để hai người cùng đội
 không bị gom chung. Người quay lưng, mặt nhoè thì app vẫn có thể lẫn với đồng đội."""
@@ -15,6 +15,7 @@ import numpy as np
 
 from autoedit import paths
 from autoedit.ai.players import SIZES
+from autoedit.library.cull import lead
 
 GAP = 1.6                      # giây: hai ảnh cách nhau dưới mức này là chụp liền nhau
 JOIN = 1.2                     # ghép hai loạt khi giống hơn mức này (đơn vị: độ lệch chuẩn so với hai người bất kỳ trong bộ ảnh)
@@ -29,18 +30,14 @@ USUAL = paths.model("players_usual.npz")                # số đo sẵn đó: t
 
 
 class Shot:
-    """Một ảnh để gom. people: kết quả của ai.players.look."""
-    def __init__(self, name, when, camera, people):
-        self.name, self.when, self.camera = name, when or 0.0, camera or "?"
+    """Một ảnh để gom. people: kết quả của ai.players.look. fine: lúc phân tích đã thấy chủ thể trọn trong khung (kể cả đứng sát mép dưới)."""
+    def __init__(self, name, when, camera, people, fine=False):
+        self.name, self.when, self.camera, self.fine = name, when or 0.0, camera or "?", fine
         self.boxes, self.sharp, self.kit, self.face, self.clear = (people[k] for k in ("box", "sharp", "kit", "face", "clear"))
 
-    def main(self):
-        """Số thứ tự của người chính, None nếu không có ai."""
-        if not len(self.boxes):
-            return None
-        x, _y, w, h = self.boxes.T
-        size = w * h * (1 - .6 * np.abs(x + w / 2 - .5))
-        return int(np.argmax(size * (.25 + np.clip(self.sharp / max(30.0, float(self.sharp.max())), 0, 1))))
+    def main(self, whole=False):
+        """Số thứ tự của người chính, None nếu không có ai. whole: chỉ tính người nằm trọn trong khung hình."""
+        return lead(self.boxes, self.sharp, whole)
 
 
 def _unit(a):
@@ -156,8 +153,9 @@ def _merge(marks, faces, series, photo, join):
         best[higher] = a
 
 
-def gather(shots, join=JOIN):
-    """-> nhóm của từng ảnh: số thứ tự cầu thủ (0 = nhiều ảnh nhất), None = ảnh không có ai đủ lớn."""
+def gather(shots, join=JOIN, whole=False):
+    """-> nhóm của từng ảnh: số thứ tự cầu thủ (0 = nhiều ảnh nhất), None = ảnh không có ai đủ lớn (whole: hoặc không ai nằm trọn trong khung).
+    Người bị cắt ở mép vẫn được dùng để nối các ảnh chụp liền nhau."""
     first = np.concatenate([[0], np.cumsum([len(s.boxes) for s in shots])]).astype(int)
     if not first[-1]:
         return [None] * len(shots)
@@ -166,7 +164,8 @@ def gather(shots, join=JOIN):
     photo = np.repeat(np.arange(len(shots)), np.diff(first))
     series = _links(shots, first, marks, _unit(faces) * (faces != 0))
     who = _merge(marks, faces, series, photo, join)[series]
-    main = [None if s.main() is None else int(who[first[i] + s.main()]) for i, s in enumerate(shots)]
+    front = [s.main(whole and not s.fine) for s in shots]
+    main = [None if k is None else int(who[first[i] + k]) for i, k in enumerate(front)]
     order = sorted({m for m in main if m is not None}, key=lambda m: (-main.count(m), main.index(m)))
     rank = {m: k for k, m in enumerate(order)}
     return [None if m is None else rank[m] for m in main]

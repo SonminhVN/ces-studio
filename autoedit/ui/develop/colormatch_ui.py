@@ -182,16 +182,27 @@ class ColorMatchMixin:
     # ------------------------------------------------------------ AUTO cân màu (không cần ảnh mẫu)
     def auto_mixer(self, parts=tuple(HSL_NAMES)):
         """Auto cho cả Color Mixer, hoặc riêng vài mục trong Hue / Saturation / Luminance."""
-        rgb = self.last.get("geom")
-        if rgb is not None and self.item:
-            self._put_mixer(parts, colormatch.auto_balance(rgb, self.item.edit or {}, parts), "Auto")
+        it, m = self.item, self.main
+        if not it:
+            return
+        auto, others = m.item_auto(it), [i for i in self.targets() if i is not it]
+        try:
+            got = pipeline.mix_job(it.path, it.edit, auto, m.target_for(it) if auto else None, m.cfg, m.cam_of(it), parts)
+        except (OSError, ValueError) as e:
+            m.statusBar().showMessage(f"Không đọc được {it.name}: {e}", 6000)
+            return
+        whole = len(parts) == len(HSL_NAMES)
+        self._put_mixer(parts, got, "Auto", [it] if whole else None)
+        if others and whole:                     # Auto Sync: mỗi ảnh được đo riêng
+            m.quick_dev._run("mix", others, "Color Mixer Auto", manual=True)
 
     def reset_mixer(self, parts):
         if self.item:
-            self._put_mixer(parts, {}, "Reset")
+            gone, e = set(colormatch.hsl_keys(parts)), self.item.edit or {}
+            self._put_mixer(parts, {m: [r for r in e.get(m) or [] if r[0] not in gone] or None for m in ("auto_lum", "auto_mix")}, "Reset")
 
-    def _put_mixer(self, parts, values, what):
-        items = self.targets()
+    def _put_mixer(self, parts, values, what, items=None):
+        items = items or self.targets()
         self._write(items, values, drop=colormatch.hsl_keys(parts))
         e = self.item.edit or {}
         for k in set(self.rows) | set(self.mirrors):

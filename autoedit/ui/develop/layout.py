@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QLabel, QPu
 from autoedit.ui.common import theme
 from autoedit.ui.common.widgets import film_strip
 from autoedit.ui.common.wrap import low_screen, wrap_bar
-from autoedit.ui.culling.quick_develop import full_button, skin_button
+from autoedit.ui.culling.quick_develop import full_button
 from autoedit.ui.develop.library import _HoverList, _PresetTree
 from autoedit.ui.develop.navigator import Navigator
 from autoedit.ui.develop.preview import DevPreview
@@ -321,16 +321,13 @@ class LayoutMixin:
         return right
 
     def _full_auto_box(self):
-        """Nút FULL AUTO và Trắng da trên cùng, trước panel Basic. Áp cho mọi ảnh đang chọn, chạy ở Quick Develop của cửa sổ chính."""
+        """Nút FULL AUTO trên cùng, trước panel Basic. Áp cho mọi ảnh đang chọn, chạy ở Quick Develop của cửa sổ chính."""
         box = QWidget()
         box.setObjectName("fullAutoBox")
         h = QHBoxLayout(box)
         h.setContentsMargins(12, 9, 12, 9)
         self.b_full = full_button(lambda: self.main.quick_dev.full_auto(self.smart_targets()))
-        self.b_bright = skin_button(lambda: self.main.quick_dev.bright_skin(self.smart_targets()))
-        h.setSpacing(6)
         h.addWidget(self.b_full, 1)
-        h.addWidget(self.b_bright)
         return box
 
     def _ui_scopes(self, rl):

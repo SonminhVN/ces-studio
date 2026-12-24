@@ -21,7 +21,7 @@ MODEL = paths.model("scene_efficientnet_lite0.tflite")
 FACE = paths.model("face_sface.onnx")
 LAYER = "efficientnet-lite0/model/blocks_7/Add"         # 80 kênh, lưới 14 x 14
 SIDE = 1800                    # cạnh dài của ảnh đưa vào look()
-VERSION, EXT = 1, ".nguoi.npz"  # kết quả của look() cất cạnh ảnh (photocache.py); đổi cách tả thì tăng VERSION
+VERSION, EXT = 2, ".nguoi.npz"  # kết quả của look() cất cạnh ảnh (photocache.py); đổi cách tả thì tăng VERSION
 TILE, NET = 448, 224
 MOST = 4                       # xét nhiều nhất bấy nhiêu người mỗi ảnh
 TALL = .2                      # người thấp hơn phần này của chiều cao ảnh: ở xa, bỏ qua
@@ -144,7 +144,7 @@ def look(rgb, boxes):
     "sharp" độ nét, "kit" mô tả bộ đồ (n, tổng SIZES), "face" mô tả mặt (n, 128), "clear" độ rõ của mặt."""
     from autoedit.library import cull
     big = sorted((b for b in boxes if b[3] >= TALL and b[3] * rgb.shape[0] >= 120), key=lambda b: -b[2] * b[3])[:MOST]
-    sharp = [cull.sharp_score(cull._gray(cull._crop(rgb, (b[0], b[1], b[2], b[3] * .6)))) or 0.0 for b in big]
+    sharp = [cull.person_sharp(rgb, b[:4]) or 0.0 for b in big]
     face, clear = _faces(rgb, big)
     return {"box": np.float32(big).reshape(-1, 4), "sharp": np.float32(sharp), "face": face.astype(np.float16), "clear": clear,
             "kit": np.stack([_one(rgb, b) for b in big]) if big else np.zeros((0, sum(SIZES)), np.float16)}

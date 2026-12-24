@@ -96,7 +96,8 @@ CRIT = [  # key, on_key, thr_key, nhãn, mặc định, tooltip
     ("faceblur", "face_blur_on", "face_min", "Mặt mờ", 40,
      "Đo độ nét trên khuôn mặt lớn nhất (mặt nhỏ được đo trên bản ảnh lớn hơn). Ảnh không có mặt không bị xét."),
     ("subjblur", "subj_blur_on", "subj_min", "Chủ thể mờ", 30,
-     "Đo độ nét trên nửa trên người chính (không có người: vùng chủ thể nổi bật). Bắt ảnh rung tay, lệch nét, nhoè."),
+     "Đo độ nét trên đầu và thân chủ thể, không tính nền hai bên. Người nhoè sát ống kính mà phía sau có người nét thì chấm người phía sau. Bắt ảnh rung tay,\n"
+     "lệch nét, người chạy bị nhoè. Kéo sang phải là khắt khe hơn."),
     ("eyes", "eyes_on", "eyes_min", "Loại theo ngưỡng mắt (thử)", 15,
      "Loại hẳn ảnh có mặt chính mở mắt dưới ngưỡng, kể cả khi ảnh nét (0 = nhắm hẳn, 50+ = mở). Thử nghiệm: "
      "thường không cần bật, chỉ cần “Xét mắt nhắm” là AI đã so mắt giữa các tấm cùng nhóm."),
@@ -184,6 +185,15 @@ class CullPanel(QWidget):
         h.addWidget(self.k_face, 1)
         h.addWidget(self.n_face)
         s1.bl.addLayout(h)
+        self.k_whole = QCheckBox("Chủ thể bị cắt đầu, cắt chân")
+        self.k_whole.setToolTip("Loại ảnh mà người chính bị mép khung cắt mất đầu, chân hay một bên người.\n"
+                                "Người nhoè đứng sát ống kính không tính là chủ thể nếu phía sau có người được lấy nét.\n"
+                                "Nhận dạng cầu thủ cũng theo ô này. Bỏ tích khi chụp chân dung, nửa người, trao giải.")
+        self.n_whole = self._count_label()
+        h = QHBoxLayout()
+        h.addWidget(self.k_whole, 1)
+        h.addWidget(self.n_whole)
+        s1.bl.addLayout(h)
         self.rows = {}
         for key, on_key, thr_key, label, dflt, tip in CRIT:
             k = QCheckBox(label)
@@ -242,7 +252,7 @@ class CullPanel(QWidget):
         s1.bl.addWidget(self.k_dup)
         self.k_dup.toggled.connect(lambda on: None if self._loading else self.sec_dup.set_expanded(on))
         self.k_dup.toggled.connect(self._mode_vis)
-        for wdg in (self.k_face, self.k_eyes, self.k_emo, self.k_clip, self.k_dup):
+        for wdg in (self.k_face, self.k_whole, self.k_eyes, self.k_emo, self.k_clip, self.k_dup):
             wdg.toggled.connect(self._changed)
         self.s_clip.valueChanged.connect(self._changed)
         lay.addWidget(s1)
@@ -460,6 +470,7 @@ class CullPanel(QWidget):
         self._loading = True
         try:
             self.k_face.setChecked(bool(c.get("require_face", False)))
+            self.k_whole.setChecked(bool(c.get("whole_on", True)))
             for key, (k, _s, spin, _h, _n, on_key, thr_key, dflt) in self.rows.items():
                 k.setChecked(bool(c.get(on_key, key == "subjblur")))
                 spin.setValue(int(c.get(thr_key, dflt)))
@@ -486,7 +497,7 @@ class CullPanel(QWidget):
         self.refresh()
 
     def values(self):
-        v = dict(require_face=self.k_face.isChecked(), eyes_check=self.k_eyes.isChecked(),
+        v = dict(require_face=self.k_face.isChecked(), whole_on=self.k_whole.isChecked(), eyes_check=self.k_eyes.isChecked(),
                  eyes_emotion=self.k_emo.isChecked(), max_clip_hi=self.s_clip.value() / 100,
                  dup_enabled=self.c_mode.currentData() == "dup", group_off=not self.k_dup.isChecked(),
                  clip_on=self.k_clip.isChecked(),
@@ -543,9 +554,10 @@ class CullPanel(QWidget):
         c = {**self.main.cfg["cull"], **self.values()}
         al = self._analyses()
         self._sig = (sum(1 for it in self.main.model.items if it.analysis), len(self.main.model.items))
-        new = [a for a in al if "subj_sharp" in a]
+        new = [a for a in al if cull.measured(a)]
         nf = sum(1 for a in new if not a.get("has_face"))
         self.n_face.setText(self._count(nf, len(new), self.k_face.isChecked()))
+        self.n_whole.setText(self._count(sum(a.get("whole") is False for a in new), len(new), self.k_whole.isChecked()))
         for key, (k, _s, spin, hist, n, *_r) in self.rows.items():
             if key == "faceblur":
                 sc = [a["face_sharp"] for a in new if a.get("face_sharp") is not None]
@@ -608,7 +620,7 @@ class CullPanel(QWidget):
             self.result.setText(f"Đang nhận dạng cầu thủ trong {st['scanning']} ảnh, kết quả hiện khi xong. Mỗi ảnh chỉ quét một lần.")
             return
         self.b_run.setEnabled(True)
-        det = [f"{st[k]} {t}" for k, t in (("noface", "không mặt"), ("faceblur", "mặt mờ"), ("subjblur", "chủ thể mờ"),
+        det = [f"{st[k]} {t}" for k, t in (("noface", "không mặt"), ("part", "người bị cắt"), ("faceblur", "mặt mờ"), ("subjblur", "chủ thể mờ"),
                                            ("eyes", "mắt nhắm"), ("quality", "cháy/tối"), ("dup", "ảnh lặp"), ("pick", "ngoài số ảnh muốn lấy"))
                if st.get(k)]
         txt = f"Đã lọc {st['n']} ảnh: <b>giữ {st['kept']}</b>, <b style='color:#ef6b6b'>loại {st['rejected']}</b>"
@@ -618,6 +630,8 @@ class CullPanel(QWidget):
             txt += f" · {st['groups']} nhóm lặp"
         if st.get("players"):
             txt += f" · <b>{st['players']} cầu thủ</b>, mỗi người một stack"
+        if st.get("short"):
+            txt += f" · chỉ có {st['kept']} ảnh đủ điều kiện, ít hơn số {st['short']} bạn muốn lấy"
         if st.get("skipped"):
             txt += f" · bỏ qua {st['skipped']} ảnh loại tay / đã Tag"
         self.result.setText(txt)

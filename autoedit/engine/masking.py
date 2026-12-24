@@ -203,7 +203,7 @@ def local_adjust(rgb, adj, amount=1.0, nr_scale=1.0, view=None):
     return out
 
 
-LIFT = "light"                 # mask["auto"]: mask nâng người ngược sáng do AI Auto Tone tạo
+LIFT = "light"                 # mask["auto"]: mask nâng người do AI Auto Tone tới bản 1.11.0 tạo; nay không tạo nữa, ảnh cũ vẫn dựng đúng
 
 
 def first(masks):

@@ -1,4 +1,4 @@
-# CES Studio 1.11.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.11.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
@@ -10,13 +10,21 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 
 ## Có gì mới trong bản này
 
+**1.11.1**
+- **Hết viền sáng quanh người** sau FULL AUTO, AI Auto Tone. Ảnh đã bị viền thì bấm FULL AUTO lại một lần.
+- **FULL AUTO làm luôn Auto của Color Mixer và trắng da** ở mức 30, kiểu Tự nhiên (xem mục *FULL AUTO*). Nút Trắng da riêng bên cạnh được bỏ cho gọn.
+- **Tiêu chí lọc mới: chủ thể bị cắt đầu, cắt chân** (mặc định bật). Chụp chân dung, nửa người, trao giải thì bỏ tích ô này trước khi Chạy lọc.
+- **Ảnh RAW** xem bản đã chỉnh ở Culling giống hệt Develop và file xuất, không còn cháy trắng sau FULL AUTO.
+- **Lọc "Chủ thể mờ" đúng hơn**: người nhoè mà nền nét không còn lọt. Ảnh cũ được phân tích lại một lần khi bấm Chạy lọc.
+- **Nhận dạng cầu thủ**: chỉ chọn ảnh cầu thủ trọn trong khung.
+
 **1.11.0**
 - **App không còn tự xuất ảnh**: bấm qua lại giữa các ảnh hay đổi tab không tạo file nữa, chỉ xuất khi bạn bấm xuất. Ai cần thì bật lại ở Cài đặt → File.
 - **Bấm Xuất là xuất ngay**, không còn phải chờ FULL AUTO, tìm da chạy xong cả thư mục.
 - **FULL AUTO, Trắng da cho cả thư mục nhanh gấp đôi**, và thêm nhiều phần AI chạy được bằng card đồ hoạ.
 - **Phân tích ảnh để lọc nhanh gấp đôi**: mắt nhắm chỉ được xét khi lựa chọn lọc cần tới.
 - **AI Auto Tone, AI Auto và FULL AUTO ra cùng một bộ số** cho cùng một ảnh, cả JPG lẫn RAW.
-- **Bấm Trắng da ở Culling là hiện luôn các thanh Mức, Sáng, Hồng, Đậm** và ba kiểu Tự nhiên / Beauty / Trắng sáng.
+- **Các thanh chỉnh da ở Culling**: Mức, Sáng, Hồng, Đậm và ba kiểu Tự nhiên / Beauty / Trắng sáng.
 - **Live Ingest tự FULL AUTO, tự Trắng da**: hai ô tích mới trong Quick Develop và Cài đặt Live Ingest, ảnh vừa vào là được chỉnh luôn.
 - **Vùng cháy (AI)** trong panel Basic: dựng lại trời, áo trắng, da bị cháy sáng của ảnh JPG (xem mục *Vùng cháy (AI)*).
 
@@ -25,9 +33,8 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Trắng da** giữ nguyên hình xăm.
 
 **1.9.0**
-- **AI Auto Tone đo sáng theo da người** và không kể nền: ảnh sân đêm không còn bị sáng quá, ảnh có đèn flash không cháy mặt. Ảnh ngược sáng thì AI tách người ra nâng riêng, nền giữ nguyên (xem mục *AI Auto Tone*).
+- **AI Auto Tone đo sáng theo da người** và không kể nền: ảnh sân đêm không còn bị sáng quá, ảnh có đèn flash không cháy mặt. Ảnh ngược sáng thì da được nâng riêng, nền giữ nguyên (xem mục *AI Auto Tone*).
 - **Auto màu**, **Auto của Color Mixer** và **Auto trắng da** tự nhận ra ảnh sân cỏ buổi tối và dùng màu học từ album ưng ý. Thêm preset **Sân cỏ đêm**.
-- **Nút Trắng da** cạnh FULL AUTO, ở cả Culling và Develop: bấm một phát là da trắng sáng (xem mục *Auto trắng da*).
 - **Phục hồi nét sau crop**: crop sâu bị mờ thì AI dựng lại cho nét, ảnh ra to gấp đôi. Hai thanh nằm trong ngăn Crop của Develop (xem mục *Phục hồi nét sau crop*).
 - **Smart Denoise nhanh hơn nhiều** khi chạy bằng CPU, nhờ mô hình AI mới gọn hơn.
 
@@ -83,7 +90,7 @@ Các bản trước: xem file `CHANGELOG.md` hoặc mục Releases trên GitHub.
   1. **Nhận diện ảnh**: loại cảnh (đá bóng, trong nhà, sân khấu...) bằng mô hình EfficientNet-Lite0, khuôn mặt, và ảnh chụp trong nhà hay ngoài trời. Ảnh đã áp preset có tên *nhà thi đấu*, *trong nhà*, *futsal*, *indoor*, *gym* thì luôn tính là trong nhà.
   2. **Dự đoán độ sáng theo phong cách CES**: mô hình học từ 858 ảnh ban đã chỉnh.
      - **Đo sáng theo da người, không kể nền**: phần sáng của da (trán, gò má) về khoảng **76 IRE**, giữa khuôn mặt khoảng 60 IRE. Đó là mức đo được trên ảnh đã chỉnh ưng ý. Nền tối cứ để tối. Nhiều người thì lấy trung bình các khuôn mặt chính, người ở xa không tính.
-     - **Ngược sáng, trời cháy**: nâng cả ảnh cho đủ sáng mặt thì nền trắng xoá, nên app giữ nền như ảnh gốc rồi tạo mask **Người (Auto)**: AI tách người ra và nâng riêng tới đúng mốc da. Mask nằm trong **Masking** như mask thường: kéo Exposure để chỉnh thêm, bỏ tích để tắt. Bấm Auto Tone lại thì mask này được thay, mask bạn tự tạo giữ nguyên.
+     - **Ngược sáng, trời cháy**: nâng cả ảnh cho đủ sáng mặt thì nền trắng xoá, nên app giữ nền như ảnh gốc rồi nâng riêng màu da: kéo **Luminance** kênh **Cam** và **Đỏ** trong **Color Mixer**, còn thiếu thì thêm **Shadows**. Không dùng mask nên không có viền quanh người. Muốn mặt sáng thêm thì kéo tiếp Luminance kênh Cam, hoặc tăng **Mức** ở khối **Da người**. Khung có nhiều màu gỗ, đất thì app nâng nhẹ tay hơn. Áo cam trong khung cũng sáng lên một chút.
      - Ảnh không thấy mặt nào thì đo cả khung như trước.
      - **Ảnh trong nhà**: giữ dáng biểu đồ của chính ảnh, điểm sáng nhất dừng ở khoảng 87 %, nên biểu đồ lệch nhẹ sang trái và tường, áo trắng còn chi tiết.
   3. **Cộng phong cách riêng của bạn** (xem dưới).
@@ -121,7 +128,7 @@ Các bản trước: xem file `CHANGELOG.md` hoặc mục Releases trên GitHub.
 - **Tự chỉnh ảnh mới**: ba ô tích trong Quick Develop, cũng có ở ⚙ Cài đặt Live Ingest. Mặc định tắt.
   - **AI Auto Tone**: đặt độ sáng cho từng ảnh vừa vào (xem *AI Auto Tone*).
   - **FULL AUTO**: khử nháy đèn, AI Auto Tone, màu da, khử nhiễu cho từng ảnh vừa vào. Đã gồm AI Auto Tone. Không tự xuất.
-  - **Trắng da**: da mọi người trong ảnh vừa vào trắng sáng ngay. Dùng cùng FULL AUTO hay preset nào cũng được.
+  - **Trắng da**: da mọi người trong ảnh vừa vào được làm trắng hồng nhẹ (mức 30, kiểu Tự nhiên). FULL AUTO đã gồm việc này; ô này để dùng cùng AI Auto Tone hay preset.
   - Ảnh vào dồn dập thì xếp hàng làm lần lượt, bạn vẫn lọc và chỉnh ảnh khác bình thường.
 - **Chép thêm một bản sang** (tuỳ chọn): mỗi ảnh mới nhận được chép thêm sang thư mục bạn chọn, giữ thư mục con của từng máy. Ảnh có sẵn từ trước không được chép.
 - **Ảnh đang xem đứng yên**: ảnh mới vào không làm đổi ảnh đang chọn. Nếu ảnh đang xem bị tự loại hoặc bị gom vào stack, nó vẫn hiện cho tới khi bạn chuyển sang ảnh khác.
@@ -418,10 +425,11 @@ AI đo **riêng từng ảnh** rồi tự đặt thông số, theo thứ tự:
 |---|---|---|
 | **Smart Deflicker** (khử nháy đèn) | chỉ ảnh dò thấy bị nháy | Detail → Smart Deflicker |
 | **AI Auto Tone** | mọi ảnh | Basic |
-| **Auto trắng da** | mọi ảnh; ảnh không có người thì không đổi gì | Color Mixer → Da người |
+| **Auto của Color Mixer** | mọi ảnh, trừ ảnh đen trắng và ảnh đã có màu riêng ở Color Mixer (do preset hoặc bạn tự kéo) | Color Mixer |
+| **Trắng da**, mức 30, kiểu Tự nhiên | mọi ảnh; ảnh không có người thì không đổi gì | khối **Da người**: ngay dưới nút ở Culling, trong Color Mixer ở Develop |
 | **Smart Denoise** | chỉ ảnh đo thấy có nhiễu; nhiễu càng nhiều mức khử càng cao | Detail → Smart Denoise |
 
-- **Cùng số với AI Auto Tone.** Các thanh sáng tối của Basic giống hệt khi bấm riêng AI Auto Tone. Ảnh cuối vẫn khác nếu ảnh có người, nhiễu hay nháy đèn, vì FULL AUTO còn làm thêm màu da, khử nhiễu và khử nháy.
+- **Cùng số với AI Auto Tone.** Các thanh sáng tối của Basic giống hệt khi bấm riêng AI Auto Tone. Ảnh cuối vẫn khác vì FULL AUTO còn làm thêm màu ở Color Mixer, màu da, khử nhiễu và khử nháy. Bấm riêng AI Auto Tone rồi Auto của Color Mixer cũng ra đúng phần tone và màu đó.
 - **Không tự xuất.** Nút chỉ đặt thông số. Ảnh đã xuất trước đó cũng không bị xuất lại.
 - Những thanh khác bạn đã chỉnh (Color Grading, Texture, crop, mask...) giữ nguyên. Các thanh sáng tối của Basic được đặt lại.
 - Thông số có sau vài giây; khử nhiễu chạy tiếp ở nền, xem tiến độ ở góc trên trái.
@@ -650,8 +658,8 @@ Mở **Masking** (Shift+W) rồi bấm **Nắn dáng** ở đầu ngăn, hoặc 
 Nút trong **Color Mixer → Da người**. Chỉ da người thay đổi; quần áo, sân cỏ, nền và ánh sáng chung giữ nguyên.
 
 - **Cách làm:** AI tìm vùng da (mặt, tay, chân) của mọi người trong ảnh. App đo màu da của chính ảnh đó, quay về **đường skin tone** trên vectorscope, rồi đưa độ đậm và độ sáng về mức da trắng hồng. Ảnh ám vàng, ám xanh hay ám hồng đều về cùng một tông, không phụ thuộc máy ảnh.
-- **Nút Trắng da** nằm cạnh **FULL AUTO** (trên cùng Quick Develop ở Culling, và trên cùng cột phải Develop): bấm một phát là da trắng sáng, mọi ảnh đang chọn. Bấm lần nữa để tắt. Dùng kèm preset nào cũng được, bấm trước hay sau đều vậy: preset không nói gì về da thì phần da giữ nguyên.
-- Ở **Culling**, bật Trắng da rồi thì khối **Da người** mở ra ngay dưới nút: ba kiểu Tự nhiên / Beauty / Trắng sáng và các thanh Mức, Sáng, Hồng, Đậm, giống khối trong Color Mixer. Đang chọn nhiều ảnh thì cả loạt cùng đổi.
+- **FULL AUTO** tự bật phần này ở mức 30, kiểu Tự nhiên. Muốn trắng hơn thì kéo **Mức** lên hoặc đổi kiểu. Dùng kèm preset nào cũng được, bấm trước hay sau đều vậy: preset không nói gì về da thì phần da giữ nguyên. Bấm FULL AUTO lại thì da về mức 30.
+- Ở **Culling**, bấm FULL AUTO xong thì khối **Da người** mở ra ngay dưới nút: ba kiểu Tự nhiên / Beauty / Trắng sáng và các thanh Mức, Sáng, Hồng, Đậm, giống khối trong Color Mixer. Đang chọn nhiều ảnh thì cả loạt cùng đổi.
 - **Trắng sáng** là kiểu của nút đó, rõ nhất trong ba kiểu.
 - **Tự nhiên / Beauty:** Tự nhiên giữ độ đậm của da thật, riêng ảnh sân cỏ buổi tối thì da ấm hơn và sáng vừa phải cho hợp nền đen; Beauty sáng hơn và nhạt màu hơn. App nhớ kiểu bạn dùng lần trước.
 - **Mức** chỉnh mạnh nhẹ cả hiệu ứng. **Sáng**, **Hồng**, **Đậm** chỉnh thêm theo ý bạn. Nhấp đúp tên thanh để về 0. Bấm nút lần nữa để tắt.
@@ -844,7 +852,8 @@ Mọi lựa chọn lọc đều nằm trong panel **Lọc hỗ trợ** ở cột
 1. **Lọc hỗ trợ (kiểu Assisted Culling)** — các tiêu chí bật/tắt riêng:
    - **Không có mặt người**: loại ảnh không nhận ra khuôn mặt nào (người quay lưng, cảnh, đồ vật...). Mặt được nhận bằng bộ dò mặt, cộng thêm vùng da ở đầu mỗi người (YOLOX-Nano) để bắt cả mặt nhỏ hoặc hơi mờ.
    - **Mặt mờ**: đo độ nét trên khuôn mặt lớn nhất. Mặt nhỏ (< 40 px ở ảnh phân tích) được đo lại trên bản giải mã 3000 px. Mặt quá nhỏ thì không chấm (ghi "mặt nhỏ"). Ảnh không có mặt không bị xét tiêu chí này.
-   - **Chủ thể mờ**: đo độ nét trên nửa trên người chính (không có người thì vùng chủ thể nổi bật). Bắt ảnh rung tay, lệch nét, chủ thể chuyển động nhoè.
+   - **Chủ thể bị cắt đầu, cắt chân** (mặc định bật): ảnh ổn thì phải thấy trọn người chính. Mép khung cắt mất đầu, chân hay một bên người thì ảnh bị loại, lý do ghi rõ cắt ở đâu. Người nhoè đứng sát ống kính không tính là chủ thể nếu phía sau có người được lấy nét. Ảnh không có người thì không xét. Chụp chân dung, nửa người, trao giải thì bỏ tích ô này. Nhận dạng cầu thủ cũng theo ô này.
+   - **Chủ thể mờ**: đo độ nét trên đầu và thân người chính, bỏ phần nền hai bên để lưới hay cây phía sau không kéo điểm lên (không có người thì vùng chủ thể nổi bật). Bắt ảnh rung tay, lệch nét, người chạy bị nhoè. App xem mỗi mép trên người dốc hay thoải: mép nét thì chuyển sáng tối gọn trong một hai điểm ảnh, mép nhoè thì trải rộng.
    - Mỗi thang đo **0–100**: 0 = nhoè rất nặng, khoảng 30 = mờ thấy rõ, từ 60 trở lên = nét. Thanh trượt đi từ **Nới lỏng** (trái) tới **Khắt khe** (phải): ảnh có điểm dưới ngưỡng bị loại.
    - Cạnh mỗi thanh có **biểu đồ phân bố độ nét** của cả thư mục (cột đỏ = sẽ bị loại; bấm lên biểu đồ để đặt ngưỡng) và số **"loại N/M"**. Các con số cập nhật ngay khi kéo, từ dữ liệu đã phân tích, không cần chạy lại. Chưa có gì bị đánh dấu cho tới khi bấm **Chạy lọc**.
    - **Loại theo ngưỡng mắt (AI, thử nghiệm)**: loại hẳn ảnh có mặt chính mở mắt dưới ngưỡng, kể cả khi ảnh nét. AI đo **độ mở mắt** (0 = nhắm hẳn, 20–30 = lim dim / nhìn xuống, 50+ = mở). Mặt đang **cúi đầu** (nhìn bóng) hoặc **quay ngang** không bị xét, vì mí che mắt dù mắt vẫn mở. Mức mở mắt khác nhau theo từng người, nên tiêu chí này **mặc định tắt**: muốn dùng thì xem biểu đồ rồi đặt ngưỡng.
@@ -1160,7 +1169,7 @@ Bản nhẹ để cắm vào máy nào cũng dùng được ngay, không cài v�
 
 - Nhận ảnh **JPG** và **RAW**. RAW mới thử bằng file DNG tự tạo, chưa thử với file từ máy ảnh thật; gặp file không mở được thì gửi lại tên máy và đuôi file.
 - Mặt bị che nhiều, quá nhỏ (dưới ~10 px ở ảnh phân tích) hoặc quay hẳn ra sau có thể không nhận ra. Khi đó mask **Chủ thể** dựa vào vùng nổi bật của ảnh.
-- Thang nét đo trên chi tiết cạnh: ảnh ISO rất cao (nhiễu hạt nhiều) có thể được chấm nét hơn thực tế; ảnh chủ thể mềm có chủ ý (soft focus, khói, sương) có thể bị chấm mờ. Nên xem cột đỏ trên biểu đồ trước khi chạy lọc.
+- Thang nét đo trên chi tiết cạnh. Ảnh không có người, ISO rất cao (nhiễu hạt nhiều) có thể được chấm nét hơn thực tế; người ở sát ống kính, áo trơn ít chi tiết có thể bị chấm lệch; ảnh chủ thể mềm có chủ ý (soft focus, khói, sương) có thể bị chấm mờ. Nên xem cột đỏ trên biểu đồ trước khi chạy lọc.
 - **Mắt nhắm**: AI so rất tốt giữa các tấm trong cùng nhóm ảnh lặp. Còn chấm từng ảnh riêng lẻ thì chưa chắc (mắt người châu Á khi cười / nhìn xuống có độ mở thấp tự nhiên), nên tiêu chí loại theo ngưỡng mặc định tắt. Mặt cúi đầu hoặc quay ngang không được chấm mắt.
 - **Nắn dáng** nhận nhiều nhất 8 người lớn nhất trong ảnh. Ảnh tập thể đứng chen nhau, người bị che gần hết hoặc quá nhỏ thì có thể không nhận ra; khi đó dùng cọ nắn tay.
 - Vùng đã cháy trắng thì không khôi phục được chi tiết.

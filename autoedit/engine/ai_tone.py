@@ -336,50 +336,112 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     return info
 
 
-# ------------------------------------------------------------------ ngược sáng: tách người ra nâng riêng
-LIFT_NAME = "Người (Auto)"
-LIFT_FROM = 0.05                        # da còn tối hơn mốc từ chừng này (thang L) thì mới tách
-LIFT_MAX = 1.8                          # nâng nhiều nhất, EV
+# ------------------------------------------------------------------ khung đã sáng mà da còn tối: ngược sáng, tường sáng sau lưng
+# Nâng cả ảnh thì nền cháy. Nâng riêng bằng mask hình người (tới 1.11.0) thì mép mask lấn ra nền thành viền sáng, áo sáng màu cháy theo.
+# Nay nâng theo màu: Luminance của các kênh màu da ở Color Mixer, còn thiếu thì thêm Shadows. Không có mép nào để lộ.
+LIFT_FROM = 0.05                        # da còn tối hơn mốc từ chừng này (thang L) thì mới nâng
 BACKLIT = 0.48                          # giữa khung sáng từ mức này: nâng cả ảnh cho đủ sáng mặt là cháy nền
+SKIN_LUM = (("lum_orange", 60.0), ("lum_red", 18.0))        # mức nâng hết cỡ
+LIFT_SHADOWS = 45.0
+WOODY = .25, .5                         # phần khung có màu như da mà không phải người (sàn gỗ, sân đất): nhiều tới đâu thì bớt nâng tới đó
 
 
 def lift_in(masks):
     return next((m for m in masks or [] if m.get("auto") == masking.LIFT), None)
 
 
-def with_lift(masks, lift):
-    """Danh sách mask của một ảnh sau khi thay mask nâng người (lift None: bỏ). Mask người dùng tự tạo giữ nguyên."""
-    return [m for m in masks or [] if m.get("auto") != masking.LIFT] + ([lift] if lift else [])
+def undo(edit, mark):
+    """Thiết lập trước khi Auto kéo các thanh Color Mixer ghi trong edit[mark]. Thanh nào người dùng đã kéo lại thì giữ số của họ."""
+    e = dict(edit or {})
+    for k, mine, final in e.pop(mark, None) or []:
+        if abs(float(e.get(k, 0.0)) - final) < .5:
+            e[k] = mine
+    return e
+
+
+def marks(before, after):
+    """Ghi lại các thanh đã đổi, cho undo()."""
+    return [[k, float(before.get(k, 0.0)), float(v)] for k, v in after.items() if abs(v - float(before.get(k, 0.0))) > 1e-6] or None
+
+
+def _on_top(user, now, up):
+    """Cộng phần nâng da `up` {thanh: mức nâng} lên số hiện có, cả hai phần tự động gộp lại không quá SKIN_LUM."""
+    most = dict(SKIN_LUM)
+    out = {}
+    for k, d in up.items():
+        have = float(now.get(k, 0.0))
+        out[k] = max(have, min(have + d, float(user.get(k, 0.0)) + most[k], 100.0))
+    return out
+
+
+def mixer(rgb, edit, parts=("hue", "sat", "lum")):
+    """Auto của Color Mixer (colormatch.auto_balance) -> các thanh cần ghi. Phần nâng da của AI Auto Tone, nếu có, được cộng lại lên trên."""
+    from autoedit.engine import colormatch
+    keys, plain = colormatch.hsl_keys(parts), undo(edit, "auto_lum")
+    mine, got = undo(plain, "auto_mix"), colormatch.auto_balance(rgb, plain, parts)
+    new = {k: float(got.get(k, 0.0)) for k in keys}
+    out = {**new, "auto_mix": marks(mine, {k: float(plain.get(k, 0.0)) for k in colormatch.HSL_KEYS} | new)}
+    if (edit or {}).get("auto_lum"):
+        base, had = {**plain, **new}, {k for k, _mine, _final in edit["auto_lum"]}
+        up = _on_top(mine, base, {k: float(edit.get(k, 0.0)) - float(plain.get(k, 0.0)) for k, _v in SKIN_LUM if k in had})
+        out.update(up, auto_lum=marks(base, {**up, **{k: edit.get(k, 0.0) for k in had if k in TONE_SET}}))
+    return out
+
+
+def _woody(rgb, faces):
+    """Phần khung (0..1) có màu như da nằm ngoài mọi người (đoán thân người từ khuôn mặt)."""
+    h, s, _v = cv2.split(cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2HSV))
+    like = (h > 10) & (h < 48) & (s > .18)
+    H, W = like.shape
+    for x, y, w, b in faces or ():
+        like[max(0, int((y - .3 * b) * H)):int((y + 8 * b) * H) + 1, max(0, int((x - 1.6 * w) * W)):int((x + 2.6 * w) * W) + 1] = False
+    return float(like.mean())
 
 
 def _lift(rgb, edit, faces, t):
-    """Mask Dáng người nâng người lên đúng mốc da, None nếu da đã đủ sáng. Mặt nằm trọn trong vùng chủ thể nên chỉ cần thử trên mặt; hình
-    người do AI của Masking tìm sau, riêng từng ảnh. Highlights kéo ngược lại một phần để áo trắng không cháy."""
+    """Các thanh phải kéo thêm để da lên đúng mốc -> {thanh: số mới}, {} nếu da đã đủ sáng."""
     from autoedit.engine import develop as dv
-    now = dv.apply_global(_small(rgb, 240), {**edit, "auto": False})
+    small = _small(rgb, 240)
+    room = 1 - .6 * float(np.clip((_woody(small, faces) - WOODY[0]) / (WOODY[1] - WOODY[0]), 0, 1))
+    mixer = {} if dv.get(edit, "bw") or "mixer" in (edit.get("off") or []) else {k: v * room for k, v in SKIN_LUM}
 
-    def adj(ev):
-        return {"exposure": round(ev, 2), "highlights": float(round(-22 * ev)), "contrast": float(round(6 * ev))}
+    def values(part, shade=0.0):
+        """part, shade: 0..1 của mức nâng hết cỡ."""
+        out = {k: float(np.clip(round(dv.get(edit, k) + v * part), -100, 100)) for k, v in mixer.items()}
+        return out | ({"shadows": float(np.clip(round(dv.get(edit, "shadows") + LIFT_SHADOWS * shade), -100, 100))} if shade else {})
 
-    def gap(ev):
-        st = dv._tone_stats(masking.local_adjust(now, adj(ev)) if ev else now, faces)
+    def gap(new):
+        st = dv._tone_stats(dv.apply_global(small, {**edit, **new, "auto": False}), faces)
         return (st["skin"] - t["skin"] + st["face"] - t["face"]) / 2
-    if gap(0) > -LIFT_FROM:
-        return None
-    lo, hi = 0.0, LIFT_MAX
-    for _ in range(7):
-        ev = (lo + hi) / 2
-        lo, hi = (ev, hi) if gap(ev) < 0 else (lo, ev)
-    return {"name": LIFT_NAME, "auto": masking.LIFT, "on": True, "parts": [{"type": "person", "mode": "add"}], "adj": adj((lo + hi) / 2)}
+
+    def solve(f):
+        """Phần nhỏ nhất đủ đưa da tới mốc; 1 nếu hết cỡ vẫn thiếu."""
+        if gap(f(1.0)) < 0:
+            return 1.0
+        lo, hi = 0.0, 1.0
+        for _ in range(6):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if gap(f(mid)) < 0 else (lo, mid)
+        return hi
+    if gap({}) > -LIFT_FROM:
+        return {}
+    part = solve(values) if mixer else 0.0
+    if gap(values(part)) > -LIFT_FROM / 2:
+        return values(part)
+    return values(part, solve(lambda x: values(part, x)))
 
 
-def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_info=False, model=None):
-    """AI Auto Tone: nhận diện ảnh -> đích độ sáng (CES + phong cách người dùng) -> dò các thanh Basic. Ảnh ngược sáng: sáng của khung
-    đặt theo cảnh, người được nâng riêng bằng một mask ("masks" trong kết quả, đã gồm các mask sẵn có của ảnh).
+def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_info=False, model=None, recolour=False):
+    """AI Auto Tone: nhận diện ảnh -> đích độ sáng (CES + phong cách người dùng) -> dò các thanh Basic. Khung đã sáng mà da còn tối
+    (ngược sáng): sáng của khung đặt theo cảnh, da được nâng thêm bằng Color Mixer (lum_orange, lum_red, và auto_lum để bấm lại không cộng dồn).
+    recolour (FULL AUTO): đặt luôn Auto của Color Mixer, trừ khi ảnh đã có màu của preset hay của người dùng ở đó. Các thanh Basic được đo khi
+    chưa kể phần Color Mixer tự động, nên có bật hay không, bấm nút nào trước cũng ra cùng một bộ số.
     with_info=True -> (thông số, info) để app hiện AI nhận ra gì và học khi người dùng chỉnh lại."""
-    from autoedit.engine import develop as dv
+    from autoedit.engine import colormatch, develop as dv
+    before, mixed = base_edit or {}, undo(base_edit, "auto_lum")             # mixed: còn phần Auto của Color Mixer
+    base_edit = undo(mixed, "auto_mix")
     info = analyze(rgb, base_edit, faces, model, style)
-    t, faces, lift = info["targets"], info["faces"] or None, None
+    t, faces, lift, dark = info["targets"], info["faces"] or None, {}, False
     res = dv.auto_tone(rgb, base_edit, vibrance=vibrance, targets=t, faces=faces)
     if "skin" in t:
         st = dv._tone_stats(dv.apply_global(info["raw"], {**info["base"], **res, "auto": False}), faces)
@@ -389,10 +451,21 @@ def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_i
                 scene[k] = max(t[k], s0[k])
             scene["spread"] = scene["p75"] - scene["p25"]
             res = dv.auto_tone(rgb, base_edit, vibrance=vibrance, targets=scene)
-            lift = _lift(rgb, {**info["base"], **res}, faces, t)
-    masks = (base_edit or {}).get("masks")
-    if lift or lift_in(masks):
-        res["masks"] = with_lift(masks, lift)
+            dark = True
+    if before.get("auto_lum"):                               # trả các thanh về số của người dùng trước đã
+        res.update({k: float(mixed.get(k, 0.0)) for k, _mine, _final in before["auto_lum"] if k not in TONE_SET}, auto_lum=None)
+    if recolour and not dv.get(base_edit, "bw") and not any(dv.get(base_edit, k) for k in colormatch.HSL_KEYS):
+        new = mixer(rgb, {**base_edit, **{k: v for k, v in res.items() if k in TONE_SET}})
+        res.update(new)
+        mixed = {**mixed, **new}
+    if dark:                                                 # đo khi chưa kể Color Mixer tự động, rồi cộng lên trên nó
+        lift = _lift(rgb, {**base_edit, **{k: v for k, v in res.items() if k in TONE_SET}}, faces, t)
+        up = _on_top(base_edit, mixed, {k: lift[k] - float(base_edit.get(k, 0.0)) for k, _v in SKIN_LUM if k in lift})
+        lift = {**lift, **up}
+    if lift:
+        res.update(lift, auto_lum=marks({**mixed, "shadows": res.get("shadows", 0.0)}, lift))
+    if lift_in(base_edit.get("masks")):                      # mask nâng người của bản cũ
+        res["masks"] = [m for m in base_edit["masks"] if m.get("auto") != masking.LIFT]
     info["lift"] = lift
     if not with_info:
         return res
@@ -427,7 +500,8 @@ def describe(info):
     if info.get("indoor", 0) > 0.5:
         parts.append("ảnh trong nhà: chừa vùng sáng")
     if info.get("lift"):
-        parts.append(f"ngược sáng: tách người, nâng {info['lift']['adj']['exposure']:.1f} EV".replace(".", ","))
+        up = info["lift"]
+        parts.append("da còn tối: nâng " + ", ".join([f"Luminance kênh Cam {up['lum_orange']:+.0f}"] * ("lum_orange" in up) + ["Shadows"] * ("shadows" in up)))
     if info.get("confidence", 1.0) < 0.75:
         parts.append("cảnh ít gặp: chỉnh thận trọng")
     nf = len(info.get("faces") or [])

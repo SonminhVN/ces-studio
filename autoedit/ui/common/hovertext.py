@@ -44,12 +44,11 @@ MORE = {
     "Highlights": "Nhuộm màu cho vùng sáng.",
     "Global": "Nhuộm một màu cho cả ảnh.",
     "Remove Chromatic Aberration": "Khử viền xanh đỏ quanh cạnh tương phản do ống kính.",
-    "FULL AUTO": "Khử nháy đèn, AI Auto Tone, màu da và khử nhiễu trong một lần bấm, cho mọi ảnh đang chọn. Ảnh không nháy, không nhiễu thì "
+    "FULL AUTO": "Khử nháy đèn, AI Auto Tone, Auto của Color Mixer, màu da và khử nhiễu trong một lần bấm, cho mọi ảnh đang chọn. Ảnh không nháy, không nhiễu thì "
                  "bước đó tự bỏ qua. Chỉ đặt thông số, không xuất. Không ưng thì Ctrl+Z.",
     "Auto trắng da": "Chỉ chỉnh da người: đưa về đường skin tone rồi làm sáng, hồng nhẹ. Quần áo, nền và ánh sáng chung không đổi. Bấm lần nữa để tắt.",
     "Tự nhiên": "Da đúng tông, độ đậm như da thật. Hợp ảnh sự kiện, thể thao.",
-    "Trắng da": "Bấm một phát là da trắng sáng, chỉ da đổi. Dùng kèm preset, hoặc khi thấy da còn tối. Bấm lần nữa để tắt.",
-    "Trắng sáng": "Sáng và rõ nhất, là kiểu của nút Trắng da cạnh FULL AUTO.",
+    "Trắng sáng": "Sáng và rõ nhất.",
     "Beauty": "Da sáng hơn và nhạt hơn kiểu ảnh làm đẹp. Hợp chân dung, ảnh cưới.",
     # Develop: Nắn dáng
     "Mask": "Chọn một vùng của ảnh (chủ thể, nền, trời, tự tô...) rồi chỉnh màu và ánh sáng riêng cho vùng đó.",

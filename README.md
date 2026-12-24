@@ -47,7 +47,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 - **Live Ingest** theo dõi thư mục nhận ảnh lúc đang chụp. Nhiều máy ảnh thì gộp theo giờ chụp hoặc mỗi máy một tab. Ảnh mới tự nhận preset hoặc AI Auto Tone, ảnh đang xem không bị nhảy.
 - **Đánh dấu** bằng phím: Tag, Loại, 0–5 sao, nhãn màu, tự sang ảnh kế. Lọc lưới theo mọi dấu đó.
 - **AI lọc ảnh**, chạy khi bạn cần nên mở thư mục không phải chờ: đo nét của chủ thể và khuôn mặt, nhận mắt nhắm, cháy sáng, ảnh trùng trong một loạt bấm máy, rồi xếp ảnh trùng thành stack với tấm tốt nhất nằm trên. Chỉ lọc theo tiêu chí bạn tích.
-- **FULL AUTO**: một nút cho các ảnh đang chọn. AI đo từng ảnh rồi tự khử nháy đèn, đặt tone, làm màu da, khử nhiễu; bước nào ảnh không cần thì bỏ qua. Không tự xuất.
+- **FULL AUTO**: một nút cho các ảnh đang chọn. AI đo từng ảnh rồi tự khử nháy đèn, đặt tone, cân màu, làm trắng da nhẹ, khử nhiễu; bước nào ảnh không cần thì bỏ qua. Không tự xuất.
 - **Quick Develop**: preset, AI Auto Tone, Auto của Color Mixer, Smart Denoise, Smart Deflicker cho cả loạt đang chọn.
 - **Caption** chuẩn IPTC / XMP ghi vào file JPG hoặc ra `.xmp` cạnh ảnh RAW.
 - **Quản lý file**: đổi tên hàng loạt có hoàn tác, chép hoặc chuyển thư mục, in, trình chiếu toàn màn hình, mở bằng app khác.
@@ -56,8 +56,8 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 ### Develop: chỉnh màu
 
 - Đủ các panel quen thuộc: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration. Histogram và vectorscope xem song song.
-- **AI Auto Tone** nhận ra loại cảnh, đo sáng theo da người, tách riêng người trong ảnh ngược sáng để nâng lên, và học dần theo cách bạn chỉnh.
-- **Auto trắng da**: AI chỉ tìm da người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng (kiểu Tự nhiên, Beauty, hoặc Trắng sáng bằng một nút bấm). Quần áo, nền, ánh sáng giữ nguyên.
+- **AI Auto Tone** nhận ra loại cảnh, đo sáng theo da người, nâng da trong ảnh ngược sáng mà không cháy nền, và học dần theo cách bạn chỉnh.
+- **Auto trắng da**: AI chỉ tìm da người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng (kiểu Tự nhiên, Beauty, hoặc Trắng sáng). Quần áo, nền, ánh sáng giữ nguyên.
 - **Smart Denoise**: một nút khử nhiễu ảnh ISO cao rồi phục hồi nét, có hai thanh để chỉnh mạnh nhẹ.
 - **Phục hồi nét sau crop**: ảnh crop sâu được AI dựng lại cho nét ở cỡ gấp đôi, chỉnh được ngưỡng crop và độ mạnh.
 - **Smart Deflicker**: dò và khử sọc, lệch màu do đèn LED nháy, rồi cân sáng đều trong từng ảnh (sân một góc sáng, một góc tối).
@@ -125,6 +125,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.11.1** | Hết viền sáng quanh người sau FULL AUTO; FULL AUTO làm luôn Auto của Color Mixer và trắng da nhẹ; lọc được ảnh cắt đầu, cắt chân; ảnh RAW xem ở Culling giống hệt bản xuất; đo nét người chính xác hơn, không bị nền nét đánh lừa |
 | **1.11.0** | Live Ingest tự FULL AUTO, tự Trắng da cho ảnh vừa vào; chỉnh da ngay ở Culling; không còn tự xuất ảnh; phân tích ảnh và FULL AUTO cả thư mục nhanh gấp đôi; bấm Xuất là xuất ngay; thêm phần AI chạy GPU; Vùng cháy (AI): dựng lại chỗ cháy sáng của ảnh JPG |
 | **1.10.0** | Nhận dạng cầu thủ: mỗi người một stack, chọn giúp 50, 100, 200 ảnh đẹp nhất; Trắng da giữ nguyên hình xăm |
 | **1.9.2** | Trắng da nhận cả chân và giữ sắc môi; bấm Auto Tone với ảnh ngược sáng không còn chờ 5 giây; vòng dò Auto Tone viết lại bằng Rust |

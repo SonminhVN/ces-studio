@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 
 from autoedit import sysmem
-from autoedit.engine import (accel, ai_tone, automask, bodyshape, colormatch, colorprofile, colorsync, core, cropai, cropping, develop, devlocal, flicker, highlight, masking,
+from autoedit.engine import (accel, ai_tone, automask, bodyshape, colorprofile, colorsync, core, cropai, cropping, develop, devlocal, flicker, highlight, masking,
                              photocache, retouch, skintone, smartdn, subject, watermark)
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
@@ -268,7 +268,8 @@ def before_color(rgb, edit, regions=None):
 
 
 def load(path, side, edit, light=False):
-    """Ảnh nền cỡ nhỏ của preview, đã áp Smart Denoise nếu ảnh đã chạy xong. light: ảnh RAW thì lấy JPG nhúng cho nhanh."""
+    """Ảnh nền cỡ nhỏ của preview, đã áp Smart Denoise nếu ảnh đã chạy xong. light: ảnh RAW thì lấy JPG nhúng cho nhanh,
+    chỉ dùng khi không chỉnh gì: thông số đo trên bản giải mã mà áp lên JPG nhúng thì có thể cháy hoặc tối hẳn."""
     return smartdn.apply(core.load_rgb(path, side, develop=not light), path, develop.effective(edit))
 
 
@@ -291,20 +292,20 @@ def tone_image(path, edit, auto, target, cfg, cam):
     return before_color(base_auto(core.load_rgb(path, 512, develop=True), auto, target, cfg, cam, edit), develop.effective(edit))
 
 
-def tone_job(path, edit, auto, target, cfg, cam, style=None):
+def tone_job(path, edit, auto, target, cfg, cam, style=None, recolour=False):
     """AI Auto Tone cho một ảnh -> các thanh Basic. style: StyleMemory đã đóng gói (pickle), chung cho cả loạt nên mỗi
     tiến trình chỉ mở một lần."""
     photocache.use(cfg)
     global _style
     if style != _style[0]:
         _style = style, style and pickle.loads(style)
-    return ai_tone.auto_tone(tone_image(path, edit, auto, target, cfg, cam), edit, style=_style[1])
+    return ai_tone.auto_tone(tone_image(path, edit, auto, target, cfg, cam), edit, style=_style[1], recolour=recolour)
 
 
 def full_job(path, edit, auto, target, cfg, cam, style=None):
-    """FULL AUTO cho một ảnh (đã khử nháy, nếu có): AI Auto Tone, Auto trắng da, và Smart Denoise nếu ảnh có nhiễu."""
-    tone = tone_job(path, edit, auto, target, cfg, cam, style)
-    return {**tone, "skin_amt": skintone.LEVEL, **smartdn.advise(path)}
+    """FULL AUTO cho một ảnh (đã khử nháy, nếu có): AI Auto Tone, Auto của Color Mixer, trắng da nhẹ, và Smart Denoise nếu ảnh có nhiễu."""
+    tone = tone_job(path, edit, auto, target, cfg, cam, style, recolour=True)
+    return {**tone, **skintone.AUTO, **smartdn.advise(path)}
 
 
 def color_sample(path, edit, auto, target, cfg, cam):
@@ -313,11 +314,10 @@ def color_sample(path, edit, auto, target, cfg, cam):
     return colorsync.sample(rgb, people.detect(rgb) or [], faceai.detect(rgb))
 
 
-def mix_job(path, edit, auto, target, cfg, cam):
-    """Auto của Color Mixer cho một ảnh: cùng phép tính với nút Auto trong Develop."""
+def mix_job(path, edit, auto, target, cfg, cam, parts=("hue", "sat", "lum")):
+    """Auto của Color Mixer cho một ảnh -> các thanh HSL. Nút Auto trong Develop, Quick Develop và FULL AUTO đều đo trên cùng ảnh này."""
     photocache.use(cfg)
-    rgb = base_auto(core.load_rgb(path, 900), auto, target, cfg, cam, edit)
-    return colormatch.auto_balance(before_color(rgb, develop.effective(edit)), edit)
+    return ai_tone.mixer(tone_image(path, edit, auto, target, cfg, cam), edit, parts)
 
 
 def dup_sig_job(path):
@@ -342,11 +342,11 @@ def player_job(path, boxes, cfg):
 
 
 def player_groups(shots, join, cfg):
-    """shots: [(đường dẫn, giờ chụp, máy)] đã qua player_job. -> cầu thủ thứ mấy của từng ảnh (0 = nhiều ảnh nhất), None = không có ai."""
+    """shots: [(đường dẫn, giờ chụp, máy[, chủ thể trọn khung])] đã qua player_job. -> cầu thủ thứ mấy của từng ảnh (0 = nhiều ảnh nhất), None = không có ai."""
     from autoedit.library import players as squad
     photocache.use(cfg)
     none, out = players.look(np.zeros((8, 8, 3), np.float32), []), []
-    for path, when, camera in shots:
+    for path, when, camera, *fine in shots:
         file = photocache.find(path, players.VERSION, players.EXT)
         got = none
         if file:
@@ -355,8 +355,8 @@ def player_groups(shots, join, cfg):
                     got = {k: z[k] for k in none}
             except (OSError, ValueError, KeyError, zipfile.BadZipFile):      # file hỏng: coi như ảnh không có ai
                 pass
-        out.append(squad.Shot(path, when, camera, got))
-    return squad.gather(out, join)
+        out.append(squad.Shot(path, when, camera, got, *fine))
+    return squad.gather(out, join, cfg["cull"].get("whole_on", True))
 
 
 def export_scale(w, h, crop, cfg_or_long_edge, edit=None):

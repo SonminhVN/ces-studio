@@ -329,9 +329,10 @@ class PreviewMixin:
             side = round(side / max(.05, min(1.0, max(crop[2] * it.width, crop[3] * it.height) / long)))
         side = min(side, long) if long > 1 else side
         sc = side / long
+        light = not develop.effective(edit) and not (auto and target)          # đã chỉnh: ảnh RAW phải dựng từ bản giải mã, đúng thứ AI đã đo và sẽ xuất
 
         def make():
-            out = pipeline.render(pipeline.load(path, side, edit, light=True), edit, auto, target, cfg, crop, nr_scale=sc,
+            out = pipeline.render(pipeline.load(path, side, edit, light=light), edit, auto, target, cfg, crop, nr_scale=sc,
                                   px_scale=sc, seed=pipeline.seed_of(path), logo=logo, cam=cam, path=path)
             return rgb_to_qimage(out)
         return make

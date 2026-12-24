@@ -7,7 +7,6 @@ from __future__ import annotations
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from autoedit.engine import develop as dv, skintone
-from autoedit.ui.culling.quick_develop import is_bright
 from autoedit.ui.develop import skin_box
 from autoedit.ui.develop.widgets import muted_label
 
@@ -61,7 +60,6 @@ class SkinMixin:
         e = it.edit if it else {}
         on = dv.get(e, "skin_amt") > 0
         self.b_skin.setChecked(on)
-        self.b_bright.setChecked(is_bright(e))
         self._seg_set(self.seg_skin, dv.get(e, "skin_look"))
         self.seg_skin.setVisible(on)
         self.skin_rows.setVisible(on)

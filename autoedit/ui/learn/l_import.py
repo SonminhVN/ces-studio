@@ -144,9 +144,10 @@ def chapters(m):
              "text": "App chấm độ nét, khuôn mặt, độ sáng từng ảnh rồi đánh dấu loại giúp bạn. Chỉ những tiêu chí được tích mới có tác dụng, "
                      "và chỉ khi bạn bấm <b>Chạy lọc</b>.", "learn": "Panel Lọc hỗ trợ (Assisted Culling) ở cột trái", "items": [
                  ("Không có mặt người", "Loại ảnh không thấy khuôn mặt nào: quay lưng, cảnh, đồ vật.", lambda: cp.k_face),
+                 ("Chủ thể bị cắt đầu, cắt chân", "Loại ảnh mà người chính bị mép khung cắt mất đầu, chân hay một bên người. Bỏ tích khi chụp chân dung, nửa người.", lambda: cp.k_whole),
                  ("Mặt mờ", "Đo độ nét trên khuôn mặt lớn nhất. Kéo sang phải là khắt khe hơn. Biểu đồ nhỏ cho thấy bao nhiêu ảnh sẽ bị loại.",
                   lambda: cp.rows["faceblur"][0]),
-                 ("Chủ thể mờ", "Đo độ nét trên người chính, bắt ảnh rung tay và lệch nét.", lambda: cp.rows["subjblur"][0]),
+                 ("Chủ thể mờ", "Đo độ nét trên đầu và thân người chính, không tính nền. Bắt ảnh rung tay, lệch nét, người chạy bị nhoè.", lambda: cp.rows["subjblur"][0]),
                  ("Mắt nhắm (AI)", "Trong một loạt ảnh nét ngang nhau, tấm chớp mắt bị xếp sau. Tắt khi chụp cảnh cảm xúc, ăn mừng.",
                   lambda: cp.k_eyes),
                  ("Mặt đang biểu cảm", "Hét, cười to thì mắt hay khép: bật ô này để không bị coi là chớp mắt.", lambda: cp.k_emo),
@@ -163,7 +164,7 @@ def chapters(m):
             {"title": "Quick Develop", "target": lambda: m.lp_qd, "prepare": qd, "also": pv,
              "text": "Chỉnh nhiều ảnh cùng lúc mà không phải rời Culling. Các nút cộng trừ thêm vào mức đang có của từng ảnh.",
              "learn": "Panel trái", "items": [
-                 ("FULL AUTO", "Một nút làm hết: khử nháy đèn nếu có, AI Auto Tone, màu da trắng hồng, khử nhiễu nếu ảnh có nhiễu. AI đo riêng từng ảnh. "
+                 ("FULL AUTO", "Một nút làm hết: khử nháy đèn nếu có, AI Auto Tone, cân màu ở Color Mixer, màu da trắng hồng, khử nhiễu nếu ảnh có nhiễu. AI đo riêng từng ảnh. "
                                "Không tự xuất: bạn xem lại rồi mới xuất.", lambda: m.quick_dev.b_full),
                  ("Áp cho", "Ảnh đang chọn, hoặc tất cả ảnh đang hiện trên lưới (theo bộ lọc).", lambda: m.quick_dev.c_scope),
                  ("Saved Preset", "Chọn một preset màu, áp ngay cho các ảnh.", lambda: m.quick_dev.c_preset),

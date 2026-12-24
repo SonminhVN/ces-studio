@@ -7,13 +7,17 @@ import math
 import cv2
 import numpy as np
 
+from autoedit.ai import pose
 from autoedit.engine import core
-from autoedit.ai import people as ppl
 
 SIZE = 1024
 # Thang độ nét 0..100: tỉ số năng lượng tần cao / tần trung tại các cạnh mạnh. Không phụ thuộc độ tương
 # phản; đo ở độ phân giải phân tích (cạnh dài 1500). ~0.22 = rất mờ (nhoè cỡ 4px), ~0.46 = nét.
 E_BLUR, E_SHARP = 0.22, 0.46
+# Người: đo bề rộng từng mép (person_sharp). Chỉnh trên 94 ảnh gán nhãn mắt (sân đêm, chạy bộ ban ngày), kiểm trên 175 ảnh khác:
+# xếp đúng thứ tự 98 % cặp nhoè / nét, cách đo cũ 70 %. 1,15 = nhoè hẳn; 2,0 = nét như ảnh bình thường; ngưỡng 30 điểm ứng với 1,4.
+W_BLUR, W_SHARP = 1.15, 2.0
+MEASURE = 2           # cách đo hiện tại, ghi trong kết quả phân tích ("net"); đổi cách đo thì tăng, ảnh cũ được phân tích lại khi lọc
 FACE_MIN_PX = 40      # mặt nhỏ hơn (ở ảnh phân tích) -> đo lại trên bản giải mã lớn hơn
 FACE_CAP_PX = 120     # mặt lớn hơn -> thu nhỏ về cỡ này để thang đo mặt to/nhỏ như nhau
 FACE_JUDGE_PX = 22    # mặt nhỏ hơn mức này (sau khi đã đo bản lớn) -> quá nhỏ, không chấm điểm
@@ -207,6 +211,75 @@ def sharp_score(gray):
     return round(float(np.clip((e - E_BLUR) / (E_SHARP - E_BLUR), 0, 1)) * 100, 1)
 
 
+def person_sharp(rgb, box):
+    """Độ nét 0..100 của một người (khung chuẩn hoá), None nếu không đủ mép để đo.
+
+    Chỉ nhìn phần đầu và thân ở giữa khung: hai bên khung là nền, mà lưới hay cây phía sau nét thì người vẫn có thể nhoè. Ở mỗi mép, so độ dốc
+    trước và sau khi làm mờ thêm: mép nét sụt nhiều, mép vốn đã nhoè gần như không đổi. Lấy phân vị thấp, vì người chạy ngang bị nhoè các mép
+    dọc trong khi mép ngang (viền áo, chữ) vẫn nét."""
+    x, y, w, h = box
+    g = _gray(_crop(rgb, (x, y, w, h * .6)))
+    H, W = g.shape
+    if min(H, W) < 12:
+        return None
+    a = cv2.GaussianBlur(g, (0, 0), 1.0)                 # bớt nhiễu ISO cao trước, không thì hạt nhiễu bị tính là nét
+    b = cv2.GaussianBlur(a, (0, 0), 2.2)
+    slope, soft = (cv2.magnitude(cv2.Sobel(v, cv2.CV_32F, 1, 0), cv2.Sobel(v, cv2.CV_32F, 0, 1)) for v in (a, b))
+    side = np.abs((np.arange(W) + .5) / W - .5)
+    inside = np.where((np.arange(H) / H < .3)[:, None], side < .16, side < .27)          # đầu hẹp hơn thân
+    ridge = (slope >= cv2.dilate(slope, np.ones((3, 3), np.uint8)) * .98) & inside
+    s, r = slope[ridge], slope[ridge] / (soft[ridge] + 1e-4)
+    if len(s) < 40:
+        return None
+    r = r[s > max(.02, float(np.percentile(s, 60)))]
+    if len(r) < 16:
+        return None
+    return round(float(np.clip((np.percentile(r, 30) - W_BLUR) / (W_SHARP - W_BLUR), 0, 1)) * 100, 1)
+
+
+EDGE, FEET = .01, .02 # khung người cách mép ảnh dưới mức này (phần cạnh ảnh) là bị mép khung cắt; FEET: mép dưới
+ENOUGH = .6           # người trọn khung phải nổi bật ít nhất bằng ngần này của người nổi bật nhất, không thì chỉ là người đứng xa phía sau
+TALL, MOST = .2, 5    # xét nhiều nhất MOST người; người thấp hơn TALL của chiều cao ảnh thì không thay được người đứng trước
+
+
+def lead(boxes, nets, whole=False):
+    """Chủ thể là ai: người to, gần giữa, nét. -> số thứ tự, None nếu không có. nets: độ nét từng người (person_sharp).
+    Người nhoè bị mép khung cắt mà phía sau có người được lấy nét thì chỉ là tiền cảnh, không phải chủ thể.
+    whole: chỉ nhận người nằm trọn trong khung (thấy đủ đầu, chân) và đủ nổi bật."""
+    if not len(boxes):
+        return None
+    x, y, w, h = np.float32(boxes).reshape(-1, 4).T
+    nets = np.float32(nets)
+    clear = np.clip(nets / max(30.0, float(nets.max())), 0, 1)
+    inside = np.minimum.reduce([x, y, 1 - x - w, 1 - y - h - FEET + EDGE]) >= EDGE
+    stands = w * h * (1 - .6 * np.abs(x + w / 2 - .5)) * (.25 + clear)
+    if (focus := (nets >= 45) & (h >= TALL)).any():
+        stands = np.where((clear < .4) & ~inside & ~focus, 0, stands)
+    if whole:
+        most = float((stands * (clear > .3)).max())
+        stands = np.where(inside, stands, 0)
+        if stands.max() <= ENOUGH * most:
+            return None
+    return int(np.argmax(stands))
+
+
+def cut_where(box):
+    """Mép khung cắt chỗ nào của người này: "đầu", "chân", "mép"; rỗng nếu thấy đủ."""
+    x, y, w, h = box
+    return ", ".join(t for t, m in (("cắt đầu", y), ("cắt chân", 1 - y - h - FEET + EDGE), ("cắt ở mép bên", min(x, 1 - x - w))) if m < EDGE)
+
+
+def cast(rgb, people):
+    """Những người đáng kể trong ảnh -> (khung (n, 4), độ nét từng người), to trước."""
+    big = sorted((p["box"] for p in people or [] if p.get("conf", 1) >= .4), key=lambda b: -b[2] * b[3])[:MOST]
+    return big, [person_sharp(rgb, b) or 0.0 for b in big]
+
+
+def measured(a):
+    """Kết quả phân tích này có độ nét theo cách đo hiện tại không."""
+    return bool(a) and a.get("net", 1) >= MEASURE and "subj_sharp" in a
+
+
 def _gray(rgb):
     return cv2.cvtColor(np.ascontiguousarray(rgb, np.float32), cv2.COLOR_RGB2GRAY)
 
@@ -267,11 +340,26 @@ def face_scores(rgb, faces, load=None):
     return res
 
 
-def subject_region(people, subject):
-    """Vùng đo "chủ thể": phần trên (60%) của người chính; không có người thì khung chủ thể nổi bật."""
-    m = ppl.main_person(people) if people else None
-    if m:
-        x, y, w, h = m["box"]
+def judge_subject(rgb, people, subject):
+    """-> {độ nét chủ thể, chủ thể có trọn trong khung không (None: ảnh không có người), bị cắt chỗ nào}.
+    Không có người (hay người quá trơn để đo) thì đo nét ở vùng nổi bật, cuối cùng là cả ảnh."""
+    boxes, nets = cast(rgb, people)
+    k = lead(boxes, nets)
+    box = None if k is None else boxes[k]
+    s = None if k is None else nets[k] or None
+    if s is None:
+        s = sharp_score(_gray(_crop(rgb, subject_region(box, subject))))
+    if s is None:
+        s = sharp_score(_gray(rgb))
+    whole = None if box is None else lead(boxes, nets, whole=True) is not None
+    if whole is False and cut_where(box) == "cắt chân" and pose.feet_shown(rgb, box):           # đứng sát mép dưới: nhìn kỹ lại bàn chân
+        whole = True
+    return {"subj_sharp": s if s is not None else 0.0, "whole": whole, "cut": cut_where(box) if whole is False else ""}
+
+
+def subject_region(box, subject):
+    if box:
+        x, y, w, h = box
         return (x, y, w, h * 0.6)
     if subject:
         x0, y0, x1, y1 = subject
@@ -288,16 +376,14 @@ def analyze(rgb, faces_small=None, subject=None, people=None, load=None, fa=None
     fq = face_scores(rgb, faces, load)
     judged = [f for f in fq if f[4] is not None]
     main = max(judged, key=lambda f: f[2] * f[3]) if judged else None
-    subj = sharp_score(_gray(_crop(rgb, subject_region(people, subject))))
-    if subj is None:
-        subj = sharp_score(_gray(rgb))
     L = core.to_lab(small)[..., 0]
     return {
         "has_face": bool(faces),
         "n_faces": len(faces),
         "faces_q": [list(f) for f in fq],
         "face_sharp": main[4] if main else None,
-        "subj_sharp": subj if subj is not None else 0.0,
+        **judge_subject(rgb, people, subject),
+        "net": MEASURE,
         "L_median": round(float(np.median(L)), 1),
         "clip_hi": round(float(np.mean(L > 98)), 4),
         "clip_lo": round(float(np.mean(L < 3)), 4),
@@ -332,6 +418,8 @@ def score(a):
     s = 0.55 * subj + 0.45 * (face if face is not None else subj * 0.8)
     if a.get("has_face"):
         s += 8
+    if a.get("whole") is False:             # cùng một pha thì tấm thấy đủ người đứng trước
+        s -= 10
     s -= a["clip_hi"] * 60 + a["clip_lo"] * 40
     s -= abs(a["L_median"] - 55) * 0.15
     # mắt nhắm KHÔNG trừ ở đây (bật/tắt được, xét trong group_rank sau độ nét); mặt cười cộng nhẹ
@@ -341,10 +429,12 @@ def score(a):
 
 
 def reasons(a, cfg):
-    """[(loại, mô tả)] các lý do loại theo cấu hình lọc. loại: noface/faceblur/subjblur/quality."""
+    """[(loại, mô tả)] các lý do loại theo cấu hình lọc. loại: noface/part/faceblur/subjblur/quality."""
     out = []
     if cfg.get("require_face") and not a.get("has_face"):
         out.append(("noface", "không có mặt"))
+    if cfg.get("whole_on", True) and a.get("whole") is False:
+        out.append(("part", "chủ thể bị " + (a.get("cut") or "mép khung cắt")))
     face = a.get("face_sharp")
     if cfg.get("face_blur_on") and face is not None and face < cfg.get("face_min", 40):
         out.append(("faceblur", f"mặt mờ (nét {face:.0f} < {cfg.get('face_min', 40):.0f})"))
@@ -385,6 +475,8 @@ def describe(a):
     else:
         fs = "không mặt"
     t = f"Chủ thể nét {a['subj_sharp']:.0f} · {fs}"
+    if a.get("cut"):
+        t += f" · {a['cut']}"
     if a.get("eyes_open") is not None:
         t += f" · mắt mở {a['eyes_open']:.0f}"
         if a.get("emotion"):

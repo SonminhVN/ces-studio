@@ -77,9 +77,12 @@ DEFAULTS: dict = {
     "sh_slim": 0.0, "sh_waist": 0.0, "sh_hips": 0.0, "sh_shoulders": 0.0, "sh_arms": 0.0, "sh_legs": 0.0, "sh_height": 0.0,
     "shape_who": None,       # [{at: [x, y], sh_...: mức riêng của người đứng chỗ đó}]: gắn với ảnh, không copy
     "shape_push": None,      # [{mode, r, k, pts}]: các nét nắn tay, không copy
+    # Color Mixer do Auto đặt: [[thanh, số trước đó, số Auto đặt]], để bấm lại không cộng dồn (engine/ai_tone.undo). Không copy
+    "auto_lum": None,        # phần nâng da của AI Auto Tone
+    "auto_mix": None,        # Auto của Color Mixer
     "off": None,             # các nhóm panel đang tắt (công tắc panel kiểu LrC)
 }
-LIST_KEYS = ("spots", "redeye", "masks", "off", "flicker", "shape_who", "shape_push")
+LIST_KEYS = ("spots", "redeye", "masks", "off", "flicker", "shape_who", "shape_push", "auto_lum", "auto_mix")
 PROFILES = [("color", "Màu (Color)"), ("vivid", "Sống động (Vivid)"), ("landscape", "Phong cảnh (Landscape)"),
             ("portrait", "Chân dung (Portrait)"), ("neutral", "Trung tính (Neutral)"), ("flat", "Phẳng (Flat)"),
             ("mono", "Đơn sắc (Monochrome)")]

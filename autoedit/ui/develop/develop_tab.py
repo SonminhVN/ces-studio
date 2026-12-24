@@ -427,9 +427,9 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
             QApplication.restoreOverrideCursor()
         others = [i for i in self.targets() if i is not it]
         self._write([it], res, drop=dv.TONE_KEYS + ("vibrance",))
-        if "masks" in res:                       # ảnh ngược sáng: có mask nâng người
+        if "masks" in res:                       # vừa bỏ mask nâng người của bản cũ
             self._load_tool_data()
-        for k in dv.TONE_KEYS + ("vibrance",):
+        for k in dv.TONE_KEYS + ("vibrance",) + tuple(k for k, _v in ai_tone.SKIN_LUM):
             self._show_value(k, dv.get(it.edit, k))
         self._commit([it], "AI Auto Tone")
         if others:                               # Auto Sync: mỗi ảnh được đo riêng, không chép số của ảnh này

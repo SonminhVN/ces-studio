@@ -54,7 +54,7 @@ DEFAULT_CONFIG = {
              "full_auto": False, "bright": False,          # tự FULL AUTO, tự Trắng da cho ảnh mới
              "copy_on": False, "copy_to": ""},     # copy_*: chép thêm một bản ảnh mới sang thư mục khác
     # lọc hỗ trợ: thang nét 0..100 (0 = rất mờ, 100 = nét); mỗi tiêu chí bật/tắt riêng và có ngưỡng
-    "cull": {"require_face": False, "face_blur_on": False, "face_min": 40, "subj_blur_on": True, "subj_min": 30,
+    "cull": {"require_face": False, "whole_on": True, "face_blur_on": False, "face_min": 40, "subj_blur_on": True, "subj_min": 30,
              "eyes_check": True, "eyes_emotion": True, "eyes_on": False, "eyes_min": 15,      # AI: loại ảnh mặt chính nhắm mắt (độ mở mắt 0..100)
              "clip_on": True, "max_clip_hi": 0.35, "min_L_median": 8, "burst_gap": 0.6, "keep_per_burst": 2,
              # group_off = ô "Ảnh trùng" chưa tích (không gom, không loại). Khi tích: dup_enabled = True so giờ chụp

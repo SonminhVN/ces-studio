@@ -1,8 +1,8 @@
 """Ảnh RAW của mọi hãng (LibRaw qua thư viện rawpy). File RAW chỉ được đọc, không bao giờ bị ghi.
 
 Mỗi file RAW có hai cách đọc:
-- preview()  ảnh JPG máy ảnh nhúng sẵn trong file: nhẹ như mở JPG. Dùng cho lưới, xem ảnh, lọc AI, dò mặt, Auto Tone.
-- develop()  giải mã cảm biến thật, 16 bit. Dùng cho tab Develop, tab Edit, tab Retouch và khi xuất.
+- preview()  ảnh JPG máy ảnh nhúng sẵn trong file: nhẹ như mở JPG. Dùng cho lưới, xem ảnh chưa chỉnh, lọc AI, dò mặt.
+- develop()  giải mã cảm biến thật, 16 bit. Dùng cho mọi nút AI Auto, xem ảnh đã chỉnh, tab Develop, Edit, Retouch và khi xuất.
 Ảnh develop() được khớp tông và màu với JPG nhúng (đo riêng từng ảnh), nên chuyển từ Culling sang Develop ảnh không đổi
 màu. Vùng sáng máy ảnh đã cắt mất trong JPG vẫn được giữ ở các giá trị lớn hơn 1: kéo Exposure hoặc Highlights xuống là
 thấy lại (develop.apply_global xử lý phần này)."""
@@ -23,7 +23,7 @@ EXTS = (".3fr", ".arw", ".cr2", ".cr3", ".crw", ".dcr", ".dng", ".erf", ".fff", 
 _TURN = {3: Image.ROTATE_180, 5: Image.ROTATE_90, 6: Image.ROTATE_270}      # mã xoay của LibRaw
 _ORIENT = {0: 1, 3: 3, 5: 8, 6: 6}                                         # -> mã xoay EXIF
 JPG_KEEP, LIN_KEEP = 48 << 20, 180 << 20      # bộ nhớ giữ JPG nhúng / ảnh cảm biến nửa cỡ vừa giải mã
-MATCH_SIDE = 900                              # JPG nhúng nhỏ hơn cỡ này thì quá thô để khớp màu
+MATCH_SIDE, TONE_SIDE = 900, 150               # JPG nhúng nhỏ hơn: quá thô để khớp màu; chỉ khớp sáng tối, dưới cỡ sau thì thôi
 
 
 def is_raw(path):
@@ -347,10 +347,12 @@ def _look(path):
         lin = _shrink(linear(path, True), 512)
         jpg = np.asarray(preview(path, 512))
         data, _flip = jpeg(path)
-        if max(Image.open(io.BytesIO(data)).size) < MATCH_SIDE:
+        size = max(Image.open(io.BytesIO(data)).size)
+        if size < TONE_SIDE:
             return _plain_look(lin), 1
         ref = _shrink(_dec(jpg.astype(np.float32) / 255).astype(np.float32), 512)
-        return _match(lin.astype(np.float32) / 65535, ref), 1
+        table, m = _match(lin.astype(np.float32) / 65535, ref)
+        return (table, m if size >= MATCH_SIDE else None), 1
     return _looks.get(path, "", make)
 
 

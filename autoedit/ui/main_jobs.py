@@ -400,7 +400,7 @@ class JobsMixin:
         """Áp các lựa chọn lọc hiện tại cho items. Ảnh loại thủ công / đã Tag không bị đổi. skip_players: vừa huỷ nhận dạng cầu thủ."""
         c = self.cfg["cull"]
         items = list(items)
-        need = [it for it in items if "subj_sharp" not in (it.analysis or {}) and it.status != "analyzing"
+        need = [it for it in items if not cull.measured(it.analysis) and it.status != "analyzing"
                 and not (it.status == "error" and it.extra.get("err_sig") == _file_sig(it.path))]
         late = [it for it in items if it.status == "analyzing"]           # đang phân tích dở từ trước: chờ luôn, không thì lượt lọc này bỏ sót
         if need or late:
@@ -436,7 +436,7 @@ class JobsMixin:
             if blind:
                 self._wait_analysis(blind, (), items, callback, eyes_only=True)
                 return
-        st = {"n": len(items), "kept": 0, "rejected": 0, "quality": 0, "noface": 0, "faceblur": 0, "subjblur": 0, "eyes": 0, "dup": 0, "pick": 0,
+        st = {"n": len(items), "kept": 0, "rejected": 0, "quality": 0, "noface": 0, "part": 0, "faceblur": 0, "subjblur": 0, "eyes": 0, "dup": 0, "pick": 0,
               "groups": 0, "skipped": 0, "players": 0}
         pool = []
         for it in items:
@@ -480,12 +480,15 @@ class JobsMixin:
             else:
                 st["kept"] += 1
             self.model.changed(it.path)
+        most = int(c.get("players_most") or 0) if who else 0
+        if st["kept"] + sum(1 for i in items if i.tag and not i.reject) < most:
+            st["short"] = most
         if self.catalog:
             self.catalog.dirty = True
         self.proxy.invalidate()
         self.update_info()
         self.log(f"Lọc ảnh: {st['n']} ảnh → giữ {st['kept']}, loại {st['rejected']} "
-                 f"(không mặt {st['noface']}, mặt mờ {st['faceblur']}, chủ thể mờ {st['subjblur']}, mắt nhắm {st['eyes']}, "
+                 f"(không mặt {st['noface']}, người bị cắt {st['part']}, mặt mờ {st['faceblur']}, chủ thể mờ {st['subjblur']}, mắt nhắm {st['eyes']}, "
                  f"cháy/tối {st['quality']}, lặp {st['dup']}, ngoài số ảnh muốn lấy {st['pick']}), {st['groups']} nhóm, {st['players']} cầu thủ")
         if callback:
             callback(st)
@@ -507,12 +510,14 @@ class JobsMixin:
             best = {k: [it for it, _s, _b in cull.group_rank([i for i in g if not i.auto_reject], c)] for k, g in squad.items()}
             main = [best[k] for k in sorted(best) if len(best[k]) >= players.REGULAR]
             named = {i.path for g in main for i in g}
-            rest = sorted((i for i in pool if not i.auto_reject and i.path not in named), key=lambda i: -(i.score or 0))
+            whole = c.get("whole_on", True)
+            rest = sorted((i for i in pool if not i.auto_reject and i.path not in named and not (whole and who.get(i.path) is None)), key=lambda i: -(i.score or 0))
             tagged = sum(1 for i in self.model.items if i.tag and not i.reject)
             chosen = {i.path for i in players.pick([*main, rest], max(0, most - tagged), lambda i: i.capture or 0)}
             for it in pool:
                 if not it.auto_reject and it.path not in chosen:
-                    it.auto_reject, it.cull_reason = True, f"ngoài {most} ảnh muốn lấy"
+                    it.auto_reject = True
+                    it.cull_reason = "không có cầu thủ nào trọn trong khung" if whole and who.get(it.path) is None else f"ngoài {most} ảnh muốn lấy"
                     it.extra["cull_kind"] = "pick"
         n = 0
         for k in sorted(squad):

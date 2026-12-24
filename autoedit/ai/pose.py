@@ -1,6 +1,6 @@
 """Dáng người: 33 điểm khớp và vùng cơ thể của từng người trong ảnh (MediaPipe Pose, bản ONNX của OpenCV Zoo).
 
-Dùng cho Nắn dáng (engine/bodyshape.py)."""
+Dùng cho Nắn dáng (engine/bodyshape.py) và để biết ảnh có cắt mất chân không khi lọc (library/cull.py)."""
 from __future__ import annotations
 
 import threading
@@ -14,7 +14,7 @@ SIZE = 256                      # cạnh ô đưa vào mô hình
 MODEL = paths.model("pose_mediapipe.onnx")
 # thứ tự điểm của mô hình
 NOSE, L_EAR, R_EAR, L_SHO, R_SHO, L_ELB, R_ELB, L_WRI, R_WRI = 0, 7, 8, 11, 12, 13, 14, 15, 16
-L_HIP, R_HIP, L_KNE, R_KNE, L_ANK, R_ANK = 23, 24, 25, 26, 27, 28
+L_HIP, R_HIP, L_KNE, R_KNE, L_ANK, R_ANK, L_TOE, R_TOE = 23, 24, 25, 26, 27, 28, 31, 32
 _CENTER, _TOP = 33, 34          # điểm phụ: tâm hông và điểm trên vòng tròn ôm cả người, để đặt lại ô cho lượt hai
 
 _run, _lock = None, threading.Lock()
@@ -57,6 +57,23 @@ def _look(rgb, center, half, angle):
     lm = lm.reshape(-1, 5)
     pts = np.c_[lm[:, :2] @ M[:, :2].T + M[:, 2], 1 / (1 + np.exp(-lm[:, 3:5]))]
     return pts, float(np.ravel(conf)[0]), mask.reshape(SIZE, SIZE), M
+
+
+def feet_shown(rgb, box):
+    """Người trong box có thấy đủ hai bàn chân không, hay bị mép dưới của ảnh cắt. rgb như find()."""
+    got = find(rgb, box)
+    if got is None:
+        return False
+    pts, body, M, _sure = got
+    H, W = rgb.shape[:2]
+    toes = pts[[L_TOE, R_TOE]]
+    if toes[:, 1].max() >= H or toes[:, 2].max() < .75:
+        return False
+    x = np.linspace(max(0.0, box[0]) * W, min(1.0, box[0] + box[2]) * W - 1, 64)          # thân người có chạm hàng điểm ảnh cuối không
+    to = cv2.invertAffineTransform(M) @ np.stack([x, np.full(64, H - 3.0), np.ones(64)])
+    u, v = np.round(to).astype(int)
+    ok = (u >= 0) & (u < SIZE) & (v >= 0) & (v < SIZE)
+    return not (body[v[ok], u[ok]] > 0).any()
 
 
 def find(rgb, box):

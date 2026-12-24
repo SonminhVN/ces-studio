@@ -485,7 +485,7 @@ class BigPreview(QWidget):
         on = it is not None
         for wdg in (self.b_tag, self.b_rej, self.c_auto, self.c_logo, self.c_target):
             wdg.setEnabled(on)
-        self.quick_dev.show_bright()
+        self.quick_dev.skin.refresh()
         if not it:
             return
         self.b_tag.setChecked(it.tag)

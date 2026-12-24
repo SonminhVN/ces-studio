@@ -65,7 +65,7 @@ def culling(m):
                  "trắng. Tích <b>Tự áp preset</b> hoặc <b>Tự AI Auto Tone</b> để ảnh Live Ingest được chỉnh ngay khi vào.",
          "learn": "AI Auto Tone (Develop → Basic, Ctrl+U)"},
         {"target": lambda: m.quick_dev.b_full, "prepare": lambda: _expand(m.lp_qd), "title": "FULL AUTO",
-         "text": "Chọn ảnh rồi bấm một lần: app khử nháy đèn nếu có, AI Auto Tone, làm màu da trắng hồng, và khử nhiễu nếu ảnh có nhiễu. "
+         "text": "Chọn ảnh rồi bấm một lần: app khử nháy đèn nếu có, AI Auto Tone, cân màu ở Color Mixer, làm màu da trắng hồng, và khử nhiễu nếu ảnh có nhiễu. "
                  "Thông số AI đo riêng từng ảnh. App <b>không tự xuất</b>, bạn xem lại rồi mới xuất.",
          "learn": "FULL AUTO"},
         {"target": lambda: m.quick_dev.smart, "prepare": lambda: _expand(m.lp_qd), "title": "Khử nhiễu cả loạt",
@@ -111,7 +111,7 @@ def develop(m):
                  "AI chọn sẵn chủ thể hoặc nền để chỉnh màu, ánh sáng riêng từng phần, kèm trang <b>Nắn dáng</b> để bóp mặt, chỉnh form người.",
          "learn": "Công cụ (dải ngay dưới histogram)"},
         {"target": lambda: dt.b_full, "title": "FULL AUTO",
-         "text": "Khử nháy, AI Auto Tone, màu da, khử nhiễu trong một lần bấm, cho ảnh đang mở hoặc các ảnh đang chọn ở Filmstrip. "
+         "text": "Khử nháy, AI Auto Tone, Color Mixer, màu da, khử nhiễu trong một lần bấm, cho ảnh đang mở hoặc các ảnh đang chọn ở Filmstrip. "
                  "Sau đó các thanh bên dưới vẫn chỉnh tay được.",
          "learn": "FULL AUTO"},
         {"target": basic, "prepare": lambda: _expand(basic()), "title": "Panel Basic",

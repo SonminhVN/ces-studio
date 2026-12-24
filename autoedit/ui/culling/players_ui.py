@@ -28,12 +28,16 @@ class PlayerService(QObject):
 
     def labels(self, items):
         """{đường dẫn: cầu thủ thứ mấy, None = không có ai đủ lớn} nếu đúng các ảnh này đã gom xong, không thì None."""
-        key = frozenset(i.path for i in items), self._tight()
+        key = frozenset(i.path for i in items), *self._how()
         return self.known[1] if self.known and self.known[0] == key else None
 
     def _tight(self):
         t = self.main.cfg["cull"].get("players_tight", "medium")
         return t if t in TIGHT else "medium"
+
+    def _how(self):
+        """Cách gom đang chọn: đổi thì phải gom lại."""
+        return self._tight(), bool(self.main.cfg["cull"].get("whole_on", True))
 
     def scan(self, items, then):
         """Quét rồi gom các ảnh này; then(xong hay bị huỷ / lỗi) gọi ở luồng giao diện."""
@@ -63,7 +67,7 @@ class PlayerService(QObject):
         f.add_done_callback(done)
 
     def _group(self, gen):
-        self._send(gen, "group", pipeline.player_groups, [(i.path, i.capture, i.camera) for i in self.items], TIGHT[self._tight()][1], self.main.cfg)
+        self._send(gen, "group", pipeline.player_groups, [(i.path, i.capture, i.camera, bool((i.analysis or {}).get("whole"))) for i in self.items], TIGHT[self._tight()][1], self.main.cfg)
 
     def _done(self, gen, res, step):
         if gen != self.gen or self.then is None:
@@ -85,7 +89,7 @@ class PlayerService(QObject):
         if bad:
             m.log(f"Nhận dạng cầu thủ lỗi: {res}")
         else:
-            self.known = (frozenset(i.path for i in self.items), self._tight()), dict(zip((i.path for i in self.items), res))
+            self.known = (frozenset(i.path for i in self.items), *self._how()), dict(zip((i.path for i in self.items), res))
         then(not bad)
 
     def cancel(self):

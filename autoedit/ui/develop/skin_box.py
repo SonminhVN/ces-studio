@@ -1,4 +1,4 @@
-"""Khối Da người của Quick Develop (Culling, cửa sổ xem lớn): hiện ra khi ảnh đang bật Trắng da, cùng các thanh với khối trong
+"""Khối Da người của Quick Develop (Culling, cửa sổ xem lớn): hiện ra khi da đang được làm trắng (FULL AUTO, Auto trắng da), cùng các thanh với khối trong
 panel Color Mixer của Develop (skin_ui.py). Các thanh và câu báo của hai khối lấy chung ở đây."""
 from __future__ import annotations
 
