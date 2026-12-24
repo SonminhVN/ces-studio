@@ -184,10 +184,11 @@ dependencies = [
 
 [[package]]
 name = "ces_studio"
-version = "2.0.0-dev.1"
+version = "2.0.0-dev.2"
 dependencies = [
  "ces_core",
  "dioxus",
+ "futures-util",
  "js-sys",
  "kamadak-exif",
  "serde",

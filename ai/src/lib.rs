@@ -1,0 +1,86 @@
+//! Phần AI của CES Studio 2: người, khuôn mặt, bàn chân, vùng nổi bật trong một ảnh, rồi chấm điểm để lọc (ces_core::cull).
+//!
+//!   people.rs   dò người (YOLOX-Nano), tìm mặt ở vùng đầu
+//!   face.rs     dò mặt (YuNet)
+//!   pose.rs     người có thấy đủ bàn chân không (MediaPipe Pose)
+//!   salient.rs  vùng nổi bật của ảnh không có người
+//!
+//! Mô hình là chính các file .onnx trong autoedit/models, chạy bằng rten (Rust thuần) nên dùng được cả trên máy tính lẫn trong trình duyệt.
+mod face;
+mod people;
+mod pose;
+mod salient;
+
+pub use ces_core::cull::Report;
+use ces_core::{cull, plane::{Bytes, Plane}};
+use rten::{op_registry, ModelOptions, Model, ValueOrView};
+use rten_tensor::{prelude::*, NdTensor};
+
+pub const SIDE: usize = 1500; // cạnh dài ảnh để phân tích
+pub const BIG: usize = 3000; // bản lớn, để đo mặt nhỏ
+
+pub type Res<T> = Result<T, String>;
+
+/// Một mô hình: vào một khối số, ra một hoặc nhiều khối.
+struct Net(Model);
+
+impl Net {
+    fn load(data: Vec<u8>) -> Res<Net> {
+        // chỉ mang theo các phép tính mà mô hình của app dùng: gói tải về của bản web nhẹ đi hơn nửa
+        let ops = op_registry!(Add, Cast, Clip, Concat, Conv, ConvTranspose, MaxPool, Mul, Pad, ReduceSum, Relu, Reshape, Resize, Sigmoid, Slice, Softmax, Transpose);
+        ModelOptions::with_ops(ops).load(data).map(Net).map_err(|e| e.to_string())
+    }
+
+    /// -> các đầu ra mang tên `names`, mỗi cái một dãy số.
+    fn run(&self, shape: [usize; 4], data: Vec<f32>, names: &[&str]) -> Res<Vec<Vec<f32>>> {
+        let x = NdTensor::from_data(shape, data);
+        let ids = names.iter().map(|n| self.0.node_id(n)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+        let out = self.0.run(vec![(self.0.input_ids()[0], ValueOrView::from(x.view()))], &ids, None).map_err(|e| e.to_string())?;
+        out.into_iter().map(|v| Ok(v.into_tensor::<f32>().ok_or("đầu ra không phải số thực")?.to_vec())).collect()
+    }
+}
+
+/// Bộ mô hình để phân tích ảnh.
+pub struct Eyes {
+    people: Net,
+    face: Net,
+    pose: Net,
+}
+
+impl Eyes {
+    /// Nội dung các file yolox_nano.onnx, face_detection_yunet.onnx, pose_mediapipe.onnx.
+    pub fn new(people: Vec<u8>, face: Vec<u8>, pose: Vec<u8>) -> Res<Eyes> {
+        Ok(Eyes { people: Net::load(people)?, face: Net::load(face::any_size(face))?, pose: Net::load(pose)? })
+    }
+
+    /// Phân tích một ảnh. rgb: cạnh dài SIDE; big: cạnh dài BIG (None nếu ảnh gốc không lớn tới đó).
+    pub fn look(&self, rgb: &Plane, big: Option<&Bytes>) -> Res<Report> {
+        let found = people::detect(&self.people, rgb)?;
+        let small = rgb.fit(salient::SIDE);
+        let faces = face::detect(&self.face, &small, 0.6)?;
+        let area = salient::subject(&small, &faces, &found);
+        let faces: Vec<_> = faces.iter().map(|[x, y, w, h]| [x / small.w as f32, y / small.h as f32, w / small.w as f32, h / small.h as f32]).collect();
+        let crowd = found.iter().map(|(at, sure)| cull::Person { at: *at, sure: *sure, face: people::face_of(rgb, *at, &faces) }).collect();
+        Ok(cull::analyze(rgb, big, &faces, crowd, Some(area), |b| pose::feet_shown(&self.pose, rgb, b).unwrap_or(false)))
+    }
+}
+
+/// Bỏ các khung trùng nhau, giữ khung điểm cao. -> số thứ tự, điểm cao trước.
+fn thin(boxes: &[[f32; 4]], sure: &[f32], most: f32) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    order.sort_by(|a, b| sure[*b].total_cmp(&sure[*a]));
+    let mut keep: Vec<usize> = vec![];
+    for i in order {
+        let a = boxes[i];
+        let clash = keep.iter().any(|j| {
+            let b = boxes[*j];
+            let w = ((a[0] + a[2]).min(b[0] + b[2]) - a[0].max(b[0])).max(0.0);
+            let h = ((a[1] + a[3]).min(b[1] + b[3]) - a[1].max(b[1])).max(0.0);
+            w * h / (a[2] * a[3] + b[2] * b[3] - w * h).max(1e-9) > most
+        });
+        if !clash {
+            keep.push(i);
+        }
+    }
+    keep
+}

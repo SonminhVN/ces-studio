@@ -1,7 +1,7 @@
 //! Ảnh trong phiên làm việc và mọi trạng thái dùng chung của giao diện.
-use ces_core::photo::Edit;
+use ces_core::{cull::{Report, Why}, photo::Edit};
 use dioxus::prelude::*;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, rc::Rc};
 use web_sys::Blob;
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -45,9 +45,19 @@ pub struct Photo {
     pub past: Vec<(String, Edit)>, // History: mỗi bước là (tên, thiết lập sau bước đó)
     pub at: usize,
     pub info: Info,
+    pub when: f64,                  // giờ chụp, giây; 0: không rõ
+    pub report: Option<Rc<Report>>, // AI chấm, None: chưa xem
+    pub unread: bool,               // AI không mở được ảnh này
+    pub auto: Option<(Why, String)>, // lọc tự động loại vì sao
+    pub spare: bool,                // người dùng lấy lại: lọc tự động không đụng tới nữa
 }
 
 impl Photo {
+    /// Đang bị loại, do người dùng hay do lọc tự động.
+    pub fn out(&self) -> bool {
+        self.flag == Flag::Reject || self.flag == Flag::None && self.auto.is_some()
+    }
+
     /// Ghi một bước vào History; đang ở giữa thì các bước phía sau bị bỏ.
     pub fn step(&mut self, name: &str, e: Edit) {
         if self.past.is_empty() {
@@ -78,6 +88,7 @@ pub enum Show {
     Tagged,
     Fresh,
     Rejected,
+    Why(Why),
     Edited,
     Stars(u8),
     Label(u8),
@@ -88,8 +99,9 @@ impl Show {
         match self {
             Show::All => true,
             Show::Tagged => p.flag == Flag::Tag,
-            Show::Fresh => p.flag == Flag::None,
-            Show::Rejected => p.flag == Flag::Reject,
+            Show::Fresh => p.flag == Flag::None && !p.out(),
+            Show::Rejected => p.out(),
+            Show::Why(w) => p.flag == Flag::None && p.auto.as_ref().is_some_and(|a| a.0 == w),
             Show::Edited => !p.edit.is_plain(),
             Show::Stars(n) => p.stars >= n,
             Show::Label(n) => p.label == n,
@@ -102,6 +114,7 @@ pub enum Sort {
     Taken,
     Name,
     Newest,
+    Best,
 }
 
 pub static PHOTOS: GlobalSignal<Vec<Photo>> = Signal::global(Vec::new);
@@ -124,6 +137,7 @@ pub fn shown() -> Vec<u32> {
     match *SORT.read() {
         Sort::Name => v.sort_by(|a, b| a.name.cmp(&b.name)),
         Sort::Taken => v.sort_by(|a, b| (&a.info.taken, &a.name).cmp(&(&b.info.taken, &b.name))),
+        Sort::Best => v.sort_by(|a, b| b.report.as_ref().map(|r| r.score()).unwrap_or(-1e9).total_cmp(&a.report.as_ref().map(|r| r.score()).unwrap_or(-1e9))),
         Sort::Newest => v.sort_by(|a, b| (&b.info.taken, &b.name).cmp(&(&a.info.taken, &a.name))),
     }
     v.iter().map(|p| p.id).collect()

@@ -26,4 +26,5 @@ dang_nhap.json
 
 # phần Rust: biên dịch bằng tools/build_native.py
 native/target/
+ai/target/
 autoedit/native/

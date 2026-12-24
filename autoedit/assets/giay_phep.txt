@@ -85,3 +85,9 @@ Linh vật sói của trợ lý (assets/ui/soi_dau.png và phần đầu của s
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE
+
+Bản web (thư mục web/, https://sonminhvn.github.io/ces-studio/) dùng thêm:
+  rten: MIT hoặc Apache-2.0, Copyright (c) Robert Knight. https://github.com/robertknight/rten
+  Dioxus: MIT hoặc Apache-2.0. https://github.com/DioxusLabs/dioxus
+  kamadak-exif: BSD-2-Clause, Copyright (c) KAMADA Ken'ichi. https://github.com/kamadak/exif-rs
+  Mô hình đi kèm trang: YOLOX-Nano (Apache-2.0), YuNet (BSD-3-Clause), MediaPipe Pose (Apache-2.0); chi tiết trong autoedit/models/README.txt.
