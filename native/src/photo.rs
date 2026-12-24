@@ -28,7 +28,19 @@ pub struct Edit {
     pub sat: [f32; 8],
     pub lum: [f32; 8],
     pub bw: bool,
+    /// Những thanh mà Auto đã kéo: (số thứ tự trong dials, trước, sau). Nhờ đó bấm Auto lần nữa không cộng dồn, và thanh nào người dùng đã
+    /// kéo lại thì giữ số của họ. auto_mix: Auto của Color Mixer; auto_lum: phần nâng da cho ảnh ngược sáng.
+    pub auto_mix: Vec<Mark>,
+    pub auto_lum: Vec<Mark>,
 }
+
+pub type Mark = (u8, f32, f32);
+
+/// Số thứ tự trong Edit::dials.
+pub const TONE: [usize; 7] = [2, 3, 4, 5, 6, 7, 10]; // Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance
+pub const HUE: usize = 12;
+pub const SAT: usize = 20;
+pub const LUM: usize = 28;
 
 /// Bảng theo độ màu mà Params trỏ tới; phải sống lâu hơn Params.
 struct Tables(Box<[f32; 4 * 362]>);
@@ -64,6 +76,47 @@ impl Edit {
             p.table = t.0.as_ptr();
         }
         p
+    }
+
+    /// Mọi thanh, theo một thứ tự cố định: 12 thanh trên cùng rồi Hue, Saturation, Luminance của tám màu.
+    pub fn dials(&mut self) -> [&mut f32; 36] {
+        let Edit { temp, tint, exposure, contrast, highlights, shadows, whites, blacks, texture, clarity, vibrance, saturation, hue, sat, lum, .. } = self;
+        let mut all = [temp, tint, exposure, contrast, highlights, shadows, whites, blacks, texture, clarity, vibrance, saturation].into_iter().chain(hue).chain(sat).chain(lum);
+        std::array::from_fn(|_| all.next().unwrap())
+    }
+
+    pub fn get(&self, dial: usize) -> f32 {
+        *self.clone().dials()[dial]
+    }
+
+    pub fn set(&mut self, dial: usize, v: f32) {
+        *self.dials()[dial] = v;
+    }
+
+    /// Thành dãy số, để cất hoặc gửi cho luồng khác.
+    pub fn pack(&self) -> Vec<f32> {
+        let mut e = self.clone();
+        let mut v: Vec<f32> = e.dials().iter().map(|d| **d).collect();
+        v.push(self.bw as u8 as f32);
+        for m in [&self.auto_mix, &self.auto_lum] {
+            v.push(m.len() as f32);
+            v.extend(m.iter().flat_map(|m| [m.0 as f32, m.1, m.2]));
+        }
+        v
+    }
+
+    pub fn unpack(v: &[f32]) -> Option<Edit> {
+        let mut e = Edit::default();
+        let (dials, rest) = (v.get(..36)?, v.get(36..)?);
+        e.dials().into_iter().zip(dials).for_each(|(d, v)| *d = *v);
+        e.bw = *rest.first()? > 0.0;
+        let mut at = 1;
+        for list in [&mut e.auto_mix, &mut e.auto_lum] {
+            let n = *rest.get(at)? as usize;
+            *list = rest.get(at + 1..at + 1 + n * 3)?.chunks_exact(3).map(|m| ((m[0] as u8).min(35), m[1], m[2])).collect();
+            at += 1 + n * 3;
+        }
+        Some(e)
     }
 
     pub fn is_plain(&self) -> bool {
@@ -210,34 +263,91 @@ pub struct Stats {
 }
 
 pub fn stats(rgb: &[f32], w: usize, h: usize) -> Stats {
+    light(rgb, w, h).0
+}
+
+/// Số đo, kèm (độ sáng 0..100, độ đậm màu) của từng điểm.
+pub fn light(rgb: &[f32], w: usize, h: usize) -> (Stats, Vec<f32>) {
     let (mut lab, mut o) = (vec![0f32; w * h * 2], [0f32; 8]);
     // SAFETY: lab đủ w x h x 2 số, o đủ 8 số
     unsafe { ces_tone_stats(rgb.as_ptr(), (w * 12) as isize, lab.as_mut_ptr(), w, h, o.as_mut_ptr()) };
-    Stats { p005: o[0], p25: o[1], med: o[2], p75: o[3], p995: o[4], clip: o[5], colour: o[6], hot: o[7] }
+    (Stats { p005: o[0], p25: o[1], med: o[2], p75: o[3], p995: o[4], clip: o[5], colour: o[6], hot: o[7] }, lab)
 }
 
-/// Auto Tone theo biểu đồ sáng của chính ảnh. rgb: bản nhỏ, cạnh dài khoảng 240. -> thiết lập cũ với các thanh sáng tối và Vibrance mới.
-pub fn auto_tone(rgb: &[f32], w: usize, h: usize, old: &Edit) -> Edit {
+/// Đích độ sáng của Auto Tone. NaN: không có đích đó.
+#[derive(Clone, Copy, Debug)]
+pub struct Goal {
+    pub med: f64,
+    pub p25: f64,
+    pub p75: f64,
+    pub p995: f64,
+    pub p005: f64,
+    pub spread: f64,
+    pub clip: f64,
+    pub hot: f64,
+    pub skin: f64,
+    pub face: f64,
+    pub top: f64,
+    pub colour: f64,
+}
+
+impl Goal {
+    /// Đích tính từ chính biểu đồ của ảnh.
+    pub fn of(s: &Stats) -> Goal {
+        let [m0, a, b, top, low, burnt, deep] = [s.med, s.p25, s.p75, s.p995, s.p005, s.clip, s.colour].map(|v| v as f64);
+        let med = (m0 + ((0.46 - m0) * 0.55).clamp(-0.08, 0.09)).clamp(0.22, 0.6);
+        let mut p25 = a + (med - m0) * 0.8;
+        p25 += (0.20 - p25).max(0.0) * 0.5;
+        let spread = b - a;
+        let none = f64::NAN;
+        Goal {
+            med, p25, p75: none, p995: top.max(0.94).clamp(0.90, 0.982), p005: (low * 0.5).clamp(0.006, 0.03),
+            spread: spread * (1.0 + 0.25 * (med - m0) / m0.max(0.1)) + (0.36 - spread) * 0.15, clip: burnt.clamp(0.003, 0.02),
+            hot: none, skin: none, face: none, top: none, colour: (deep + (30.0 - deep) * 0.35).max(deep).min(deep + 3.0),
+        }
+    }
+}
+
+/// Dò sáu thanh sáng tối và Vibrance cho ảnh đạt đích. rgb: cạnh dài khoảng 240; faces: khung mặt chuẩn hoá, dùng khi goal có skin.
+pub fn tone_to(rgb: &[f32], w: usize, h: usize, old: &Edit, g: &Goal, faces: &[[f32; 4]]) -> Edit {
     let mut e = Edit { exposure: 0.0, contrast: 0.0, highlights: 0.0, shadows: 0.0, whites: 0.0, blacks: 0.0, vibrance: 0.0, texture: 0.0, clarity: 0.0, ..old.clone() };
-    let seen = render(rgb, w, h, &e);
-    let s = stats(&seen, w, h);
-    let [m0, a, b, top, low, burnt, deep] = [s.med, s.p25, s.p75, s.p995, s.p005, s.clip, s.colour].map(|v| v as f64);
-    let med = (m0 + ((0.46 - m0) * 0.55).clamp(-0.08, 0.09)).clamp(0.22, 0.6);
-    let mut p25 = a + (med - m0) * 0.8;
-    p25 += (0.20 - p25).max(0.0) * 0.5;
-    let spread = b - a;
-    let want = spread * (1.0 + 0.25 * (med - m0) / m0.max(0.1)) + (0.36 - spread) * 0.15;
-    let none = f64::NAN;
-    let colour = (deep + (30.0 - deep) * 0.35).max(deep).min(deep + 3.0);
-    let goal = [med, p25, none, top.max(0.94).clamp(0.90, 0.982), (low * 0.5).clamp(0.006, 0.03), want, burnt.clamp(0.003, 0.02), none, none, none, none, 0.15, colour];
+    let goal = [g.med, g.p25, g.p75, g.p995, g.p005, g.spread, g.clip, g.hot, g.skin, g.face, g.top, 0.15, g.colour];
     let lims = [-2.0, 2.0, -70.0, 20.0, -15.0, 70.0, -30.0, 30.0, -50.0, 20.0, -30.0, 30.0];
     let steps = [0.4, 16.0, 16.0, 16.0, 16.0, 16.0];
     let mut t = Tables(Box::new([0f32; 4 * 362]));
     let p = e.params(&mut t);
     let mut o = [0f64; 7];
     let r = ((w.max(h) as f32 * SOFT_R) as usize).max(1);
+    let faces = if g.skin.is_nan() { &[] } else { faces };
     // SAFETY: các mảng đủ số phần tử ces_tone_fit cần
-    unsafe { ces_tone_fit(rgb.as_ptr(), (w * 12) as isize, w, h, &p, r, SOFT_EPS, lims.as_ptr(), steps.as_ptr(), 7, goal.as_ptr(), null(), 0, o.as_mut_ptr()) };
+    unsafe { ces_tone_fit(rgb.as_ptr(), (w * 12) as isize, w, h, &p, r, SOFT_EPS, lims.as_ptr(), steps.as_ptr(), 7, goal.as_ptr(), faces.as_ptr() as *const f32, faces.len(), o.as_mut_ptr()) };
     [e.exposure, e.highlights, e.shadows, e.whites, e.blacks, e.contrast, e.vibrance] = o.map(|v| v as f32);
+    (e.texture, e.clarity) = (old.texture, old.clarity);
     e
+}
+
+/// Tích chập x (c mặt phẳng h x w) với bộ trọng số o x c x k x k.
+pub fn conv(x: &[f32], (c, h, w): (usize, usize, usize), weight: &[f32], bias: &[f32], k: usize, stride: usize, pad: usize) -> (Vec<f32>, (usize, usize, usize)) {
+    let (hh, ww, o) = ((h + 2 * pad - k) / stride + 1, (w + 2 * pad - k) / stride + 1, bias.len());
+    assert!(x.len() == c * h * w && weight.len() == o * c * k * k);
+    let mut out = vec![0f32; o * hh * ww];
+    // SAFETY: vừa kiểm cỡ các mảng
+    unsafe { crate::net::ces_conv(x.as_ptr(), c, h, w, weight.as_ptr(), bias.as_ptr(), o, k, stride, pad, out.as_mut_ptr()) };
+    (out, (o, hh, ww))
+}
+
+/// Áp bảng màu ba chiều cạnh d.
+pub fn lut3d(rgb: &[f32], lut: &[f32], d: usize) -> Vec<f32> {
+    assert!(lut.len() == 3 * d * d * d);
+    let mut out = vec![0f32; rgb.len()];
+    // SAFETY: vừa kiểm cỡ bảng, out cỡ như rgb
+    unsafe { crate::tone::ces_lut3d(rgb.as_ptr(), out.as_mut_ptr(), rgb.len() / 3, lut.as_ptr(), d) };
+    out
+}
+
+/// Auto Tone theo biểu đồ sáng của chính ảnh. rgb: bản nhỏ, cạnh dài khoảng 240. -> thiết lập cũ với các thanh sáng tối và Vibrance mới.
+pub fn auto_tone(rgb: &[f32], w: usize, h: usize, old: &Edit) -> Edit {
+    let e = Edit { exposure: 0.0, contrast: 0.0, highlights: 0.0, shadows: 0.0, whites: 0.0, blacks: 0.0, vibrance: 0.0, texture: 0.0, clarity: 0.0, ..old.clone() };
+    let goal = Goal::of(&stats(&render(rgb, w, h, &e), w, h));
+    Edit { texture: 0.0, clarity: 0.0, ..tone_to(rgb, w, h, old, &goal, &[]) }
 }
