@@ -436,7 +436,7 @@ def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_i
     (ngược sáng): sáng của khung đặt theo cảnh, da được nâng thêm bằng Color Mixer (lum_orange, lum_red, và auto_lum để bấm lại không cộng dồn).
     recolour (FULL AUTO): đặt luôn Auto của Color Mixer, trừ khi ảnh đã có màu của preset hay của người dùng ở đó. Các thanh Basic được đo khi
     chưa kể phần Color Mixer tự động, nên có bật hay không, bấm nút nào trước cũng ra cùng một bộ số.
-    with_info=True -> (thông số, info) để app hiện AI nhận ra gì và học khi người dùng chỉnh lại."""
+    with_info=True -> (thông số, info) để app hiện AI nhận ra gì và học khi người dùng chỉnh lại; "seen" -> (thông số, số đo cho settle.py)."""
     from autoedit.engine import colormatch, develop as dv
     before, mixed = base_edit or {}, undo(base_edit, "auto_lum")             # mixed: còn phần Auto của Color Mixer
     base_edit = undo(mixed, "auto_mix")
@@ -467,6 +467,10 @@ def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_i
     if lift_in(base_edit.get("masks")):                      # mask nâng người của bản cũ
         res["masks"] = [m for m in base_edit["masks"] if m.get("auto") != masking.LIFT]
     info["lift"] = lift
+    if with_info == "seen":                                  # chạy cả loạt: kèm số đo để thống nhất với các tấm bên cạnh (settle.py)
+        from autoedit.engine import settle
+        cur = dv.apply_global(info["raw"], {**info["base"], "auto": False})
+        return res, settle.seen(cur, np.clip(dv.apply_global(info["raw"], {**info["base"], **res, "auto": False}), 0, 1), info["faces"])
     if not with_info:
         return res
     info["ai_edit"] = {k: res.get(k, 0.0) for k in TONE_SET}

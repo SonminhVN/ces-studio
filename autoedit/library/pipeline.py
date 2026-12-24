@@ -293,13 +293,14 @@ def tone_image(path, edit, auto, target, cfg, cam):
 
 
 def tone_job(path, edit, auto, target, cfg, cam, style=None, recolour=False):
-    """AI Auto Tone cho một ảnh -> các thanh Basic. style: StyleMemory đã đóng gói (pickle), chung cho cả loạt nên mỗi
+    """AI Auto Tone cho một ảnh -> các thanh Basic, kèm "seen": số đo để thống nhất trong loạt chụp (settle.py). style: StyleMemory đã đóng gói (pickle), chung cho cả loạt nên mỗi
     tiến trình chỉ mở một lần."""
     photocache.use(cfg)
     global _style
     if style != _style[0]:
         _style = style, style and pickle.loads(style)
-    return ai_tone.auto_tone(tone_image(path, edit, auto, target, cfg, cam), edit, style=_style[1], recolour=recolour)
+    res, seen = ai_tone.auto_tone(tone_image(path, edit, auto, target, cfg, cam), edit, style=_style[1], recolour=recolour, with_info="seen")
+    return {**res, "seen": seen}
 
 
 def full_job(path, edit, auto, target, cfg, cam, style=None):
