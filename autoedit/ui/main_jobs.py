@@ -872,6 +872,8 @@ class JobsMixin:
         plan = self._plan_export([it for it in items if it.status != "exporting"], es, interactive=force)
         if not plan:
             return
+        if es["use_edit"]:
+            self.taste.learn(items, agree=1.0)           # ảnh đem giao là ảnh đã ưng
         if self.n_exporting == 0:
             self._act("ex").update(total=0, done=0, err=0, cancel=0)
         self._act("ex")["total"] += len(plan)

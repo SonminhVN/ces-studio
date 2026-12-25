@@ -309,9 +309,10 @@ def _write(j, its, what, change):
     """Ghi thiết lập cho nhiều ảnh, hoàn tác được. change(thiết lập cũ) -> các khoá đổi."""
     m = j.m
     m.quick_dev._snapshot(its, what)
-    for i in its:
-        m.develop_tab._ensure_history(i)
-        i.edit = dv.clean({**(i.edit or {}), **change(i.edit or {})})
+    with m.taste.hand(its):
+        for i in its:
+            m.develop_tab._ensure_history(i)
+            i.edit = dv.clean({**(i.edit or {}), **change(i.edit or {})})
     m.develop_tab._push_history(its, what)
     m.quick_dev._commit(its, f"{what} cho {len(its)} ảnh")
 

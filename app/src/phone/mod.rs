@@ -4,17 +4,13 @@ mod grid;
 mod sheets;
 mod view;
 
-use crate::{acts, model::*, serve, shelf, stage};
+use crate::{acts, dials::{FOUND, HIST}, look, model::*, serve, shelf, stage};
 use base64::prelude::*;
 use dioxus::{core::spawn_forever, document, prelude::*};
 use std::time::Duration;
 
-/// Biểu đồ sáng của ảnh đang chỉnh: 3 x 64 cột.
-static HIST: GlobalSignal<Vec<u32>> = Signal::global(Vec::new);
 /// Các ảnh đang lướt xem. Chụp lại lúc mở, để đánh dấu xong ảnh không biến khỏi dãy ngay dưới ngón tay.
 static REEL: GlobalSignal<Vec<u32>> = Signal::global(Vec::new);
-/// Ảnh lớn đã dựng xong: (ảnh, bản, đủ cỡ).
-static LARGE: GlobalSignal<Vec<(u32, u32, bool)>> = Signal::global(Vec::new);
 
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
@@ -37,7 +33,7 @@ async fn listen() {
             "part" => Some(BASE64_STANDARD.decode(w.data).is_ok_and(|d| coming.part(&d))),
             "end" => { coming.end(); Some(true) }
             "slide" => { view::slid(w.n as usize); None }
-            "zoom" => { view::whole(w.n as u32); None }
+            "zoom" => { look::whole(w.n as u32); None }
             "before" => { *BEFORE.write() = w.n > 0; None }
             "back" => { back(); None }
             _ => None,
@@ -80,6 +76,7 @@ pub fn App() -> Element {
     use_hook(|| {
         crate::host::settle_window();
         shelf::open();
+        crate::taste::flush(); // lần trước app bị đóng khi vừa chỉnh xong
         spawn_forever(listen());
         let mut frames = stage::start();
         spawn_forever(async move {
@@ -88,6 +85,10 @@ pub fn App() -> Element {
                     f = newer;
                 }
                 *HIST.write() = f.1;
+                let found = *stage::FOUND.lock().unwrap();
+                if *FOUND.peek() != found {
+                    *FOUND.write() = found;
+                }
                 js(format!("cesPaint({})", f.0));
             }
         });
@@ -114,9 +115,10 @@ pub fn App() -> Element {
         });
     });
     use_effect(|| {
-        let deep = match *PAGE.read() { Page::Grid => *CHOOSING.read() as u8, Page::View => 1, Page::Develop => 2 } + SHEET.read().is_some() as u8;
+        let deep = match *PAGE.read() { Page::Grid => *CHOOSING.read() as u8, Page::View => 1, Page::Develop | Page::Retouch => 2 } + SHEET.read().is_some() as u8;
         js(format!("cesDepth({deep})"));
     });
+    use_effect(|| crate::taste::moved(NOW.read().filter(|_| *PAGE.read() != Page::Grid)));
     // câu báo tự mất sau vài giây
     use_effect(|| {
         let now = NOTE.read().clone();
@@ -134,7 +136,7 @@ pub fn App() -> Element {
                 Page::Grid if empty() => rsx! { Welcome {} },
                 Page::Grid => rsx! { grid::Grid {} },
                 Page::View => rsx! { view::View {} },
-                Page::Develop => rsx! { develop::Develop {} },
+                Page::Develop | Page::Retouch => rsx! { develop::Develop {} },
             }
             Job {}
             sheets::Sheets {}

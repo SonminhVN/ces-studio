@@ -1,7 +1,7 @@
 //! Ảnh trong phiên làm việc và mọi trạng thái dùng chung của giao diện.
 use ces_core::{cull::{Report, Why}, photo::Edit};
 use dioxus::prelude::*;
-use std::{collections::BTreeSet, sync::Arc};
+use std::{collections::BTreeSet, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc}};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Flag {
@@ -37,6 +37,7 @@ pub enum Skin {
 #[derive(Clone, Debug, Default)]
 pub struct Photo {
     pub id: u32,
+    pub path: String, // bản máy tính: ảnh nằm nguyên ở đây; điện thoại: rỗng, bản sao nằm trong kho
     pub name: String,
     pub ext: String,
     pub raw: bool,
@@ -46,8 +47,10 @@ pub struct Photo {
     pub bytes: u64,
     pub info: Info,
     pub when: f64,
+    pub saved: String, // giờ ghi file, để xếp chỗ cho ảnh không có giờ chụp
     pub flag: Flag,
     pub stars: u8,
+    pub label: u8, // nhãn màu, 0: không
     pub edit: Edit,
     pub skin: Skin,
     pub past: Vec<(String, Edit)>, // History: mỗi bước là (tên, thiết lập sau bước đó)
@@ -56,6 +59,7 @@ pub struct Photo {
     pub report: Option<Arc<Report>>, // AI chấm, None: chưa xem
     pub unread: bool,                // AI không mở được ảnh này
     pub auto: Option<(Why, String)>, // lọc tự động loại vì sao
+    pub ai: Option<crate::taste::Put>, // Auto đã đặt số nào, để học khi người dùng kéo lại
     pub spare: bool,                 // người dùng lấy lại: lọc tự động không đụng tới nữa
 }
 
@@ -68,6 +72,11 @@ impl Photo {
     /// Đang bị loại, do người dùng hay do lọc tự động.
     pub fn out(&self) -> bool {
         self.flag == Flag::Reject || self.flag == Flag::None && self.auto.is_some()
+    }
+
+    /// Giờ chụp, không có thì giờ ghi file.
+    pub fn date(&self) -> &str {
+        if self.info.taken.is_empty() { &self.saved } else { &self.info.taken }
     }
 
     pub fn ratio(&self) -> f32 {
@@ -94,6 +103,7 @@ pub enum Page {
     Grid,
     View,
     Develop,
+    Retouch, // chỉ giao diện máy tính; trên điện thoại là một nhóm trong Develop
 }
 
 /// Tấm trượt lên từ cạnh dưới.
@@ -103,6 +113,7 @@ pub enum Sheet {
     Export,
     More,
     About,
+    Habits,
 }
 
 /// Bộ lọc trên cùng của lưới.
@@ -114,6 +125,8 @@ pub enum Show {
     Rejected,
     Edited,
     Stars(u8),
+    Label(u8),
+    Why(Why),
 }
 
 impl Show {
@@ -125,10 +138,31 @@ impl Show {
             Show::Rejected => p.out(),
             Show::Edited => !p.edit.is_plain(),
             Show::Stars(n) => p.stars >= n,
+            Show::Label(n) => p.label == n,
+            Show::Why(w) => p.flag == Flag::None && p.auto.as_ref().is_some_and(|a| a.0 == w),
         }
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Sort {
+    Taken,
+    Newest,
+    Name,
+    Best,
+}
+
+pub const LABELS: [(&str, &str); 6] = [("Không nhãn", ""), ("Đỏ", "#e5484d"), ("Vàng", "#f0b429"), ("Xanh lá", "#46a758"), ("Xanh dương", "#3e8ee6"), ("Tím", "#9a6ce0")];
+
+/// Đang chạy giao diện máy tính (chuột, phím, nhiều ảnh) hay điện thoại.
+pub static DESK: AtomicBool = AtomicBool::new(false);
+
+pub fn desk() -> bool {
+    DESK.load(Relaxed)
+}
+
+pub static SORT: GlobalSignal<Sort> = Signal::global(|| Sort::Taken);
+pub static FIND: GlobalSignal<String> = Signal::global(String::new);
 pub static PHOTOS: GlobalSignal<Vec<Photo>> = Signal::global(Vec::new);
 pub static PAGE: GlobalSignal<Page> = Signal::global(|| Page::Grid);
 pub static SHEET: GlobalSignal<Option<Sheet>> = Signal::global(|| None);
@@ -144,11 +178,17 @@ pub static NOTE: GlobalSignal<String> = Signal::global(String::new);
 pub static CLIP: GlobalSignal<Option<Edit>> = Signal::global(|| None);
 pub static BEFORE: GlobalSignal<bool> = Signal::global(|| false);
 
-/// Các ảnh đang hiện, theo giờ chụp.
+/// Các ảnh đang hiện, đúng thứ tự trên lưới.
 pub fn shown() -> Vec<u32> {
-    let (all, show) = (PHOTOS.read(), *SHOW.read());
-    let mut v: Vec<&Photo> = all.iter().filter(|p| show.takes(p)).collect();
-    v.sort_by(|a, b| (&a.info.taken, &a.name, a.id).cmp(&(&b.info.taken, &b.name, b.id)));
+    let (all, show, find) = (PHOTOS.read(), *SHOW.read(), FIND.read().to_lowercase());
+    let mut v: Vec<&Photo> = all.iter().filter(|p| show.takes(p) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
+    let score = |p: &Photo| p.report.as_ref().map_or(-1e9, |r| r.score());
+    match *SORT.read() {
+        Sort::Taken => v.sort_by(|a, b| (a.date(), &a.name, a.id).cmp(&(b.date(), &b.name, b.id))),
+        Sort::Newest => v.sort_by(|a, b| (b.date(), &b.name, b.id).cmp(&(a.date(), &a.name, a.id))),
+        Sort::Name => v.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id))),
+        Sort::Best => v.sort_by(|a, b| score(b).total_cmp(&score(a))),
+    }
     v.iter().map(|p| p.id).collect()
 }
 
@@ -160,15 +200,31 @@ pub fn current() -> Option<Photo> {
     NOW.read().and_then(photo)
 }
 
-/// Các ảnh mà một lệnh áp vào. Ngoài lưới: các ảnh đã chọn, không chọn gì thì mọi ảnh đang hiện. Đang xem một ảnh: ảnh đó.
+/// Các ảnh mà một lệnh áp vào. Đang xem một ảnh: ảnh đó. Ngoài lưới: các ảnh đã chọn; không chọn gì thì trên điện thoại là mọi ảnh đang hiện.
 pub fn targets() -> Vec<u32> {
     if *PAGE.read() != Page::Grid {
         return NOW.read().iter().copied().collect();
     }
     let p = PICKED.read();
-    if p.is_empty() { shown() } else { shown().into_iter().filter(|i| p.contains(i)).collect() }
+    if p.is_empty() { if desk() { vec![] } else { shown() } } else { shown().into_iter().filter(|i| p.contains(i)).collect() }
 }
 
 pub fn change(ids: &[u32], f: impl Fn(&mut Photo)) {
     PHOTOS.write().iter_mut().filter(|p| ids.contains(&p.id)).for_each(f);
+}
+
+/// Chỉ chọn một ảnh, và xem ảnh đó.
+pub fn pick(id: u32) {
+    *PICKED.write() = BTreeSet::from([id]);
+    *NOW.write() = Some(id);
+}
+
+/// Sang ảnh trước / sau trong danh sách đang hiện.
+pub fn walk(step: isize) {
+    let v = shown();
+    if v.is_empty() {
+        return;
+    }
+    let at = NOW.peek().and_then(|n| v.iter().position(|i| *i == n));
+    pick(v[at.map_or(0, |a| (a as isize + step).clamp(0, v.len() as isize - 1) as usize)]);
 }

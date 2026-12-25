@@ -79,3 +79,8 @@ pub fn free_memory() -> u64 {
     // SAFETY: hàm của hệ thống, không nhận gì
     unsafe { os_proc_available_memory() as u64 }
 }
+
+/// Trên điện thoại ảnh nào vào kho cũng đã thành JPG.
+pub fn other(_: &[u8]) -> Result<crate::pics::Pic, String> {
+    Err("ảnh không phải JPG".into())
+}

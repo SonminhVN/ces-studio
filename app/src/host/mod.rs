@@ -1,5 +1,5 @@
 //! Những việc phải nhờ hệ điều hành: chỗ cất file, lưu vào thư viện ảnh, chia sẻ, đổi HEIC sang JPG, bộ nhớ còn trống.
-//! Mỗi hệ một file, cùng sáu hàm: home, save, share, to_jpg, free_memory, settle_window.
+//! Mỗi hệ một file, cùng bảy hàm: home, save, share, to_jpg, other, free_memory, settle_window.
 #[cfg(target_os = "android")]
 #[path = "android.rs"]
 mod here;

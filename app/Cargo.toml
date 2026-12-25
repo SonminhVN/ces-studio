@@ -1,8 +1,8 @@
 [package]
 name = "ces_app"
-version = "2.0.0-dev.5"
+version = "2.0.0-dev.6"
 edition = "2021"
-description = "CES Studio 2 chạy thẳng trên máy: điện thoại Android, iOS; sau này cả máy tính"
+description = "CES Studio 2 chạy thẳng trên máy: máy tính và điện thoại"
 publish = false
 
 [features]
@@ -27,6 +27,9 @@ serde_json = "1"
 zune-core = "0.5"
 zune-jpeg = "0.5"
 
+[build-dependencies]
+winresource = "0.1"
+
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
 ndk-context = "0.1"
@@ -39,7 +42,8 @@ objc2-photos = { version = "0.3", features = ["PHAssetChangeRequest", "PHPhotoLi
 objc2-ui-kit = { version = "0.3", features = ["UIActivityViewController", "UIApplication", "UIImage", "UIResponder", "UIView", "UIViewController", "UIWindow", "UIPopoverPresentationController", "UIPresentationController", "block2"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff"] }
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 
 [profile.release]
 opt-level = 3

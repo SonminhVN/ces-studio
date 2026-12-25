@@ -14,6 +14,9 @@ HÌNH
 ANDROID
 AndroidX, Material Components, Google: Apache-2.0. Kotlin, JetBrains: Apache-2.0
 
+WINDOWS
+WebView2Loader.dll, Microsoft Corporation: giấy phép của Microsoft Edge WebView2 SDK (kiểu BSD-3-Clause). https://www.nuget.org/packages/Microsoft.Web.WebView2
+
 THƯ VIỆN RUST
 adler2 2.0.1: 0BSD OR MIT OR Apache-2.0. Jonas Schievink, oyvindln. https://github.com/oyvindln/adler2
 aligned 0.4.3: MIT OR Apache-2.0. https://github.com/rust-embedded-community/aligned

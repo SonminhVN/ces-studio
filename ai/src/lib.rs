@@ -20,7 +20,7 @@ mod taste;
 mod tune;
 
 pub use ces_core::cull::Report;
-pub use skin::{Finder, SIDE as SKIN};
+pub use skin::{Finder, FACES, SIDE as SKIN};
 pub use tune::{colour, Tuner, SIDE as TUNE};
 use ces_core::{cull, plane::{Bytes, Plane}};
 use rten::{op_registry, ModelOptions, Model, ValueOrView};

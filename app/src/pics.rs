@@ -2,7 +2,7 @@
 use crate::model::Info;
 use ces_core::plane::{Plane, Shrink};
 use rayon::prelude::*;
-use std::io::Cursor;
+use std::{fs::File, io::{Cursor, Read, Seek, SeekFrom}, path::Path};
 
 pub type Res<T> = Result<T, String>;
 
@@ -42,7 +42,7 @@ impl Pic {
     }
 
     /// Dựng thẳng theo mã xoay EXIF.
-    fn upright(self, turn: u16) -> Pic {
+    pub fn upright(self, turn: u16) -> Pic {
         if !(2..=8).contains(&turn) {
             return self;
         }
@@ -142,6 +142,104 @@ pub fn carry(jpg: &[u8]) -> Option<Vec<u8>> {
     Some(x)
 }
 
+/// JPG lớn nhất nhúng trong một file RAW, chỉ đọc đúng phần cần: file RAW vài chục MB mà ảnh nhúng chỉ vài MB.
+pub fn raw_jpg(path: &Path) -> Res<Vec<u8>> {
+    let mut f = File::open(path).map_err(|e| e.to_string())?;
+    let found = raw_places(&mut f).into_iter().filter_map(|(at, n)| {
+        let top = read_at(&mut f, at, n.min(1 << 16))?;
+        jpg_size(&top).map(|(w, h)| (w * h, at, n))
+    }).max_by_key(|t| t.0);
+    if let Some(d) = found.and_then(|(_, at, n)| read_at(&mut f, at, n)) {
+        return Ok(d);
+    }
+    let d = std::fs::read(path).map_err(|e| e.to_string())?;
+    let at = embedded(&d).ok_or("không thấy JPG trong file RAW")?;
+    Ok(d[at..].to_vec())
+}
+
+pub fn read_at(f: &mut File, at: u64, n: usize) -> Option<Vec<u8>> {
+    let mut b = vec![0u8; n];
+    f.seek(SeekFrom::Start(at)).ok()?;
+    let mut got = 0;
+    while got < n {
+        match f.read(&mut b[got..]) {
+            Ok(0) | Err(_) => break,
+            Ok(k) => got += k,
+        }
+    }
+    b.truncate(got);
+    (got > 4).then_some(b)
+}
+
+/// Cỡ (chưa xoay) của ảnh JPG lớn nhất nhúng trong file RAW.
+pub fn raw_size(path: &Path) -> Option<(usize, usize)> {
+    let mut f = File::open(path).ok()?;
+    raw_places(&mut f).into_iter().filter_map(|(at, n)| jpg_size(&read_at(&mut f, at, n.min(1 << 16))?)).max_by_key(|s| s.0 * s.1)
+}
+
+/// Cỡ của một JPG thường (không kể JPG không mất dữ liệu mà file RAW dùng cho chính ảnh thô).
+fn jpg_size(d: &[u8]) -> Option<(usize, usize)> {
+    let be = |i: usize| d.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]) as usize);
+    if be(0)? != 0xFFD8 {
+        return None;
+    }
+    let mut i = 2;
+    loop {
+        let (m, n) = (be(i)?, be(i + 2)?);
+        if m >> 8 != 0xFF || n < 2 || m == 0xFFDA {
+            return None;
+        }
+        if matches!(m, 0xFFC0..=0xFFC2) {
+            return Some((be(i + 7)?, be(i + 5)?));
+        }
+        i += 2 + n;
+    }
+}
+
+/// Những chỗ trong file RAW có thể là ảnh JPG: theo cấu trúc TIFF (Sony, Nikon, Canon CR2, DNG, Pentax, Panasonic...) và Fuji RAF.
+fn raw_places(f: &mut File) -> Vec<(u64, usize)> {
+    let Some(top) = read_at(f, 0, 256) else { return vec![] };
+    if top.starts_with(b"FUJIFILMCCD-RAW") {
+        let n = |i: usize| u32::from_be_bytes(top[i..i + 4].try_into().unwrap());
+        return vec![(n(84) as u64, n(88) as usize)];
+    }
+    let little = top.starts_with(b"II");
+    if !little && !top.starts_with(b"MM") {
+        return vec![];
+    }
+    let two = |b: &[u8]| if little { u16::from_le_bytes([b[0], b[1]]) } else { u16::from_be_bytes([b[0], b[1]]) } as u32;
+    let four = |b: &[u8]| { let b = [b[0], b[1], b[2], b[3]]; if little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) } };
+    let (mut todo, mut seen, mut out) = (vec![four(&top[4..8]) as u64], vec![], vec![]);
+    while let Some(at) = todo.pop() {
+        if at == 0 || seen.contains(&at) || seen.len() > 24 {
+            continue;
+        }
+        seen.push(at);
+        let Some(n) = read_at(f, at, 6).map(|b| two(&b) as usize).filter(|n| *n < 600) else { continue };
+        let Some(d) = read_at(f, at + 2, n * 12 + 4).filter(|d| d.len() >= n * 12) else { continue };
+        let (mut jpg, mut strip) = ((0u64, 0usize), (0u64, 0usize));
+        for e in d.chunks_exact(12).take(n) {
+            let (tag, kind, count) = (two(e), two(&e[2..]), four(&e[4..]) as usize);
+            let v = if kind == 3 { two(&e[8..]) } else { four(&e[8..]) };
+            match tag {
+                0x0201 => jpg.0 = v as u64,
+                0x0202 => jpg.1 = v as usize,
+                0x0111 if count == 1 => strip.0 = v as u64,
+                0x0117 if count == 1 => strip.1 = v as usize,
+                0x002E => out.push((v as u64, count)), // Panasonic: cả ảnh JPG nằm trong một mục
+                0x014A if count == 1 => todo.push(v as u64),
+                0x014A => todo.extend(read_at(f, v as u64, count.min(16) * 4).iter().flat_map(|b| b.chunks_exact(4).map(four)).map(u64::from)),
+                _ => {}
+            }
+        }
+        out.extend([jpg, strip].into_iter().filter(|p| p.0 > 0 && p.1 > 1000));
+        if let Some(next) = d.get(n * 12..n * 12 + 4) {
+            todo.push(four(next) as u64);
+        }
+    }
+    out
+}
+
 /// JPG lớn nhất nhúng trong file RAW -> vị trí.
 pub fn embedded(d: &[u8]) -> Option<usize> {
     let be = |i: usize| d.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]) as usize);
@@ -161,6 +259,16 @@ pub fn embedded(d: &[u8]) -> Option<usize> {
     (0..d.len().saturating_sub(4)).filter(|&i| d[i] == 0xFF && d[i + 1] == 0xD8 && d[i + 2] == 0xFF).filter_map(|i| size(i).map(|n| (i, n))).max_by_key(|t| t.1).map(|t| t.0)
 }
 
+/// "1/833.3333" -> "1/833 s", "0.5" -> "0.5 s".
+fn shutter(s: &str) -> String {
+    let short = |v: &str| v.parse::<f64>().map_or(v.to_string(), |v| if v >= 10.0 { format!("{v:.0}") } else { format!("{}", (v * 10.0).round() / 10.0) });
+    match s.split_once('/') {
+        _ if s.is_empty() => String::new(),
+        Some((a, b)) => format!("{a}/{} s", short(b)),
+        None => format!("{} s", short(s)),
+    }
+}
+
 /// Thông số chụp, mã xoay, giờ chụp tính bằng giây (chỉ để so các ảnh chụp gần nhau; 0: không rõ).
 pub fn shot(d: &[u8]) -> (Info, u16, f64) {
     use exif::{In, Tag, Value};
@@ -178,7 +286,7 @@ pub fn shot(d: &[u8]) -> (Info, u16, f64) {
         taken: text(Tag::DateTimeOriginal),
         camera: clean(text(Tag::Model)),
         lens: clean(text(Tag::LensModel)),
-        shutter: unit(text(Tag::ExposureTime), "", " s"),
+        shutter: shutter(&text(Tag::ExposureTime)),
         aperture: unit(text(Tag::FNumber), "f/", ""),
         iso: unit(text(Tag::PhotographicSensitivity), "ISO ", ""),
         focal: unit(text(Tag::FocalLength), "", " mm"),

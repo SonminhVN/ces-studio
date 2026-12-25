@@ -25,7 +25,7 @@ const pull = async (name, part, steps = 12) => {          // kéo một thanh b�
 
 try {
   say("MÁY " + navigator.userAgent);
-  { const b = await until(() => $(".top, .brand")?.getBoundingClientRect()); say(`     khung web ${innerWidth} x ${innerHeight}, màn hình ${screen.width} x ${screen.height}, x${devicePixelRatio}, chừa trên ${getComputedStyle($(".app")).paddingTop}, thanh đầu ở ${Math.round(b.top)}, đáy app ở ${Math.round($(".app").getBoundingClientRect().bottom)}, 100vh ${(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;height:100vh"; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; })()}`); }
+  { const b = await until(() => $(".top, .brand")?.getBoundingClientRect()); say(`     khung web ${innerWidth} x ${innerHeight}, màn hình ${screen.width} x ${screen.height}, x${devicePixelRatio}, chừa trên ${getComputedStyle($(".app")).paddingTop}, thanh đầu ở ${Math.round(b.top)}, đáy app ở ${Math.round($(".app").getBoundingClientRect().bottom)}, đáy bấm được ${!!document.elementFromPoint(innerWidth / 2, screen.height - (/iPhone/.test(navigator.userAgent) ? 4 : screen.height - innerHeight + 4))}, 100vh ${(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;height:100vh"; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; })()}`); }
   if (all(".cell").length) {                               // lần mở thứ hai: công việc cũ phải còn
     await wait(1200);
     ok(all(".cell").length === 7 && all(".edited").length === 7 && all(".mark").length >= 1 && all(".stars").length >= 1, `mở lại app: còn ${all(".cell").length} ảnh, ${all(".edited").length} đã chỉnh, Tag và sao còn`);
@@ -59,6 +59,7 @@ try {
     tell({ t: "before", n: 1 }); await until(() => $(".badge"), 3000); await still(); const m0 = mean(); ok($(".badge") && Math.abs(m0 - m2) > 3, "giữ để xem ảnh gốc"); tell({ t: "before", n: 0 }); await still();
     $('[aria-label="Lùi một bước"]').click(); await still(); ok(Math.abs(mean() - m) < 1.5, `lùi một bước về như trước (${mean().toFixed(1)})`); $('[aria-label="Tới một bước"]').click(); await still(); ok(Math.abs(mean() - m2) < 1.5, "tới một bước");
     await press("Da"); lag = await pull("Trắng da", .4); await still(); ok(true, `kéo Trắng da: mỗi khung ${lag} ms, riêng dựng ${await cost()} ms`); await shot("da"); await press("Mixer"); await shot("mixer");
+    await press("Retouch"); await until(() => $(".faces") && !/Đang tìm/.test($(".faces").textContent), 60000); ok(/khuôn mặt/.test($(".faces").textContent), "Retouch: " + $(".faces").textContent); m = mean(); await press("Kỹ"); await still(); ok(all(".dial").length === 9 && +all(".dial input")[0].value === 100, `áp mức Retouch: sáng ${m.toFixed(1)} -> ${mean().toFixed(1)}`); await shot("retouch"); await press("Bỏ retouch"); await still();
     await press("Preset"); m = mean(); await press("Tươi sáng"); await still(); ok(Math.abs(mean() - m) > .3, "áp preset"); await press("Da"); ok(+all(".dial input")[0].value > 50, "preset giữ nguyên trắng da");
     ok(cesBack(), "nút lùi được nhận"); await until(() => $("#reel"), 4000); ok($("#reel"), "nút lùi: về xem ảnh"); await wait(300); cesBack(); await until(() => $(".wall"), 4000); await wait(500); ok($(".wall") && !cesBack(), "nút lùi: về lưới, lùi nữa thì ra khỏi app");
 

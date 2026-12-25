@@ -9,7 +9,7 @@ const INNER: [usize; 20] = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 41
 type Spot = [f32; 2];
 
 /// 478 điểm trên mặt (toạ độ ảnh) và độ tin.
-fn points(net: &Net, rgb: &Plane, f: &Face) -> Res<(Vec<Spot>, f32)> {
+pub fn points(net: &Net, rgb: &Plane, f: &Face) -> Res<(Vec<Spot>, f32)> {
     let [x, y, w, h] = f.at;
     let [a, b] = [f.points[0], f.points[1]];
     let (sin, cos) = (b[1] - a[1]).atan2(b[0] - a[0]).sin_cos();

@@ -122,10 +122,15 @@ Gặp lỗi hoặc có góp ý, mở một mục mới ở [Issues](https://gith
 
 Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi hoặc nhận FTP, tải preset ở mục Get more, và để kiểm tra mã thành viên (gửi mã, tên máy, mã máy đã băm, số phiên bản cho người quản lý; không gửi ảnh). Mật khẩu FTP lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
 
+## CES Studio 2.0 (đang làm)
+
+Bản viết lại bằng Rust cho máy tính, Android và iPhone: lọc, FULL AUTO, trắng da, chỉnh màu, retouch và xuất, nhẹ và nhanh hơn. Xem [app/README.md](app/README.md).
+
 ## Phiên bản
 
 | Bản | Điểm chính |
 |---|---|
+| **1.12.2** | AI Auto Tone, FULL AUTO học được thật sự cách bạn chỉnh lại ảnh, mỗi loại cảnh một thói quen |
 | **1.12.1** | AI Auto Tone, FULL AUTO cho sáng đều trong cùng một loạt chụp, không còn tấm sáng tấm tối |
 | **1.12.0** | Trợ lý sói: hỏi cách dùng, chỉ đúng nút, làm thay theo lệnh; chạy ngay trên máy |
 | **1.11.1** | Hết viền sáng quanh người sau FULL AUTO; FULL AUTO làm luôn Auto của Color Mixer và trắng da nhẹ; lọc được ảnh cắt đầu, cắt chân; ảnh RAW xem ở Culling giống hệt bản xuất; đo nét người chính xác hơn, không bị nền nét đánh lừa |

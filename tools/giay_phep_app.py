@@ -21,6 +21,10 @@ Bộ chỉnh sáng của AI Auto Tone (tone.bin): trọng số của CES Studio.
 HÌNH
 Đầu của linh vật sói: Fluent Emoji, Copyright (c) Microsoft Corporation: MIT. Phần thân, áo, máy ảnh: vẽ riêng cho CES Studio.
 """
+WINDOWS = """
+WINDOWS
+WebView2Loader.dll, Microsoft Corporation: giấy phép của Microsoft Edge WebView2 SDK (kiểu BSD-3-Clause). https://www.nuget.org/packages/Microsoft.Web.WebView2
+"""
 ANDROID = "\nANDROID\nAndroidX, Material Components, Google: Apache-2.0. Kotlin, JetBrains: Apache-2.0\n"
 
 
@@ -51,7 +55,7 @@ def text(names, all_):
 
 if __name__ == "__main__":
     all_ = crates()
-    out = [HEAD, ANDROID, "\nTHƯ VIỆN RUST\n"]
+    out = [HEAD, ANDROID, WINDOWS, "\nTHƯ VIỆN RUST\n"]
     for p in all_:
         who = ", ".join(a.split(" <")[0] for a in p["authors"][:3])
         out.append(f"{p['name']} {p['version']}: {p['license'] or 'xem trang của thư viện'}{'. ' + who if who else ''}{'. ' + p['repository'] if p['repository'] else ''}\n")

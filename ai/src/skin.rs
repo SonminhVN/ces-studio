@@ -4,6 +4,7 @@ use rayon::prelude::*;
 use crate::{face, lips, people, warp, Net, Res};
 use ces_core::cull::Box4;
 use ces_core::plane::{percentile, Plane};
+use ces_core::retouch;
 use ces_core::white::Area;
 
 pub const SIDE: usize = 1600;
@@ -14,6 +15,10 @@ const FACE: usize = 3;
 const MOST: usize = 24;
 const SHARE: f32 = 0.62;
 const HIP: f32 = 0.55;
+
+/// Retouch: cạnh dài ảnh đưa vào faces(), và cạnh dài lúc dò mặt.
+pub const FACES: usize = 2048;
+const FACES_SCAN: usize = 1600;
 
 /// Bộ mô hình để tìm da và môi.
 pub struct Finder {
@@ -242,6 +247,20 @@ impl Finder {
         let (x1, y1) = (((l.x + l.r) as usize + 2).min(rgb.w), ((l.y + l.r) as usize + 2).min(rgb.h));
         let k = SIZE as f32 / (2.0 * l.r);
         Ok((x0, y0, warp(&m, [k, 0.0, (x0 as f32 - (l.x - l.r)) * k, 0.0, k, (y0 as f32 - (l.y - l.r)) * k], x1 - x0, y1 - y0)))
+    }
+
+    /// Khuôn mặt và 478 mốc trên mặt, cho Retouch. rgb: cạnh dài FACES, chưa chỉnh.
+    pub fn faces(&self, rgb: &Plane) -> Res<Vec<retouch::Face>> {
+        let (w, h) = (rgb.w as f32, rgb.h as f32);
+        let small = rgb.fit(FACES_SCAN);
+        let k = rgb.w as f32 / small.w as f32;
+        let found: Vec<_> = face::find(&self.face, &small, 0.6)?.iter().map(|f| face::Face { at: f.at.map(|v| v * k), points: f.points.map(|p| p.map(|v| v * k)) }).collect();
+        let one = |f: &face::Face| -> Res<Option<retouch::Face>> {
+            let (points, sure) = lips::points(&self.points, rgb, f)?;
+            let [x, y, fw, fh] = f.at;
+            Ok((sure >= 0.5).then(|| retouch::Face { at: [x / w, y / h, fw / w, fh / h], wide: retouch::width(&points, fw) / w, points: points.iter().map(|p| [p[0] / w, p[1] / h]).collect() }))
+        };
+        Ok(found[..found.len().min(12)].par_iter().map(one).collect::<Res<Vec<_>>>()?.into_iter().flatten().collect())
     }
 
     /// Vùng da và môi của ảnh. rgb: cạnh dài SIDE, chưa chỉnh.

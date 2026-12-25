@@ -2,6 +2,26 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## Sắp tới
+
+- Tab Retouch, ô *Gồm cả tai và cổ*: hai người đứng sát nhau không còn vệt mờ trên má, cổ.
+- CES Studio 2.0 (thư mục `app/`, chưa nằm trong bộ cài): có giao diện máy tính với Culling, Develop, Retouch và xuất ảnh.
+
+## 1.12.2 (25/12/2026)
+
+### Sửa lỗi
+
+- **AI Auto Tone, FULL AUTO học theo cách bạn chỉnh lại ảnh: trước đây có ghi mà gần như không áp được.** Rà lại toàn bộ, thấy và sửa sáu chỗ:
+  - Phần học được cộng vào *đích độ sáng*, rồi bị các luật thêm về sau (trần sáng khi đo theo da, không hạ nền, giới hạn cháy) lấn mất. Thử 26 ảnh thì 22 ảnh không đổi gì. Nay cộng thẳng vào thanh kéo, ở bước cuối cùng.
+  - Bạn giữ nguyên kết quả đã cộng thì app hiểu là "không cần cộng", nên dù áp được cũng chỉ học tới một nửa rồi đứng lại. Nay hiểu là xác nhận.
+  - Chỉ nút AI Auto Tone trong Develop mới học. Nay FULL AUTO, AI Auto ở Culling và Live Ingest đều học, kể cả chỉnh lại vào hôm sau.
+  - Phần "ưu tiên ảnh cùng loại cảnh" so quá khắt khe nên không bao giờ chạy. Nay mỗi loại cảnh có thói quen riêng: chỉnh 200 ảnh ban ngày không xoá mất thói quen ở sân đêm.
+  - Áp preset, Undo, Reset, dán thiết lập ngay sau khi chạy AI bị tính nhầm là gu của bạn. Nay chỉ tính những lần bạn tự kéo thanh.
+  - File ghi nhớ bị hỏng hoặc đang bị khoá thì lần ghi sau đè mất. Nay file hỏng được cất riêng, file đang bị khoá thì không đụng vào.
+  - Đo lại bằng "người dùng ảo" luôn chỉnh một kiểu: AI theo được 0 % ở bản 1.12.1, nay 55 tới 66 % sau 4 ảnh, 85 tới 96 % sau 18 ảnh.
+  - Dòng chữ dưới nút ghi rõ đã cộng bao nhiêu ở thanh nào. File ghi nhớ nhỏ đi 5 lần, nên học nhiều cũng không làm Auto chậm.
+  - Các mẫu học trước bản này được để riêng, không dùng, vì chúng so với cách đo sáng cũ. Máy chưa dạy AI bao giờ thì kết quả y như 1.12.1.
+
 ## 1.12.1 (25/12/2026)
 
 ### Sửa lỗi
