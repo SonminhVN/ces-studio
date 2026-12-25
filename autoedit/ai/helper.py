@@ -17,6 +17,7 @@ from autoedit import paths
 
 MODEL = paths.model("tro_ly.npz")
 BUCKETS, WIDTH = 1 << 14, 48
+COVER = .55                     # đoạn sách phải chứa từng này phần từ khoá của câu hỏi (từ hiếm nặng hơn) mới đáng đưa ra
 SURE, MAYBE = .55, .22          # chắc hơn SURE thì làm luôn; từ MAYBE tới SURE thì hỏi lại; dưới nữa thì tìm trong sách
 
 # viết tắt, tiếng lóng hay gặp khi nhắn tin
@@ -150,10 +151,10 @@ class Book:
     def find(self, text, n=3):
         """-> [(đề mục, đoạn trích, điểm)]."""
         q = set(self._terms(" ".join(words(text))))
-        out = []
+        one, rare, out = [w for w in q if " " not in w], max(self.idf.values(), default=1.0), []
         for (h, b), bag, size in zip(self.parts, self.bags, self.size):
             s = sum(self.idf[w] * bag[w] * 2.2 / (bag[w] + 1.2 * (.25 + .75 * size / self.mean)) for w in q if w in bag)
-            if s > 0:
+            if s > 0 and sum(self.idf.get(w, rare) for w in one if w in bag) >= COVER * sum(self.idf.get(w, rare) for w in one):
                 out.append((h, b, s))
         out.sort(key=lambda t: -t[2])
         return [(h, self.quote(b, q), s) for h, b, s in out[:n]]

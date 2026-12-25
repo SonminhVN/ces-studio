@@ -53,6 +53,12 @@ class Taste(QObject):
             self.scenes[it.path] = scene
         it.extra["ai"] = {"v": FORMULA, "t": sliders(it.edit), "own": dict(own or {}), "look": _look(it.edit), "by": [], "ask": asked}
 
+    def shift(self, it):
+        """App (không phải người dùng) vừa sửa tiếp các thanh AI đã đặt: lấy số mới làm mốc để so."""
+        ai = it.extra.get("ai")
+        if ai and ai.get("v") == FORMULA and not ai["by"]:
+            ai["t"] = sliders(it.edit)
+
     @contextmanager
     def hand(self, items, dragging=False):
         """Bọc quanh một lần người dùng tự kéo các thanh Basic của items."""

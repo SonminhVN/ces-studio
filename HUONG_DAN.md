@@ -1,4 +1,4 @@
-# CES Studio 1.12.2: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.13.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
@@ -9,6 +9,10 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.13.0**
+- **Trợ lý hiểu yêu cầu trọn gói**: nói một câu nhiều ý ("lọc 100 tấm đẹp nhất, mỗi người 2, 3 tấm, hậu kỳ đẹp, da trắng, không cháy sáng"), xem kế hoạch rồi bấm **Làm luôn** (xem mục *Trợ lý*).
+- **Lọc ảnh cầu thủ** có thêm *Mỗi người* tối đa mấy tấm và *Ưu tiên khoảnh khắc*.
 
 **1.12.2**
 - **AI Auto Tone, FULL AUTO học được thói quen chỉnh ảnh của bạn.** Trước đây app có ghi lại nhưng gần như không áp được vào ảnh. Nay kéo lại vài ảnh là lần sau AI làm sẵn, mỗi loại cảnh một thói quen (xem mục *AI Auto Tone → Học thói quen của bạn*). Những gì học trước bản này được để riêng, AI học lại từ đầu.
@@ -401,6 +405,12 @@ Bấm nút **Trợ lý** (hình sói) cạnh dấu ? trên cùng, hoặc phím *
   - Tự động: "full auto", "trắng da 60", "khử nhiễu", "áp preset sân cỏ đêm", "sang đen trắng".
   - Lọc: "loại ảnh mờ", "loại ảnh cắt chân", "chọn 200 ảnh cầu thủ", "chỉ hiện ảnh đã tag", "chấm 4 sao".
   - Nhiều việc nối nhau: "chọn tất cả ảnh rồi full auto xong chấm 4 sao". Việc sau chờ việc trước xong.
+- **Yêu cầu trọn gói**: nói một câu có nhiều ý, ví dụ "lọc ra 100 tấm ổn nhất, mỗi nhân vật 2, 3 tấm, khoảnh khắc đẹp, hậu kỳ đẹp, không cháy sáng, da trắng". Trợ lý viết lại thành kế hoạch đánh số; đúng ý thì bấm **Làm luôn**.
+  - Nó hiểu: số tấm hoặc phần trăm, mỗi người mấy tấm, nét, trọn người, không nhắm mắt, không trùng, thấy rõ mặt, khoảnh khắc đẹp, chỉnh màu, da trắng, da mịn, khử nhiễu, không cháy sáng, gắn Tag, xuất.
+  - Muốn đổi thì nói thêm "50 tấm thôi", "mỗi người 2 tấm", "không cần trắng da". Nói "thôi" là bỏ.
+  - "Da trắng" là mức 45; "trắng nhẹ, tự nhiên" là 30; "thật trắng, trắng bật tông" là 60. Không nhắc tới da thì FULL AUTO vẫn làm mức 30 như thường.
+  - "Không cháy sáng": chỉnh xong, app soi lại từng ảnh, tấm nào cháy thêm so với ảnh gốc thì hạ vùng sáng vừa đủ. Chỗ ảnh gốc đã trắng xoá thì cần *Vùng cháy (AI)*.
+  - Thiếu người để giữ đúng "mỗi người 2 tấm" thì trợ lý lấy thêm cho đủ số và nói rõ.
 - **An toàn**: lệnh chỉnh ảnh có nút Hoàn tác ngay dưới câu trả lời. Xuất, xoá, bỏ hết chỉnh sửa thì trợ lý hỏi và chờ bạn bấm nút.
 - Trợ lý không chắc thì hỏi lại; bạn chọn đúng ý nào, lần sau nó nhớ câu đó.
 - Mọi thứ chạy trên máy, không gửi câu hỏi hay ảnh đi đâu. Trợ lý chỉ rành việc trong app.
@@ -919,7 +929,9 @@ Dành cho ảnh bóng đá, nằm ở mục **Cầu thủ** của panel Lọc h�
 1. Tích **Nhận dạng cầu thủ (bóng đá)** rồi bấm **Chạy lọc**. App phân tích ảnh (nếu chưa), rồi quét từng cầu thủ. Tiến độ hiện ở góc trên trái, bấm ✕ để dừng. Mỗi ảnh chỉ quét một lần, lần sau chạy lại rất nhanh.
 2. Ảnh của mỗi cầu thủ gom thành một stack, ảnh đẹp nhất lên đầu. Bấm nhãn ⧉ hoặc phím **S** để mở, gộp stack. Rê chuột lên ảnh để thấy *Cầu thủ 1, 2, 3...* (số nhỏ là người có nhiều ảnh nhất).
 3. **Chỉ lấy**: chọn 50, 100, 200, 300, 500 ảnh hoặc gõ số khác. App lần lượt lấy mỗi cầu thủ một tấm đẹp nhất, hết lượt thì quay lại từ đầu, và mỗi pha bóng chỉ lấy một tấm trước khi lấy tấm tương tự. Ảnh ngoài số đó được đánh dấu loại, không bị xoá; bấm **Bỏ dấu** để lấy lại. Ảnh bạn đã Tag luôn được giữ và tính vào số ảnh.
-4. **Mức tách**: thấy hai người bị gom chung thì chọn *Tách kỹ*; thấy một người bị tách thành nhiều stack thì chọn *Gộp mạnh*.
+4. **Mỗi người**: mỗi cầu thủ không quá bấy nhiêu tấm. Đặt cả *Chỉ lấy* mà không đủ người thì app dùng tới ảnh không rõ ai, rồi mới cho mỗi người thêm tấm.
+5. **Mức tách**: thấy hai người bị gom chung thì chọn *Tách kỹ*; thấy một người bị tách thành nhiều stack thì chọn *Gộp mạnh*.
+6. **Ưu tiên khoảnh khắc**: trong các tấm nét ngang nhau của một người, tấm đang cười, hét, ăn mừng lên trước.
 
 Mỗi ảnh chỉ thuộc về một cầu thủ: người to, gần giữa và nét nhất. App dựa vào mặt, tóc, màu áo quần. Cầu thủ quay lưng hoặc mặt nhoè không có mặt để so nên có thể lẫn với đồng đội mặc giống nhau; chọn các ảnh đó rồi **Ctrl+Shift+K** để tách, **Ctrl+K** để gom lại theo ý bạn. App không tự gom lại những ảnh bạn đã tách hoặc gom tay.
 

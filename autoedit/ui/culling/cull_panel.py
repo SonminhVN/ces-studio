@@ -271,7 +271,7 @@ class CullPanel(QWidget):
         g.setContentsMargins(22, 0, 0, 0)
         g.setHorizontalSpacing(6)
         g.setVerticalSpacing(4)
-        self.c_most, self.c_ptight = QComboBox(), QComboBox()
+        self.c_most, self.c_each, self.c_ptight = QComboBox(), QComboBox(), QComboBox()
         self.c_most.setEditable(True)
         self.c_most.setInsertPolicy(QComboBox.NoInsert)
         self.c_most.addItem("Tất cả ảnh", 0)
@@ -281,12 +281,19 @@ class CullPanel(QWidget):
         self.c_most.setToolTip("Chỉ giữ bấy nhiêu ảnh đẹp nhất, chia đều cho mọi cầu thủ; ảnh còn lại được đánh dấu loại (không xoá).\n"
                                "Mỗi pha bóng lấy một tấm trước rồi mới tới tấm kế tiếp. Ảnh đã Tag luôn được giữ và tính vào số này.\n"
                                "Chọn trong danh sách hoặc gõ số bất kỳ.")
+        self.c_each.addItem("Không giới hạn", 0)
+        for n in (1, 2, 3, 4, 5, 8, 10):
+            self.c_each.addItem(f"Tối đa {n} ảnh", n)
+        self.c_each.setToolTip("Mỗi cầu thủ không quá bấy nhiêu ảnh. Đang đặt \"Chỉ lấy\" mà không đủ người thì app lấy thêm cho đủ số và báo cho bạn biết.")
         for k, (name, _join, _tip) in TIGHT.items():
             self.c_ptight.addItem(name, k)
         self.c_ptight.setToolTip("\n".join(f"{name}: {tip}" for name, _join, tip in TIGHT.values()))
-        for r, (text, wdg) in enumerate((("Chỉ lấy", self.c_most), ("Mức tách", self.c_ptight))):
+        for r, (text, wdg) in enumerate((("Chỉ lấy", self.c_most), ("Mỗi người", self.c_each), ("Mức tách", self.c_ptight))):
             g.addWidget(QLabel(text), r, 0)
             g.addWidget(wdg, r, 1)
+        self.k_moment = QCheckBox("Ưu tiên khoảnh khắc")
+        self.k_moment.setToolTip("Trong các tấm nét ngang nhau của một người, tấm đang cười, hét, ăn mừng được xếp lên trước.")
+        g.addWidget(self.k_moment, 3, 0, 1, 2)
         g.setColumnStretch(1, 1)
         s.bl.addWidget(self.w_players)
         from autoedit.ai import players as ai_players
@@ -296,6 +303,8 @@ class CullPanel(QWidget):
         self.k_players.toggled.connect(self.w_players.setVisible)
         self.k_players.toggled.connect(self._changed)
         self.c_most.currentIndexChanged.connect(self._changed)
+        self.c_each.currentIndexChanged.connect(self._changed)
+        self.k_moment.toggled.connect(self._changed)
         self.c_ptight.currentIndexChanged.connect(self._changed)
         lay.addWidget(s)
 
@@ -309,6 +318,14 @@ class CullPanel(QWidget):
         if i >= 0:
             self.c_most.setCurrentIndex(i)
         self.c_most.setEditText("Tất cả ảnh" if not n else f"{n} ảnh")
+
+    def set_pick(self, most, each=0, moment=False):
+        """Số ảnh muốn lấy, mỗi người tối đa, có ưu tiên khoảnh khắc không."""
+        self._set_most(most)
+        if self.c_each.findData(each) < 0:
+            self.c_each.addItem(f"Tối đa {each} ảnh", each)
+        self.c_each.setCurrentIndex(self.c_each.findData(each))
+        self.k_moment.setChecked(moment)
 
     def _typed_most(self):
         self._set_most(self._most())
@@ -483,7 +500,7 @@ class CullPanel(QWidget):
             self.k_stack.setChecked(bool(c.get("stack", True)))
             self.k_players.setChecked(bool(c.get("players")) and self.k_players.isEnabled())
             self.w_players.setVisible(self.k_players.isChecked())
-            self._set_most(int(c.get("players_most") or 0))
+            self.set_pick(int(c.get("players_most") or 0), int(c.get("players_each") or 0), bool(c.get("players_moment")))
             self.c_ptight.setCurrentIndex(max(0, self.c_ptight.findData(c.get("players_tight", "medium"))))
             self.s_gap.setValue(float(c.get("burst_gap", 0.6)))
             self.s_keep.setValue(int(c.get("keep_per_burst", 2)))
@@ -504,7 +521,8 @@ class CullPanel(QWidget):
                  stack=self.k_stack.isChecked(), burst_gap=self.s_gap.value(),
                  keep_per_burst=self.s_keep.value(), dup_sensitivity=self.c_sens.currentData(),
                  dup_window=self.s_win.value(), dup_keep=self.s_dkeep.value(),
-                 players=self.k_players.isChecked(), players_most=self._most(), players_tight=self.c_ptight.currentData())
+                 players=self.k_players.isChecked(), players_most=self._most(), players_each=self.c_each.currentData() or 0, players_moment=self.k_moment.isChecked(),
+                 players_tight=self.c_ptight.currentData())
         for k, _s, spin, _h, _n, on_key, thr_key, _d in self.rows.values():
             v[on_key], v[thr_key] = k.isChecked(), spin.value()
         return v

@@ -284,6 +284,8 @@ def base_auto(rgb, auto, target, cfg, cam=None, edit=None, own=False):
 
 
 _style = None, None
+UNBURN_MOST = .004            # cháy thêm so với ảnh gốc dưới 0,4 % diện tích thì mắt không thấy
+UNBURN = ((0, 0, 0), (-15, 0, 0), (-30, -8, 0), (-45, -15, 0), (-60, -25, -.1), (-70, -35, -.2), (-80, -45, -.35), (-90, -60, -.5))      # Highlights, Whites, Exposure: thử từ nhẹ tới mạnh
 
 
 def tone_image(path, edit, auto, target, cfg, cam):
@@ -314,6 +316,27 @@ def full_job(path, edit, auto, target, cfg, cam, style=None):
     """FULL AUTO cho một ảnh (đã khử nháy, nếu có): AI Auto Tone, Auto của Color Mixer, trắng da nhẹ, và Smart Denoise nếu ảnh có nhiễu."""
     tone = tone_job(path, edit, auto, target, cfg, cam, style, recolour=True)
     return {**tone, **skintone.AUTO, **smartdn.advise(path)}
+
+
+def unburn_job(path, edit, auto, target, cfg, cam):
+    """Ảnh đã chỉnh mà cháy sáng thì hạ Highlights, Whites, rồi mới tới Exposure, vừa đủ để hết. -> các thanh cần đổi, {} nếu ảnh ổn.
+    Chỗ ảnh gốc đã trắng xoá thì không tính: hạ xuống chỉ ra màu xám."""
+    photocache.use(cfg)
+    rgb = core.shrink(tone_image(path, edit, auto, target, cfg, cam), 400)
+    e = develop.effective(edit)
+
+    def burnt(img):
+        return (img.min(-1) > .985) | (img.max(-1) > .998) & (img.min(-1) > .9)
+    fine = ~burnt(rgb)                                       # chỗ ảnh gốc còn chi tiết
+
+    def share(new):
+        return float((burnt(develop.apply_global(rgb, {**e, **new, "auto": False})) & fine).mean())
+    now = {k: float(e.get(k) or 0.0) for k in ("highlights", "whites", "exposure")}
+    for hi, wh, ex in UNBURN:
+        new = {k: round(max(v + d, lo), 2) for (k, v), d, lo in zip(now.items(), (hi, wh, ex), (-100.0, -100.0, -5.0)) if d}
+        if share(new) <= UNBURN_MOST:
+            break
+    return new
 
 
 def color_sample(path, edit, auto, target, cfg, cam):

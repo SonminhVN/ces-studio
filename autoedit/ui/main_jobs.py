@@ -31,10 +31,12 @@ def _file_sig(path):
         return None
 
 
-AUTO_NAMES = {"tone": "AI Auto Tone", "mix": "Color Mixer Auto", "full": "FULL AUTO"}       # các nút Auto của Quick Develop
+AUTO_NAMES = {"tone": "AI Auto Tone", "mix": "Color Mixer Auto", "full": "FULL AUTO", "burn": "Soi vùng cháy sáng"}       # các nút Auto của Quick Develop
 GROUP_KEYS = ("group", "group_n", "group_best", "stack_top", "stack_t", "stack_i", "stack_man", "player")
 CANCELLED = "__cancelled__"      # mã lỗi riêng: người dùng huỷ xuất (không phải lỗi)
 
+
+MOMENT = 14.0                  # điểm cộng cho tấm có biểu cảm khi "Ưu tiên khoảnh khắc" (điểm ảnh thường chạy từ 30 tới 90)
 
 class JobsMixin:
     # ------------------------------------------------------------ phân tích
@@ -71,6 +73,7 @@ class JobsMixin:
                 ("tone", self._quick_busy("tone"), "AI Auto Tone đang chạy", "AI Auto Tone xong", True),
                 ("mix", self._quick_busy("mix"), "Color Mixer Auto đang chạy", "Color Mixer Auto xong", True),
                 ("full", self._quick_busy("full"), "FULL AUTO đang đo từng ảnh", "FULL AUTO xong", True),
+                ("burn", self._quick_busy("burn"), "Đang soi vùng cháy sáng", "Đã soi vùng cháy sáng", True),
                 ("flk", self.flicker.busy(), "Đang dò nháy đèn", "Đã dò nháy đèn", True),
                 ("csync", self.develop_tab.csync_busy(), "Đang so màu giữa các ảnh", "Đã đồng bộ màu", True),
                 ("sdn", self.sdn.busy(), self.sdn.verb(), self.sdn.finished(), True),
@@ -480,6 +483,13 @@ class JobsMixin:
             else:
                 st["kept"] += 1
             self.model.changed(it.path)
+        if who:
+            each = {}
+            for it in pool:
+                if not it.auto_reject and who.get(it.path) is not None:
+                    each[who[it.path]] = each.get(who[it.path], 0) + 1
+            st["people"], st["each"] = len(each), max(each.values(), default=0)
+        self.cull_stats = st                    # kết quả lượt lọc gần nhất, cho trợ lý kể lại
         most = int(c.get("players_most") or 0) if who else 0
         if st["kept"] + sum(1 for i in items if i.tag and not i.reject) < most:
             st["short"] = most
@@ -505,19 +515,27 @@ class JobsMixin:
             self._clear_group(it)
             if who.get(it.path) is not None:
                 squad.setdefault(who[it.path], []).append(it)
-        most = int(c.get("players_most") or 0)
-        if most:
-            best = {k: [it for it, _s, _b in cull.group_rank([i for i in g if not i.auto_reject], c)] for k, g in squad.items()}
-            main = [best[k] for k in sorted(best) if len(best[k]) >= players.REGULAR]
+        most, each = int(c.get("players_most") or 0), int(c.get("players_each") or 0)
+        if most or each:
+            best = {}
+            for k, g in squad.items():
+                rank = cull.group_rank([i for i in g if not i.auto_reject], c)
+                if c.get("players_moment"):                  # nét ngang nhau thì tấm có biểu cảm lên trước; tấm chớp mắt vẫn đứng sau
+                    rank.sort(key=lambda t: (t[2], -(t[1] + MOMENT * max(t[0].analysis.get("smile") or 0, bool(t[0].analysis.get("emotion"))))))
+                best[k] = [it for it, _s, _b in rank]
+            least = 1 if each and each < players.REGULAR else players.REGULAR
+            main = [best[k] for k in sorted(best) if len(best[k]) >= least]
             named = {i.path for g in main for i in g}
             whole = c.get("whole_on", True)
             rest = sorted((i for i in pool if not i.auto_reject and i.path not in named and not (whole and who.get(i.path) is None)), key=lambda i: -(i.score or 0))
             tagged = sum(1 for i in self.model.items if i.tag and not i.reject)
-            chosen = {i.path for i in players.pick([*main, rest], max(0, most - tagged), lambda i: i.capture or 0)}
+            when, left = (lambda i: i.capture or 0), max(0, most - tagged)
+            got = [] if most and not left else players.pick(main, left, when, each=each, free=rest) if each else players.pick([*main, rest], left, when)
+            chosen = {i.path for i in got}
             for it in pool:
                 if not it.auto_reject and it.path not in chosen:
                     it.auto_reject = True
-                    it.cull_reason = "không có cầu thủ nào trọn trong khung" if whole and who.get(it.path) is None else f"ngoài {most} ảnh muốn lấy"
+                    it.cull_reason = "không có cầu thủ nào trọn trong khung" if whole and who.get(it.path) is None else f"ngoài {most} ảnh muốn lấy" if most else f"ngoài {each} ảnh mỗi người"
                     it.extra["cull_kind"] = "pick"
         n = 0
         for k in sorted(squad):

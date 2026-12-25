@@ -13,9 +13,10 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget
 
 from autoedit import host, paths
-from autoedit.ai import helper
+from autoedit.ai import helper, wish
 from autoedit.ui import tabs
 from autoedit.ui.common import theme
+from autoedit.ui.helper import plan
 from autoedit.ui.helper.acts import Ask, Done, Job, Sorry
 from autoedit.ui.helper.skills import BY_KEY
 
@@ -40,11 +41,13 @@ QPushButton#act:disabled, QPushButton#chip:disabled {{ background:#2c2c2c; color
 #helperAsk {{ background:{theme.WELL}; color:{theme.TEXT_HI}; border:1px solid #3d3d3d; border-radius:8px; padding:7px 10px; font-size:12.5px; }}
 #helperAsk:focus {{ border-color:{theme.ACCENT}; }}
 """
-TRY = {"culling": ("full auto tất cả ảnh", "loại ảnh mờ", "chọn 100 ảnh cầu thủ", "xuất ảnh đã tag"), "develop": ("tăng sáng 0.3", "làm mờ nền", "khử nhiễu", "xem ảnh gốc"),
+TRY = {"culling": ("lọc 100 tấm đẹp nhất, mỗi người 2-3 tấm, chỉnh màu, da trắng, không cháy sáng", "full auto tất cả ảnh", "loại ảnh mờ", "xuất ảnh đã tag"), "develop": ("tăng sáng 0.3", "làm mờ nền", "khử nhiễu", "xem ảnh gốc"),
        "retouch": ("làm mịn da thế nào", "xoá mụn ở đâu"), "export": ("xuất ảnh cho facebook", "gắn logo ở đâu", "ảnh xuất ra nằm đâu"), "edit": ()}
 # câu ngắn nói tiếp việc vừa nhắc: "ở đâu", "làm luôn đi"
 SAME = re.compile(r"^(o dau|cho nao|o cho nao|chi (toi|minh|di|cho toi)|dan toi toi do|nam o dau|no o dau|mo no( ra)?)$")
-GO = re.compile(r"^(ok |uh |u |vay |the )?(lam (di|luon|luon di|giup toi|cho toi|ho toi)|dung roi|dong y|ok lam di|bat no( len)?( di)?|chay di|tien hanh)$")
+GO = re.compile(r"^(ok |uh |u |vay |the )?(ok|uh|co|dung vay|duoc|lam (di|luon|luon di|giup toi|cho toi|ho toi)|dung roi|dong y|ok lam di|bat no( len)?( di)?|chay di|tien hanh)$")
+NO = re.compile(r"^(thoi|thoi (khoi|di|dung|bo di)|khoi|huy|huy di|bo di|khong|khong can|dung)$")
+ADD = re.compile(r"^(them|va|nho|doi|chi|con|uu tien|khong|dung|a|ma|nhung|cho)\b")            # câu nói thêm vào kế hoạch
 VERBS = set("mo bat tat chay lam ap tang giam xuat chon loc loai gan xoa crop cat khu nang ha keo copy chep dan sync dong bo huy hoan tac chuyen doi cham danh tag them dat nhap cho "
             "giup hay export upload gui in chieu sua cuu tach tao reset don gom gop lay tim nhan ve qua vao xep dao can khop xoay phuc undo hien chi thu phong de cai dua".split())
 
@@ -97,7 +100,8 @@ class Helper(QFrame):
         super().__init__(main)
         self.m, self.brain, self.book = main, None, None
         self.last = None                            # việc vừa nói tới, cho câu "ở đâu", "làm đi"
-        self.todo, self.wait = [], None             # các bước còn lại của một lệnh nhiều việc; bước đang chờ
+        self.todo, self.wait = [], None             # các bước còn lại (hàm không tham số) của một lệnh nhiều việc; bước đang chờ
+        self.plan = None                            # yêu cầu trọn gói đang chờ người dùng gật đầu (ai/wish.py)
         self.setObjectName("helper")
         self.setStyleSheet(CSS)
         v = QVBoxLayout(self)
@@ -132,12 +136,14 @@ class Helper(QFrame):
         self.talk.addStretch(1)
         self.scroll.setWidget(body)
         v.addWidget(self.scroll, 1)
+        bar = self.scroll.verticalScrollBar()
+        bar.rangeChanged.connect(lambda _lo, hi: bar.setValue(hi))          # có lời mới, hay chữ xuống dòng làm khung dài ra: luôn thấy câu cuối
         low = QHBoxLayout()
         low.setContentsMargins(12, 6, 12, 12)
         self.e = QLineEdit()
         self.e.setObjectName("helperAsk")
         self.e.setPlaceholderText("Hỏi, hoặc bảo tôi làm...")
-        self.e.setMaxLength(300)
+        self.e.setMaxLength(600)
         self.e.returnPressed.connect(self._enter)
         low.addWidget(self.e)
         v.addLayout(low)
@@ -202,7 +208,6 @@ class Helper(QFrame):
         while self.talk.count() > 80:                   # trò chuyện dài thì bỏ bớt lời cũ nhất
             old = self.talk.takeAt(1).widget()
             old.deleteLater()
-        QTimer.singleShot(30, lambda: self.scroll.verticalScrollBar().setValue(self.scroll.verticalScrollBar().maximum()))
         return b
 
     def say(self, text, buttons=()):
@@ -221,17 +226,65 @@ class Helper(QFrame):
         if self.m.learn is not None:
             return self.say("Đang ở chế độ Learn. Thoát Learn rồi tôi giúp bạn nhé.")
         flat = " ".join(helper.plain(w) for w in helper.words(text))
+        if self._wished(text, flat):
+            return
         if self.last and SAME.match(flat):
             return self.guide(self.last)
         if self.last and GO.match(flat) and self.last.do:
             return self._do(self.last, helper.Said(self.last_text))
         parts = helper.steps(text)
-        plan = [(self.pick(p), p) for p in parts]
-        if len(parts) > 1 and all(r[0][1] >= helper.MAYBE and BY_KEY[r[0][0]].do for r, _ in plan):
-            self.todo = [(BY_KEY[r[0][0]], p) for r, p in plan]
+        ways = [(self.pick(p), p) for p in parts]
+        if len(parts) > 1 and all(r[0][1] >= helper.MAYBE and BY_KEY[r[0][0]].do for r, _ in ways):
+            self.todo = [lambda k=BY_KEY[r[0][0]], p=p: self._act(k, helper.Said(p)) for r, p in ways]
             return self._next()
         self.todo = []
         self.answer(text, self.pick(text))
+
+    # ------------------------------------------------------------ yêu cầu trọn gói
+    def _wished(self, text, flat):
+        """Câu có nhiều ý ("100 tấm đẹp nhất, mỗi người 2, 3 tấm, da trắng, không cháy") -> kế hoạch, chờ gật đầu. Đang có kế hoạch thì câu ngắn
+        kế tiếp là sửa kế hoạch. -> True: đã trả lời."""
+        w, words = wish.read(text), len(flat.split())
+        if self.plan:
+            if GO.match(flat):
+                self._start(self.plan)
+                return True
+            if NO.match(flat):
+                self._stop()
+                return True
+            k, p = self.brain.rank(text)[0]
+            tweak = w.count or w.per or w.share or False in (w.edit, w.out) or w.skin == 0 or ADD.match(flat)
+            if w.ideas() and words <= 14 and (tweak or p < helper.SURE or not BY_KEY[k].order):
+                return self._propose(self.plan.over(w))
+            self.plan = None                                    # chuyển sang việc khác
+        return self._propose(w) if w.whole(words) else False
+
+    def _propose(self, w):
+        try:
+            text = plan.show(self.m, w)
+        except Sorry as e:
+            self.plan = None
+            self.say(str(e))
+            return True
+        self.plan = w
+        self.say(text, [("Làm luôn", lambda: self._start(w), True), ("Thôi", self._stop, False)])
+        return True
+
+    def _start(self, w):
+        if self.wait or self.todo:
+            return self.say("Tôi đang làm dở việc trước, xong tôi làm tiếp nhé.")
+        self.plan, self.todo = None, plan.steps(self.m, w)
+        self._next()
+
+    def _guess(self, text):
+        """Câu dài mà không khớp hẳn việc nào: bắt ý từng đoạn. -> các việc bắt được."""
+        out = []
+        for part in re.split(r"[,.;\n]| và | với | để | nhưng | mà | rồi ", text):
+            if len(part.split()) > 1:
+                k, p = self.brain.rank(part)[0]
+                if p >= .4 and k not in ("other", "hello", "who", "thanks") and BY_KEY[k] not in out:
+                    out.append(BY_KEY[k])
+        return out[:4]
 
     def pick(self, text):
         """[(tên việc, độ chắc)]: câu người dùng từng chỉ đúng ý thì theo đó."""
@@ -281,8 +334,11 @@ class Helper(QFrame):
         if self.book is None:
             with open(paths.BOOK, encoding="utf-8") as f:
                 self.book = helper.Book(f.read())
+        near = self._guess(text) if rank and len(text.split()) > 7 else []
+        if len(near) > 1:
+            return self.say("Câu này nhiều ý, tôi bắt được mấy việc sau. Bạn cần việc nào?", [(s.name, lambda s=s: self.explain(s, text), False) for s in near])
         sure = not rank or rank[0][0] != "other" or rank[0][1] < .8
-        got = [g for g in self.book.find(text) if g[2] > 7 and g[1]] if sure else []
+        got = [g for g in self.book.find(text) if g[2] > 7 and g[1]] if sure else []           # find đã bỏ những đoạn chỉ trúng vài chữ của câu
         if not got:
             near = [BY_KEY[n] for n, q in rank[:4] if n != "other" and q > .05][:3]
             return self.say("Tôi chưa hiểu câu này. Bạn nói cách khác thử nhé" + (", hoặc ý bạn là:" if near else ". Tôi chỉ rành những việc trong app."),
@@ -317,13 +373,12 @@ class Helper(QFrame):
         t.start()
 
     # ------------------------------------------------------------ làm
-    def _do(self, k, said):
+    def _act(self, k, said):
         self.last, self.last_text = k, said.text
-        try:
-            self._result(k.do(Job(self.m, said)))
-        except Sorry as e:
-            self.todo = []
-            self.say(str(e))
+        return k.do(Job(self.m, said))
+
+    def _do(self, k, said):
+        self._run(lambda: self._act(k, said))
 
     def _result(self, r):
         if isinstance(r, Ask):
@@ -331,12 +386,13 @@ class Helper(QFrame):
             return
         if isinstance(r, str):
             r = Done(r)
-        self.say(r.text, [("Hoàn tác", self.undo, False)] if r.undo and not r.busy else ())
+        if r.text:
+            self.say(r.text, ([("Hoàn tác", self.undo, False)] if r.undo and not r.busy else []) + [(t, lambda f=f: self._run(f), False) for t, f in r.more])
         if r.busy:
             self.wait = r
             self.clock.start()
         elif self.todo:
-            QTimer.singleShot(150, self, self._next)
+            QTimer.singleShot(150 if r.text else 0, self, self._next)
 
     def _run(self, fn):
         try:
@@ -346,7 +402,7 @@ class Helper(QFrame):
             self.say(str(e))
 
     def _stop(self):
-        self.todo = []
+        self.todo, self.plan = [], None
         self.say("Vậy thôi nhé.")
 
     def undo(self):
@@ -363,16 +419,20 @@ class Helper(QFrame):
             return
         self.clock.stop()
         r, self.wait = self.wait, None
-        note = self.m.quick_dev.l_status.text() if r.undo else self.m.cull_panel.result.text() if self.m.cull_panel.result.isVisibleTo(self.m.cull_panel) else ""
-        self.say("Xong. " + note, [("Hoàn tác", self.undo, False)] if r.undo else ())
+        try:
+            note = r.note() if r.note else "Xong. " + (self.m.quick_dev.l_status.text() if r.undo else self.m.cull_panel.result.text() if self.m.cull_panel.result.isVisibleTo(self.m.cull_panel) else "")
+        except Sorry as e:
+            self.todo = []
+            self.say(str(e))
+            return
+        self.say(note, [("Hoàn tác", self.undo, False)] if r.undo and not self.todo else ())
         if self.todo:
             self._next()
 
     def _next(self):
         """Bước kế tiếp của lệnh nhiều việc."""
         if self.todo:
-            k, text = self.todo.pop(0)
-            self._do(k, helper.Said(text))
+            self._run(self.todo.pop(0))
 
 
 def toggle(main):

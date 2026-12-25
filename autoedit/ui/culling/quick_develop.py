@@ -71,10 +71,10 @@ LIVE_AUTO = {
                            "FULL AUTO đã gồm việc này; ô này để dùng cùng AI Auto Tone hay preset."),
 }
 
-JOBS = {"tone": pipeline.tone_job, "mix": pipeline.mix_job, "full": pipeline.full_job}
+JOBS = {"tone": pipeline.tone_job, "mix": pipeline.mix_job, "full": pipeline.full_job, "burn": pipeline.unburn_job}
 # các thanh bị thay khi chạy Auto (thanh khác giữ nguyên)
 TONE = {*TONE_KEYS, "vibrance"}
-DROP = {"tone": TONE, "mix": set(colormatch.HSL_KEYS), "full": {*TONE, *skintone.KEYS, "sd_amt", "sd_sharp", "sd_tex"}}
+DROP = {"tone": TONE, "mix": set(colormatch.HSL_KEYS), "full": {*TONE, *skintone.KEYS, "sd_amt", "sd_sharp", "sd_tex"}, "burn": set()}
 
 
 FULL_CSS = ("QPushButton#fullAuto{background:#2f6fd6;color:#ffffff;border:1px solid #4d8af0;border-radius:7px;padding:8px 10px;"
@@ -481,6 +481,10 @@ class QuickDevelop(QWidget):
         """AI Auto Tone (nút AI Auto, hoặc ảnh mới của Live Ingest)."""
         self._run("tone", items, label, manual)
 
+    def run_unburn(self, items):
+        """Soi từng ảnh đã chỉnh, tấm nào cháy sáng thì hạ xuống (trợ lý gọi)."""
+        self._run("burn", items, "Soi vùng cháy sáng", False)
+
     def full_auto(self, items=None):
         """Nút FULL AUTO: khử nháy trước (độ sáng đổi thì mới đo tone được), rồi tone, màu da và khử nhiễu cho từng ảnh.
         Dừng ở thiết lập, không xuất. Đang chạy cho nhóm khác thì xếp hàng."""
@@ -535,9 +539,9 @@ class QuickDevelop(QWidget):
         """Tính riêng từng ảnh ở nền rồi ghi vào thiết lập. kind: khoá của JOBS (= tên trên thanh tiến trình)."""
         if not items:
             return
-        if kind != "mix":
+        if kind in ("tone", "full"):
             self.main.taste.flush()              # học phần người dùng đã chỉnh trước khi AI đặt số mới
-        m, btn = self.main, {"tone": self.b_auto, "mix": self.b_mix, "full": self.b_full}[kind]
+        m, btn = self.main, {"tone": self.b_auto, "mix": self.b_mix, "full": self.b_full}.get(kind)
         if manual:
             if kind != "full":                 # FULL AUTO đã ghi trước khi khử nháy
                 self._snapshot(items, label)
@@ -550,7 +554,7 @@ class QuickDevelop(QWidget):
         m._act(kind)["total"] += len(items)
         m._act_kick()
         job, last = JOBS[kind], ()
-        if kind != "mix":
+        if kind in ("tone", "full"):
             style = m.ai_style()
             last = (pickle.dumps(style) if len(style) else None,)
         for it in items:
@@ -560,7 +564,7 @@ class QuickDevelop(QWidget):
                 self.pool.start(FnJob(0, partial(job, *args), self.sig, (b, it)))
                 continue
             r = raw.is_raw(it.path)
-            mb = {"mix": jobpool.LIGHT, "tone": 350 if r else jobpool.LIGHT, "full": 700 if r else 350}[kind]       # FULL AUTO đo nhiễu trên ảnh cỡ gốc
+            mb = {"mix": jobpool.LIGHT, "burn": jobpool.LIGHT, "tone": 350 if r else jobpool.LIGHT, "full": 700 if r else 350}[kind]       # FULL AUTO đo nhiễu trên ảnh cỡ gốc
             f = m.pool.submit(job, *args, first=True, mb=mb)
             w["futs"].append(f)
             f.add_done_callback(partial(self._from_pool, (b, it)))
@@ -621,7 +625,9 @@ class QuickDevelop(QWidget):
         if kind == "full" and e.get("off"):                 # panel đang tắt: bật lại để thấy kết quả
             e["off"] = [g for g in e["off"] if g not in ("mixer", "detail")]
         it.edit = dv.clean(e)
-        if kind != "mix":
+        if kind == "burn":
+            self.main.taste.shift(it)
+        elif kind != "mix":
             self.main.taste.put(it, res.get("own"))
 
     def _even(self, w):
