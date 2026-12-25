@@ -1,13 +1,21 @@
 //! Việc nặng chạy ở luồng phụ: AI, dựng ảnh nhỏ, nhận ảnh mới, xuất. Giao diện không phải chờ việc nào.
 use crate::{model::*, pics::{self, Pic, Res}, shelf};
 use ces_ai::{colour, Eyes, Finder, Tuner, BIG, SIDE, SKIN, TUNE};
-use ces_core::{cull::Report, photo::{self, Edit}, plane::{Plane, Shrink}, settle::Seen, white};
+use ces_core::{cull::Report, habit::{Pull, Sample}, photo::{self, Edit}, plane::{Plane, Shrink}, settle::Seen, white};
 use futures_util::future::join_all;
 use std::{cell::Cell, fs, future::Future, sync::OnceLock};
 
-pub const VIEW: usize = 2048; // bản vừa: đủ nét cho màn hình điện thoại, dựng nhanh
 pub const THUMB: usize = 480;
-pub const HANDS: usize = 2; // số ảnh làm cùng lúc; mỗi ảnh lại chia cho mọi nhân
+
+/// Cạnh dài của bản vừa: đủ nét cho màn hình, dựng nhanh.
+pub fn view_side() -> usize {
+    if desk() { 2560 } else { 2048 }
+}
+
+/// Số ảnh làm cùng lúc; mỗi ảnh lại chia cho mọi nhân.
+pub fn hands() -> usize {
+    if desk() { (std::thread::available_parallelism().map_or(4, |n| n.get()) / 2).clamp(2, 6) } else { 2 }
+}
 
 macro_rules! model {
     ($f:literal) => { include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../", $f)).to_vec() };
@@ -38,9 +46,34 @@ pub async fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> O
 // ------------------------------------------------------------ các việc, gọi trong run()
 /// Ảnh gốc đủ cỡ. Ảnh RAW: JPG nhúng lớn nhất.
 fn whole(p: &Photo) -> Res<Pic> {
-    let d = fs::read(shelf::original(p)).map_err(|e| e.to_string())?;
-    let at = if p.raw { pics::embedded(&d).ok_or("không thấy JPG trong file RAW")? } else { 0 };
-    pics::decode(&d[at..], p.turn)
+    let f = shelf::original(p);
+    if p.raw {
+        return pics::decode(&pics::raw_jpg(&f)?, p.turn);
+    }
+    let d = fs::read(f).map_err(|e| e.to_string())?;
+    if d.starts_with(&[0xFF, 0xD8]) { pics::decode(&d, p.turn) } else { crate::host::other(&d) }
+}
+
+/// Bản vừa chưa chỉnh. Điện thoại có sẵn trong kho; máy tính thì mở file gốc, đủ nhanh nên không cất.
+pub fn proxy(p: &Photo) -> Res<Pic> {
+    if p.path.is_empty() {
+        return copy(p.id, "_m.jpg");
+    }
+    let pic = whole(p)?;
+    let side = view_side();
+    if pic.w.max(pic.h) <= side { Ok(pic) } else { Ok(Pic::from(&pic.small(&[side]).pop().unwrap().plane())) }
+}
+
+/// Bản nhỏ chưa chỉnh, chưa có thì làm. Ảnh xem trước mà máy ảnh nhúng sẵn đủ lớn thì dùng nó, khỏi giải mã cả ảnh.
+pub fn small(p: &Photo) -> Res<Pic> {
+    if let Ok(s) = copy(p.id, "_s.jpg") {
+        return Ok(s);
+    }
+    let near = if p.raw || p.path.is_empty() { None } else { ces_core::head::preview(&p.path).and_then(|d| pics::decode(&d, p.turn).ok()).filter(|q| q.w.max(q.h) >= THUMB) };
+    let pic = match near { Some(q) => q, None => whole(p)? };
+    let s = if pic.w.max(pic.h) > THUMB { Pic::from(&pic.small(&[THUMB]).pop().unwrap().plane()) } else { pic };
+    let _ = pics::encode(&s, 86, None).map(|b| shelf::put(p.id, "_s.jpg", &b));
+    Ok(s)
 }
 
 /// Bản vừa hoặc bản nhỏ chưa chỉnh.
@@ -64,12 +97,20 @@ pub fn look(p: &Photo) -> Res<Report> {
     eyes()?.look(&rgb, big.as_ref())
 }
 
-/// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, và trắng da nhẹ; vùng da tìm sau, ở nền). -> thiết lập mới, số đo để thống nhất cả loạt
-pub fn tune(p: &Photo, how: u8) -> Res<(Edit, Option<Seen>)> {
+/// Đặc trưng cảnh của một ảnh, để học thói quen.
+pub fn scene(p: &Photo) -> Res<Vec<i8>> {
+    tuner()?.scene(&whole(p)?.small(&[TUNE]).pop().unwrap().plane(), &p.edit)
+}
+
+/// Phần kết quả Auto cần cho cả loạt chụp và cho việc học thói quen. Auto màu không có.
+pub type Rest = Option<(Seen, Pull, Vec<i8>)>;
+
+/// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, và trắng da nhẹ; vùng da tìm sau, ở nền). known: thói quen đã học
+pub fn tune(p: &Photo, how: u8, known: &[Sample]) -> Res<(Edit, Rest)> {
     let pic = whole(p)?;
     let rgb = pic.small(&[TUNE]).pop().unwrap().plane();
     drop(pic);
-    let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tone_seen(&rgb, &p.edit, how == 3).map(|(e, s)| (e, Some(s)))? };
+    let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tune(&rgb, &p.edit, how == 3, known).map(|t| (t.edit, Some((t.seen, t.own, t.look))))? };
     if how == 3 {
         new.skin = photo::Skin { amt: 30.0, ..Default::default() };
     }
@@ -102,7 +143,7 @@ pub fn take_in(id: u32, name: String) -> Res<Photo> {
     let at = if raw { pics::embedded(&d).ok_or("không thấy JPG trong file RAW")? } else { 0 };
     let pic = pics::decode(&d[at..], turn)?;
     drop(d);
-    let view = pic.small(&[VIEW]).pop().unwrap().plane();
+    let view = pic.small(&[view_side()]).pop().unwrap().plane();
     let put = |part: &str, p: &Plane, q: u8| pics::encode(&Pic::from(p), q, None).and_then(|b| fs::write(shelf::file(id, part), b).map_err(|e| e.to_string()));
     put("_m.jpg", &view, 94)?;
     put("_s.jpg", &view.fit(THUMB), 86)?;
@@ -130,7 +171,8 @@ pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
     drop(pic);
     let done = Pic::from(&develop(&plane, p.id, &p.edit));
     drop(plane);
-    let head = fs::read(shelf::original(p)).ok().and_then(|d| pics::carry(&d[if p.raw { pics::embedded(&d)? } else { 0 }..]));
+    let f = shelf::original(p);
+    let head = if p.raw { pics::raw_jpg(&f).ok() } else { fs::read(f).ok() }.and_then(|d| pics::carry(&d));
     Ok((pics::encode(&done, quality, head.as_deref())?, done.w.max(done.h)))
 }
 
@@ -139,7 +181,7 @@ pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
 pub async fn each<F: Future<Output = ()>>(ids: &[u32], what: &str, go: impl Fn() -> bool, f: impl Fn(u32) -> F) -> usize {
     let (at, done) = (Cell::new(0), Cell::new(0));
     *BUSY.write() = Some((what.into(), 0, ids.len()));
-    join_all((0..HANDS).map(|_| async {
+    join_all((0..hands()).map(|_| async {
         while at.get() < ids.len() && go() {
             f(ids[at.replace(at.get() + 1)]).await;
             done.set(done.get() + 1);
@@ -160,8 +202,8 @@ pub async fn refresh(ids: Vec<u32>) {
             let to = shelf::file(id, "_e.jpg");
             if e.is_plain() {
                 let _ = fs::remove_file(to);
-            } else if let Ok(b) = copy(id, "_s.jpg").and_then(|s| pics::encode(&Pic::from(&develop(&s.plane(), id, &e)), 84, None)) {
-                let _ = fs::write(to, b);
+            } else if let Ok(b) = small(&p).and_then(|s| pics::encode(&Pic::from(&develop(&s.plane(), id, &e)), 84, None)) {
+                let _ = shelf::put(id, "_e.jpg", &b);
             }
         })
         .await;
@@ -182,7 +224,7 @@ mod tests {
         let mut p = take_in(id, "1_cup.JPG".into()).unwrap();
         assert!(p.w == 1414 && p.h == 940 && p.ext == "jpg" && shelf::original(&p).exists());
         assert!(!look(&p).unwrap().pack().is_empty());
-        p.edit = tune(&p, 3).unwrap().0;
+        p.edit = tune(&p, 3, &[]).unwrap().0;
         assert!(p.edit.skin.amt == 30.0 && p.lacks_skin());
         let (b, long) = finish(&p, 1000, 92).unwrap();
         assert!(shelf::area(id).is_some());
@@ -202,9 +244,9 @@ mod tests {
             let id = 900100 + i as u32;
             fs::copy(f, shelf::file(id, "_vao")).unwrap();
             let p = take_in(id, f.rsplit('/').next().unwrap().into()).unwrap();
-            let (e, s) = tune(&p, 1).unwrap();
+            let (e, s) = tune(&p, 1, &[]).unwrap();
             shelf::drop_files(&[id]);
-            (p, e, s.unwrap())
+            (p, e, s.unwrap().0)
         }).collect();
         let shots: Vec<Shot> = all.iter().map(|(p, e, s)| Shot { when: p.when, camera: &p.info.camera, seen: s.clone(), base: own(&p.edit), edit: e.clone() }).collect();
         let new = even(&shots);
@@ -225,7 +267,7 @@ mod tests {
         let t = std::time::Instant::now();
         let mut p = take_in(id, "a.jpg".into()).unwrap();
         println!("nhận ảnh {} ms", t.elapsed().as_millis());
-        p.edit = tune(&p, 3).unwrap().0;
+        p.edit = tune(&p, 3, &[]).unwrap().0;
         (p.edit.clarity, p.edit.texture) = (20.0, 10.0);
         let base = peak();
         for side in [2048, 4096, 0] {

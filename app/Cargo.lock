@@ -323,6 +323,7 @@ dependencies = [
  "objc2-photos",
  "objc2-ui-kit",
  "rayon",
+ "rfd",
  "serde",
  "serde_json",
  "tokio",

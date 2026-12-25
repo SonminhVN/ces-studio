@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 
 from autoedit import sysmem
-from autoedit.engine import (accel, ai_tone, automask, bodyshape, colorprofile, colorsync, core, cropai, cropping, develop, devlocal, flicker, highlight, masking,
+from autoedit.engine import (accel, ai_style, ai_tone, automask, bodyshape, colorprofile, colorsync, core, cropai, cropping, develop, devlocal, flicker, highlight, masking,
                              photocache, retouch, skintone, smartdn, subject, watermark)
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
@@ -301,6 +301,13 @@ def tone_job(path, edit, auto, target, cfg, cam, style=None, recolour=False):
         _style = style, style and pickle.loads(style)
     res, seen = ai_tone.auto_tone(tone_image(path, edit, auto, target, cfg, cam), edit, style=_style[1], recolour=recolour, with_info="seen")
     return {**res, "seen": seen}
+
+
+def scene_job(path, edit, auto, target, cfg, cam):
+    """Đặc trưng cảnh của một ảnh, đo như lúc AI Auto Tone chạy: để học khi ảnh được chỉnh từ lần mở app trước."""
+    photocache.use(cfg)
+    emb = ai_tone.analyze(tone_image(path, edit, auto, target, cfg, cam), ai_tone.undo(ai_tone.undo(edit, "auto_lum"), "auto_mix"))["emb"]
+    return "" if emb is None else ai_style.pack(emb)
 
 
 def full_job(path, edit, auto, target, cfg, cam, style=None):

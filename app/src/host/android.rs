@@ -105,3 +105,8 @@ pub fn free_memory() -> u64 {
 }
 
 pub fn settle_window() {}
+
+/// Trên điện thoại ảnh nào vào kho cũng đã thành JPG.
+pub fn other(_: &[u8]) -> Result<crate::pics::Pic, String> {
+    Err("ảnh không phải JPG".into())
+}

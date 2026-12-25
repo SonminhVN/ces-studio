@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 
 from autoedit import paths
-from autoedit.engine import masking, native
+from autoedit.engine import ai_style, masking, native
 from autoedit.engine.core import _linear_to_srgb_exact, shrink, srgb_to_linear
 
 MODEL_FILE = "lut3d_fivek.npz"
@@ -243,31 +243,19 @@ def ces_model():
 TONE_SET = ("exposure", "contrast", "highlights", "shadows", "whites", "blacks", "vibrance")
 
 
-def style_stats(img, faces=None):
-    """Thống kê độ sáng dùng để học / áp phong cách (cùng thang với ai_style.KEYS)."""
-    from autoedit.engine import develop as dv
-    st = dv._tone_stats(img, faces)
-    out = {k: float(st[k]) for k in ("med", "p25", "p75", "p995", "p005")}
-    out["C"] = float(st["C"]) / 100.0
-    if "face" in st:
-        out["face"] = float(st["face"])
-    return out
-
-
-def _indoor_targets(s0, t, delta):
+def _indoor_targets(s0, t):
     """Đích cho ảnh trong nhà: giữ dáng biểu đồ của chính ảnh, chỉ dời cho điểm sáng nhất về INDOOR_TOP. Không dùng
     trung độ đoán theo ảnh CES (học từ sân đêm nên kéo tường, sàn sáng xuống quá tối)."""
     gain = float(srgb_to_linear(np.float32(INDOOR_TOP)) / srgb_to_linear(np.float32(max(s0["p995"], 0.05))))
     gain = float(np.clip(gain, 0.6 if s0["med"] > 0.55 else 0.85, 4.0))      # cửa sổ, đèn trong khung: không vì chúng mà hạ cả ảnh
     out = {**t, "p995": INDOOR_TOP}
     for k in ("med", "p25", "p75"):
-        out[k] = float(_linear_to_srgb_exact(np.float32(min(1.0, srgb_to_linear(np.float32(s0[k])) * gain)))) + delta.get(k, 0.0)
+        out[k] = float(_linear_to_srgb_exact(np.float32(min(1.0, srgb_to_linear(np.float32(s0[k])) * gain))))
     return out
 
 
-def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
-    """Nhận diện ảnh + dự đoán đích độ sáng (phong cách CES + phong cách đã học của người dùng).
-    -> info: faces, emb, labels, pred (đích), delta (phần cá nhân hoá), targets (cho develop.auto_tone)..."""
+def analyze(rgb, base_edit=None, faces=None, model=None):
+    """Nhận diện ảnh + dự đoán đích độ sáng theo phong cách CES. -> info: faces, emb, labels, pred (đích), targets (cho develop.auto_tone)..."""
     from autoedit.engine import ai_scene, colormatch, develop as dv
     base = {k: v for k, v in (base_edit or {}).items() if k not in TONE_SET}
     raw = _small(rgb)
@@ -279,8 +267,7 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     else:
         emb, labels = None, []
     model = model or ces_model()
-    info = {"raw": raw, "base": base, "faces": list(faces or []), "emb": emb, "labels": labels, "delta": {},
-            "style_n": len(style) if style is not None else 0}
+    info = {"raw": raw, "base": base, "faces": list(faces or []), "emb": emb, "labels": labels}
     s0 = dv._tone_stats(cur)
     t0 = dv.auto_targets(s0)
     if model is None or not available():          # thiếu mô hình v2: đích kiểu v1 (3D-LUT + quy tắc)
@@ -292,12 +279,6 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     better = enhance(cur, 320)
     lut = tone_vec(better, faces)
     pred = dict(zip(model.keys, (float(v) for v in model.predict(tv, lut, emb))))
-    if style is not None and len(style):
-        delta, sinfo = style.predict(emb)
-        info["delta"], info["style_info"] = delta, sinfo
-        for k, v in delta.items():
-            if k in pred:
-                pred[k] += v
     info["pred"] = pred
     t = {"med": pred["med"], "p25": pred["p25"], "p75": pred["p75"], "p995": min(pred["p995"], 0.99),
          "p005": max(pred["p005"], 0.0), "spread": pred["p75"] - pred["p25"], "clip": t0["clip"],
@@ -307,10 +288,8 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     info["confidence"] = conf
     if conf < 0.999:                        # cảnh lạ với dữ liệu CES: nghiêng về đích an toàn kiểu v1
         safe = targets(cur, better)
-        delta = info["delta"]
         for k in ("med", "p25", "p995", "p005", "spread", "C"):
-            sk = safe[k] + (delta.get(k, 0.0) * (100.0 if k == "C" else 1.0) if k != "spread" else 0.0)
-            t[k] = conf * t[k] + (1 - conf) * sk
+            t[k] = conf * t[k] + (1 - conf) * safe[k]
         t["p75"] = t["p25"] + t["spread"]
     # đo toàn khung: bộ dự đoán hay để khung tối theo ảnh đêm đã học, quy tắc đo cả khung cho sáng hơn thì nghiêng theo
     if "indoor" in (base.get("scene"), dv.scene_of(base.get("preset"))):         # đã áp preset nhà thi đấu / trong nhà
@@ -320,16 +299,16 @@ def analyze(rgb, base_edit=None, faces=None, model=None, style=None):
     info["indoor"] = inside
     by_skin = bool(info["faces"]) and tv[FEAT_TONE.index("face_on")] > 0
     # (đo sáng theo da, hoặc sân cỏ buổi tối, thì bỏ qua: nền tối cứ để tối)
-    up = 0.0 if by_skin else (1 - colormatch.night_pitch(cur, colormatch.band_stats(cur))) * min(max(0.0, t0["med"] + info["delta"].get("med", 0.0) - t["med"]) * FRAME_GAIN, FRAME_MAX)
+    up = 0.0 if by_skin else (1 - colormatch.night_pitch(cur, colormatch.band_stats(cur))) * min(max(0.0, t0["med"] - t["med"]) * FRAME_GAIN, FRAME_MAX)
     for k, g in (("med", 1.0), ("p25", 0.7), ("p75", 1.0)):
         t[k] += up * g
     if inside:
-        room = _indoor_targets(s0, t, info["delta"])
+        room = _indoor_targets(s0, t)
         t = {k: v + (room[k] - v) * inside for k, v in t.items()}
     t["spread"] = t["p75"] - t["p25"]
     if by_skin:
-        t["face"] = ire(FACE_IRE) + info["delta"].get("face", 0.0)
-        t["skin"], t["top"] = ire(SKIN_IRE) + info["delta"].get("face", 0.0), max(BRIGHT, s0["med"] + 0.03)
+        t["face"] = ire(FACE_IRE)
+        t["skin"], t["top"] = ire(SKIN_IRE), max(BRIGHT, s0["med"] + 0.03)
         if inside < .5 and s0["clip"] > .005:            # trời, đèn đã cháy sẵn: để trắng, kéo xuống chỉ ra màu xám
             t["clip"], t["p995"] = max(t["clip"], s0["clip"]), max(t["p995"], min(s0["p995"], 0.995))
     info["targets"] = t
@@ -432,15 +411,16 @@ def _lift(rgb, edit, faces, t):
 
 
 def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_info=False, model=None, recolour=False):
-    """AI Auto Tone: nhận diện ảnh -> đích độ sáng (CES + phong cách người dùng) -> dò các thanh Basic. Khung đã sáng mà da còn tối
+    """AI Auto Tone: nhận diện ảnh -> đích độ sáng -> dò các thanh Basic -> cộng thói quen đã học của người dùng (style). Khung đã sáng mà da còn tối
     (ngược sáng): sáng của khung đặt theo cảnh, da được nâng thêm bằng Color Mixer (lum_orange, lum_red, và auto_lum để bấm lại không cộng dồn).
     recolour (FULL AUTO): đặt luôn Auto của Color Mixer, trừ khi ảnh đã có màu của preset hay của người dùng ở đó. Các thanh Basic được đo khi
     chưa kể phần Color Mixer tự động, nên có bật hay không, bấm nút nào trước cũng ra cùng một bộ số.
-    with_info=True -> (thông số, info) để app hiện AI nhận ra gì và học khi người dùng chỉnh lại; "seen" -> (thông số, số đo cho settle.py)."""
+    with_info=True -> (thông số, info) để app hiện AI nhận ra gì; "seen" -> (thông số, số đo cho settle.py). Cả hai có thêm "own" trong thông số
+    (phần thói quen đã cộng, không phải thanh kéo) và "scene" (đặc trưng cảnh) để học khi người dùng chỉnh lại: ui/develop/taste.py lấy ra."""
     from autoedit.engine import colormatch, develop as dv
     before, mixed = base_edit or {}, undo(base_edit, "auto_lum")             # mixed: còn phần Auto của Color Mixer
     base_edit = undo(mixed, "auto_mix")
-    info = analyze(rgb, base_edit, faces, model, style)
+    info = analyze(rgb, base_edit, faces, model)
     t, faces, lift, dark = info["targets"], info["faces"] or None, {}, False
     res = dv.auto_tone(rgb, base_edit, vibrance=vibrance, targets=t, faces=faces)
     if "skin" in t:
@@ -452,10 +432,12 @@ def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_i
             scene["spread"] = scene["p75"] - scene["p25"]
             res = dv.auto_tone(rgb, base_edit, vibrance=vibrance, targets=scene)
             dark = True
+    own = _habit(style, info, res, vibrance)
+    told = {**{k: v for k, v in res.items() if k in TONE_SET}, **{k: res.get(k, 0.0) + v for k, v in own.items()}}      # cho Auto của Color Mixer: ảnh sáng tối đúng như người dùng sẽ thấy
     if before.get("auto_lum"):                               # trả các thanh về số của người dùng trước đã
         res.update({k: float(mixed.get(k, 0.0)) for k, _mine, _final in before["auto_lum"] if k not in TONE_SET}, auto_lum=None)
     if recolour and not dv.get(base_edit, "bw") and not any(dv.get(base_edit, k) for k in colormatch.HSL_KEYS):
-        new = mixer(rgb, {**base_edit, **{k: v for k, v in res.items() if k in TONE_SET}})
+        new = mixer(rgb, {**base_edit, **told})
         res.update(new)
         mixed = {**mixed, **new}
     if dark:                                                 # đo khi chưa kể Color Mixer tự động, rồi cộng lên trên nó
@@ -464,34 +446,47 @@ def auto_tone(rgb, base_edit=None, vibrance=True, faces=None, style=None, with_i
         lift = {**lift, **up}
     if lift:
         res.update(lift, auto_lum=marks({**mixed, "shadows": res.get("shadows", 0.0)}, lift))
+    for k, v in own.items():                                 # thói quen của người dùng nằm trên cùng, không luật nào ở trên lấn mất
+        most, had = 5.0 if k == "exposure" else 100.0, res.get(k, 0.0)
+        res[k] = round(float(np.clip(had + v, -most, most)), 2)
+        own[k] = round(res[k] - had, 2)                      # thanh đã chạm mức cuối thì ghi đúng phần cộng được
+    if own.get("shadows") and res.get("auto_lum"):
+        res["auto_lum"] = [[k, a + own["shadows"], res["shadows"]] if k == "shadows" else [k, a, b] for k, a, b in res["auto_lum"]]
     if lift_in(base_edit.get("masks")):                      # mask nâng người của bản cũ
         res["masks"] = [m for m in base_edit["masks"] if m.get("auto") != masking.LIFT]
-    info["lift"] = lift
+    info["lift"], info["own"] = lift, own
+    scene = "" if info["emb"] is None else ai_style.pack(info["emb"])
     if with_info == "seen":                                  # chạy cả loạt: kèm số đo để thống nhất với các tấm bên cạnh (settle.py)
         from autoedit.engine import settle
         cur = dv.apply_global(info["raw"], {**info["base"], "auto": False})
-        return res, settle.seen(cur, np.clip(dv.apply_global(info["raw"], {**info["base"], **res, "auto": False}), 0, 1), info["faces"])
+        return {**res, "own": own}, {**settle.seen(cur, np.clip(dv.apply_global(info["raw"], {**info["base"], **res, "auto": False}), 0, 1), info["faces"]), "scene": scene}
     if not with_info:
         return res
-    info["ai_edit"] = {k: res.get(k, 0.0) for k in TONE_SET}
-    info["ai_stats"] = style_stats(dv.apply_global(info["raw"], {**info["base"], **res, "auto": False}),
-                                   info["faces"] or None)
-    return res, info
+    info["scene"] = scene
+    return {**res, "own": own}, info
 
 
-def learn(info, user_edit, style, name=""):
-    """Người dùng đã chỉnh lại (hoặc giữ nguyên) kết quả AI: ghi một mẫu vào bộ nhớ phong cách.
-    So ảnh theo thông số người dùng với ảnh theo thông số AI (giữ nguyên mọi chỉnh KHÁC của người dùng)."""
+BURN = .03, .12               # thói quen kéo sáng không được làm cháy thêm quá chừng này diện tích ảnh: lúc mới học, và thêm bao nhiêu khi đã thấy
+SURE = 12                     # người dùng quyết chừng này ảnh cùng loại cảnh (họ vẫn kéo sáng ở cảnh đó thì là chủ ý)
+
+
+def _habit(style, info, res, vibrance):
+    """Phần thói quen đã học cộng cho ảnh này {thanh: số}. Ảnh nào cộng đủ thì cháy thêm nhiều thì cộng bớt lại."""
     from autoedit.engine import develop as dv
-    if style is None or info.get("emb") is None or "ai_edit" not in info:
-        return None
-    ue = dict(user_edit or {})
-    other = {k: v for k, v in ue.items() if k not in TONE_SET}
-    faces = info["faces"] or None
-    ai_img = dv.apply_global(info["raw"], {**other, **info["ai_edit"], "auto": False})
-    us_img = dv.apply_global(info["raw"], {**ue, "auto": False})
-    return style.add(info["emb"], style_stats(ai_img, faces), style_stats(us_img, faces), info["ai_edit"],
-                     {k: float(ue.get(k, 0.0)) for k in TONE_SET}, [lab for lab, _p in info.get("labels", [])], name)
+    if style is None or not len(style):
+        return {}
+    own, info["style_info"] = style.predict(info["emb"])
+    if not vibrance:
+        own.pop("vibrance", None)
+    if not own:
+        return {}
+
+    def burnt(part):
+        e = {**info["base"], **res, **{k: res.get(k, 0.0) + v * part for k, v in own.items()}, "auto": False}
+        return float((dv.apply_global(info["raw"], e).min(-1) > .99).mean())
+    most = burnt(0.0) + BURN[0] + BURN[1] * min(info["style_info"]["similar"] / SURE, 1.0)
+    part = next((p for p in (1.0, .75, .5, .25) if burnt(p) <= most), 0.0)
+    return {k: v for k, v in ((k, round(v * part, 2) if k == "exposure" else float(round(v * part))) for k, v in own.items()) if v}
 
 
 def describe(info):
@@ -511,10 +506,9 @@ def describe(info):
     nf = len(info.get("faces") or [])
     if nf:
         parts.append(f"{nf} khuôn mặt (đo sáng theo da)")
-    if info.get("delta"):
-        si = info.get("style_info", {})
-        parts.append(f"áp phong cách của bạn (học từ {si.get('n', 0)} ảnh" +
-                     (f", {si['similar']} ảnh giống" if si.get("similar") else "") + ")")
+    if info.get("own"):
+        si = info["style_info"]
+        parts.append(f"cộng thói quen của bạn: {ai_style.told(info['own'])} (học từ {si['n']} ảnh" + (f", {si['similar']} ảnh cùng loại cảnh" if si.get("similar") else "") + ")")
     return "AI " + " · ".join(parts) if parts else "AI Auto Tone"
 
 

@@ -67,6 +67,7 @@ class FolderMixin:
     def open_folder(self, folder):
         """Mở thư mục làm việc. Đọc catalog và quét file chạy ở luồng nền, kết quả về dần qua _handle()."""
         self.stop_tether()
+        self.taste.flush()
         self.caption_bar.save()
         old, self.catalog = self.catalog, None
         self._fgen += 1

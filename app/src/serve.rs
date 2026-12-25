@@ -4,6 +4,23 @@ use crate::{model::*, shelf, stage};
 use crate::shell::{wry::http::Response, AssetRequest, RequestAsyncResponder};
 use std::fs;
 
+/// Địa chỉ một ảnh. Có thêm số của lần mở app: trên máy tính, số thứ tự ảnh dùng lại từ đầu mỗi lần mở, khung web không được lấy hình cũ đã nhớ.
+pub fn url(kind: &str, id: u32, ver: u32) -> String {
+    static RUN: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let run = RUN.get_or_init(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
+    format!("/ces/{kind}/{id}/{ver}/{run}")
+}
+
+/// Ảnh nhỏ tạm khi bản nét chưa làm xong.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn quick(id: u32) -> Option<Vec<u8>> {
+    crate::folder::quick(id)
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn quick(_: u32) -> Option<Vec<u8>> {
+    None
+}
+
 pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
     let path = q.uri().path().to_string();
     let go = move || {
@@ -11,7 +28,7 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
         let num = |i: usize| part.get(i).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
         let (id, ver) = (num(1), num(2));
         let (kind, body) = match part.first().copied().unwrap_or("") {
-            "t" => ("image/jpeg", fs::read(shelf::file(id, "_e.jpg")).or_else(|_| fs::read(shelf::file(id, "_s.jpg"))).ok()),
+            "t" => ("image/jpeg", fs::read(shelf::file(id, "_e.jpg")).or_else(|_| fs::read(shelf::file(id, "_s.jpg"))).ok().or_else(|| quick(id))),
             "v" => ("image/jpeg", stage::large((id, ver, false)).map(|b| b.to_vec()).or_else(|| fs::read(shelf::file(id, "_m.jpg")).ok())),
             "f" => ("image/jpeg", stage::large((id, ver, true)).map(|b| b.to_vec()).or_else(|| fs::read(shelf::original(&plain?)).ok())),
             #[cfg(feature = "tu_thu")]

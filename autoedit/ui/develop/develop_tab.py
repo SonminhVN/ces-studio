@@ -132,7 +132,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
     def load_item(self, it):
         """Đổi sang ảnh khác: lưu ảnh cũ, nạp thiết lập lên thanh kéo, hiện ngay bản có sẵn rồi dựng bản đúng."""
         if it is not self.item:
-            self.ai_learn_flush()                # vừa chạy AI Auto Tone trên ảnh cũ: ghi nhớ cách người dùng chỉnh
+            self.main.taste.swap(self.item)      # ảnh cũ vừa được AI chỉnh: ghi nhớ cách người dùng chỉnh lại
             if self.l_ai.isVisible():
                 self.l_ai.setVisible(False)
             if self.tool == "crop" and self.item is not None:
@@ -331,10 +331,11 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
             self.smart.set(key, value, dragging)
             return
         items = self.smart_targets() if key in skintone.KEYS else self.targets()
-        for it in items:
-            e = dict(it.edit or {})
-            e[key] = value
-            it.edit = dv.clean(e) if key != "auto" else {**dv.clean(e), "auto": value}
+        with self.main.taste.hand([self.item] if self.item in items else [], dragging):      # Auto Sync: các ảnh kia nhận số chép sang, không phải ý riêng cho chúng
+            for it in items:
+                e = dict(it.edit or {})
+                e[key] = value
+                it.edit = dv.clean(e) if key != "auto" else {**dv.clean(e), "auto": value}
         if self.item is None:
             return
         e = self.item.edit or {}
@@ -414,7 +415,7 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
         it, m = self.item, self.main
         if not it:
             return
-        self.ai_learn_flush(rerun=True)
+        m.taste.flush()                          # học phần đã chỉnh trước khi AI đặt số mới
         auto = m.item_auto(it)
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
@@ -426,42 +427,18 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
         finally:
             QApplication.restoreOverrideCursor()
         others = [i for i in self.targets() if i is not it]
+        own = res.pop("own")
         self._write([it], res, drop=dv.TONE_KEYS + ("vibrance",))
         if "masks" in res:                       # vừa bỏ mask nâng người của bản cũ
             self._load_tool_data()
         for k in dv.TONE_KEYS + ("vibrance",) + tuple(k for k, _v in ai_tone.SKIN_LUM):
             self._show_value(k, dv.get(it.edit, k))
         self._commit([it], "AI Auto Tone")
+        m.taste.put(it, own, info["scene"], asked=True)
         if others:                               # Auto Sync: mỗi ảnh được đo riêng, không chép số của ảnh này
             m.quick_dev.run_tone(others, manual=True)
-        self._ai_pending = {"path": self.item.path, "info": info}
         self.l_ai.setText(ai_tone.describe(info))
         self.l_ai.setVisible(True)
-
-    # ------------------------------------------------------------ học phong cách người dùng
-    def ai_learn_flush(self, rerun=False):
-        """Rời ảnh vừa chạy AI Auto Tone (hoặc chạy lại): so thông số hiện tại với thông số AI rồi ghi nhớ.
-        rerun=True (bấm AI lại trên cùng ảnh): chỉ học nếu người dùng đã chỉnh, không tính là "đồng ý"."""
-        p, self._ai_pending = getattr(self, "_ai_pending", None), None
-        style = self.main.ai_style()
-        if not p or not style.enabled:
-            return
-        it = self.main.catalog.by_path.get(p["path"]) if self.main.catalog else None
-        if it is None:
-            return
-        ue = dict(it.edit or {})
-        ai_e = p["info"].get("ai_edit", {})
-        changed = any(abs(float(ue.get(k, 0)) - float(v)) > (0.04 if k == "exposure" else 2.5) for k, v in ai_e.items())
-        if rerun and not changed:
-            return
-        try:
-            learned = ai_tone.learn(p["info"], ue, style, it.name)
-        except Exception as e:  # noqa: BLE001  (học hỏng không được làm hỏng thao tác chỉnh)
-            self.main.log(f"AI Auto Tone: không ghi nhớ được ({e})")
-            return
-        if learned:
-            self.main.statusBar().showMessage(f"AI đã ghi nhớ cách bạn chỉnh {it.name} — đã học {len(style)} ảnh", 5000)
-            self.main.log(f"AI Auto Tone học phong cách từ {it.name} ({len(style)} mẫu)")
 
     def _ai_style_menu(self, btn):
         style = self.main.ai_style()
@@ -488,9 +465,9 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
             style.apply = a2.isChecked()
             style.save()
         elif act is a_view:
-            QMessageBox.information(self, "Phong cách AI đã học", style.summary() +
-                                    "\n\nAI dùng thói quen chung của bạn, và ưu tiên cách bạn đã chỉnh những ảnh cùng loại "
-                                    "cảnh (vd đá bóng đêm, trong nhà, chân dung). Càng chỉnh nhiều, AI càng giống bạn.")
+            QMessageBox.information(self, "Thói quen AI đã học", style.summary() +
+                                    "\n\nCác số này được cộng thẳng vào kết quả của AI Auto Tone và FULL AUTO. Mỗi loại cảnh (đá bóng đêm, chạy bộ ban "
+                                    "ngày, trong nhà...) có thói quen riêng, cảnh chưa gặp thì dùng thói quen chung.")
         elif act is a_exp:
             path, _ = QFileDialog.getSaveFileName(self, "Xuất phong cách AI", "phong_cach_ai.json", "Phong cách (*.json)")
             if path:
@@ -501,7 +478,8 @@ class DevelopTab(LayoutMixin, PanelsMixin, RenderMixin, ToolsMixin, MaskMixin, S
             if path:
                 try:
                     n = style.import_(path, merge=True)
-                    QMessageBox.information(self, "Phong cách AI", f"Đã thêm {n} mẫu. Tổng: {len(style)} ảnh.")
+                    QMessageBox.information(self, "Phong cách AI", f"Đã thêm {n} mẫu. Tổng: {len(style)} ảnh." if n else
+                                            "Không có mẫu nào dùng được: file rỗng, các mẫu đã có sẵn, hoặc file do bản trước 1.12.2 ghi (công thức cũ).")
                 except (OSError, ValueError) as e:
                     QMessageBox.warning(self, "Phong cách AI", f"Không đọc được file: {e}")
         elif act is a_clr:

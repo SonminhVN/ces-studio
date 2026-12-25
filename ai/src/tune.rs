@@ -2,6 +2,7 @@
 //! da nếu có mặt người, dò các thanh cho đạt đích; ảnh ngược sáng thì nâng da bằng Color Mixer.
 use crate::{face, taste::{self, Taste}, Net, Res};
 use ces_core::cull::Box4;
+use ces_core::habit::{self, Pull, Sample};
 use ces_core::mixer::{bands, hsv, marks, mixer, night, on_top, undo, SKIN};
 use ces_core::photo::{light, render, stats, tone_to, Edit, Goal, Stats, HUE, TONE};
 use ces_core::plane::{even, Plane};
@@ -16,6 +17,14 @@ const LIFT_FROM: f64 = 0.05;
 const BACKLIT: f64 = 0.48;
 const LIFT_SHADOWS: f32 = 45.0;
 const SHADOWS: usize = 5;
+
+/// Kết quả Auto cho một ảnh.
+pub struct Tuned {
+    pub edit: Edit,
+    pub seen: Seen,     // số đo để thống nhất với các tấm bên cạnh (ces_core::settle)
+    pub own: Pull,      // phần thói quen đã cộng
+    pub look: Vec<i8>,  // đặc trưng cảnh, để học khi người dùng chỉnh lại
+}
 
 pub struct Tuner {
     face: Net,
@@ -57,6 +66,15 @@ fn measure(p: &Plane, faces: &[Box4]) -> (Stats, Option<(f64, f64)>) {
     (s, taste::face_light(&l, p.w, faces).map(|f| (taste::skin_light(&l, p.w, faces) as f64, f.0 as f64)))
 }
 
+fn plus(e: &Edit, p: &Pull) -> Edit {
+    let mut e = e.clone();
+    for (d, v) in TONE.iter().zip(p).filter(|(_, v)| **v != 0.0) {
+        let most = if *d == 2 { 5.0 } else { 100.0 };
+        e.set(*d, (((e.get(*d) + v) * 100.0).round() / 100.0).clamp(-most, most));
+    }
+    e
+}
+
 fn without(e: &Edit, dials: &[usize]) -> Edit {
     let mut e = e.clone();
     dials.iter().for_each(|d| e.set(*d, 0.0));
@@ -77,8 +95,8 @@ impl Tuner {
         Ok(self.scene.run([1, 3, 224, 224], x, &["look"])?.remove(0))
     }
 
-    /// Đích độ sáng của ảnh.
-    fn goal(&self, raw: &Plane, base: &Edit, faces: &[Box4]) -> Res<Goal> {
+    /// Đích độ sáng của ảnh, và đặc trưng cảnh.
+    fn goal(&self, raw: &Plane, base: &Edit, faces: &[Box4]) -> Res<(Goal, Vec<f32>)> {
         let cur = show(raw, base);
         let look = self.look(&cur)?;
         let s0 = stats(&cur.v, cur.w, cur.h);
@@ -122,17 +140,41 @@ impl Tuner {
                 (t.clip, t.p995) = (t.clip.max(clip0), t.p995.max(top0.min(0.995)));
             }
         }
-        Ok(t)
+        Ok((t, look))
     }
 
-    /// Như tone_seen, khi chỉ làm một ảnh.
+    /// Như tune, khi chỉ làm một ảnh và không có thói quen nào.
     pub fn tone(&self, rgb: &Plane, old: &Edit, colour: bool) -> Res<Edit> {
-        Ok(self.tone_seen(rgb, old, colour)?.0)
+        Ok(self.tune(rgb, old, colour, &[])?.edit)
     }
 
-    /// rgb: cạnh dài SIDE. colour: đặt luôn Auto của Color Mixer, trừ khi ảnh đã có màu của người dùng ở đó. -> thiết lập mới, và số đo để
-    /// thống nhất với các tấm bên cạnh (ces_core::settle).
-    pub fn tone_seen(&self, rgb: &Plane, old: &Edit, colour: bool) -> Res<(Edit, Seen)> {
+    /// Đặc trưng cảnh của một ảnh, đo như lúc tune chạy.
+    pub fn scene(&self, rgb: &Plane, old: &Edit) -> Res<Vec<i8>> {
+        let mut base = old.clone();
+        for auto in [std::mem::take(&mut base.auto_lum), std::mem::take(&mut base.auto_mix)] {
+            undo(&mut base, auto);
+        }
+        Ok(habit::pack(&self.look(&show(&small(rgb, 320), &without(&base, &TONE)))?))
+    }
+
+    /// Phần thói quen đã học cộng cho ảnh này. Ảnh nào cộng đủ thì cháy thêm nhiều thì cộng bớt lại; người dùng vẫn kéo sáng nhiều lần ở loại
+    /// cảnh đó thì là chủ ý, cho cháy thêm nhiều hơn.
+    fn habit(&self, raw: &Plane, e: &Edit, look: &[f32], known: &[Sample]) -> Pull {
+        let (pull, similar) = habit::predict(known, look);
+        if pull == [0.0; 7] {
+            return pull;
+        }
+        let part_of = |f: f32| -> Pull { std::array::from_fn(|k| if k == 0 { (pull[k] * f * 100.0).round_ties_even() / 100.0 } else { (pull[k] * f).round_ties_even() }) };
+        let burnt = |f: f32| {
+            let v = show(raw, &plus(e, &pull.map(|v| v * f))).v;
+            v.chunks_exact(3).filter(|q| q[0].min(q[1]).min(q[2]) > 0.99).count() as f64 / (v.len() / 3) as f64
+        };
+        let most = burnt(0.0) + 0.03 + 0.12 * (similar as f64 / 12.0).min(1.0);
+        [1.0, 0.75, 0.5, 0.25].into_iter().find(|f| burnt(*f) <= most).map_or([0.0; 7], part_of)
+    }
+
+    /// rgb: cạnh dài SIDE. colour: đặt luôn Auto của Color Mixer, trừ khi ảnh đã có màu của người dùng ở đó. known: các mẫu đã học.
+    pub fn tune(&self, rgb: &Plane, old: &Edit, colour: bool, known: &[Sample]) -> Res<Tuned> {
         let mut mixed = old.clone(); // còn phần Auto của Color Mixer
         let lifted = std::mem::take(&mut mixed.auto_lum);
         undo(&mut mixed, lifted);
@@ -143,7 +185,7 @@ impl Tuner {
         let faces: Vec<Box4> = face::find(&self.face, rgb, 0.6)?.into_iter().take(6).map(|f| [f.at[0] / w, f.at[1] / h, f.at[2] / w, f.at[3] / h]).collect();
         let raw = small(rgb, 320);
         let flat = without(&base, &TONE);
-        let t = self.goal(&raw, &flat, &faces)?;
+        let (t, look) = self.goal(&raw, &flat, &faces)?;
         let tiny = small(rgb, 240);
         let gap = |s: &(Stats, Option<(f64, f64)>)| s.1.map_or(0.0, |(skin, face)| (skin - t.skin + face - t.face) / 2.0);
         let mut res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &t, &faces);
@@ -161,9 +203,12 @@ impl Tuner {
         }
         // res: thanh sáng tối mới, Color Mixer của người dùng. Trả lại phần Color Mixer tự động đang có, hoặc tính mới
         let own = (HUE..HUE + 24).any(|d| base.get(d) != 0.0);
+        let mut pull = self.habit(&raw, &res, &look, known);
         let mut out = res.clone();
         if colour && !base.bw && !own {
-            out = mixer(rgb, &res);
+            // đo màu trên ảnh sáng tối đúng như người dùng sẽ thấy
+            out = mixer(rgb, &plus(&res, &pull));
+            TONE.iter().for_each(|d| out.set(*d, res.get(*d)));
         } else {
             (HUE..HUE + 24).for_each(|d| out.set(d, mixed.get(d)));
             out.auto_mix = mixed.auto_mix.clone();
@@ -177,8 +222,15 @@ impl Tuner {
             }
             out.auto_lum = marks(&before, &out, 0..36);
         }
+        // thói quen của người dùng nằm trên cùng, không luật nào ở trên lấn mất
+        let bare = habit::pulls(&out);
+        out = plus(&out, &pull);
+        pull = std::array::from_fn(|k| ((habit::pulls(&out)[k] - bare[k]) * 100.0).round() / 100.0); // thanh đã chạm mức cuối thì ghi đúng phần cộng được
+        for m in out.auto_lum.iter_mut().filter(|m| m.0 as usize == SHADOWS) {
+            (m.1, m.2) = (m.1 + pull[3], m.2 + pull[3]);
+        }
         let seen = Seen::new(&show(&raw, &flat).v, &show(&raw, &Edit { skin: Default::default(), ..out.clone() }).v, raw.w, raw.h, &faces);
-        Ok((out, seen))
+        Ok(Tuned { edit: out, seen, own: pull, look: habit::pack(&look) })
     }
 
     /// Các thanh phải kéo thêm để da lên đúng mốc: Luminance kênh cam, đỏ; còn thiếu thì thêm Shadows.

@@ -5,8 +5,8 @@ use dioxus::prelude::*;
 use std::io::Write;
 
 pub async fn run() {
-    crate::phone::pause(1500).await;
-    let mut e = document::eval(include_str!("../assets/trial.js"));
+    crate::phone::pause(if crate::model::desk() { 10 } else { 1500 }).await;
+    let mut e = document::eval(if crate::model::desk() { include_str!("../assets/trial_desk.js") } else { include_str!("../assets/trial.js") });
     let path = host::home().join("ket_qua.txt");
     while let Ok(line) = e.recv::<String>().await {
         println!("{line}");

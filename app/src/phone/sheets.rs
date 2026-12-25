@@ -16,6 +16,7 @@ pub fn Sheets() -> Element {
                 Sheet::Export => rsx! { Export {} },
                 Sheet::More => rsx! { More {} },
                 Sheet::About => rsx! { About {} },
+                Sheet::Habits => rsx! { h2 { "Thói quen AI đã học" } crate::taste::Habits {} },
             }
         }
     }
@@ -94,6 +95,7 @@ fn More() -> Element {
         }
         button { class: "item", disabled: CLIP.read().is_none() || n == 0, onclick: done(acts::paste), "Dán thiết lập" }
         button { class: "item", disabled: n == 0, onclick: done(acts::reset), "Bỏ mọi chỉnh sửa" }
+        button { class: "item", onclick: |_| *SHEET.write() = Some(Sheet::Habits), "Thói quen AI đã học" small { "từ cách bạn chỉnh lại ảnh, {crate::taste::MEMORY.read().samples.len()} ảnh" } }
         if grid {
             button { class: "item", onclick: |_| *SHEET.write() = Some(Sheet::About), "Về app và giấy phép" small { "bản " {env!("CARGO_PKG_VERSION")} } }
             if sure() {

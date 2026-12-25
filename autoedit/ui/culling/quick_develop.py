@@ -432,11 +432,12 @@ class QuickDevelop(QWidget):
             return
         self._snapshot(items, key)
         lo, hi = STEPS[key][3], STEPS[key][4]
-        for it in items:
-            e = dict(it.edit or {})
-            v = float(dv.get(e, key)) + delta
-            e[key] = round(min(max(v, lo), hi), 2 if key == "exposure" else 1)
-            it.edit = dv.clean(e)
+        with self.main.taste.hand(items):
+            for it in items:
+                e = dict(it.edit or {})
+                v = float(dv.get(e, key)) + delta
+                e[key] = round(min(max(v, lo), hi), 2 if key == "exposure" else 1)
+                it.edit = dv.clean(e)
         unit = " EV" if key == "exposure" else ""
         self._commit(items, f"{STEPS[key][0]} {'+' if delta > 0 else ''}{delta:.2f}{unit}".replace(".00", "") +
                      f" cho {len(items)} ảnh")
@@ -534,9 +535,8 @@ class QuickDevelop(QWidget):
         """Tính riêng từng ảnh ở nền rồi ghi vào thiết lập. kind: khoá của JOBS (= tên trên thanh tiến trình)."""
         if not items:
             return
-        pending = getattr(self.main.develop_tab, "_ai_pending", None)
-        if kind != "mix" and pending and any(i.path == pending["path"] for i in items):       # học phần bạn đã chỉnh trước khi AI đặt số mới
-            self.main.develop_tab.ai_learn_flush(rerun=True)
+        if kind != "mix":
+            self.main.taste.flush()              # học phần người dùng đã chỉnh trước khi AI đặt số mới
         m, btn = self.main, {"tone": self.b_auto, "mix": self.b_mix, "full": self.b_full}[kind]
         if manual:
             if kind != "full":                 # FULL AUTO đã ghi trước khi khử nháy
@@ -593,6 +593,8 @@ class QuickDevelop(QWidget):
         c["done"] += 1
         if isinstance(res, dict):
             seen = res.pop("seen", None)
+            if seen and seen.get("scene"):
+                self.main.taste.scenes[it.path] = seen.pop("scene")
             w["shots"].append((it, seen, settle.base_of(it.edit), res))
             self._put(w["kind"], it, res)
         elif res is None and b in self.stopped:
@@ -612,14 +614,15 @@ class QuickDevelop(QWidget):
             note = f"{w['label']} cho {len(w['items']) - w.get('cancel', 0)} ảnh" + (f" ({w['err']} lỗi)" if w["err"] else "")
             self._full_done(w["items"], note) if w["kind"] == "full" else self._commit(w["items"], note)
 
-    @staticmethod
-    def _put(kind, it, res):
-        """Ghi kết quả Auto vào thiết lập của ảnh."""
+    def _put(self, kind, it, res):
+        """Ghi kết quả Auto vào thiết lập của ảnh, và nhớ lại để học khi người dùng chỉnh thêm (develop/taste.py)."""
         e = {k: v for k, v in (it.edit or {}).items() if k not in DROP[kind]}
-        e.update(res)
+        e.update({k: v for k, v in res.items() if k != "own"})
         if kind == "full" and e.get("off"):                 # panel đang tắt: bật lại để thấy kết quả
             e["off"] = [g for g in e["off"] if g not in ("mixer", "detail")]
         it.edit = dv.clean(e)
+        if kind != "mix":
+            self.main.taste.put(it, res.get("own"))
 
     def _even(self, w):
         """Cả nhóm đã tính xong: các tấm chụp liền nhau mà ảnh gốc sáng như nhau thì dùng chung một bộ thanh (engine/settle.py)."""
