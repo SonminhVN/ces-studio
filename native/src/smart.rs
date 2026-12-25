@@ -274,7 +274,8 @@ pub fn mix(raw: &Plane, clean: &Plane, amt: f32, sharp: f32, tex: f32, f: f32) -
     v.par_chunks_exact_mut(row).enumerate().for_each(|(y, o)| {
         let at = y * row;
         for i in 0..row {
-            o[i] = raw.v[at + i] * (1.0 - amt) + clean.v[at + i] * amt * (1.0 + k);
+            // RAW: giữ phần vùng sáng lớn hơn 1
+            o[i] = raw.v[at + i] * (1.0 - amt) + clean.v[at + i] * amt * (1.0 + k) + amt * (raw.v[at + i] - 1.0).max(0.0);
         }
         if let Some(s) = &soft { o.iter_mut().zip(&s.v[at..]).for_each(|(o, s)| *o -= amt * k * s) }
         if let Some(h) = &hair { o.chunks_exact_mut(3).zip(&h.v[at / 3..]).for_each(|(q, h)| q.iter_mut().for_each(|v| *v += h)) }

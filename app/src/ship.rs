@@ -585,7 +585,7 @@ mod tests {
             let b = encode(&q, &o, exif_for(&o, None), icc, &Words::from([("caption".to_string(), "Đội vô địch".to_string())])).unwrap();
             let i = if f == "jpg" { crate::pics::decode(&b, 1).unwrap() } else { crate::host::other(&b).unwrap() };
             assert_eq!((i.w, i.h), (300, 200), "{f} {bits}");
-            assert!(b.windows(14).any(|w| w == "Đội vô địch".as_bytes()[..14].as_ref()), "{f}: có caption");
+            assert!(b.windows(14).any(|w| w == &"Đội vô địch".as_bytes()[..14]), "{f}: có caption");
         }
         let big = Out { limit_on: true, limit_kb: 6, ..Default::default() };
         assert!(encode(&p, &big, None, None, &Words::new()).unwrap().len() <= 6 * 1024);

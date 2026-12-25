@@ -78,6 +78,18 @@ pub fn open(p: &Photo, side: usize) -> Res<Pic> {
     if d.starts_with(&[0xFF, 0xD8]) { pics::decode_for(&d, p.turn, side) } else { crate::host::other(&d) }
 }
 
+/// Ảnh nền để chỉnh, cạnh dài đúng `side` nếu ảnh lớn hơn (0: đủ cỡ). Ảnh RAW thì giải mã từ cảm biến, không đọc được mới dùng JPG nhúng.
+pub fn base(p: &Photo, side: usize) -> Res<Plane> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if p.raw && !p.path.is_empty() {
+        if let Ok(a) = crate::raw::develop(std::path::Path::new(&p.path), p.turn, side) {
+            return Ok(a);
+        }
+    }
+    let pic = open(p, side)?;
+    Ok(if side > 0 && side < pic.w.max(pic.h) { pic.small(side) } else { pic.plane() })
+}
+
 /// Bản vừa chưa chỉnh. Điện thoại có sẵn trong kho; máy tính thì mở file gốc, đủ nhanh nên không cất.
 pub fn proxy(p: &Photo) -> Res<Pic> {
     if p.path.is_empty() {
@@ -90,8 +102,9 @@ pub fn proxy(p: &Photo) -> Res<Pic> {
 
 /// Ảnh chưa chỉnh để dựng trên màn hình, mỗi cỡ một bản.
 pub fn sizes(p: &Photo, large: usize, fast: usize) -> Res<[Plane; 2]> {
-    let pic = if p.path.is_empty() { copy(p.id, "_m.jpg")? } else { open(p, large)? };
-    Ok([pic.small(large), pic.small(fast)])
+    let a = if p.path.is_empty() { copy(p.id, "_m.jpg")?.small(large) } else { base(p, large)? };
+    let b = a.fit(fast);
+    Ok([a, b])
 }
 
 /// Bản nhỏ chưa chỉnh, chưa có thì làm. Ảnh xem trước mà máy ảnh nhúng sẵn đủ lớn thì dùng nó, khỏi giải mã cả ảnh.
@@ -224,13 +237,13 @@ pub fn before_crop(p: &Photo, side: usize) -> usize {
 /// Ảnh chưa chỉnh, đủ cỡ.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn real_size(p: &Photo) -> Res<Plane> {
-    Ok(open(p, 0)?.plane())
+    base(p, 0)
 }
 
 /// Dựng một ảnh cho màn hình xem lớn.
 pub fn shown(p: &Photo) -> Res<Pic> {
-    let m = if p.path.is_empty() { copy(p.id, "_m.jpg")? } else { open(p, before_crop(p, view_side()))? };
-    let m = m.small(before_crop(p, view_side()));
+    let side = before_crop(p, view_side());
+    let m = if p.path.is_empty() { copy(p.id, "_m.jpg")?.small(side) } else if p.edit.is_plain() { open(p, side)?.small(side) } else { base(p, side)? };
     Ok(Pic::from(&if p.edit.is_plain() { m } else { develop_all(m, p, None) }))
 }
 
@@ -247,10 +260,8 @@ pub fn built(p: &Photo, side: usize, #[cfg_attr(any(target_os = "android", targe
         crate::refine::make(p, &Default::default(), &|_| ())?;
     }
     let need = before_crop(p, side);
-    let pic = open(p, need)?;
-    let to = fits(p.edit.retouch.on(), pic.w, pic.h, if need == 0 { usize::MAX } else { need });
-    let plane = if to < pic.w.max(pic.h) { pic.small(to) } else { pic.plane() };
-    drop(pic);
+    let to = fits(p.edit.retouch.on(), p.w.max(1) as usize, p.h.max(1) as usize, if need == 0 { usize::MAX } else { need });
+    let plane = base(p, if p.w > 0 && to < p.w.max(p.h) as usize { to } else { 0 })?;
     let out = develop_all(plane, p, want);
     Ok(if side > 0 && out.long() > side { out.fit(side) } else { out })
 }

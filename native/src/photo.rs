@@ -213,6 +213,10 @@ pub fn render_in(mut out: Vec<f32>, w: usize, h: usize, e: &Edit, scale: f32) ->
     }
     let mut t = Tables::new();
     let mut p = e.params(&mut t);
+    // ảnh RAW còn dữ liệu vùng sáng ngoài khung: Highlights kéo xuống thì gom về
+    if e.highlights < 0.0 && out.chunks(1 << 16).any(|c| c.iter().fold(0f32, |m, v| m.max(*v)) > 1.0005) {
+        (p.pull, p.plain) = (-e.highlights / 100.0, 0);
+    }
     let (nr_colour, nr_light) = (e[Dial::NrColour] / 100.0, if scale > 0.2 { e[Dial::NrLight] / 100.0 } else { 0.0 }); // ảnh rất nhỏ thì không thấy nhiễu hạt
     let nr = nr_colour > 0.0 || nr_light > 0.0;
     let rgb = &mut out;

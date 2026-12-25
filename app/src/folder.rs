@@ -546,7 +546,7 @@ mod tests {
     fn do_doc() {
         let Ok(d) = std::env::var("CES_DOC") else { return };
         let t = std::time::Instant::now();
-        let all = scan(Path::new(&d)).0;
+        let all = scan(Path::new(&d), Path::new("")).0;
         println!("liệt kê {} file: {} ms", all.len(), t.elapsed().as_millis());
         *QUICK.lock().unwrap() = Some(HashMap::new());
         for _ in 0..2 {
@@ -564,7 +564,7 @@ mod tests {
         for n in ["A1.JPG", "A1.ARW", "A2.ARW", ".an.jpg", "ghi_chu.txt"] {
             fs::write(sub.join(n), b"x").unwrap();
         }
-        let (v, hidden) = scan(&top);
+        let (v, hidden) = scan(&top, Path::new(""));
         assert_eq!((v.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), hidden), (vec!["DCIM/100MSDCF/A1.JPG", "DCIM/100MSDCF/A2.ARW"], 1));
     }
 }

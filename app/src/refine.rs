@@ -61,7 +61,7 @@ pub fn make(p: &Photo, ctl: &Ctl, step: &(dyn Fn(f32) + Sync)) -> Res<bool> {
         }
     }
     if e[Dial::Clean] > 0.0 && !has(p.id, CLEAN, CALM) {
-        let pic = crew::open(p, 0)?;
+        let pic = if p.raw { Pic::from(&crew::base(p, 0)?) } else { crew::open(p, 0)? };
         let noise = measured(&pic);
         if noise.0 < smart::CLEAN {
             put(CALM, &[])?;
@@ -79,7 +79,7 @@ pub fn make(p: &Photo, ctl: &Ctl, step: &(dyn Fn(f32) + Sync)) -> Res<bool> {
     let name = layer(p, e);
     if smart::crisps(e) && !shelf::file(p.id, &name).exists() {
         let faces = if e.retouch.on() { crew::faces(p).ok() } else { None };
-        let img = whole::cut(&whole::before(ground(crew::open(p, 0)?.plane(), p, &Edit { more: { let mut m = e.clone(); m[Dial::Burn] = 0.0; m.more }, ..Default::default() }), e, faces.as_deref()), e, true);
+        let img = whole::cut(&whole::before(ground(crew::base(p, 0)?, p, &Edit { more: { let mut m = e.clone(); m[Dial::Burn] = 0.0; m.more }, ..Default::default() }), e, faces.as_deref()), e, true);
         let Some(c) = smart::detail(&img, &nets().1, ctl, step) else { return Ok(false) };
         put(&name, &pics::encode(&Pic { w: c.w, h: c.h, rgb: c.v.iter().flat_map(|v| [*v; 3]).collect() }, 94, None)?)?;
     }
@@ -100,7 +100,7 @@ pub fn advise(p: &Photo) -> f32 {
     if p.info.iso.trim_start_matches("ISO").trim().parse::<u32>().is_ok_and(|v| v < 800) {
         return 0.0;
     }
-    crew::open(p, 0).map_or(0.0, |pic| smart::advise(measured(&pic).0))
+    if p.raw { crew::base(p, 0).map(|a| Pic::from(&a)) } else { crew::open(p, 0) }.map_or(0.0, |pic| smart::advise(measured(&pic).0))
 }
 
 // ------------------------------------------------------------ dùng khi dựng ảnh

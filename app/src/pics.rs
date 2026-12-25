@@ -208,6 +208,12 @@ pub fn read_at(f: &mut File, at: u64, n: usize) -> Option<Vec<u8>> {
     (got > 4).then_some(b)
 }
 
+/// Cạnh dài của một file JPG.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn decode_size(d: &[u8]) -> Option<usize> {
+    jpg_size(d).map(|(w, h)| w.max(h))
+}
+
 /// Cỡ (chưa xoay) của ảnh JPG lớn nhất nhúng trong file RAW.
 pub fn raw_size(path: &Path) -> Option<(usize, usize)> {
     let mut f = File::open(path).ok()?;
