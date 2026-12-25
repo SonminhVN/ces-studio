@@ -427,6 +427,10 @@ pub fn CropBox() -> Element {
                     button { title: "Tự xoay thẳng theo đường chân trời, đường dọc", onclick: |_| upright(Up::Level, true), "Tự xoay thẳng" }
                     button { class: "main", onclick: |_| hold(Tool::None), "Xong" }
                 }
+                h2 { title: "Crop sâu thì ảnh còn ít điểm ảnh nên mờ. AI dựng lại phần còn lại ở cỡ gấp đôi với cạnh gọn, giữ nguyên màu", "Phục hồi nét sau crop" }
+                div { title: "Cắt bỏ từ bấy nhiêu phần trăm ảnh trở lên thì AI mới chạy. 50: khung crop còn nửa tấm ảnh hoặc ít hơn. 0: crop bao nhiêu cũng chạy", Row { i: at(CropFrom), name: "Ngưỡng crop" } }
+                div { title: "Mức phục hồi nét: 0 là tắt, 70 là tự nhiên, 100 là nét gắt. Kéo tới đâu thấy tới đó, không phải chạy lại AI", Row { i: at(CropAmt), name: "Độ mạnh AI" } }
+                if let Some(p) = current() { p { class: "hint", role: "status", {crate::refine::describe_crop(&p)} } }
                 p { class: "hint", "Kéo góc, cạnh để cắt; kéo ngoài khung để xoay. Nhấp đúp hoặc Enter để xong, Esc để bỏ." }
             }
         }

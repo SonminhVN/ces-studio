@@ -33,6 +33,8 @@ dials! {
     Grain 0.0, GrainSize 25.0, GrainRough 50.0,
     // các mục đang tắt bằng công tắc, mỗi mục một bit theo SWITCHES
     Off 0.0,
+    // Smart Denoise: mức khử, phục hồi nét, vân mịn; phục hồi nét sau crop: độ mạnh, cắt từ bao nhiêu %; vùng cháy
+    Clean 0.0, CleanSharp 50.0, CleanTex 35.0, CropAmt 0.0, CropFrom 50.0, Burn 0.0,
 }
 
 pub const COUNT: usize = REST.len();
@@ -171,7 +173,7 @@ pub type Span = (usize, usize);
 pub const CURVES: [Span; 2] = [(at(Dial::CurveHighlights), at(Dial::Split3)), (CURVE, CURVE + 3)];
 pub const MIXER: [Span; 2] = [(12, 35), (at(Dial::BwRed), at(Dial::BwMagenta))];
 pub const GRADING: [Span; 1] = [(at(Dial::ShadowHue), at(Dial::Balance))];
-pub const DETAIL: [Span; 2] = [(at(Dial::Sharp), at(Dial::SharpMask)), (at(Dial::NrLight), at(Dial::NrColourSmooth))];
+pub const DETAIL: [Span; 3] = [(at(Dial::Sharp), at(Dial::SharpMask)), (at(Dial::NrLight), at(Dial::NrColourSmooth)), (at(Dial::Clean), at(Dial::CleanTex))];
 pub const LENS: [Span; 1] = [(at(Dial::FixCa), at(Dial::Distort))];
 pub const TRANSFORM: [Span; 1] = [(at(Dial::Upright), at(Dial::Constrain))];
 pub const EFFECTS: [Span; 1] = [(at(Dial::VigStyle), at(Dial::GrainRough))];
@@ -189,16 +191,16 @@ pub type Part = (&'static str, &'static str, &'static [Span]);
 pub const PARTS: [Part; 45] = [
     ("treatment", "Treatment & Profile", &[(BW, BW), (at(Dial::Profile), at(Dial::ProfileAmount))]),
     ("wb", "White Balance", &[(0, 1)]), ("exposure", "Exposure", &[(2, 2)]), ("contrast", "Contrast", &[(3, 3)]), ("highlights", "Highlights", &[(4, 4)]), ("shadows", "Shadows", &[(5, 5)]),
-    ("whites", "Whites", &[(6, 6)]), ("blacks", "Blacks", &[(7, 7)]), ("burn", "Vùng cháy (AI)", &[]), ("texture", "Texture", &[(8, 8)]), ("clarity", "Clarity", &[(9, 9)]),
+    ("whites", "Whites", &[(6, 6)]), ("blacks", "Blacks", &[(7, 7)]), ("burn", "Vùng cháy (AI)", &[(at(Dial::Burn), at(Dial::Burn))]), ("texture", "Texture", &[(8, 8)]), ("clarity", "Clarity", &[(9, 9)]),
     ("dehaze", "Dehaze", &[(at(Dial::Dehaze), at(Dial::Dehaze))]), ("vibrance", "Vibrance", &[(10, 10)]), ("saturation", "Saturation", &[(11, 11)]),
     ("pcurve", "Parametric Curve", &[CURVES[0]]), ("pointcurve", "Point Curve", &[CURVES[1]]),
     ("hsl", "Mixer (HSL)", &[MIXER[0]]), ("bwmix", "B&W Mix", &[MIXER[1]]), ("skin_tone", "Auto trắng da", &[(SKIN, SKIN + 3), (LOOK, LOOK)]), ("grading", "Color Grading", &GRADING),
-    ("sharpen", "Sharpening", &[(at(Dial::Sharp), at(Dial::SharpMask))]), ("smart_dn", "Smart Denoise", &[]), ("nr_lum", "Luminance Noise Reduction", &[(at(Dial::NrLight), at(Dial::NrLightContrast))]),
+    ("sharpen", "Sharpening", &[(at(Dial::Sharp), at(Dial::SharpMask))]), ("smart_dn", "Smart Denoise", &[(at(Dial::Clean), at(Dial::CleanTex))]), ("nr_lum", "Luminance Noise Reduction", &[(at(Dial::NrLight), at(Dial::NrLightContrast))]),
     ("nr_color", "Color Noise Reduction", &[(at(Dial::NrColour), at(Dial::NrColourSmooth))]), ("flicker_rm", "Smart Deflicker (khử nháy, đều sáng)", &[]),
     ("lens_ca", "Remove Chromatic Aberration", &[(at(Dial::FixCa), at(Dial::FringeGreen))]), ("lens_distort", "Manual Distortion", &[(at(Dial::Distort), at(Dial::Distort))]), ("lens_vig", "Manual Vignetting", &[(at(Dial::LensVig), at(Dial::LensVigMid))]),
     ("upright_mode", "Upright Mode", &[(at(Dial::Upright), at(Dial::Upright))]), ("upright_tr", "Upright Transforms", &[(at(Dial::UpRotate), at(Dial::UpHorizontal))]), ("manual_tr", "Manual Transform", &[(at(Dial::Vertical), at(Dial::Constrain))]),
     ("pc_vignette", "Post-Crop Vignetting", &[(at(Dial::VigStyle), at(Dial::VigKeep))]), ("grain", "Grain", &[(at(Dial::Grain), at(Dial::GrainRough))]),
-    ("spots", "Spot Removal", &[]), ("redeye", "Red Eye", &[]), ("crop", "Crop", &CROP), ("crop_ai", "Phục hồi nét sau crop", &[]), ("calibration", "Calibration", &CALIBRATION),
+    ("spots", "Spot Removal", &[]), ("redeye", "Red Eye", &[]), ("crop", "Crop", &CROP), ("crop_ai", "Phục hồi nét sau crop", &[(at(Dial::CropAmt), at(Dial::CropFrom))]), ("calibration", "Calibration", &CALIBRATION),
     ("masks", "Masking", &[]), ("shape", "Nắn dáng", &[]),
     ("rt_heal", "Heal", &[(TOUCH, TOUCH + 2), (MOLE, MOLE)]), ("rt_db", "Dodge & Burn", &[(TOUCH + 3, TOUCH + 5)]), ("rt_vol", "Portrait Volumes", &[(TOUCH + 6, TOUCH + 8)]), ("rt_teeth", "Làm trắng răng", &[(TOUCH + 9, TOUCH + 10)]), ("rt_area", "Vùng da", &[(BODY, HALT)]),
 ];

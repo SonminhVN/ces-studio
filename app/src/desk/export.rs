@@ -282,8 +282,7 @@ fn Save() -> Element {
 fn Look(id: u32, o: Out, at: usize, total: usize) -> Element {
     let Some(p) = photo(id) else { return rsx! {} };
     let large = look::large_ready(&p);
-    let (cw, ch) = p.size();
-    let (w, h) = ship::size(&o, cw as usize, ch as usize);
+    let (w, h) = ship::size_of(&o, &p);
     let (k, lw, lh) = *LOGO.read();
     let m = &o.mark;
     // cùng cách đặt với ship::spot, tính theo phần trăm của khung ảnh

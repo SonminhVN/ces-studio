@@ -1,6 +1,6 @@
 //! Tab Culling. Trái: Thao tác nhanh, Quick Develop, Lọc tự động. Trên lưới: chọn nhóm ảnh nào được hiện. Giữa: lưới hoặc ảnh lớn. Dưới: phân
 //! loại các ảnh đang chọn (Tag, Loại, sao, nhãn màu). Phải: ảnh đang xem.
-use super::{boxes::Capt, cell, develop::SkinBox, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
+use super::{boxes::Capt, cell, develop::SkinBox, panels::SmartBox, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
 use crate::{acts, crew, dials::*, folder, look, model::*, pics::Pic, serve::url, settings::{tweak, SETTINGS}, sift, stage, take::{self, CARDS}};
 use ces_core::{cull::Why, moment::{KINDS, OTHER}};
 use dioxus::prelude::*;
@@ -109,6 +109,7 @@ fn Quick() -> Element {
         button { class: "main full", disabled: off || busy, title: "Một nút làm hết: AI Auto Tone, Auto màu, trắng da nhẹ, riêng từng ảnh (Ctrl+Alt+U). Không tự xuất.", onclick: |_| acts::auto(3), "FULL AUTO" }
         h2 { "Da người" }
         SkinBox {}
+        SmartBox { brief: true }
         div { class: "opt", span { "Preset" }
             select { disabled: off, "aria-label": "Áp preset", onchange: |ev| { let v = ev.value(); if let Some((n, e)) = all_presets().into_iter().find(|p| p.0 == v) { apply_preset(&n, e) } js("document.activeElement?.blur?.(); document.querySelectorAll('.opt select')[0].value = ''".into()) },
                 option { value: "", selected: true, "Chọn preset" }

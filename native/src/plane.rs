@@ -27,6 +27,26 @@ pub fn even(x: f64) -> usize {
     x.round_ties_even().max(0.0) as usize
 }
 
+/// o += k * v, dùng AVX2 nếu máy có. Phép tính như nhau nên kết quả không đổi.
+fn add(o: &mut [f32], v: &[f32], k: f32) {
+    #[inline(always)]
+    fn go(o: &mut [f32], v: &[f32], k: f32) {
+        o.iter_mut().zip(v).for_each(|(o, v)| *o += k * v);
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[target_feature(enable = "avx2")]
+        unsafe fn wide(o: &mut [f32], v: &[f32], k: f32) {
+            go(o, v, k)
+        }
+        if is_x86_feature_detected!("avx2") {
+            // SAFETY: vừa kiểm là máy có AVX2
+            return unsafe { wide(o, v, k) };
+        }
+    }
+    go(o, v, k)
+}
+
 /// Phân vị kiểu nội suy tuyến tính. v bị xáo trộn.
 pub fn percentile(v: &mut [f32], q: f64) -> f32 {
     let at = (v.len() - 1) as f64 * q / 100.0;
@@ -180,18 +200,14 @@ impl Plane {
             let s = &self.v[y * w..][..w];
             let line: Vec<f32> = (0..w + 2 * rx).map(|x| s[mirror(x as isize - rx as isize, w)]).collect();
             for (i, k) in kx.iter().enumerate() {
-                for (o, v) in d.iter_mut().zip(&line[i..]) {
-                    *o += k * v;
-                }
+                add(d, &line[i..], *k);
             }
         });
         let mut out = vec![0f32; w * h];
         each_row(&mut out, w, w * ky.len(), |y, d| {
             for (i, k) in ky.iter().enumerate() {
                 let s = mirror(y as isize + i as isize - ry as isize, h);
-                for (o, v) in d.iter_mut().zip(&mid[s * w..][..w]) {
-                    *o += k * v;
-                }
+                add(d, &mid[s * w..][..w], *k);
             }
         });
         Plane { w, h, n: 1, v: out }

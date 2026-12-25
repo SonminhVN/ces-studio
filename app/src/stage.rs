@@ -54,6 +54,10 @@ struct Base {
     cover: [Option<([f32; 17], Cover)>; 2], // vùng da, theo hình học
     faces: Option<Vec<Face>>,
     canvas: [Option<Canvas>; 2],
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    ground: [Option<(crate::refine::Mark, Arc<Plane>)>; 2], // ảnh gốc đã khử nhiễu, dựng lại vùng cháy
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    clean: [Option<Arc<Plane>>; 2],
     early: [Option<(Early, Arc<Plane>)>; 2], // ảnh đã retouch, uốn hình: chỉnh màu thì không phải làm lại
 }
 
@@ -83,6 +87,21 @@ pub fn ask(p: Photo, how: Ask) {
     *LAST.lock().unwrap() = Some(Want { how: Ask { moving: false, ..w.how.clone() }, ..w.clone() });
     *WANT.lock().unwrap() = Some(w);
     CALL.notify_one();
+}
+
+/// Người dùng đang chỉnh: có khung hình đang dựng hoặc đang chờ dựng.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn busy() -> bool {
+    BUILDING.load(Relaxed) > 0 || WANT.lock().unwrap().is_some()
+}
+
+/// Dựng lại khung đang hiện: AI vừa làm xong một phần của ảnh.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn again() {
+    if let Some(w) = LAST.lock().unwrap().clone() {
+        WANT.lock().unwrap().get_or_insert(w);
+        CALL.notify_one();
+    }
 }
 
 pub fn frame() -> Vec<u8> {
@@ -126,7 +145,7 @@ fn needed(p: &Photo, side: usize) -> [usize; 2] {
 
 fn open(p: &Photo, side: usize) -> Option<Base> {
     let [large, fast] = needed(p, if side == 0 { sides().1 } else { side });
-    crew::sizes(p, large, fast).ok().map(|s| Base { id: p.id, large, sizes: s.map(Arc::new), cover: [None, None], faces: None, canvas: [None, None], early: [None, None] })
+    crew::sizes(p, large, fast).ok().map(|s| Base { id: p.id, large, sizes: s.map(Arc::new), cover: [None, None], faces: None, canvas: [None, None], early: [None, None], #[cfg(not(any(target_os = "android", target_os = "ios")))] ground: [None, None], #[cfg(not(any(target_os = "android", target_os = "ios")))] clean: [None, None] })
 }
 
 fn keep(b: Base) {
@@ -173,7 +192,9 @@ fn work() {
         let most = needed(&w.p, 1)[0];
         if base.as_ref().is_none_or(|b| b.id != id || b.large < most) {
             if let Some(old) = base.take() {
-                keep(Base { canvas: [None, None], early: [None, None], cover: [None, None], ..old });
+                let mut old = old;
+                (0..2).for_each(|i| old.forget(i));
+                keep(old);
             }
             let mut all = READY.lock().unwrap();
             let had = all.iter().position(|b| b.id == id && b.large >= most).and_then(|i| all.remove(i));
@@ -188,7 +209,7 @@ fn work() {
         if b.large > most * 5 / 4 {
             // vừa bỏ crop: khung to thừa, dựng chậm
             (b.sizes[0], b.large) = (Arc::new(b.sizes[0].fit(most)), most);
-            (b.canvas[0], b.early[0], b.cover[0]) = (None, None, None);
+            b.forget(0);
         }
         let fast = needed(&w.p, side)[1];
         if b.sizes[1].long() > fast {
@@ -221,16 +242,50 @@ impl Base {
     /// Đổi cỡ bản nhanh; những gì tính theo cỡ cũ thì bỏ.
     fn quick(&mut self, side: usize) {
         self.sizes[1] = Arc::new(self.sizes[0].fit(side));
-        (self.canvas[1], self.early[1], self.cover[1]) = (None, None, None);
+        self.forget(1);
+    }
+
+    /// Bỏ những gì tính từ ảnh cỡ này.
+    fn forget(&mut self, i: usize) {
+        (self.canvas[i], self.early[i], self.cover[i]) = (None, None, None);
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            (self.ground[i], self.clean[i]) = (None, None);
+        }
+    }
+
+    /// Ảnh nền cho mọi bước: ảnh gốc, hoặc bản đã khử nhiễu và dựng lại vùng cháy.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn ground(&mut self, i: usize, p: &Photo, e: &Edit) -> Arc<Plane> {
+        use crate::refine;
+        let mark = refine::mark(self.id, e);
+        if self.ground[i].as_ref().map(|g| g.0) != mark {
+            (self.canvas[i], self.early[i], self.ground[i]) = (None, None, None);
+        }
+        let Some(m) = mark else { return self.sizes[i].clone() };
+        if let Some((_, g)) = &self.ground[i] {
+            return g.clone();
+        }
+        let raw = self.sizes[i].clone();
+        if m[4] > 0.0 && self.clean[i].is_none() {
+            self.clean[i] = refine::clean_at(self.id, raw.w, raw.h).map(Arc::new);
+        }
+        let g = Arc::new(refine::lay(&raw, self.clean[i].as_deref(), p, e));
+        self.ground[i] = Some((m, g.clone()));
+        g
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    fn ground(&mut self, i: usize, _: &Photo, _: &Edit) -> Arc<Plane> {
+        self.sizes[i].clone()
     }
 
     /// Ảnh đã retouch, uốn hình.
-    fn early(&mut self, size: usize, e: &Edit) -> Arc<Plane> {
+    fn early(&mut self, size: usize, photo: &Photo, e: &Edit) -> Arc<Plane> {
+        let p = &self.ground(size, photo, e);
         let key = (if self.faces.is_some() { e.retouch } else { Retouch::default() }, lens::stamp(e));
         if let Some((_, p)) = self.early[size].as_ref().filter(|s| s.0 == key) {
             return p.clone();
         }
-        let p = &self.sizes[size];
         let soft = if e.retouch.on() { self.canvas[size].as_mut().map(|c| c.apply(p, &e.retouch)) } else { None };
         let out = match (lens::before(soft.as_ref().unwrap_or(p), e), soft) {
             (Some(p), _) | (None, Some(p)) => Arc::new(p),
@@ -265,21 +320,23 @@ fn show(b: &mut Base, w: &Want, size: usize) {
     let (e, how, id) = (&w.p.edit.live(), &w.how, b.id);
     let r = &e.retouch;
     if let Some(faces) = &b.faces {
-        b.canvas[size].get_or_insert_with(|| Canvas::new(&b.sizes[size], faces));
+        let faces = faces.clone();
+        let g = b.ground(size, &w.p, e);
+        b.canvas[size].get_or_insert_with(|| Canvas::new(&g, &faces));
         if r.on() && !how.before {
-            b.early(size, e);
+            b.early(size, &w.p, e);
         }
         let c = b.canvas[size].as_ref().unwrap();
         *FOUND.lock().unwrap() = Some((id, c.faces(), if r.live().heal > 0.0 { c.healed() } else { 0 }, (r.live().teeth > 0.0).then(|| c.smiles())));
     }
     let scale = b.sizes[size].long() as f32 / w.p.w.max(w.p.h).max(1) as f32;
     let old = |b: &mut Base| {
-        let plain = Edit { more: e.more.clone(), ..Edit::default() }; // ảnh gốc vẫn giữ khung cắt và phần uốn hình
-        let p = b.early(size, &plain);
-        whole::cut(&p, e, !how.uncut)
+        // ảnh gốc vẫn giữ khung cắt và phần uốn hình
+        let raw = &b.sizes[size];
+        whole::cut(lens::before(raw, e).as_ref().unwrap_or(raw), e, !how.uncut)
     };
     let new = |b: &mut Base| {
-        let p = b.early(size, e);
+        let p = b.early(size, &w.p, e);
         if e.skin.amt > 0.0 && b.cover[size].as_ref().is_none_or(|c| c.0 != lens::stamp(e)) {
             b.cover[size] = shelf::area(id).map(|a| (lens::stamp(e), whole::cover(&a, p.w, p.h, e)));
         }
@@ -293,7 +350,13 @@ fn show(b: &mut Base, w: &Want, size: usize) {
                 q.iter_mut().zip([1.0, 0.16, 0.16]).for_each(|(v, red)| *v += (red - *v) * m * 0.47);
             }
         }
-        whole::after(out, e, !how.uncut, scale, id)
+        #[allow(unused_mut)]
+        let mut out = whole::after(out, e, !how.uncut, scale, id);
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if !how.uncut {
+            crate::refine::crisp(&mut out, &w.p, e, None);
+        }
+        out
     };
     let mut p = if how.before && how.split == 0 { old(b) } else { new(b) };
     let hist = histogram(&Pic::from(&p), if size == 0 { 7 } else { 2 });

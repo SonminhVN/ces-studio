@@ -63,16 +63,16 @@ pub const SAT: usize = 20;
 pub const LUM: usize = 28;
 
 /// Bảng theo độ màu mà Params trỏ tới; phải sống lâu hơn Params.
-struct Tables(Box<[f32; 4 * 362]>, Vec<f32>);
+pub(crate) struct Tables(Box<[f32; 4 * 362]>, Vec<f32>);
 
 impl Tables {
-    fn new() -> Tables {
+    pub(crate) fn new() -> Tables {
         Tables(Box::new([0f32; 4 * 362]), vec![])
     }
 }
 
 impl Edit {
-    fn params(&self, t: &mut Tables) -> Params {
+    pub(crate) fn params(&self, t: &mut Tables) -> Params {
         // SAFETY: Params chỉ gồm số và hai con trỏ được phép rỗng
         let mut p: Params = unsafe { std::mem::zeroed() };
         let (k, m) = ((0.0040 * self.temp, 0.0030 * self.tint), 2f32.powf(self.exposure));

@@ -168,6 +168,7 @@ pub fn Develop() -> Element {
                     for (i, name) in [(2, "Exposure"), (3, "Contrast"), (4, "Highlights"), (5, "Shadows"), (6, "Whites"), (7, "Blacks")] {
                         Row { key: "{i}", i, name }
                     }
+                    div { title: "Dựng lại vùng cháy sáng của ảnh JPG: AI đoán phần sáng và màu đã mất từ các điểm xung quanh. Vân vải, nét chữ đã mất thì không lấy lại được", Row { i: at(Dial::Burn), name: "Vùng cháy" } }
                     h2 { "Chi tiết và màu" }
                     for (i, name) in [(8, "Texture"), (9, "Clarity"), (at(Dial::Dehaze), "Dehaze"), (10, "Vibrance"), (11, "Saturation")] {
                         Row { key: "{i}", i, name }

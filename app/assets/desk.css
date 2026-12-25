@@ -269,3 +269,6 @@ input[type=text] { background:var(--pit); border:1px solid #333337; border-radiu
 .state { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:2px 0 12px 22px; position:relative; margin:0 } .state::before { content:""; position:absolute; left:0; top:6px; width:11px; height:11px; border-radius:50%; background:#6e6e6e } .state.on::before { background:#5fce87 } .state.wait::before { background:#e8b04b } .state b { display:block; font-size:15px; color:var(--hi) } .state span { color:var(--dim) }
 .card4 { background:#1c1c1e; border:1px solid #333337; border-radius:8px; padding:12px 14px; display:grid; gap:4px } .dialog .card4 label { display:grid; grid-template-columns:170px minmax(0,1fr) auto; gap:12px } .dialog .card4 input { width:100%; height:36px; margin:0; font-size:18px; font-weight:600 } .card4 input:read-only { background:none; border-color:transparent }
 .wire .count input { width:62px }
+
+/* Smart Denoise */
+.smart { background:#1c1c1e; border-radius:6px; padding:8px 10px 4px; margin-bottom:10px } .smart.off { opacity:.45; pointer-events:none } .smart .full { background:#2f3a4a; color:#d5e5fb; margin-bottom:6px } .smart .full.on { background:var(--blue); color:#fff }

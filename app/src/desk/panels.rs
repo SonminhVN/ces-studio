@@ -1,7 +1,7 @@
 //! Các mục ở cột phải của Develop, cùng thứ tự với bản 1.x: Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects,
 //! Calibration. Mục nào cũng có công tắc tắt tạm và nút Reset.
 use super::{develop::Row, tools::{self, hold, toggle}, Panel};
-use crate::{acts, dials::*, model::*};
+use crate::{acts, dials::*, model::*, refine, settings::{tweak, SETTINGS}};
 use ces_core::{lens::{Up, UPS}, more::{at, monotone, straight, Dial::{self, *}, MONO, SWITCHES}, photo::{Edit, HUE, LUM, SAT}};
 use dioxus::prelude::*;
 
@@ -256,6 +256,7 @@ pub fn Detail() -> Element {
     let e = seen();
     rsx! {
         Part { id: "detail", title: "Detail", extra: rsx! { button { class: "tiny", title: "Đo nhiễu của ảnh rồi đặt Luminance, Color", onclick: |_| tools::auto_noise(), "Đo nhiễu" } },
+            SmartBox { brief: false }
             h2 { "Sharpening" }
             Row { i: at(Sharp), name: "Amount" }
             if e[Sharp] > 0.0 { Rows { list: vec![(SharpRadius, "Radius"), (SharpDetail, "Detail"), (SharpMask, "Masking")] } }
@@ -264,6 +265,35 @@ pub fn Detail() -> Element {
             if e[NrLight] > 0.0 { Rows { list: vec![(NrLightDetail, "Detail"), (NrLightContrast, "Contrast")] } }
             Row { i: at(NrColour), name: "Color" }
             if e[NrColour] > 0.0 { Rows { list: vec![(NrColourDetail, "Detail"), (NrColourSmooth, "Smoothness")] } }
+        }
+    }
+}
+
+/// Smart Denoise: nút bật tắt và ba thanh, dùng chung cho Develop và Quick Develop.
+#[component]
+pub fn SmartBox(brief: bool) -> Element {
+    let (e, ids) = (seen(), targets());
+    let on = e[Clean] > 0.0;
+    let say = current().map(|p| refine::describe(&p)).unwrap_or_default();
+    let press = move |_| {
+        let ids = targets();
+        // đang bật mà ảnh đã bị dừng hay lỗi: bấm là chạy lại
+        if on && current().is_some_and(|p| refine::SKIP.peek().contains_key(&p.id)) { return refine::retry(&ids) }
+        let was = seen()[Clean];
+        if on { tweak(|s| s.clean_level = was) } // lần sau bấm nút là dùng lại mức này
+        let to = if on { 0.0 } else { let l = SETTINGS.peek().clean_level; if l > 0.0 { l } else { 80.0 } };
+        acts::apply(ids.clone(), if on { "Tắt Smart Denoise" } else { "Smart Denoise" }, move |old| { let mut e = old.clone(); e[Clean] = to; e });
+        refine::retry(&ids);
+    };
+    rsx! {
+        div { class: if ids.is_empty() { "smart off" } else { "smart" },
+            button { class: if on { "full on" } else { "full" }, "aria-pressed": on, title: "Một nút làm hai việc: AI khử nhiễu rồi bù nét lại, dùng được cho JPG. Chạy nền, mỗi ảnh được đo riêng: ảnh sạch để nguyên, nhiễu nhẹ khử nhẹ, ISO cao bị bết thì AI dựng lại. Chọn nhiều ảnh thì áp cho cả loạt. Bấm lần nữa để tắt", onclick: press, "Smart Denoise" if ids.len() > 1 { " · {ids.len()} ảnh" } }
+            if !say.is_empty() { p { class: "hint", role: "status", "{say}" } }
+            if on || !brief {
+            div { title: "Hoà ảnh gốc với bản đã khử nhiễu: 0 là ảnh gốc, 100 là khử hết", Row { i: at(Clean), name: "Mức khử" } }
+            div { class: if !on { "faint" }, title: "Độ gọn của cạnh sau khi khử nhiễu. 50: đúng như AI dựng lại; thấp: mềm như ảnh gốc; cao: sắc hơn", Row { i: at(CleanSharp), name: "Phục hồi nét" } }
+            div { class: if !on { "faint" }, title: "Trả lại hạt mịn của ảnh gốc cho da, vải khỏi bệt như sáp. 0: nhẵn hết, 35: tự nhiên, cao: có chất phim", Row { i: at(CleanTex), name: "Vân mịn" } }
+            }
         }
     }
 }

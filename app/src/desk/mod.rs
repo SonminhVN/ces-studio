@@ -15,7 +15,7 @@ pub mod show;
 mod tools;
 pub mod wire;
 
-use crate::{acts, both::js, folder, look, model::*, settings::{is_open, set_open, SETTINGS}, sift, stage, take};
+use crate::{acts, both::js, folder, look, model::*, refine, settings::{is_open, set_open, SETTINGS}, sift, stage, take};
 use dioxus::{core::spawn_forever, document, html::HasFileData, prelude::*};
 
 /// Phần lưới đang nhìn thấy: cuộn tới đâu, cao, rộng (điểm ảnh).
@@ -232,6 +232,7 @@ fn Job() -> Element {
     let quiet = match (*folder::THUMBS.read(), *HUNT.read()) {
         (_, Some((a, b))) => Some(format!("Đang tìm da {a} / {b}")),
         (Some((a, b)), _) => Some(format!("Ảnh nhỏ {a} / {b}")),
+        _ if refine::AT.read().is_some() => { let (_, x, n) = refine::AT.read().unwrap_or_default(); Some(format!("AI khử nhiễu, phục hồi nét {:.0} %{}", x * 100.0, if n > 1 { format!(", còn {n} ảnh") } else { String::new() })) }
         _ if wire::pulling() => { let s = wire::PULLED.read(); Some(if s.done < s.all { format!("FTP {} / {}", s.done, s.all) } else { "FTP: chờ ảnh mới".into() }) }
         _ if wire::listening() => { let s = wire::CAMS.read(); Some(if s.cams > 0 { format!("{} máy ảnh đang nối, {} ảnh", s.cams, s.n) } else { "Chờ máy ảnh nối vào".into() }) }
         _ => None,
@@ -254,6 +255,7 @@ fn Job() -> Element {
             }
             if let Some(q) = quiet {
                 em { "{q}" }
+                if refine::AT.read().is_some() { button { title: "Dừng ảnh đang chạy và bỏ các ảnh đang chờ", onclick: |_| refine::stop(), "Dừng" } }
             }
         }
     }

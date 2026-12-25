@@ -283,7 +283,7 @@ fn mark(p: &mut Plane, m: &Mark) {
 }
 
 /// Phóng to.
-fn grow(p: &Plane, w: usize, h: usize) -> Plane {
+pub fn grow(p: &Plane, w: usize, h: usize) -> Plane {
     use image::{imageops::{resize, FilterType::Lanczos3}, ImageBuffer, Rgb, Rgba};
     let (sw, sh) = (p.w as u32, p.h as u32);
     let mut v = if p.n == 4 { resize(&ImageBuffer::<Rgba<f32>, _>::from_raw(sw, sh, p.v.clone()).unwrap(), w as u32, h as u32, Lanczos3).into_raw() } else { resize(&ImageBuffer::<Rgb<f32>, _>::from_raw(sw, sh, p.v.clone()).unwrap(), w as u32, h as u32, Lanczos3).into_raw() };
@@ -491,6 +491,12 @@ fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>, words
 }
 
 /// Dựng một ảnh thành file theo thiết lập. -> nội dung file, cỡ ảnh
+/// Cỡ ảnh xuất ra. Ảnh được AI phục hồi nét sau crop thì to thêm.
+pub fn size_of(o: &Out, p: &Photo) -> (usize, usize) {
+    let ((w, h), k) = (p.size(), ces_core::smart::enlarge(&p.edit.live()) as f64);
+    size(o, (w as f64 * k).round() as usize, (h as f64 * k).round() as usize)
+}
+
 pub fn make(p: &Photo, o: &Out) -> Res<(Vec<u8>, usize, usize)> {
     let mut p = p.clone();
     if !o.edit {
@@ -501,10 +507,9 @@ pub fn make(p: &Photo, o: &Out) -> Res<(Vec<u8>, usize, usize)> {
         p.edit.retouch.off = o.retouch_off;
         p.edit.retouch.teeth = if o.retouch_teeth { p.edit.retouch.teeth.max(50.0) } else { 0.0 };
     }
-    let (cw, ch) = p.size();
-    let (w, h) = size(o, cw as usize, ch as usize);
+    let ((cw, ch), (w, h)) = (p.size(), size_of(o, &p));
     let (long, most) = (w.max(h), cw.max(ch) as usize);
-    let mut a = crew::built(&p, if long < most || p.w == 0 { long } else { 0 })?;
+    let mut a = crew::built(&p, if long < most || p.w == 0 { long } else { 0 }, Some((w, h)))?;
     if p.w > 0 && a.w.max(a.h) < long && long > most {
         a = grow(&a, w, h);
     }

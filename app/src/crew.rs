@@ -69,7 +69,7 @@ pub async fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> O
 
 // ------------------------------------------------------------ các việc, gọi trong run()
 /// Ảnh gốc, cạnh dài ít nhất `side` (0: đủ cỡ). Ảnh RAW: JPG nhúng lớn nhất.
-fn open(p: &Photo, side: usize) -> Res<Pic> {
+pub fn open(p: &Photo, side: usize) -> Res<Pic> {
     let f = shelf::original(p);
     if p.raw {
         return pics::decode_for(&pics::raw_jpg(&f)?, p.turn, side);
@@ -126,7 +126,18 @@ pub fn develop(plane: Plane, p: &Photo, e: &Edit) -> Plane {
     let faces = e.retouch.on().then(|| shelf::faces(p.id)).flatten();
     let area = (e.skin.amt > 0.0).then(|| shelf::area(p.id)).flatten();
     let scale = plane.long() as f32 / p.w.max(p.h).max(1) as f32;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let plane = crate::refine::ground(plane, p, &e.live());
     whole::build(plane, e, With { faces: faces.as_deref(), area: area.as_ref(), scale, seed: p.id })
+}
+
+/// Như develop, thêm lớp nét sau crop nếu ảnh có dùng. to: cỡ muốn có, lớn hơn thì phóng to cùng lúc.
+pub fn develop_all(plane: Plane, p: &Photo, _to: Option<(usize, usize)>) -> Plane {
+    #[allow(unused_mut)]
+    let mut out = develop(plane, p, &p.edit);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::refine::crisp(&mut out, p, &p.edit.live(), _to);
+    out
 }
 
 /// Chấm ảnh để lọc. report: đo nét, mặt, khung; moment: nhận khoảnh khắc. Việc nào không cần thì trả None.
@@ -153,6 +164,10 @@ pub fn tune(p: &Photo, how: u8, known: &[Sample]) -> Res<(Edit, Rest)> {
     let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tune(&rgb, &p.edit, how == 3, known).map(|t| (t.edit, Some((t.seen, t.own, t.look))))? };
     if how == 3 {
         new.skin = photo::Skin { amt: 30.0, ..Default::default() };
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            new[ces_core::more::Dial::Clean] = crate::refine::advise(p);
+        }
     }
     Ok((new, seen))
 }
@@ -216,23 +231,27 @@ pub fn real_size(p: &Photo) -> Res<Plane> {
 pub fn shown(p: &Photo) -> Res<Pic> {
     let m = if p.path.is_empty() { copy(p.id, "_m.jpg")? } else { open(p, before_crop(p, view_side()))? };
     let m = m.small(before_crop(p, view_side()));
-    Ok(Pic::from(&if p.edit.is_plain() { m } else { develop(m, p, &p.edit) }))
+    Ok(Pic::from(&if p.edit.is_plain() { m } else { develop_all(m, p, None) }))
 }
 
-/// Dựng một ảnh để xuất, cạnh dài không quá `side` (0: cỡ gốc). -> ảnh số thực, chưa ghi thành file
-pub fn built(p: &Photo, side: usize) -> Res<Plane> {
+/// Dựng một ảnh để xuất, cạnh dài không quá `side` (0: cỡ gốc). want: cỡ muốn có, chỉ dùng khi ảnh được phục hồi nét sau crop. -> ảnh số thực, chưa ghi thành file
+pub fn built(p: &Photo, side: usize, #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_variables))] want: Option<(usize, usize)>) -> Res<Plane> {
     if p.lacks_skin() && shelf::area(p.id).is_none() {
         let _ = find_skin(p); // xuất khi phần tìm da ở nền chưa tới ảnh này: tìm luôn, ảnh ra phải đủ
     }
     if p.edit.retouch.on() {
         faces(p)?;
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if crate::refine::lacks(p) {
+        crate::refine::make(p, &Default::default(), &|_| ())?;
+    }
     let need = before_crop(p, side);
     let pic = open(p, need)?;
     let to = fits(p.edit.retouch.on(), pic.w, pic.h, if need == 0 { usize::MAX } else { need });
     let plane = if to < pic.w.max(pic.h) { pic.small(to) } else { pic.plane() };
     drop(pic);
-    let out = develop(plane, p, &p.edit);
+    let out = develop_all(plane, p, want);
     Ok(if side > 0 && out.long() > side { out.fit(side) } else { out })
 }
 
@@ -244,7 +263,7 @@ pub fn exif(p: &Photo) -> Option<Vec<u8>> {
 
 /// Dựng một ảnh thành file JPG. side 0: cỡ gốc. -> file, cạnh dài
 pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
-    let done = Pic::from(&built(p, side)?);
+    let done = Pic::from(&built(p, side, None)?);
     Ok((pics::encode(&done, quality, exif(p).as_deref())?, done.w.max(done.h)))
 }
 

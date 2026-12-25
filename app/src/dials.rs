@@ -21,7 +21,7 @@ pub fn seen() -> Edit {
 /// (nhỏ nhất, lớn nhất, bước) của một thanh. Số thứ tự thanh: xem more.rs trong lõi.
 pub fn span(i: usize) -> (f32, f32, f32) {
     const ANGLE: [Dial; 4] = [ShadowHue, MidHue, HighHue, AllHue];
-    const FULL: [Dial; 20] = [ShadowSat, MidSat, HighSat, AllSat, Blending, NrLight, NrLightDetail, NrLightContrast, NrColour, NrColourDetail, NrColourSmooth, LensVigMid, SharpDetail, SharpMask, VigMid, VigFeather, VigKeep, Grain, GrainSize, GrainRough];
+    const FULL: [Dial; 26] = [Clean, CleanSharp, CleanTex, CropAmt, CropFrom, Burn, ShadowSat, MidSat, HighSat, AllSat, Blending, NrLight, NrLightDetail, NrLightContrast, NrColour, NrColourDetail, NrColourSmooth, LensVigMid, SharpDetail, SharpMask, VigMid, VigFeather, VigKeep, Grain, GrainSize, GrainRough];
     let is = |d: Dial| i == at(d);
     match i {
         2 => (-5.0, 5.0, 0.01),
@@ -158,10 +158,10 @@ pub fn preset_for(ids: Vec<u32>, name: &str, e: Edit) {
     crate::acts::apply(ids, name, move |old| over(old, &e));
 }
 
-/// Preset đè lên ảnh: phần gắn với riêng tấm ảnh (trắng da, retouch, khung cắt, ống kính, dựng thẳng) giữ nguyên.
+/// Preset đè lên ảnh: phần gắn với riêng tấm ảnh (trắng da, retouch, khung cắt, ống kính, dựng thẳng, khử nhiễu, vùng cháy) giữ nguyên.
 pub fn over(old: &Edit, preset: &Edit) -> Edit {
     let mut e = preset.clone();
-    e.take(old, &[(SKIN, BW - 1), (BW + 1, 55), LENS[0], TRANSFORM[0], CROP[0]]);
+    e.take(old, &[(SKIN, BW - 1), (BW + 1, 55), LENS[0], TRANSFORM[0], CROP[0], (at(Clean), at(Burn))]);
     e
 }
 

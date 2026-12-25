@@ -29,6 +29,7 @@ mod nr;
 mod restore;
 mod show;
 mod skin;
+pub mod smart;
 mod tone;
 pub mod white;
 pub mod whole;

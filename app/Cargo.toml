@@ -49,6 +49,7 @@ tiff = "0.11"
 webp = { version = "0.3", default-features = false }
 ab_glyph = "0.2"
 sha2 = "0.10"
+rawler = { version = "0.8", default-features = false }
 suppaftp = { version = "13", default-features = false, features = ["native-tls"] }
 if-addrs = "0.13"
 ureq = { version = "3", default-features = false, features = ["native-tls", "platform-verifier"] }

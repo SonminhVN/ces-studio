@@ -1,0 +1,269 @@
+//! Smart Denoise, dựng lại vùng cháy, phục hồi nét sau crop. AI chạy một lần cho mỗi ảnh ở nền rồi cất kết quả vào kho; kéo thanh không phải chạy
+//! lại. Ảnh gốc trên đĩa không bị sửa. Cách tính nằm ở ces_core::smart.
+use crate::{crew, model::*, pics::{self, Pic, Res}, shelf, stage};
+use ces_ai::Burn;
+use ces_core::{measure, more::Dial, photo::Edit, plane::{Bytes, Plane}, smart::{self, Crisp, Ctl, Net}, whole};
+use dioxus::{core::spawn_forever, prelude::*};
+use std::{collections::HashMap, fs, path::PathBuf, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Mutex, OnceLock}, time::Duration};
+
+// đổi cách xử lý thì đổi số trong tên: các bản đã cất được làm lại
+const CLEAN: &str = "_k1.jpg";
+const CALM: &str = "_k1.0"; // đã đo, ảnh sạch nên để nguyên
+const BURN: &str = "_c1.jpg";
+const COLD: &str = "_c1.0"; // không có chỗ cháy
+
+fn nets() -> &'static (Net, Net) {
+    static K: OnceLock<(Net, Net)> = OnceLock::new();
+    K.get_or_init(|| (Net::read(include_bytes!("../../ai/models/denoise_x2.bin")).expect("mô hình"), Net::read(include_bytes!("../../ai/models/crop_x2.bin")).expect("mô hình")))
+}
+
+fn burner() -> Res<&'static Burn> {
+    static K: OnceLock<Res<Burn>> = OnceLock::new();
+    K.get_or_init(|| Burn::new(include_bytes!("../../autoedit/models/highlight.onnx").to_vec())).as_ref().map_err(String::clone)
+}
+
+fn has(id: u32, a: &str, b: &str) -> bool {
+    shelf::file(id, a).exists() || shelf::file(id, b).exists()
+}
+
+/// Bản đã khử nhiễu, None: chưa chạy, hoặc ảnh sạch.
+fn clean_file(id: u32) -> Option<PathBuf> {
+    Some(shelf::file(id, CLEAN)).filter(|f| f.exists())
+}
+
+/// Tên lớp nét: một tên cho mỗi khung crop, cách uốn hình và mức khử nhiễu.
+fn layer(p: &Photo, e: &Edit) -> String {
+    let early = Edit { retouch: e.retouch, more: e.more.clone(), ..Default::default() };
+    let mut plain = early;
+    for d in [Dial::CropAmt, Dial::CropFrom, Dial::Off, Dial::Burn] { plain[d] = Edit::default()[d] }
+    // chỉ kể những gì đứng trước chỉnh màu
+    let what = (ces_core::lens::stamp(&plain), plain.retouch.pack(), [Dial::CropX, Dial::CropY, Dial::CropW, Dial::CropH, Dial::Clean, Dial::CleanSharp, Dial::CleanTex].map(|d| plain[d]), clean_file(p.id).is_some());
+    let h = format!("{what:?}").bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+    format!("_n{h:016x}.jpg")
+}
+
+/// Còn việc gì AI chưa làm cho ảnh này.
+pub fn lacks(p: &Photo) -> bool {
+    let e = &p.edit.live();
+    e[Dial::Clean] > 0.0 && !has(p.id, CLEAN, CALM) || e[Dial::Burn] > 0.0 && !p.raw && !has(p.id, BURN, COLD) || smart::crisps(e) && !shelf::file(p.id, &layer(p, e)).exists()
+}
+
+/// Làm mọi việc còn thiếu của một ảnh. -> false nếu bị dừng
+pub fn make(p: &Photo, ctl: &Ctl, step: &(dyn Fn(f32) + Sync)) -> Res<bool> {
+    static ONE: Mutex<()> = Mutex::new(()); // nền và lúc xuất không cùng làm một ảnh; mỗi ảnh cũng đã dùng hết các nhân
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let e = &p.edit.live();
+    let put = |part: &str, d: &[u8]| shelf::put(p.id, part, d).map_err(|e| e.to_string());
+    if e[Dial::Burn] > 0.0 && !p.raw && !has(p.id, BURN, COLD) {
+        match burner()?.map(&crew::proxy(p)?.plane())? {
+            Some(m) => put(BURN, &pics::encode(&Pic::from(&m), 96, None)?)?,
+            None => put(COLD, &[])?,
+        }
+    }
+    if e[Dial::Clean] > 0.0 && !has(p.id, CLEAN, CALM) {
+        let pic = crew::open(p, 0)?;
+        let noise = measured(&pic);
+        if noise.0 < smart::CLEAN {
+            put(CALM, &[])?;
+        } else {
+            let out = if noise.0 < smart::AI_FROM {
+                Pic::from(&smart::light_clean(pic.plane(), noise))
+            } else {
+                let img = Bytes { w: pic.w, h: pic.h, v: pic.rgb };
+                let Some(o) = smart::clean(&img, noise.0, &nets().0, ctl, step) else { return Ok(false) };
+                Pic { w: o.w, h: o.h, rgb: o.v }
+            };
+            put(CLEAN, &pics::encode(&out, 95, None)?)?;
+        }
+    }
+    let name = layer(p, e);
+    if smart::crisps(e) && !shelf::file(p.id, &name).exists() {
+        let faces = if e.retouch.on() { crew::faces(p).ok() } else { None };
+        let img = whole::cut(&whole::before(ground(crew::open(p, 0)?.plane(), p, &Edit { more: { let mut m = e.clone(); m[Dial::Burn] = 0.0; m.more }, ..Default::default() }), e, faces.as_deref()), e, true);
+        let Some(c) = smart::detail(&img, &nets().1, ctl, step) else { return Ok(false) };
+        put(&name, &pics::encode(&Pic { w: c.w, h: c.h, rgb: c.v.iter().flat_map(|v| [*v; 3]).collect() }, 94, None)?)?;
+    }
+    Ok(true)
+}
+
+fn measured(pic: &Pic) -> (f32, f32) {
+    // chỉ đo vùng giữa: khỏi đổi cả ảnh sang số thực
+    let (w, h) = (pic.w.min(1600), pic.h.min(1600));
+    let (x, y) = ((pic.w - w) / 2, (pic.h - h) / 2);
+    let v = (y..y + h).flat_map(|r| pic.rgb[(r * pic.w + x) * 3..(r * pic.w + x + w) * 3].iter().map(|b| *b as f32 / 255.0)).collect();
+    measure::noise(&Plane::new(w, h, 3, v))
+}
+
+/// Mức Smart Denoise nên đặt cho ảnh này, 0 nếu ảnh sạch.
+pub fn advise(p: &Photo) -> f32 {
+    // shortcut: ảnh ISO dưới 800 coi như sạch, khỏi giải mã đủ cỡ; máy cảm biến nhỏ mà bị nhiễu ở ISO thấp thì đo cả những ảnh này
+    if p.info.iso.trim_start_matches("ISO").trim().parse::<u32>().is_ok_and(|v| v < 800) {
+        return 0.0;
+    }
+    crew::open(p, 0).map_or(0.0, |pic| smart::advise(measured(&pic).0))
+}
+
+// ------------------------------------------------------------ dùng khi dựng ảnh
+/// Những con số làm đổi ảnh nền, để biết khi nào phải làm lại.
+pub type Mark = [f32; 6];
+
+pub fn mark(id: u32, e: &Edit) -> Option<Mark> {
+    let clean = e[Dial::Clean] > 0.0 && clean_file(id).is_some();
+    let burn = e[Dial::Burn] > 0.0 && shelf::file(id, BURN).exists();
+    (clean || burn).then(|| [if clean { e[Dial::Clean] } else { 0.0 }, e[Dial::CleanSharp], e[Dial::CleanTex], if burn { e[Dial::Burn] } else { 0.0 }, clean as u8 as f32, burn as u8 as f32])
+}
+
+/// Bản đã khử nhiễu ở đúng cỡ w x h.
+pub fn clean_at(id: u32, w: usize, h: usize) -> Option<Plane> {
+    let pic = pics::decode_for(&fs::read(clean_file(id)?).ok()?, 1, w.max(h)).ok()?;
+    let p = pic.small(w.max(h));
+    Some(if (p.w, p.h) == (w, h) { p } else { p.stretch(w, h) })
+}
+
+/// Ảnh nền cho mọi bước sau: khử nhiễu, rồi dựng lại vùng cháy. clean: bản đã khử cùng cỡ, đã mở sẵn.
+pub fn lay(raw: &Plane, clean: Option<&Plane>, p: &Photo, e: &Edit) -> Plane {
+    let f = raw.long() as f32 / p.w.max(p.h).max(1) as f32;
+    let mut out = match clean {
+        Some(c) => smart::mix(raw, c, e[Dial::Clean] / 100.0, e[Dial::CleanSharp] / 100.0, e[Dial::CleanTex] / 100.0, f),
+        None => raw.clone(),
+    };
+    if e[Dial::Burn] > 0.0 {
+        if let Some(m) = fs::read(shelf::file(p.id, BURN)).ok().and_then(|d| pics::decode(&d, 1).ok()) {
+            smart::unburn(&mut out, &m.plane(), e[Dial::Burn]);
+        }
+    }
+    out
+}
+
+pub fn ground(raw: Plane, p: &Photo, e: &Edit) -> Plane {
+    let Some(m) = mark(p.id, e) else { return raw };
+    let clean = if m[4] > 0.0 { clean_at(p.id, raw.w, raw.h) } else { None };
+    lay(&raw, clean.as_ref(), p, e)
+}
+
+/// Nhân lớp nét vào ảnh đã crop, chỉnh xong. to: cỡ muốn có, lớn hơn thì phóng to cùng lúc.
+pub fn crisp(out: &mut Plane, p: &Photo, e: &Edit, to: Option<(usize, usize)>) {
+    static LAST: Mutex<Option<(PathBuf, Arc<Crisp>)>> = Mutex::new(None);
+    if !smart::crisps(e) {
+        return;
+    }
+    let f = shelf::file(p.id, &layer(p, e));
+    let had = LAST.lock().unwrap().as_ref().filter(|l| l.0 == f).map(|l| l.1.clone());
+    let Some(c) = had.or_else(|| {
+        let pic = pics::decode(&fs::read(&f).ok()?, 1).ok()?;
+        let c = Arc::new(Crisp { w: pic.w, h: pic.h, v: pic.rgb.iter().step_by(3).copied().collect() });
+        *LAST.lock().unwrap() = Some((f, c.clone()));
+        Some(c)
+    }) else { return };
+    if let Some((w, h)) = to.filter(|t| t.0 > out.w) {
+        *out = crate::ship::grow(out, w, h);
+    }
+    smart::blend(out, &c, e[Dial::CropAmt]);
+}
+
+// ------------------------------------------------------------ hàng đợi ở nền
+/// Đang làm ảnh nào, xong bao nhiêu phần, còn mấy ảnh nữa.
+pub static AT: GlobalSignal<Option<(u32, f32, usize)>> = Signal::global(|| None);
+/// Ảnh đã huỷ hoặc bị lỗi: không tự chạy lại. Kèm lý do, rỗng là do người dùng dừng.
+pub static SKIP: GlobalSignal<HashMap<u32, String>> = Signal::global(HashMap::new);
+static CTL: Ctl = Ctl::new(0);
+static DONE: AtomicU32 = AtomicU32::new(0);
+
+/// Dừng ảnh đang chạy và bỏ các ảnh đang chờ.
+pub fn stop() {
+    let left: Vec<u32> = PHOTOS.peek().iter().filter(|p| lacks(p)).map(|p| p.id).collect();
+    SKIP.write().extend(left.into_iter().map(|i| (i, String::new())));
+    CTL.store(1, Relaxed);
+}
+
+/// Có ảnh cần làm thì làm lần lượt, ảnh đang xem trước. Người dùng đang thao tác hoặc đang xuất thì tạm nhường.
+pub fn start() {
+    let next = || {
+        let (all, skip, now) = (PHOTOS.peek(), SKIP.peek(), *NOW.peek());
+        let left: Vec<&Photo> = all.iter().filter(|p| !skip.contains_key(&p.id) && lacks(p)).collect();
+        left.iter().find(|p| Some(p.id) == now).or(left.first()).map(|p| ((*p).clone(), left.len()))
+    };
+    if AT.peek().is_some() || next().is_none() {
+        return;
+    }
+    spawn_forever(async move {
+        while let Some((p, left)) = next() {
+            let id = p.id;
+            CTL.store(0, Relaxed);
+            DONE.store(0, Relaxed);
+            *AT.write() = Some((id, 0.0, left));
+            let job = tokio::task::spawn_blocking(move || make(&p, &CTL, &|x| DONE.store((x * 1000.0) as u32, Relaxed)));
+            while !job.is_finished() {
+                tokio::time::sleep(Duration::from_millis(60)).await;
+                if CTL.load(Relaxed) != 1 {
+                    CTL.store(if stage::busy() || BUSY.peek().is_some() { 2 } else { 0 }, Relaxed);
+                }
+                let x = DONE.load(Relaxed) as f32 / 1000.0;
+                if AT.peek().is_some_and(|a| (a.1 - x).abs() > 0.02) {
+                    *AT.write() = Some((id, x, left));
+                }
+            }
+            match job.await {
+                Ok(Ok(true)) => {}
+                Ok(Ok(false)) => { SKIP.write().entry(id).or_default(); }
+                Ok(Err(e)) => { SKIP.write().insert(id, e); }
+                Err(_) => { SKIP.write().insert(id, "hết bộ nhớ".into()); }
+            }
+            crew::refresh(vec![id]).await;
+            stage::again();
+        }
+        *AT.write() = None;
+    });
+}
+
+/// Bấm nút, kéo thanh: chạy lại cả ảnh đã huỷ hay bị lỗi.
+pub fn retry(ids: &[u32]) {
+    if ids.iter().any(|i| SKIP.peek().contains_key(i)) {
+        SKIP.write().retain(|i, _| !ids.contains(i));
+    }
+    start();
+}
+
+/// Câu báo dưới nút Smart Denoise.
+pub fn describe(p: &Photo) -> String {
+    let e = p.edit.live();
+    if e[Dial::Clean] <= 0.0 {
+        return String::new();
+    }
+    if shelf::file(p.id, CALM).exists() {
+        return "Ảnh này sạch nhiễu nên để nguyên.".into();
+    }
+    if clean_file(p.id).is_some() {
+        return "✓ Đã khử nhiễu.".into();
+    }
+    waiting(p.id)
+}
+
+fn waiting(id: u32) -> String {
+    match (*AT.read(), SKIP.read().get(&id)) {
+        (Some((now, x, _)), _) if now == id => format!("AI đang chạy {:.0} %...", x * 100.0),
+        (_, Some(e)) if e.is_empty() => "Đã dừng. Bấm nút để chạy lại.".into(),
+        (_, Some(e)) => format!("Không chạy được: {e}"),
+        (Some((.., n)), _) => format!("Đang chờ tới lượt, còn {n} ảnh."),
+        _ => "Đang chờ AI...".into(),
+    }
+}
+
+/// Câu báo dưới hai thanh Phục hồi nét sau crop.
+pub fn describe_crop(p: &Photo) -> String {
+    let e = p.edit.live();
+    if e[Dial::CropAmt] <= 0.0 {
+        return "Đang tắt. Kéo Độ mạnh AI để dùng (nên thử 70).".into();
+    }
+    if e.crop().is_none() {
+        return "Ảnh chưa crop nên AI không chạy.".into();
+    }
+    if !smart::crisps(&e) {
+        return format!("Khung này bỏ {:.0} % ảnh, chưa tới ngưỡng {:.0} % nên AI không chạy.", smart::lost(&e), e[Dial::CropFrom]);
+    }
+    if !shelf::file(p.id, &layer(p, &e)).exists() {
+        return waiting(p.id);
+    }
+    let ((w, h), k) = (p.size(), smart::enlarge(&e));
+    format!("✓ Đã phục hồi nét, ảnh ra {:.0} × {:.0} px (gốc {w} × {h}).", w as f32 * k, h as f32 * k)
+}

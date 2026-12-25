@@ -93,6 +93,27 @@ mod x86 {
     }
 }
 
+/// CPU không có AVX2 (máy cũ, ARM): để trình biên dịch tự ghép vector.
+impl Vek for [f32; 8] {
+    const N: usize = 8;
+    #[inline(always)]
+    unsafe fn load(p: *const f32) -> Self { (p as *const [f32; 8]).read_unaligned() }
+    #[inline(always)]
+    unsafe fn store(self, p: *mut f32) { (p as *mut [f32; 8]).write_unaligned(self) }
+    #[inline(always)]
+    unsafe fn all(x: f32) -> Self { [x; 8] }
+    #[inline(always)]
+    unsafe fn add(self, o: Self) -> Self { std::array::from_fn(|i| self[i] + o[i]) }
+    #[inline(always)]
+    unsafe fn sub(self, o: Self) -> Self { std::array::from_fn(|i| self[i] - o[i]) }
+    #[inline(always)]
+    unsafe fn mul(self, o: Self) -> Self { std::array::from_fn(|i| self[i] * o[i]) }
+    #[inline(always)]
+    unsafe fn fma(self, a: Self, b: Self) -> Self { std::array::from_fn(|i| self[i] + a[i] * b[i]) }
+    #[inline(always)]
+    unsafe fn prelu(self, a: Self) -> Self { std::array::from_fn(|i| if self[i] < 0.0 { self[i] * a[i] } else { self[i] }) }
+}
+
 /// Đổi 8 số vào miền Winograd (một chiều).
 #[inline(always)]
 unsafe fn forward<V: Vek>(d: [V; B]) -> [V; B] {
@@ -169,6 +190,30 @@ impl Net {
         let last = (0..OUT * 9 * C).map(|n| tail[(n / (9 * C) * C + n % C) * 9 + n / C % 9]).collect();
         let body = raw_layers.into_par_iter().map(|(w, bias, slope)| Layer { w: to_winograd(&w), bias, slope }).collect();
         Some(Net { first, first_bias, first_slope, body, last, last_bias })
+    }
+
+    /// Trọng số cất dạng file: các số f32 nối liền.
+    pub fn read(d: &[u8]) -> Option<Net> {
+        let v: Vec<f32> = d.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let layers = v.len().checked_sub((3 * N1 * N1 + 2) * C + OUT * (C * 9 + 1))? / ((C * 9 + 2) * C);
+        Net::new(&v, layers)
+    }
+
+    /// Chạy một ô ở ngay luồng đang gọi (như ces_restore). -> 2(h - 2 pad) x 2(w - 2 pad) x 3; None nếu bị bỏ giữa chừng.
+    pub fn run(&self, img: &[f32], w: usize, h: usize, pad: usize, ctl: &AtomicI32) -> Option<Vec<f32>> {
+        assert!(img.len() == w * h * 3 && w % 12 == 0 && h % 2 == 0 && pad % 2 == 0);
+        let mut out = vec![0f32; 12 * (h - 2 * pad) * (w - 2 * pad)];
+        // SAFETY: out đủ cỡ; hàm riêng của mỗi loại CPU chỉ được gọi khi máy có
+        let ok = unsafe {
+            match cpu() {
+                #[cfg(target_arch = "x86_64")]
+                Cpu::Avx512 => tile_avx512(self, img, w, h, pad, out.as_mut_ptr(), ctl),
+                #[cfg(target_arch = "x86_64")]
+                Cpu::Avx2 => tile_avx2(self, img, w, h, pad, out.as_mut_ptr(), ctl),
+                _ => tile::<[f32; 8], 4, 2>(self, img, w, h, pad, out.as_mut_ptr(), ctl),
+            }
+        };
+        ok.then_some(out)
     }
 }
 

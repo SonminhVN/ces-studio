@@ -56,11 +56,12 @@ pub fn auto_grey(p: &Plane) -> [f32; 8] {
 /// Nhiễu trong ảnh cỡ gốc -> gợi ý hai thanh Luminance, Color của Noise Reduction. Đo ở vùng giữa.
 pub fn noise(p: &Plane) -> (f32, f32) {
     const CELL: usize = 24;
-    let (w, h) = (p.w.min(1600) / CELL * CELL, p.h.min(1600) / CELL * CELL);
+    let (w0, h0) = (p.w.min(1600), p.h.min(1600));
+    let (w, h) = (w0 / CELL * CELL, h0 / CELL * CELL);
     if w == 0 || h == 0 {
         return (0.0, 0.0);
     }
-    let (x, y) = ((p.w - w) / 2, (p.h - h) / 2);
+    let (x, y) = ((p.w - w0) / 2, (p.h - h0) / 2);
     let l: Vec<[f32; 3]> = p.cut(x, y, x + w, y + h).v.par_chunks_exact(3).map(|q| lab([q[0], q[1], q[2]])).collect();
     let part = |c: usize| Plane::new(w, h, 1, l.iter().map(|v| v[c]).collect());
     let (cw, ch) = (w / CELL, h / CELL);
