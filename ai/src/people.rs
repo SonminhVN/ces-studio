@@ -3,16 +3,16 @@ use crate::{thin, Net, Res};
 use ces_core::{cull::Box4, plane::Plane};
 
 const SIZE: usize = 416;
-const SURE: f32 = 0.35;
+pub const SURE: f32 = 0.35;
 
 fn four(v: f32) -> f32 {
     (v * 1e4).round_ties_even() / 1e4
 }
 
-/// -> (khung chuẩn hoá, độ chắc) của từng người.
-pub fn detect(net: &Net, rgb: &Plane) -> Res<Vec<(Box4, f32)>> {
+/// Chạy mô hình một lượt. -> đầu ra thô và tỉ lệ thu nhỏ, cho `boxes`.
+pub fn forward(net: &Net, rgb: &Plane) -> Res<(Vec<f32>, f32)> {
     let r = (SIZE as f64 / rgb.h as f64).min(SIZE as f64 / rgb.w as f64);
-    let small = rgb.area(((rgb.w as f64 * r) as usize).max(1), ((rgb.h as f64 * r) as usize).max(1));
+    let small = rgb.stretch(((rgb.w as f64 * r) as usize).max(1), ((rgb.h as f64 * r) as usize).max(1));
     let mut x = vec![114f32; 3 * SIZE * SIZE];
     for y in 0..small.h {
         for (i, p) in small.v[y * small.w * 3..][..small.w * 3].chunks_exact(3).enumerate() {
@@ -21,7 +21,11 @@ pub fn detect(net: &Net, rgb: &Plane) -> Res<Vec<(Box4, f32)>> {
             }
         }
     }
-    let out = net.run([1, 3, SIZE, SIZE], x, &["output"])?.remove(0);
+    Ok((net.run([1, 3, SIZE, SIZE], x, &["output"])?.remove(0), r as f32))
+}
+
+/// Khung (theo điểm ảnh) và điểm của các vật thuộc một lớp COCO, đã bỏ khung trùng, điểm cao trước.
+pub fn boxes((out, r): &(Vec<f32>, f32), class: usize, least: f32) -> Vec<(Box4, f32)> {
     let (mut boxes, mut sure, mut at) = (vec![], vec![], 0);
     for step in [8, 16, 32] {
         let n = SIZE / step;
@@ -29,24 +33,27 @@ pub fn detect(net: &Net, rgb: &Plane) -> Res<Vec<(Box4, f32)>> {
             for x in 0..n {
                 let o = &out[at..at + 85];
                 at += 85;
-                let s = o[4] * o[5];
-                if s > SURE {
+                let s = o[4] * o[5 + class];
+                if s > least {
                     let k = step as f32;
                     let (w, h) = (o[2].clamp(-10.0, 10.0).exp() * k, o[3].clamp(-10.0, 10.0).exp() * k);
-                    let r = r as f32;
                     boxes.push([((o[0] + x as f32) * k - w / 2.0) / r, ((o[1] + y as f32) * k - h / 2.0) / r, w / r, h / r]);
                     sure.push(s);
                 }
             }
         }
     }
+    thin(&boxes, &sure, 0.45).into_iter().map(|i| (boxes[i], sure[i])).collect()
+}
+
+/// -> (khung chuẩn hoá, độ chắc) của từng người.
+pub fn detect(net: &Net, rgb: &Plane) -> Res<Vec<(Box4, f32)>> {
     let (w, h) = (rgb.w as f32, rgb.h as f32);
-    Ok(thin(&boxes, &sure, 0.45)
+    Ok(boxes(&forward(net, rgb)?, 0, SURE)
         .into_iter()
-        .filter_map(|i| {
-            let [x, y, bw, bh] = boxes[i];
+        .filter_map(|([x, y, bw, bh], sure)| {
             let (x0, y0, x1, y1) = ((x / w).max(0.0), (y / h).max(0.0), ((x + bw) / w).min(1.0), ((y + bh) / h).min(1.0));
-            (x1 > x0 && y1 > y0).then(|| ([four(x0), four(y0), four(x1 - x0), four(y1 - y0)], sure[i]))
+            (x1 > x0 && y1 > y0).then(|| ([four(x0), four(y0), four(x1 - x0), four(y1 - y0)], sure))
         })
         .collect())
 }

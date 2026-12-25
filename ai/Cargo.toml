@@ -10,6 +10,11 @@ ces_core = { path = "../native" }
 rayon = "1.10"
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
 rten-tensor = "0.28"
+# máy tính: chạy mô hình bằng ONNX Runtime, nhanh gấp 2 tới 3 lần; thư viện được nạp lúc chạy, thiếu thì dùng rten
+ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["std", "api-17", "load-dynamic"] }
+
+[features]
+fast = ["dep:ort"]
 
 [profile.release]
 opt-level = 3

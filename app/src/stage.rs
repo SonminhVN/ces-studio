@@ -6,7 +6,22 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 /// (bản nét, bản nhanh khi đang kéo thanh)
 fn sides() -> (usize, usize) {
-    if desk() { (2048, 1024) } else { (1600, 640) }
+    if desk() { (VIEW.load(Relaxed) as usize, 1024) } else { (1600, 640) }
+}
+/// Máy tính: cạnh dài của bản nét, theo khung ảnh trên màn hình.
+static VIEW: AtomicU32 = AtomicU32::new(1536);
+
+/// Khung ảnh trên màn hình dài `px` điểm. Khung lớn lên thì dựng lại ảnh đang xem cho đủ nét.
+pub fn view(px: u32) {
+    let new = px.next_multiple_of(256).clamp(1280, 2560);
+    if VIEW.swap(new, Relaxed) < new {
+        let last = LAST.lock().unwrap().clone();
+        let mut w = WANT.lock().unwrap();
+        if w.is_none() {
+            *w = last;
+        }
+        CALL.notify_one();
+    }
 }
 const LEAST: usize = 384; // máy yếu: bản nhanh nhỏ dần tới cỡ này
 const SMOOTH: Duration = Duration::from_millis(40); // dựng lâu hơn mức này thì kéo thanh thấy giật
@@ -22,6 +37,7 @@ struct Want {
 
 struct Base {
     id: u32,
+    large: usize, // bản nét được mở để đủ cạnh dài này
     sizes: [Plane; 2], // nét, nhanh
     cover: Option<[Cover; 2]>,
     faces: Option<Vec<Face>>,
@@ -37,6 +53,7 @@ pub static FOUND: Mutex<Option<(u32, usize, usize)>> = Mutex::new(None);
 static FRAME: Mutex<(u32, Vec<u8>)> = Mutex::new((0, Vec::new()));
 static WANT: Mutex<Option<Want>> = Mutex::new(None);
 static CALL: Condvar = Condvar::new();
+static LAST: Mutex<Option<Want>> = Mutex::new(None); // yêu cầu gần nhất
 static TELL: OnceLock<UnboundedSender<(u32, Vec<u32>)>> = OnceLock::new();
 
 /// Bật luồng dựng ảnh. -> nơi nhận tin "khung số n đã xong", kèm biểu đồ sáng 3 x 64 cột.
@@ -44,17 +61,68 @@ pub fn start() -> UnboundedReceiver<(u32, Vec<u32>)> {
     let (tell, hear) = unbounded_channel();
     if TELL.set(tell).is_ok() {
         std::thread::Builder::new().name("dung-anh".into()).spawn(work).expect("mở luồng");
+        std::thread::Builder::new().name("mo-san".into()).spawn(scout).expect("mở luồng");
     }
     hear
 }
 
 pub fn ask(p: Photo, edit: Edit, before: bool, moving: bool, face: Option<bool>) {
-    *WANT.lock().unwrap() = Some(Want { p, edit, before, moving, face });
+    let w = Want { p, edit, before, moving, face };
+    *LAST.lock().unwrap() = Some(Want { moving: false, ..w.clone() });
+    *WANT.lock().unwrap() = Some(w);
     CALL.notify_one();
 }
 
 pub fn frame() -> Vec<u8> {
     FRAME.lock().unwrap().1.clone()
+}
+
+// ------------------------------------------------------------ mở sẵn ảnh hai bên, để sang ảnh khác là thấy ngay
+const SPARE: usize = 3; // số ảnh mở sẵn được giữ, khoảng 45 MB mỗi ảnh
+static NEXT: Mutex<Vec<Photo>> = Mutex::new(Vec::new());
+static KNOCK: Condvar = Condvar::new();
+static READY: Mutex<VecDeque<Base>> = Mutex::new(VecDeque::new());
+static BUILDING: AtomicU32 = AtomicU32::new(0);
+
+/// Các ảnh có lẽ sắp được mở ở Develop, ảnh cần trước đứng đầu.
+pub fn ahead(list: Vec<Photo>) {
+    *NEXT.lock().unwrap() = list;
+    KNOCK.notify_one();
+}
+
+fn open(p: &Photo, side: usize) -> Option<Base> {
+    let (large, fast) = sides();
+    crew::sizes(p, large, if side == 0 { fast } else { side }).ok().map(|sizes| Base { id: p.id, large, sizes, cover: None, faces: None, canvas: [None, None], smooth: [None, None] })
+}
+
+fn keep(b: Base) {
+    let mut all = READY.lock().unwrap();
+    all.retain(|o| o.id != b.id);
+    all.push_back(b);
+    let most = if crate::host::free_memory() < 1 << 30 { 1 } else { SPARE };
+    while all.len() > most {
+        all.pop_front();
+    }
+}
+
+fn scout() {
+    loop {
+        let list = std::mem::take(&mut *KNOCK.wait_while(NEXT.lock().unwrap(), |n| n.is_empty()).unwrap());
+        for p in list {
+            // ảnh đang xem luôn đi trước
+            while BUILDING.load(Relaxed) > 0 || WANT.lock().unwrap().is_some() {
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            if !NEXT.lock().unwrap().is_empty() {
+                break; // người dùng đã đi chỗ khác
+            }
+            if !READY.lock().unwrap().iter().any(|b| b.id == p.id) {
+                if let Some(b) = open(&p, 0) {
+                    keep(b);
+                }
+            }
+        }
+    }
 }
 
 fn work() {
@@ -66,14 +134,24 @@ fn work() {
             g.take().unwrap()
         };
         let id = w.p.id;
-        if base.as_ref().is_none_or(|b| b.id != id) {
-            base = None; // trả bộ nhớ của ảnh cũ trước khi mở ảnh mới
-            let Ok(pic) = crew::proxy(&w.p) else { continue };
-            let (large, fast) = sides();
-            side = if side == 0 { fast } else { side };
-            let full = pic.plane().fit(large);
-            let fast = full.fit(side);
-            base = Some(Base { id, sizes: [full, fast], cover: None, faces: None, canvas: [None, None], smooth: [None, None] });
+        BUILDING.store(1, Relaxed);
+        let _done = Done;
+        let most = sides().0;
+        if base.as_ref().is_none_or(|b| b.id != id || b.large < most) {
+            if let Some(old) = base.take() {
+                keep(Base { canvas: [None, None], smooth: [None, None], ..old });
+            }
+            let mut all = READY.lock().unwrap();
+            let had = all.iter().position(|b| b.id == id && b.large >= most).and_then(|i| all.remove(i));
+            drop(all);
+            let Some(mut b) = had.or_else(|| open(&w.p, side)) else { continue };
+            if side == 0 {
+                side = sides().1;
+            }
+            if b.sizes[1].long() > side {
+                (b.sizes[1], b.cover) = (b.sizes[0].fit(side), None);
+            }
+            base = Some(b);
         }
         let b = base.as_mut().unwrap();
         if w.edit.skin.amt > 0.0 && b.cover.is_none() {
@@ -101,6 +179,15 @@ fn work() {
             }
         }
         show(b, &w, 0);
+    }
+}
+
+/// Hết phạm vi thì báo là đã dựng xong, kể cả khi dừng giữa chừng.
+struct Done;
+
+impl Drop for Done {
+    fn drop(&mut self) {
+        BUILDING.store(0, Relaxed);
     }
 }
 
@@ -165,7 +252,7 @@ pub fn ready(p: &Photo, whole: bool) -> bool {
     if p.edit.retouch.on() {
         let _ = crew::faces(p);
     }
-    let made = if whole { crew::finish(p, 0, 92).map(|t| t.0) } else { crew::proxy(p).and_then(|m| crate::pics::encode(&if p.edit.is_plain() { m } else { Pic::from(&crew::develop(&m.plane(), p.id, &p.edit)) }, 90, None)) };
+    let made = if whole { crew::finish(p, 0, 92).map(|t| t.0) } else { crew::proxy(p).and_then(|m| crate::pics::encode(&if p.edit.is_plain() { m } else { Pic::from(&crew::develop(m.plane(), p.id, &p.edit)) }, 90, None)) };
     let Ok(b) = made else { return false };
     let mut all = LARGE.lock().unwrap();
     if whole {

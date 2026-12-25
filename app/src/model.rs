@@ -1,5 +1,5 @@
 //! Ảnh trong phiên làm việc và mọi trạng thái dùng chung của giao diện.
-use ces_core::{cull::{Report, Why}, photo::Edit};
+use ces_core::{cull::{Report, Why}, moment::{bonus, Moment}, photo::Edit};
 use dioxus::prelude::*;
 use std::{collections::BTreeSet, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc}};
 
@@ -59,6 +59,7 @@ pub struct Photo {
     pub sent: u64,                  // dấu của thiết lập lúc xuất gần nhất, 0: chưa xuất
     pub ver: u32,                    // tăng mỗi khi ảnh nhỏ được dựng lại
     pub report: Option<Arc<Report>>, // AI chấm, None: chưa xem
+    pub moment: Option<Moment>,      // khoảnh khắc gì, None: chưa xem
     pub unread: bool,                // AI không mở được ảnh này
     pub auto: Option<(Why, String)>, // lọc tự động loại vì sao
     pub ai: Option<crate::taste::Put>, // Auto đã đặt số nào, để học khi người dùng kéo lại
@@ -141,6 +142,7 @@ pub enum Show {
     Stars(u8),
     Label(u8),
     Why(Why),
+    Kind(u8), // một loại khoảnh khắc
 }
 
 impl Show {
@@ -153,6 +155,7 @@ impl Show {
             Show::Edited => !p.edit.is_plain(),
             Show::Stars(n) => p.stars >= n,
             Show::Label(n) => p.label == n,
+            Show::Kind(k) => p.moment.is_some_and(|m| m.kind == k),
             Show::Why(w) => p.flag == Flag::None && p.auto.as_ref().is_some_and(|a| a.0 == w),
         }
     }
@@ -174,6 +177,18 @@ pub static DESK: AtomicBool = AtomicBool::new(false);
 pub fn desk() -> bool {
     DESK.load(Relaxed)
 }
+
+/// Lọc theo khoảnh khắc: có bật không, loại nào không lấy, chỉ lấy mấy ảnh (0: tất cả).
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Want {
+    pub on: bool,
+    pub skip: [bool; 8],
+    pub most: usize,
+}
+
+pub static WANT: GlobalSignal<Want> = Signal::global(Want::default);
+/// Bộ ảnh đang mở không phải bóng đá.
+pub static PLAIN: GlobalSignal<bool> = Signal::global(|| false);
 
 pub static SORT: GlobalSignal<Sort> = Signal::global(|| Sort::Taken);
 pub static FIND: GlobalSignal<String> = Signal::global(String::new);
@@ -200,7 +215,8 @@ pub fn shown() -> Vec<u32> {
     let (all, show, find) = (PHOTOS.read(), *SHOW.read(), FIND.read().to_lowercase());
     let (least, tint) = (*LEAST.read(), *HUE.read());
     let mut v: Vec<&Photo> = all.iter().filter(|p| show.takes(p) && p.stars >= least && (tint == 0 || p.label == tint) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
-    let score = |p: &Photo| p.report.as_ref().map_or(-1e9, |r| r.score());
+    let (moments, plain) = (WANT.read().on, *PLAIN.read());
+    let score = |p: &Photo| p.report.as_ref().map_or(-1e9, |r| r.score() + if moments { bonus(p.moment.filter(|_| !plain)) } else { 0.0 });
     match *SORT.read() {
         Sort::Taken => v.sort_by(|a, b| (a.date(), &a.name, a.id).cmp(&(b.date(), &b.name, b.id))),
         Sort::Newest => v.sort_by(|a, b| (b.date(), &b.name, b.id).cmp(&(a.date(), &a.name, a.id))),

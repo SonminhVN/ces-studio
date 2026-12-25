@@ -37,26 +37,25 @@ fn blur(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
         (if k > last { 2 * last - k } else { k }) as usize
     };
     let (n, k) = (2 * r + 1, 1.0 / ((2 * r + 1) * (2 * r + 1)) as f32);
-    let (mut across, mut pad) = (vec![0f32; w * h], vec![0f32; w + 2 * r]);
-    for (row, out) in src.chunks_exact(w).zip(across.chunks_exact_mut(w)) {
-        for (i, p) in pad.iter_mut().enumerate() {
-            *p = row[mirror(i as isize - r as isize, w)];
-        }
+    let mut across = vec![0f32; w * h];
+    crate::each_row(&mut across, w, w, |y, out| {
+        let row = &src[y * w..][..w];
+        let pad: Vec<f32> = (0..w + 2 * r).map(|i| row[mirror(i as isize - r as isize, w)]).collect();
         for j in 0..n {
             for (o, p) in out.iter_mut().zip(&pad[j..j + w]) {
                 *o += p;
             }
         }
-    }
+    });
     let mut out = vec![0f32; w * h];
-    for (y, row) in out.chunks_exact_mut(w).enumerate() {
+    crate::each_row(&mut out, w, w, |y, row| {
         for j in 0..n {
             let from = mirror(y as isize + j as isize - r as isize, h) * w;
             for (o, p) in row.iter_mut().zip(&across[from..from + w]) {
                 *o += p * k;
             }
         }
-    }
+    });
     out
 }
 

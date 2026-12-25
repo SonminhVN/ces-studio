@@ -177,6 +177,13 @@ pub fn preset_for(ids: Vec<u32>, name: &str, e: Edit) {
 /// Theo ảnh đang xem mà yêu cầu dựng lại khung hình. Chỉ khi thứ nhìn thấy được thật sự đổi.
 pub fn use_stage() {
     use_hook(|| *DRAFT.write() = None);
+    use_effect(|| {
+        let now = *NOW.read();
+        let v = shown();
+        if let Some(at) = now.and_then(|n| v.iter().position(|i| *i == n)) {
+            stage::ahead([at + 1, at.wrapping_sub(1)].into_iter().filter_map(|i| v.get(i).copied()).filter_map(photo).collect());
+        }
+    });
     let want = use_memo(|| {
         let p = current()?;
         Some((p.id, seen(), p.skin, *BEFORE.read(), DRAFT.read().is_some(), FACING.read().then(|| *VEIL.read())))

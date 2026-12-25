@@ -383,15 +383,22 @@ pub enum Why {
     Subject,
     Light,
     Twin,
+    Kind,  // loại khoảnh khắc người dùng không lấy
+    Extra, // ngoài số ảnh muốn lấy
 }
 
 impl Report {
     /// Điểm tổng, càng cao càng đẹp: để chọn tấm giữ lại trong nhóm ảnh trùng.
     pub fn score(&self) -> f32 {
-        let mut s = 0.55 * self.subject + 0.45 * self.face.unwrap_or(self.subject * 0.8);
+        let mut s = self.sharp();
         s += if self.faces.is_empty() { 0.0 } else { 8.0 };
         s -= if self.whole == Some(false) { 10.0 } else { 0.0 };
         s - self.hot * 60.0 - self.dark * 40.0 - (self.light - 55.0).abs() * 0.15
+    }
+
+    /// Độ nét chung của chủ thể và khuôn mặt.
+    pub fn sharp(&self) -> f32 {
+        0.55 * self.subject + 0.45 * self.face.unwrap_or(self.subject * 0.8)
     }
 
     /// Lý do đầu tiên khiến ảnh bị loại, và câu giải thích cho người dùng.

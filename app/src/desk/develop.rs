@@ -1,5 +1,5 @@
 //! Tab Develop. Trái: Navigator, Presets, Snapshots, History (left.rs). Giữa: ảnh, phân loại, dải ảnh. Phải: biểu đồ sáng, các nút Auto, các thanh.
-use super::{cull::{Bar, Film}, keys::AIM, left::Left, Panel};
+use super::{cull::{Bar, Film}, keys::AIM, left::Left, js, Panel};
 use crate::{acts, dials::*, look, model::*, serve::url, taste};
 use ces_core::photo::{HUE, LUM, SAT};
 use dioxus::prelude::*;
@@ -58,7 +58,7 @@ pub fn Stage() -> Element {
     let before = *BEFORE.read();
     let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before && !*VEIL.read();
     rsx! {
-        div { class: "stagebox",
+        div { class: "stagebox", onmounted: |_| js("cesFit()".into()),
             div { class: "zoom", "data-id": "{p.id}", "data-ver": "{p.ver}", "data-w": "{p.w}", style: "--r:{p.ratio()}",
                 canvas { id: "stage", "aria-label": "{p.name}" }
                 if sharp {

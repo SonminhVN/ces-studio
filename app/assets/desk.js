@@ -162,7 +162,7 @@ function cesStep(d) {
   place(el, to, w - (w - (on ? zoom.x : 0)) / s * to, h - (h - (on ? zoom.y : 0)) / s * to, true);
 }
 /// Khung quanh ảnh vừa rộng ra hay hẹp lại.
-function cesFit() { requestAnimationFrame(() => { if (zoom.el?.isConnected && zoom.s > 1) place(zoom.el, zoom.s, zoom.x, zoom.y); cesNav(); }); }
+function cesFit() { requestAnimationFrame(() => { if (zoom.el?.isConnected && zoom.s > 1) place(zoom.el, zoom.s, zoom.x, zoom.y); cesNav(); const b = $(".stagebox"); if (b) tell({ t: "stage", n: Math.round(Math.max(b.clientWidth, b.clientHeight) * devicePixelRatio) }); }); }
 let navDrag = false;
 function navTo(e) {
   const r = $("#nav").getBoundingClientRect(), el = viewed();
@@ -173,7 +173,7 @@ function navTo(e) {
 document.addEventListener("pointerdown", e => { if (e.button === 0 && e.target.closest?.("#nav")) { navDrag = true; e.preventDefault(); navTo(e); } });
 addEventListener("pointermove", e => { if (navDrag) navTo(e); });
 addEventListener("pointerup", () => { navDrag = false; });
-addEventListener("resize", () => cesNav());
+addEventListener("resize", () => cesFit());
 
 function cesBeep() {
   const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();

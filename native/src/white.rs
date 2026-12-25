@@ -1,7 +1,7 @@
 //! Trắng da: đưa màu da người về đường màu da trên vectorscope rồi chỉnh độ đậm, độ sáng; môi giữ quan hệ cũ với da. Cùng phép tính với
 //! autoedit/engine/skintone.py (giải thích từng số nằm ở đó); bước tô là ces_skin trong skin.rs.
 use crate::mixer::{bands, night};
-use crate::photo::{render, Edit, Skin};
+use crate::photo::{render_in, Edit, Skin};
 use crate::plane::{even, Plane};
 use crate::skin::ces_skin;
 
@@ -223,7 +223,12 @@ fn paint(rgb: &mut Plane, s: &Skin, Cover { skin: mask, lips }: &Cover) {
 
 /// Dựng ảnh đủ các bước: chỉnh màu rồi trắng da. cover: vùng da cùng cỡ ảnh, None nếu chưa tìm.
 pub fn develop(rgb: &[f32], w: usize, h: usize, e: &Edit, cover: Option<&Cover>) -> Vec<f32> {
-    let out = render(rgb, w, h, e);
+    develop_in(rgb.to_vec(), w, h, e, cover)
+}
+
+/// Như develop, ghi đè lên chính ảnh vào.
+pub fn develop_in(rgb: Vec<f32>, w: usize, h: usize, e: &Edit, cover: Option<&Cover>) -> Vec<f32> {
+    let out = render_in(rgb, w, h, e);
     match cover {
         Some(a) if e.skin.amt > 0.0 && !e.bw => {
             let mut p = Plane::new(w, h, 3, out);

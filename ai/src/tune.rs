@@ -89,10 +89,7 @@ impl Tuner {
 
     /// Đặc trưng cảnh, 1280 số.
     fn look(&self, p: &Plane) -> Res<Vec<f32>> {
-        let u8s = Plane { v: p.v.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5).floor()).collect(), ..*p };
-        let s = u8s.stretch(224, 224);
-        let x = (0..3).flat_map(|c| s.v.iter().skip(c).step_by(3).map(|v| v.round_ties_even() / 127.5 - 1.0).collect::<Vec<_>>()).collect();
-        Ok(self.scene.run([1, 3, 224, 224], x, &["look"])?.remove(0))
+        crate::moment::look(&self.scene, p)
     }
 
     /// Đích độ sáng của ảnh, và đặc trưng cảnh.

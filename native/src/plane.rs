@@ -1,6 +1,7 @@
 //! Phép tính trên một mặt phẳng số thực (ảnh xám): thu nhỏ, làm mờ, dò mép. Cùng kết quả với các hàm tương ứng của OpenCV, để điểm số chấm
 //! bằng Rust và bằng Python là một.
 use crate::area::weights;
+use crate::each_row;
 
 /// Ảnh nhiều kênh, điểm xếp liền nhau.
 #[derive(Clone)]
@@ -52,20 +53,21 @@ impl Plane {
             return self.clone();
         }
         let (wx, wy, n) = (weights(self.w, w), weights(self.h, h), self.n);
-        let (mut out, mut sum) = (Vec::with_capacity(w * h * n), vec![0f32; self.w * n]);
-        for (y0, ks) in &wy {
-            sum.fill(0.0);
+        let mut out = vec![0f32; w * h * n];
+        each_row(&mut out, w * n, self.w * n * (self.h / h).max(1), |y, row| {
+            let (y0, ks) = &wy[y];
+            let mut sum = vec![0f32; self.w * n];
             for (i, k) in ks.iter().enumerate() {
                 for (o, v) in sum.iter_mut().zip(&self.v[(y0 + i) * self.w * n..][..self.w * n]) {
                     *o += v * k;
                 }
             }
-            for (x0, ks) in &wx {
-                for c in 0..n {
-                    out.push(ks.iter().enumerate().map(|(i, k)| sum[(x0 + i) * n + c] * k).sum());
+            for (o, (x0, ks)) in row.chunks_exact_mut(n).zip(&wx) {
+                for (c, o) in o.iter_mut().enumerate() {
+                    *o = ks.iter().enumerate().map(|(i, k)| sum[(x0 + i) * n + c] * k).sum();
                 }
             }
-        }
+        });
         Plane { w, h, n, v: out }
     }
 
@@ -121,16 +123,17 @@ impl Plane {
     /// Mỗi điểm đích là hai điểm nguồn (số thứ tự, số thứ tự, phần của điểm sau) theo mỗi chiều.
     fn mix(&self, ax: Vec<(usize, usize, f32)>, ay: Vec<(usize, usize, f32)>) -> Plane {
         let (w, h, n) = (ax.len(), ay.len(), self.n);
-        let mut out = Vec::with_capacity(w * h * n);
-        for &(y0, y1, fy) in &ay {
-            for &(x0, x1, fx) in &ax {
-                for c in 0..n {
+        let mut out = vec![0f32; w * h * n];
+        each_row(&mut out, w * n, w * n, |y, row| {
+            let (y0, y1, fy) = ay[y];
+            for (o, &(x0, x1, fx)) in row.chunks_exact_mut(n).zip(&ax) {
+                for (c, o) in o.iter_mut().enumerate() {
                     let p = |x: usize, y: usize| self.v[(y * self.w + x) * n + c];
                     let (a, b) = (p(x0, y0) + (p(x1, y0) - p(x0, y0)) * fx, p(x0, y1) + (p(x1, y1) - p(x0, y1)) * fx);
-                    out.push(a + (b - a) * fy);
+                    *o = a + (b - a) * fy;
                 }
             }
-        }
+        });
         Plane { w, h, n, v: out }
     }
 
@@ -266,6 +269,24 @@ pub struct Bytes {
     pub v: Vec<u8>,
 }
 
+/// Thu ảnh RGB 8 bit về cạnh dài tối đa `side`, dùng mọi nhân. Kết quả như Shrink, không phóng to.
+pub fn shrink8(rgb: &[u8], w: usize, h: usize, side: usize) -> Plane {
+    assert_eq!(rgb.len(), w * h * 3);
+    let s = (side as f64 / w.max(h) as f64).min(1.0);
+    let (dw, dh) = (even(w as f64 * s).max(1), even(h as f64 * s).max(1));
+    let mut v = vec![0f32; dw * dh * 3];
+    // SAFETY: rgb có w x h điểm, v có dw x dh điểm
+    unsafe { crate::area::ces_area(rgb.as_ptr(), (w * 3) as isize, w, h, v.as_mut_ptr(), (dw * 12) as isize, dw, dh) };
+    Plane::new(dw, dh, 3, v)
+}
+
+impl Plane {
+    /// Ảnh màu 0..1 -> 8 bit.
+    pub fn bytes(&self) -> Bytes {
+        Bytes { w: self.w, h: self.h, v: self.v.iter().map(|v| (v * 255.0).round_ties_even() as u8).collect() }
+    }
+}
+
 impl Bytes {
     pub fn cut(&self, x0: usize, y0: usize, x1: usize, y1: usize) -> Plane {
         let v = (y0..y1).flat_map(|y| self.v[(y * self.w + x0) * 3..(y * self.w + x1) * 3].iter().map(|b| *b as f32 / 255.0)).collect();
@@ -334,7 +355,6 @@ impl Shrink {
     }
 
     pub fn bytes(self) -> Bytes {
-        let (w, h) = self.size();
-        Bytes { w, h, v: self.out.iter().map(|v| (v * 255.0).round_ties_even() as u8).collect() }
+        self.plane().bytes()
     }
 }

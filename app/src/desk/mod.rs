@@ -39,6 +39,7 @@ async fn listen() {
                 }
             }
             "zoom" => look::whole(w.n as u32),
+            "stage" => stage::view(w.n as u32),
             "key" => keys::press(&w.k),
             _ => {}
         }

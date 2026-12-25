@@ -21,7 +21,7 @@ fn peek(e: Option<Edit>) {
     };
     spawn_forever(async move {
         let id = p.id;
-        let made = crew::run(move || crew::small(&p).and_then(|s| pics::encode(&pics::Pic::from(&crew::develop(&s.plane(), p.id, &e)), 84, None))).await;
+        let made = crew::run(move || crew::small(&p).and_then(|s| pics::encode(&pics::Pic::from(&crew::develop(s.plane(), p.id, &e)), 84, None))).await;
         if let (Some(Ok(b)), true) = (made, TURN.load(Relaxed) == me) {
             *TRY.write() = Some((id, format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))));
         }

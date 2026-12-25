@@ -1,4 +1,5 @@
 //! Môi của từng khuôn mặt, để trắng da giữ sắc môi. Cùng cách làm với autoedit/ai/lips.py và landmarks trong autoedit/ai/faceai.py.
+use rayon::prelude::*;
 use crate::{face::Face, warp, Net, Res};
 use ces_core::plane::Plane;
 
@@ -9,7 +10,7 @@ const INNER: [usize; 20] = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 41
 type Spot = [f32; 2];
 
 /// 478 điểm trên mặt (toạ độ ảnh) và độ tin.
-pub fn points(net: &Net, rgb: &Plane, f: &Face) -> Res<(Vec<Spot>, f32)> {
+pub fn points(net: &Net, rgb: &Plane, f: &Face, many: bool) -> Res<(Vec<Spot>, f32)> {
     let [x, y, w, h] = f.at;
     let [a, b] = [f.points[0], f.points[1]];
     let (sin, cos) = (b[1] - a[1]).atan2(b[0] - a[0]).sin_cos();
@@ -18,7 +19,7 @@ pub fn points(net: &Net, rgb: &Plane, f: &Face) -> Res<(Vec<Spot>, f32)> {
     let t = [cos * k, -sin * k, cx - (cos - sin) * k * half, sin * k, cos * k, cy - (sin + cos) * k * half];
     let tile = warp(rgb, t, SIZE, SIZE);
     let planes = (0..3).flat_map(|c| tile.v.iter().skip(c).step_by(3).map(|v| v.clamp(0.0, 1.0)).collect::<Vec<_>>()).collect();
-    let out = net.run([1, 3, SIZE, SIZE], planes, &["points", "sure"])?;
+    let out = net.go([1, 3, SIZE, SIZE], planes, &["points", "sure"], many)?;
     let p = out[0].chunks_exact(3).map(|p| [t[0] * p[0] + t[1] * p[1] + t[2], t[3] * p[0] + t[4] * p[1] + t[5]]).collect();
     Ok((p, 1.0 / (1.0 + (-out[1][0]).exp())))
 }
@@ -56,8 +57,9 @@ fn fill(ring: &[Spot], x0: f32, y0: f32, w: usize, h: usize) -> Plane {
 /// -> (miệng, môi), mỗi cái w x h số 0..1. Miệng gồm cả răng khi đang há; môi thì không.
 pub fn find(net: &Net, rgb: &Plane, faces: &[Face]) -> Res<(Vec<f32>, Vec<f32>)> {
     let (mut mouth, mut lips) = (vec![0f32; rgb.w * rgb.h], vec![0f32; rgb.w * rgb.h]);
-    for f in faces.iter().filter(|f| f.at[2] >= 16.0) {
-        let (p, sure) = points(net, rgb, f)?;
+    let faces: Vec<&Face> = faces.iter().filter(|f| f.at[2] >= 16.0).collect();
+    let seen = faces.par_iter().map(|f| points(net, rgb, f, faces.len() > 2)).collect::<Res<Vec<_>>>()?;
+    for (f, (p, sure)) in faces.into_iter().zip(seen) {
         let sure = sure > 0.4;
         let rings = if sure { vec![OUTER.map(|i| p[i]).to_vec(), INNER.map(|i| p[i]).to_vec()] } else { vec![oval(f)] };
         let ends = |k: usize| rings[0].iter().fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p[k]), m.1.max(p[k])));

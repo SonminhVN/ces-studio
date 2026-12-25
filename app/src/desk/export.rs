@@ -82,7 +82,7 @@ fn go(ids: Vec<u32>, runs: Vec<(String, Out)>, top: PathBuf) {
             let order: std::collections::HashMap<u32, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
             let what = if name.is_empty() { "Đang xuất".to_string() } else { format!("Đang xuất: {}", name.split(" (").next().unwrap_or(name)) };
             let o = Arc::new(o.clone());
-            crew::each(&ids, &what, || true, |id| {
+            crew::each_by(crew::exporters(&ids), &ids, &what, || true, |id| {
                 let (o, taken, at, top) = (o.clone(), taken.clone(), order[&id], top.clone());
                 let (done, skip, bad, files, dirs) = (&done, &skip, &bad, &files, &dirs);
                 async move {

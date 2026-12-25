@@ -2,7 +2,7 @@
 //! loại các ảnh đang chọn (Tag, Loại, sao, nhãn màu). Phải: ảnh đang xem.
 use super::{cell, develop::{Looks, Row}, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
 use crate::{acts, crew, dials::*, folder, look, model::*, pics::Pic, serve::url, settings::{tweak, SETTINGS}, sift, stage, take::{self, CARDS}};
-use ces_core::cull::Why;
+use ces_core::{cull::Why, moment::{KINDS, OTHER}};
 use dioxus::prelude::*;
 
 const GAP: f32 = 6.0;
@@ -181,7 +181,7 @@ fn Least(value: f32, set: EventHandler<f32>) -> Element {
 #[component]
 fn Sift() -> Element {
     let r = sift::RULES.read().clone();
-    let left = PHOTOS.read().iter().filter(|p| p.report.is_none() && !p.unread).count();
+    let left = sift::left();
     rsx! {
         Rule { name: "Cắt đầu, cắt chân", why: Why::Cut, on: r.whole, set: |v| sift::rule(|r| r.whole = v), tip: "Loại ảnh mà chủ thể bị mép khung cắt. Chụp chân dung nửa người thì bỏ tick." }
         Rule { name: "Chủ thể mờ", why: Why::Subject, on: r.subject.is_some(), set: |v: bool| sift::rule(|r| r.subject = v.then_some(30.0)), tip: "Đo độ nét trên người chính, không tính nền." }
@@ -195,10 +195,64 @@ fn Sift() -> Element {
         Rule { name: "Không có mặt người", why: Why::NoFace, on: r.need_face, set: |v| sift::rule(|r| r.need_face = v) }
         Rule { name: "Cháy sáng, quá tối", why: Why::Light, on: r.light, set: |v| sift::rule(|r| r.light = v) }
         Rule { name: "Trùng, giữ tấm đẹp", why: Why::Twin, on: r.best, set: |v| sift::rule(|r| r.best = v), tip: "Các ảnh chụp liền nhau, giống nhau: chỉ giữ tấm nét và đủ người nhất." }
+        Moments {}
         if *sift::LOOKING.read() {
             button { class: "wide", onclick: |_| sift::stop(), "Dừng" }
         } else {
             button { class: "wide main", disabled: left == 0 || BUSY.read().is_some(), onclick: |_| sift::run(), if left > 0 { "Lọc {left} ảnh" } else if PHOTOS.read().is_empty() { "Lọc ảnh" } else { "Đã lọc xong" } }
+        }
+    }
+}
+
+/// Lọc theo khoảnh khắc (bóng đá, futsal): loại cảnh nào được lấy, chỉ lấy mấy ảnh.
+#[component]
+fn Moments() -> Element {
+    let (want, plain, show) = (WANT.read().clone(), *PLAIN.read(), *SHOW.read());
+    let all = PHOTOS.read();
+    let (seen, extra) = (all.iter().any(|p| p.moment.is_some()), all.iter().filter(|p| Show::Why(Why::Extra).takes(p)).count());
+    rsx! {
+        div { class: "rule",
+            title: "AI xem mỗi ảnh là cảnh gì. Trong các tấm nét ngang nhau, tấm có khoảnh khắc đẹp hơn được xếp trước. AI học từ hai album futsal của giải; ảnh không phải bóng đá thì không xét.",
+            label {
+                input { r#type: "checkbox", checked: want.on, onchange: |e| sift::want(|w| w.on = e.checked()) }
+                "Ưu tiên khoảnh khắc đẹp"
+            }
+        }
+        if want.on {
+            div { class: "kinds",
+                label { class: "most", title: "Chọn một bộ đủ cảnh theo tỉ lệ của album mẫu, mỗi pha lấy một tấm trước. Ảnh đã Tag luôn được giữ. Để trống: lấy hết.",
+                    "Chỉ lấy"
+                    input { r#type: "number", min: 0, max: 99999, step: 10, placeholder: "tất cả", value: if want.most > 0 { "{want.most}" } else { "" }, "aria-label": "Chỉ lấy mấy ảnh",
+                        onchange: |e| sift::want(|w| w.most = e.value().trim().parse().unwrap_or(0)) }
+                    "ảnh"
+                    if extra > 0 {
+                        button { class: if show == Show::Why(Why::Extra) { "on" }, title: "Xem các ảnh không được chọn", onclick: move |e| { e.prevent_default(); *SHOW.write() = if show == Show::Why(Why::Extra) { Show::All } else { Show::Why(Why::Extra) } }, "{extra}" }
+                    }
+                }
+                if plain {
+                    p { class: "hint", "Bộ ảnh này không giống bóng đá, nên không xét khoảnh khắc." }
+                } else {
+                    for k in 0..8u8 {
+                        Kind { key: "{k}", k, on: !want.skip[k as usize], n: all.iter().filter(|p| Show::Kind(k).takes(p)).count(), seen }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn Kind(k: u8, on: bool, n: usize, seen: bool) -> Element {
+    let (name, here) = (KINDS[k as usize].0, *SHOW.read() == Show::Kind(k));
+    rsx! {
+        div { class: "rule", title: "Bỏ tích: ảnh loại này bị loại. Bấm số ảnh để chỉ xem loại này.",
+            label {
+                input { r#type: "checkbox", checked: on, onchange: move |e| sift::want(|w| w.skip[k as usize] = !e.checked()) }
+                "{name}"
+            }
+            if seen {
+                button { class: if here { "see on" } else { "see" }, disabled: n == 0, "aria-label": "Xem {n} ảnh {name}", onclick: move |_| *SHOW.write() = if here { Show::All } else { Show::Kind(k) }, "{n}" }
+            }
         }
     }
 }
@@ -222,7 +276,9 @@ fn Filters() -> Element {
             div { class: "dots", for (i, (name, hex)) in LABELS.iter().enumerate().skip(1) {
                 button { key: "{i}", class: if hue as usize == i { "on" }, "aria-label": "Nhãn {name}", title: "Nhãn {name}: {count(Show::Label(i as u8))} ảnh", onclick: move |_| toggle(i as u8, &HUE), i { class: "dot", style: "background:{hex}" } }
             } }
-            if let Show::Why(w) = show {
+            if let Show::Kind(k) = show {
+                button { class: "on", title: "Bấm để hiện lại tất cả", onclick: |_| *SHOW.write() = Show::All, "{KINDS[k as usize].0} ×" }
+            } else if let Show::Why(w) = show {
                 button { class: "on", title: "Bấm để hiện lại tất cả", onclick: |_| *SHOW.write() = Show::All, "Loại vì: {sift::label(w)} ×" }
             } else if show != Show::All || least > 0 || hue > 0 {
                 button { class: "tiny", onclick: |_| all_shown(), "Bỏ lọc" }
@@ -517,7 +573,7 @@ fn Side() -> Element {
         let Some(p) = want().and_then(|w| photo(w.0)) else { return };
         spawn(async move {
             let id = p.id;
-            let h = crew::run(move || crew::small(&p).map(|s| stage::histogram(&if p.edit.is_plain() { s } else { Pic::from(&crew::develop(&s.plane(), p.id, &p.edit)) }, 1))).await;
+            let h = crew::run(move || crew::small(&p).map(|s| stage::histogram(&if p.edit.is_plain() { s } else { Pic::from(&crew::develop(s.plane(), p.id, &p.edit)) }, 1))).await;
             if let (Some(Ok(h)), true) = (h, *NOW.peek() == Some(id)) {
                 *HIST.write() = h;
             }
@@ -551,6 +607,9 @@ fn Side() -> Element {
                 dl { class: "seen",
                     dt { "Chủ thể" } dd { "{who}" }
                     dt { "Khuôn mặt" } dd { "{face}" }
+                    if let Some(m) = p.moment.filter(|m| m.kind != OTHER) {
+                        dt { "Khoảnh khắc" } dd { "{m.name()}, {m.sure * 100.0:.0} %" }
+                    }
                 }
             }
             if let Some((_, w)) = p.auto.as_ref().filter(|_| p.flag == Flag::None) {

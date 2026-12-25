@@ -57,6 +57,10 @@ aside { background:var(--panel); overflow-y:auto; scrollbar-width:thin; scrollba
 .rule label { flex:1; display:flex; align-items:center; gap:8px; cursor:pointer }
 .rule input { accent-color:var(--blue); width:14px; height:14px; margin:0; flex:none }
 .rule button { background:none; padding:1px 6px; color:#f0a39e; font-variant-numeric:tabular-nums } .rule button.on { background:#3a4a61; color:#fff }
+.rule button.see { color:#8fb8e8 } .rule button.see:disabled { color:#6f6f6f; cursor:default } .rule button.see.on { color:#fff }
+.kinds { padding-left:22px } .kinds .hint { padding:2px 8px 6px; color:#9a9a9a; line-height:1.45 }
+.kinds .most { display:flex; align-items:center; gap:6px; min-height:var(--row); padding:0 4px 0 8px } .kinds .most input { width:68px; margin-left:auto }
+.kinds .most button { background:none; padding:1px 6px; color:#f0a39e; font-variant-numeric:tabular-nums } .kinds .most button.on { background:#3a4a61; color:#fff }
 .least { display:grid; grid-template-columns:minmax(0,1fr) 22px; align-items:center; gap:8px; padding:0 8px 4px 30px }
 .rail .wide { margin:8px 8px 0; width:calc(100% - 16px) }
 
