@@ -3,8 +3,9 @@ mod cull;
 mod develop;
 mod home;
 mod out;
+mod retouch;
 
-use crate::{acts, dials::HIST, folder, look, model::*, serve, settings::SETTINGS, sift, stage};
+use crate::{acts, dials::{FOUND, HIST, VEIL}, folder, look, model::*, serve, settings::SETTINGS, sift, stage};
 use dioxus::{core::spawn_forever, document, html::HasFileData, prelude::*};
 use std::time::Duration;
 
@@ -38,6 +39,11 @@ async fn listen() {
             }
             "zoom" => look::whole(w.n as u32),
             "key" => key(&w.k, w.n),
+            "tab" if !PHOTOS.peek().is_empty() && SHEET.peek().is_none() => match w.n {
+                1 => *PAGE.write() = Page::Grid,
+                2 => go(Page::Develop),
+                _ => go(Page::Retouch),
+            },
             _ => {}
         }
     }
@@ -91,6 +97,10 @@ fn key(k: &str, mods: u64) {
         (_, "6" | "7" | "8" | "9") => acts::label(k.parse::<u8>().unwrap() - 5),
         (_, "g") => *PAGE.write() = Page::Grid,
         (_, "d") => go(Page::Develop),
+        (_, "o") if page == Page::Retouch => {
+            let now = *VEIL.peek();
+            *VEIL.write() = !now;
+        }
         (_, " " | "Enter") => go(if page == Page::Grid { Page::View } else { Page::Grid }),
         (_, "\\") => {
             let now = *BEFORE.peek();
@@ -132,6 +142,10 @@ pub fn App() -> Element {
                     f = newer;
                 }
                 *HIST.write() = f.1;
+                let found = *stage::FOUND.lock().unwrap();
+                if *FOUND.peek() != found {
+                    *FOUND.write() = found;
+                }
                 js(format!("cesPaint({})", f.0));
             }
         });
@@ -189,6 +203,8 @@ pub fn App() -> Element {
                 home::Welcome {}
             } else if *PAGE.read() == Page::Develop {
                 develop::Develop {}
+            } else if *PAGE.read() == Page::Retouch {
+                retouch::Retouch {}
             } else {
                 cull::Culling {}
             }
@@ -218,8 +234,9 @@ fn Head() -> Element {
             }
             Job {}
             nav {
-                button { class: if page != Page::Develop { "on" }, disabled: !has, title: "Culling (G)", onclick: |_| *PAGE.write() = Page::Grid, "Culling" }
+                button { class: if matches!(page, Page::Grid | Page::View) { "on" }, disabled: !has, title: "Culling (G)", onclick: |_| *PAGE.write() = Page::Grid, "Culling" }
                 button { class: if page == Page::Develop { "on" }, disabled: !has, title: "Develop (D)", onclick: |_| go(Page::Develop), "Develop" }
+                button { class: if page == Page::Retouch { "on" }, disabled: !has, title: "Retouch: da mặt (Ctrl+Alt+3)", onclick: |_| go(Page::Retouch), "Retouch" }
             }
             button { class: "main", disabled: targets().is_empty(), title: "Xuất các ảnh đang chọn (Ctrl+E)", onclick: |_| *SHEET.write() = Some(Sheet::Export), "Xuất" }
         }
@@ -231,8 +248,8 @@ fn Head() -> Element {
 fn Job() -> Element {
     let note = NOTE.read().clone();
     let quiet = match (*folder::THUMBS.read(), *HUNT.read()) {
-        (Some((a, b)), _) => Some(format!("Ảnh nhỏ {a} / {b}")),
         (_, Some((a, b))) => Some(format!("Đang tìm da {a} / {b}")),
+        (Some((a, b)), _) => Some(format!("Ảnh nhỏ {a} / {b}")),
         _ => None,
     };
     rsx! {

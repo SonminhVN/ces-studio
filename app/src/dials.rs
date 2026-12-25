@@ -1,22 +1,40 @@
 //! Các thanh chỉnh, preset, biểu đồ sáng: phần chung của tab Develop trên máy tính và màn hình chỉnh trên điện thoại.
 use crate::{model::*, stage};
-use ces_core::photo::Edit;
+use ces_core::{photo::Edit, retouch::Retouch};
 use dioxus::prelude::*;
 
 /// Thiết lập đang kéo dở của ảnh đang xem, chưa vào History.
 pub static DRAFT: GlobalSignal<Option<Edit>> = Signal::global(|| None);
 /// Biểu đồ sáng của ảnh đang chỉnh: 3 x 64 cột.
 pub static HIST: GlobalSignal<Vec<u32>> = Signal::global(Vec::new);
+/// Đang mở phần Retouch: khung hình kèm số khuôn mặt, "ảnh gốc" nghĩa là ảnh đã chỉnh màu nhưng chưa retouch.
+pub static FACING: GlobalSignal<bool> = Signal::global(|| false);
+/// Phủ đỏ lên vùng da mà Retouch đang làm.
+pub static VEIL: GlobalSignal<bool> = Signal::global(|| false);
+/// Retouch thấy gì trong một ảnh: (ảnh, số khuôn mặt, số đốm đã xoá).
+pub static FOUND: GlobalSignal<Option<(u32, usize, usize)>> = Signal::global(|| None);
 
 pub fn seen() -> Edit {
     DRAFT.read().clone().or_else(|| current().map(|p| p.edit)).unwrap_or_default()
 }
 
-/// Các thanh ngoài 36 thanh của Edit::dials: trắng da (Mức, Sáng, Hồng, Đậm).
+/// Các thanh ngoài 36 thanh của Edit::dials: trắng da (Mức, Sáng, Hồng, Đậm), rồi từ 40 là các thanh Retouch.
 pub const SKIN: usize = 36;
+
+/// Thanh Retouch thứ i - 40: Heal (Cường độ, Độ nhạy, Cỡ đốm), Dodge & Burn (Cường độ, Cỡ mảng, Đều màu da), Portrait Volumes (Cường độ,
+/// Vùng sáng, Vùng tối).
+fn touch(r: &mut Retouch, i: usize) -> &mut f32 {
+    match i - 40 { 0 => &mut r.heal, 1 => &mut r.sens, 2 => &mut r.size, 3 => &mut r.even, 4 => &mut r.patch, 5 => &mut r.tint, 6 => &mut r.form, 7 => &mut r.high, _ => &mut r.low }
+}
+
+/// Mức nghỉ của một thanh: nhấp đúp là về đây.
+pub fn rest(i: usize) -> f32 {
+    if i >= 40 { get(&Edit::default(), i) } else { 0.0 }
+}
 
 pub fn get(e: &Edit, i: usize) -> f32 {
     match i {
+        40.. => *touch(&mut e.retouch.clone(), i),
         36 => e.skin.amt,
         37 => e.skin.light,
         38 => e.skin.pink,
@@ -27,6 +45,7 @@ pub fn get(e: &Edit, i: usize) -> f32 {
 
 pub fn set(e: &mut Edit, i: usize, v: f32) {
     match i {
+        40.. => *touch(&mut e.retouch, i) = v,
         36 => e.skin.amt = v,
         37 => e.skin.light = v,
         38 => e.skin.pink = v,
@@ -37,7 +56,7 @@ pub fn set(e: &mut Edit, i: usize, v: f32) {
 
 /// (nhỏ nhất, lớn nhất, bước) của một thanh.
 pub fn span(i: usize) -> (f32, f32, f32) {
-    match i { 2 => (-5.0, 5.0, 0.05), SKIN => (0.0, 100.0, 1.0), _ => (-100.0, 100.0, 1.0) }
+    match i { 2 => (-5.0, 5.0, 0.05), SKIN | 40.. => (0.0, 100.0, 1.0), _ => (-100.0, 100.0, 1.0) }
 }
 
 /// Số hiện cạnh thanh.
@@ -82,9 +101,56 @@ pub fn presets() -> [(&'static str, Edit); 8] {
     ]
 }
 
-/// Áp một preset; trắng da đang có được giữ.
+const fn level(heal: f32, sens: f32, even: f32, tint: f32, form: f32) -> Retouch {
+    Retouch { heal, sens, size: 50.0, mole: true, even, patch: 50.0, tint, form, high: 50.0, low: 50.0, body: false }
+}
+
+/// Bốn mức gợi ý của Retouch, như bản 1.x.
+pub const LEVELS: [(&str, Retouch); 4] = [
+    ("Tự nhiên", level(80.0, 50.0, 30.0, 20.0, 15.0)),
+    ("Chân dung", level(100.0, 50.0, 50.0, 40.0, 35.0)),
+    ("Kỹ (beauty)", level(100.0, 70.0, 75.0, 60.0, 50.0)),
+    ("Ảnh thể thao", level(60.0, 35.0, 35.0, 30.0, 25.0)),
+];
+
+/// Các ảnh nhận một mức Retouch: đang chọn nhiều ảnh, có ảnh đang xem trong đó, thì là tất cả.
+pub fn level_targets() -> Vec<u32> {
+    let p = PICKED.read();
+    if desk() && p.len() > 1 && NOW.read().is_some_and(|n| p.contains(&n)) { p.iter().copied().collect() } else { targets() }
+}
+
+pub fn apply_level(name: &'static str, r: Retouch) {
+    crate::acts::apply(level_targets(), if r.on() { "Retouch: ".to_string() + name } else { name.into() }.as_str(), move |old| Edit { retouch: Retouch { body: old.retouch.body && r.on(), ..r }, ..old.clone() });
+}
+
+/// Đổi một ô bật tắt của Retouch.
+pub fn tick(name: &str, f: fn(&mut Retouch, bool), on: bool) {
+    crate::acts::apply(targets(), name, move |old| {
+        let mut e = old.clone();
+        f(&mut e.retouch, on);
+        e
+    });
+}
+
+/// Retouch thấy bao nhiêu khuôn mặt trong ảnh đang xem.
+#[component]
+pub fn Faces() -> Element {
+    let on = seen().retouch.heal > 0.0;
+    let found = FOUND.read().filter(|f| Some(f.0) == *NOW.read());
+    rsx! {
+        p { class: "faces", role: "status",
+            match found {
+                None => rsx! { "Đang tìm khuôn mặt..." },
+                Some((_, 0, _)) => rsx! { "Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." },
+                Some((_, n, s)) => rsx! { "{n} khuôn mặt" if on { ", xoá {s} đốm" } },
+            }
+        }
+    }
+}
+
+/// Áp một preset; trắng da và retouch đang có được giữ.
 pub fn apply_preset(name: &'static str, e: Edit) {
-    crate::acts::apply(targets(), name, move |old| Edit { skin: old.skin, ..e.clone() });
+    crate::acts::apply(targets(), name, move |old| Edit { skin: old.skin, retouch: old.retouch, ..e.clone() });
 }
 
 /// Theo ảnh đang xem mà yêu cầu dựng lại khung hình. Chỉ khi thứ nhìn thấy được thật sự đổi.
@@ -92,12 +158,15 @@ pub fn use_stage() {
     use_hook(|| *DRAFT.write() = None);
     let want = use_memo(|| {
         let p = current()?;
-        Some((p.id, seen(), p.skin, *BEFORE.read(), DRAFT.read().is_some()))
+        Some((p.id, seen(), p.skin, *BEFORE.read(), DRAFT.read().is_some(), FACING.read().then(|| *VEIL.read())))
     });
     use_effect(move || {
-        if let Some((id, e, _, before, moving)) = want() {
+        if let Some((id, mut e, _, mut before, moving, face)) = want() {
             if let Some(p) = PHOTOS.peek().iter().find(|p| p.id == id).cloned() {
-                stage::ask(p, e, before, moving);
+                if before && face.is_some() {
+                    (e.retouch, before) = (Default::default(), false);
+                }
+                stage::ask(p, e, before, moving, face);
             }
         }
     });

@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 
 /// Một thanh: kéo, phím mũi tên khi đang chọn, bấm vào số để gõ, nhấp đúp vào tên để về 0.
 #[component]
-fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> Element {
+pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> Element {
     let v = get(&seen(), i);
     let (min, max, step) = span(i);
     let mut typing = use_signal(|| false);
@@ -21,7 +21,7 @@ fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> Elemen
     };
     rsx! {
         div { class: "row",
-            span { title: "Nhấp đúp để về 0", ondoubleclick: move |_| commit(0.0), "{name}" }
+            span { title: "Nhấp đúp để về mức ban đầu", ondoubleclick: move |_| commit(rest(i)), "{name}" }
             input {
                 r#type: "range", min: "{min}", max: "{max}", step: "{step}", value: "{v}",
                 class: if !groove.is_empty() { "tinted" },
@@ -33,7 +33,7 @@ fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> Elemen
                     *DRAFT.write() = Some(d);
                 },
                 onchange: move |e| if let Ok(v) = e.value().parse() { commit(v) },
-                ondoubleclick: move |_| commit(0.0),
+                ondoubleclick: move |_| commit(rest(i)),
             }
             if typing() {
                 input {
@@ -51,11 +51,11 @@ fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> Elemen
 
 /// Khung vẽ ảnh đang xem với thiết lập hiện tại. Phóng to thì chờ một nhịp, bản đủ cỡ phủ lên.
 #[component]
-fn Stage() -> Element {
+pub fn Stage() -> Element {
     use_stage();
     let Some(p) = current() else { return rsx! {} };
     let before = *BEFORE.read();
-    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before;
+    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before && !*VEIL.read();
     rsx! {
         div { class: "stagebox",
             div { class: "zoom", "data-id": "{p.id}", "data-ver": "{p.ver}", "data-w": "{p.w}", style: "--r:{p.ratio()}",
@@ -65,7 +65,7 @@ fn Stage() -> Element {
                 }
             }
             if before {
-                span { class: "badge", "Ảnh gốc" }
+                span { class: "badge", if *FACING.read() { "Chưa retouch" } else { "Ảnh gốc" } }
             }
         }
     }

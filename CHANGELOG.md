@@ -2,6 +2,11 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## Sắp tới
+
+- Tab Retouch, ô *Gồm cả tai và cổ*: hai người đứng sát nhau không còn vệt mờ trên má, cổ.
+- CES Studio 2.0 (thư mục `app/`, chưa nằm trong bộ cài): có giao diện máy tính với Culling, Develop, Retouch và xuất ảnh.
+
 ## 1.12.2 (25/12/2026)
 
 ### Sửa lỗi

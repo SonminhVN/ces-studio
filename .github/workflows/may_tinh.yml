@@ -1,0 +1,51 @@
+# Dựng app máy tính 2.0 (thư mục app/) trên Windows rồi cho app tự chạy một lượt các việc chính, hai lần: mở mới, rồi mở lại. Không đăng gì ở Releases.
+# Chạy khi đẩy lên nhánh dt/..., hoặc bấm tay ở Actions.
+name: May tinh
+
+on:
+  push:
+    branches: ["dt/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: win-${{ hashFiles('app/Cargo.lock') }}
+      - name: Cài Rust
+        run: rustup toolchain install 1.97.0-x86_64-pc-windows-gnu --profile minimal && rustup default 1.97.0-x86_64-pc-windows-gnu
+      - name: Dựng
+        run: |
+          cd app
+          cargo build --release --features tu_thu
+          mkdir -p "$RUNNER_TEMP/app" && cp target/release/ces_app.exe "$RUNNER_TEMP/app/"
+          cp "$(ls -t target/release/build/webview2-com-sys-*/out/x64/WebView2Loader.dll | head -1)" "$RUNNER_TEMP/app/"
+      - name: Chạy thử
+        run: |
+          mkdir -p anh kho
+          for i in 1 2 3; do for f in autoedit/assets/khoi_dong/*.jpg; do cp "$f" "anh/${i}_$(basename "$f")"; done; done
+          cp autoedit/assets/demo/demo.jpg anh/CHAN_DUNG.jpg; echo hong > anh/hong.jpg
+          export CES_KHO="$(cygpath -w "$PWD/kho")" CES_CO=1366x768
+          for lan in moi lai; do
+            "$RUNNER_TEMP/app/ces_app.exe" "$(cygpath -w "$PWD/anh")" > "$lan.txt" 2> "$lan.loi.txt" &
+            for i in $(seq 1 90); do sleep 4; grep -q "^XONG" "$lan.txt" && break; done
+            sleep 2; taskkill //F //IM ces_app.exe > /dev/null 2>&1 || true
+            echo "=== $lan"; cat "$lan.txt"; tail -20 "$lan.loi.txt"
+          done
+          grep -q "^HỎNG 0" moi.txt && grep -q "^HỎNG 0" lai.txt

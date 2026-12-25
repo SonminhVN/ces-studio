@@ -1,9 +1,9 @@
 //! Việc nặng chạy ở luồng phụ: AI, dựng ảnh nhỏ, nhận ảnh mới, xuất. Giao diện không phải chờ việc nào.
 use crate::{model::*, pics::{self, Pic, Res}, shelf};
-use ces_ai::{colour, Eyes, Finder, Tuner, BIG, SIDE, SKIN, TUNE};
-use ces_core::{cull::Report, habit::{Pull, Sample}, photo::{self, Edit}, plane::{Plane, Shrink}, settle::Seen, white};
+use ces_ai::{colour, Eyes, Finder, Tuner, BIG, SIDE, SKIN, TUNE, FACES};
+use ces_core::{cull::Report, habit::{Pull, Sample}, retouch::{Canvas, Face}, photo::{self, Edit}, plane::{Plane, Shrink}, settle::Seen, white};
 use futures_util::future::join_all;
-use std::{cell::Cell, fs, future::Future, sync::OnceLock};
+use std::{cell::Cell, fs, future::Future, sync::{atomic::{AtomicUsize, Ordering::Relaxed}, OnceLock}};
 
 pub const THUMB: usize = 480;
 
@@ -38,9 +38,21 @@ fn finder() -> Res<&'static Finder> {
     K.get_or_init(|| Finder::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/skin_multiclass.onnx"), model!("ai/models/face_landmarks.onnx"))).as_ref().map_err(String::clone)
 }
 
+/// Số việc người dùng đang chờ.
+static FRONT: AtomicUsize = AtomicUsize::new(0);
+
+/// Có việc người dùng đang chờ: việc nền (làm ảnh nhỏ cho cả thư mục) nên nghỉ tay, không thì hai bên giành nhau, cả hai cùng chậm.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn wanted() -> bool {
+    FRONT.load(Relaxed) > 0
+}
+
 /// Chạy f ở luồng phụ. None: f hỏng giữa chừng.
 pub async fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    tokio::task::spawn_blocking(f).await.ok()
+    FRONT.fetch_add(1, Relaxed);
+    let got = tokio::task::spawn_blocking(f).await.ok();
+    FRONT.fetch_sub(1, Relaxed);
+    got
 }
 
 // ------------------------------------------------------------ các việc, gọi trong run()
@@ -81,8 +93,20 @@ pub fn copy(id: u32, part: &str) -> Res<Pic> {
     pics::decode(&fs::read(shelf::file(id, part)).map_err(|e| e.to_string())?, 1)
 }
 
-/// Dựng ảnh theo thiết lập, kể cả trắng da.
+/// Khuôn mặt của một ảnh, cho Retouch. Tìm một lần rồi cất.
+pub fn faces(p: &Photo) -> Res<Vec<Face>> {
+    if let Some(f) = shelf::faces(p.id) {
+        return Ok(f);
+    }
+    let f = finder()?.faces(&proxy(p)?.plane().fit(FACES))?;
+    let _ = shelf::put_faces(p.id, &f);
+    Ok(f)
+}
+
+/// Dựng ảnh theo thiết lập, kể cả trắng da và retouch (khi đã tìm khuôn mặt, xem faces).
 pub fn develop(p: &Plane, id: u32, e: &Edit) -> Plane {
+    let smooth = e.retouch.on().then(|| shelf::faces(id)).flatten().map(|f| Canvas::new(p, &f).apply(p, &e.retouch));
+    let p = smooth.as_ref().unwrap_or(p);
     let cover = (e.skin.amt > 0.0).then(|| shelf::area(id)).flatten().map(|a| a.at(p.w, p.h));
     Plane::new(p.w, p.h, 3, white::develop(&p.v, p.w, p.h, e, cover.as_ref()))
 }
@@ -153,10 +177,10 @@ pub fn take_in(id: u32, name: String) -> Res<Photo> {
 }
 
 /// Cạnh dài lớn nhất dựng được với bộ nhớ đang trống, tối đa `want`.
-fn fits(w: usize, h: usize, want: usize) -> usize {
-    const EACH: f64 = 62.0; // số byte mỗi điểm ảnh lúc dựng; đo thật: 55 tới 67 (test nang)
+fn fits(retouch: bool, w: usize, h: usize, want: usize) -> usize {
+    let each = if retouch { 80.0 } else { 62.0 }; // số byte mỗi điểm ảnh lúc dựng; đo thật: 55 tới 67 (test nang), retouch thêm một bản ảnh
     let long = w.max(h);
-    let most = (crate::host::free_memory() as f64 * 0.6 / EACH / (w * h) as f64).sqrt() * long as f64;
+    let most = (crate::host::free_memory() as f64 * 0.6 / each / (w * h) as f64).sqrt() * long as f64;
     want.min(long).min((most as usize).max(2048))
 }
 
@@ -165,8 +189,11 @@ pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
     if p.lacks_skin() && shelf::area(p.id).is_none() {
         let _ = find_skin(p); // xuất khi phần tìm da ở nền chưa tới ảnh này: tìm luôn, ảnh ra phải đủ
     }
+    if p.edit.retouch.on() {
+        faces(p)?;
+    }
     let pic = whole(p)?;
-    let to = fits(pic.w, pic.h, if side == 0 { usize::MAX } else { side });
+    let to = fits(p.edit.retouch.on(), pic.w, pic.h, if side == 0 { usize::MAX } else { side });
     let plane = if to < pic.w.max(pic.h) { pic.small(&[to]).pop().unwrap().plane() } else { pic.plane() };
     drop(pic);
     let done = Pic::from(&develop(&plane, p.id, &p.edit));

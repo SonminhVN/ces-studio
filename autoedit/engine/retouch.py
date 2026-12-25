@@ -127,7 +127,27 @@ def find_faces(rgb):
         x0, y0 = int(max(0, x - .45 * w)), int(max(0, y - .3 * h))
         x1, y1 = int(min(W, x + 1.45 * w)), int(min(H, y + 1.65 * h))
         pts = r[0][:, :2] - (x0, y0)
-        out.append({"roi": (x0, y0, x1, y1), "pts": pts.astype(np.float32), "W": float(np.ptp(pts[OVAL, 0]) * .5 + w * .5)})
+        out.append({"roi": (x0, y0, x1, y1), "pts": pts.astype(np.float32), "W": float(np.ptp(pts[OVAL, 0]) * .5 + w * .5),
+                    "open": (x0 > 0, y0 > 0, x1 < W, y1 < H)})                # cạnh nào của ô không phải cạnh ảnh
+    for f in out:                                                              # tâm (theo ô của f) và bề ngang các khuôn mặt khác
+        f["others"] = [((g["pts"][10] + g["pts"][152]) / 2 + np.subtract(g["roi"][:2], f["roi"][:2]), g["W"]) for g in out if g is not f]
+    return out
+
+
+def _share(w, h, face, k):
+    """Phần của khuôn mặt này trong từng điểm của ô, khi làm cả tai và cổ. Da liền nhau giữa hai người đứng sát: điểm nào thuộc về người gần
+    hơn (so theo cỡ mặt). Da còn chạy tiếp ra ngoài ô (cổ, vai): mờ dần tới mép ô. Thiếu hai bước này thì lộ một vệt thẳng trên da."""
+    yy, xx = np.mgrid[:h, :w].astype(np.float32)
+    W, near = face["W"] * k, np.full((h, w), 1e9, np.float32)
+    for on, gap in zip(face["open"], (xx, yy, w - 1 - xx, h - 1 - yy)):
+        if on:
+            near = np.minimum(near, gap)
+
+    def far(c, wide):
+        return np.hypot(xx - c[0], yy - c[1]) / wide
+    me, out = far((face["pts"][10] + face["pts"][152]) / 2 * k, W), _smooth(0, .18 * W, near)
+    for c, wide in face["others"]:
+        out = np.minimum(out, _smooth(0, .18 * W, near) * _smooth(-.1, .1, np.minimum(far(c * k, wide * k) - me, 1)))
     return out
 
 
@@ -166,6 +186,7 @@ def skin_mask(im, face, body=False):
         ids = np.bincount(lab[(oval > 0) & (lab > 0)], minlength=n) if n > 1 else np.zeros(1)
         if n > 1 and ids.max() > 0:
             m = np.maximum(m, (lab == int(ids.argmax())) * like)
+        m = m * _share(w, h, face, k)
     m = m * (1 - holes)
     return np.clip(cv2.GaussianBlur(m.astype(np.float32), (0, 0), max(.6, .012 * W)) * (1 - holes), 0, 1)
 

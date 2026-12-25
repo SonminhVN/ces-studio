@@ -1,8 +1,8 @@
 //! Kho của app trên máy: bản sao ảnh gốc, các bản nhỏ và sổ ghi công việc. App bị hệ điều hành đóng giữa chừng thì mở lại vẫn còn nguyên.
 //!   <id>.<đuôi>  file gốc     <id>_m.jpg  bản vừa để xem và chỉnh     <id>_s.jpg  ảnh nhỏ chưa chỉnh     <id>_e.jpg  ảnh nhỏ đã chỉnh
-//!   <id>_a.bin   vùng da, môi     so.json  sổ
+//!   <id>_a.bin   vùng da, môi     <id>_f.bin  khuôn mặt (Retouch)     so.json  sổ
 use crate::model::*;
-use ces_core::{cull::Report, photo::Edit, white::Area};
+use ces_core::{cull::Report, photo::Edit, retouch::Face, white::Area};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::PathBuf, sync::{Arc, OnceLock, RwLock}};
@@ -99,6 +99,26 @@ pub fn put_area(id: u32, a: &Area) -> std::io::Result<()> {
         }
     }
     put(id, "_a.bin", &out)
+}
+
+/// Khuôn mặt đã tìm cho Retouch: số mặt, rồi mỗi mặt là khung, bề ngang, số mốc, các mốc.
+pub fn put_faces(id: u32, all: &[Face]) -> std::io::Result<()> {
+    let mut v = vec![all.len() as f32];
+    for f in all {
+        v.extend(f.at.iter().chain(&[f.wide, f.points.len() as f32]).chain(f.points.iter().flatten()));
+    }
+    put(id, "_f.bin", &v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())
+}
+
+pub fn faces(id: u32) -> Option<Vec<Face>> {
+    let d: Vec<f32> = fs::read(file(id, "_f.bin")).ok()?.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+    let mut at = 1;
+    (0..*d.first()? as usize).map(|_| {
+        let &[x, y, w, h, wide, n] = d.get(at..at + 6)? else { return None };
+        let points = d.get(at + 6..at + 6 + n as usize * 2)?.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
+        at += 6 + n as usize * 2;
+        Some(Face { at: [x, y, w, h], wide, points })
+    }).collect()
 }
 
 pub fn area(id: u32) -> Option<Area> {
@@ -235,5 +255,12 @@ mod tests {
         assert!((a.w, a.h) == (b.w, b.h) && a.skin == b.skin && a.lips == b.lips);
         drop_files(&[900001]);
         assert!(area(900001).is_none());
+        let f = vec![Face { at: [0.1, 0.2, 0.3, 0.4], wide: 0.25, points: vec![[0.5, 0.6]; 478] }; 2];
+        put_faces(900002, &f).unwrap();
+        assert_eq!(faces(900002), Some(f));
+        put_faces(900002, &[]).unwrap();
+        assert_eq!(faces(900002), Some(vec![]));
+        drop_files(&[900002]);
+        assert!(faces(900002).is_none());
     }
 }

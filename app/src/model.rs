@@ -103,6 +103,7 @@ pub enum Page {
     Grid,
     View,
     Develop,
+    Retouch, // chỉ giao diện máy tính; trên điện thoại là một nhóm trong Develop
 }
 
 /// Tấm trượt lên từ cạnh dưới.

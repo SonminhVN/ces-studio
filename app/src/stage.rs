@@ -1,6 +1,6 @@
 //! Dựng ảnh đang chỉnh. Một luồng riêng luôn nhận yêu cầu mới nhất: đang kéo thanh thì dựng bản nhỏ cho kịp tay, dừng tay thì dựng bản nét.
 use crate::{crew, model::*, pics::Pic, shelf};
-use ces_core::{photo::Edit, plane::Plane, white::{self, Cover}};
+use ces_core::{photo::Edit, plane::Plane, retouch::{Canvas, Face, Retouch}, white::{self, Cover}};
 use std::{collections::VecDeque, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Condvar, Mutex, OnceLock}, time::{Duration, Instant}};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
@@ -17,16 +17,22 @@ struct Want {
     edit: Edit,
     before: bool,
     moving: bool,
+    face: Option<bool>, // Some: đang mở phần Retouch; true: phủ đỏ lên vùng da
 }
 
 struct Base {
     id: u32,
     sizes: [Plane; 2], // nét, nhanh
     cover: Option<[Cover; 2]>,
+    faces: Option<Vec<Face>>,
+    canvas: [Option<Canvas>; 2],
+    smooth: [Option<(Retouch, Plane)>; 2], // ảnh đã retouch: chỉnh màu thì không phải làm lại
 }
 
 /// Khung nhanh gần nhất dựng mất bao nhiêu mili giây.
 pub static SPENT: AtomicU32 = AtomicU32::new(0);
+/// Ảnh nào, bao nhiêu khuôn mặt, bao nhiêu đốm đã xoá, ở khung hình mới nhất.
+pub static FOUND: Mutex<Option<(u32, usize, usize)>> = Mutex::new(None);
 /// Khung hình mới nhất: số thứ tự, và 8 byte cỡ (rộng, cao) rồi tới RGBA.
 static FRAME: Mutex<(u32, Vec<u8>)> = Mutex::new((0, Vec::new()));
 static WANT: Mutex<Option<Want>> = Mutex::new(None);
@@ -42,8 +48,8 @@ pub fn start() -> UnboundedReceiver<(u32, Vec<u32>)> {
     hear
 }
 
-pub fn ask(p: Photo, edit: Edit, before: bool, moving: bool) {
-    *WANT.lock().unwrap() = Some(Want { p, edit, before, moving });
+pub fn ask(p: Photo, edit: Edit, before: bool, moving: bool, face: Option<bool>) {
+    *WANT.lock().unwrap() = Some(Want { p, edit, before, moving, face });
     CALL.notify_one();
 }
 
@@ -67,11 +73,15 @@ fn work() {
             side = if side == 0 { fast } else { side };
             let full = pic.plane().fit(large);
             let fast = full.fit(side);
-            base = Some(Base { id, sizes: [full, fast], cover: None });
+            base = Some(Base { id, sizes: [full, fast], cover: None, faces: None, canvas: [None, None], smooth: [None, None] });
         }
         let b = base.as_mut().unwrap();
         if w.edit.skin.amt > 0.0 && b.cover.is_none() {
             b.cover = shelf::area(id).map(|a| [a.at(b.sizes[0].w, b.sizes[0].h), a.at(b.sizes[1].w, b.sizes[1].h)]);
+        }
+        if b.faces.is_none() && (w.edit.retouch.on() || w.face.is_some()) {
+            show(b, &w, 1); // hiện ảnh ngay, tìm khuôn mặt mất nửa giây
+            b.faces = Some(crew::faces(&w.p).unwrap_or_default());
         }
         if w.moving {
             let t = Instant::now();
@@ -81,6 +91,7 @@ fn work() {
             if took > SMOOTH && side > LEAST {
                 side = (side * 4 / 5).max(LEAST);
                 b.sizes[1] = b.sizes[0].fit(side);
+                (b.canvas[1], b.smooth[1]) = (None, None);
                 b.cover = None; // vùng da phải theo cỡ mới, lượt sau tính lại
             }
             let g = WANT.lock().unwrap();
@@ -104,9 +115,23 @@ pub fn histogram(pic: &Pic, step: usize) -> Vec<u32> {
     n
 }
 
-fn show(b: &Base, w: &Want, size: usize) {
-    let p = &b.sizes[size];
-    let done = if w.before { None } else { Some(Plane::new(p.w, p.h, 3, white::develop(&p.v, p.w, p.h, &w.edit, b.cover.as_ref().map(|c| &c[size])))) };
+fn show(b: &mut Base, w: &Want, size: usize) {
+    let (p, r) = (&b.sizes[size], &w.edit.retouch);
+    if let Some(faces) = &b.faces {
+        let c = b.canvas[size].get_or_insert_with(|| Canvas::new(p, faces));
+        if r.on() && !w.before && b.smooth[size].as_ref().is_none_or(|s| s.0 != *r) {
+            b.smooth[size] = Some((*r, c.apply(p, r)));
+        }
+        *FOUND.lock().unwrap() = Some((b.id, c.faces(), if r.heal > 0.0 { c.healed() } else { 0 }));
+    }
+    let p = b.smooth[size].as_ref().filter(|s| r.on() && !w.before && s.0 == *r).map_or(p, |s| &s.1);
+    let mut done = if w.before { None } else { Some(Plane::new(p.w, p.h, 3, white::develop(&p.v, p.w, p.h, &w.edit, b.cover.as_ref().map(|c| &c[size])))) };
+    if let (Some(true), Some(c)) = (w.face, &mut b.canvas[size]) {
+        let out = done.get_or_insert_with(|| p.clone());
+        for (q, m) in out.v.chunks_exact_mut(3).zip(c.skin(p.w, p.h, r.body)) {
+            q.iter_mut().zip([1.0, 0.16, 0.16]).for_each(|(v, red)| *v += (red - *v) * m * 0.47);
+        }
+    }
     let pic = Pic::from(done.as_ref().unwrap_or(p));
     let hist = histogram(&pic, if size == 0 { 7 } else { 2 });
     let mut out = Vec::with_capacity(8 + pic.w * pic.h * 4);
@@ -136,6 +161,9 @@ pub fn ready(p: &Photo, whole: bool) -> bool {
     let k = (p.id, p.ver, whole);
     if large(k).is_some() {
         return true;
+    }
+    if p.edit.retouch.on() {
+        let _ = crew::faces(p);
     }
     let made = if whole { crew::finish(p, 0, 92).map(|t| t.0) } else { crew::proxy(p).and_then(|m| crate::pics::encode(&if p.edit.is_plain() { m } else { Pic::from(&crew::develop(&m.plane(), p.id, &p.edit)) }, 90, None)) };
     let Ok(b) = made else { return false };

@@ -18,6 +18,7 @@ static WISH: Mutex<Vec<u32>> = Mutex::new(Vec::new()); // các ảnh đang nhìn
 static QUICK: Mutex<Option<HashMap<u32, Vec<u8>>>> = Mutex::new(None);
 
 const FLAT: [&str; 6] = ["jpg", "jpeg", "png", "webp", "tif", "tiff"];
+const FIRST: usize = 80; // số ảnh đầu lưới được đọc trước
 const GATHER: Duration = Duration::from_millis(90); // gom kết quả của nhiều ảnh rồi mới vẽ lại lưới
 
 pub fn quick(id: u32) -> Option<Vec<u8>> {
@@ -229,15 +230,20 @@ fn read_head(id: u32, path: &str, raw: bool) -> Option<Head> {
 }
 
 async fn heads(me: u32) {
-    let list: Vec<(u32, String, bool)> = PHOTOS.peek().iter().map(|p| (p.id, p.path.clone(), p.raw)).collect();
+    let mut list: Vec<(u32, String, bool)> = PHOTOS.peek().iter().map(|p| (p.id, p.path.clone(), p.raw)).collect();
+    *THUMBS.write() = Some((0, list.len()));
+    // các ảnh đang nằm trong tầm mắt đọc trước
+    let seen: HashMap<u32, usize> = shown().into_iter().take(FIRST).enumerate().map(|(i, id)| (id, i)).collect();
+    list.sort_by_key(|l| seen.get(&l.0).copied().unwrap_or(usize::MAX));
+    let rest = list.split_off(seen.len().min(list.len()));
     let (tell, mut hear) = unbounded_channel();
-    std::thread::spawn(move || list.par_iter().for_each(|(id, path, raw)| {
+    std::thread::spawn(move || [list, rest].iter().for_each(|part| part.par_iter().for_each(|(id, path, raw)| {
         if TURN.load(Relaxed) == me {
             if let Some(h) = read_head(*id, path, *raw) {
                 let _ = tell.send(h);
             }
         }
-    }));
+    })));
     while let Some(h) = hear.recv().await {
         let mut part = HashMap::from([(h.id, h)]);
         tokio::time::sleep(GATHER).await;
@@ -260,20 +266,36 @@ async fn heads(me: u32) {
 /// Làm ảnh nhỏ cho các ảnh chưa có.
 async fn thumbs(me: u32, left: BTreeSet<u32>) {
     if left.is_empty() || TURN.load(Relaxed) != me {
+        if TURN.load(Relaxed) == me {
+            *THUMBS.write() = None;
+        }
         return;
     }
     let (all, mut done) = (left.len(), 0);
     let photos: Arc<HashMap<u32, Photo>> = Arc::new(PHOTOS.peek().iter().filter(|p| left.contains(&p.id)).map(|p| (p.id, p.clone())).collect());
     let left = Arc::new(Mutex::new(left));
     let (tell, mut hear) = unbounded_channel();
-    for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(1).clamp(1, 12) {
+    for n in 0..std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(1).clamp(1, 12) {
         let (left, photos, tell) = (left.clone(), photos.clone(), tell.clone());
         std::thread::spawn(move || loop {
+            // người dùng đang chờ việc khác: chỉ một luồng làm tiếp, và chỉ làm các ảnh đang nằm trong tầm mắt
+            let busy = crew::wanted();
+            if busy && n > 0 {
+                std::thread::sleep(GATHER);
+                continue;
+            }
             let id = {
                 let mut l = left.lock().unwrap();
+                if l.is_empty() || TURN.load(Relaxed) != me {
+                    return;
+                }
                 let near = WISH.lock().unwrap().iter().copied().find(|i| l.contains(i));
-                match near { Some(i) => l.take(&i), None => l.pop_first() }
+                match near { Some(i) => l.take(&i), None if busy => None, None => l.pop_first() }
             };
+            if busy && id.is_none() {
+                std::thread::sleep(GATHER);
+                continue;
+            }
             let Some(id) = id.filter(|_| TURN.load(Relaxed) == me) else { return };
             let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crew::small(&photos[&id]).ok().map(|s| (s.w as u32, s.h as u32)))).ok().flatten();
             if tell.send((id, made)).is_err() {

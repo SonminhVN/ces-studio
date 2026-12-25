@@ -1,6 +1,6 @@
 // Giao diện máy tính: phím tắt, lưới, phóng to bằng chuột.
 // ------------------------------------------------------------ phím tắt. Việc nằm ở desk/mod.rs, ở đây chỉ chọn phím nào app nhận
-const KEYS = new Set("t x g d 0 1 2 3 4 5 6 7 8 9 \\ Enter Escape Home End ArrowLeft ArrowRight ArrowUp ArrowDown".split(" ").concat(" "));
+const KEYS = new Set("t x g d o 0 1 2 3 4 5 6 7 8 9 \\ Enter Escape Home End ArrowLeft ArrowRight ArrowUp ArrowDown".split(" ").concat(" "));
 const CTRL_KEYS = new Set("a z y c v r u e o".split(" "));
 let slid = 0;
 addEventListener("keydown", e => {
@@ -8,6 +8,7 @@ addEventListener("keydown", e => {
   if (on?.matches("input[type=text], input[type=search]")) { if (k === "Escape" || k === "Enter") on.blur(); return; }
   if (on?.matches("input[type=range]") && !ctrl && /^(Arrow|Page|Home|End)/.test(k)) { slid = performance.now(); return; }   // đang chọn một thanh: mũi tên chỉnh thanh đó
   if (on?.tagName === "SELECT" && !ctrl && k !== "Escape") return;
+  if (ctrl && e.altKey && /^Digit[123]$/.test(e.code)) { e.preventDefault(); return tell({ t: "tab", n: +e.code[5] }); }      // Culling, Develop, Retouch
   if (e.altKey || !(ctrl ? CTRL_KEYS : KEYS).has(k)) return;
   if ((k === "Enter" || k === " ") && on?.closest?.(".dialog")) return;
   e.preventDefault();

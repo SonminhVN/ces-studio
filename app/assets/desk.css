@@ -140,3 +140,4 @@ input[type=range]:hover::-webkit-slider-thumb { background:#fff }
 @media (max-width:1100px) { .cull, .dev { grid-template-columns:190px minmax(0,1fr) 250px } }
 @media (prefers-reduced-motion:no-preference) { .line, button { transition:background .12s } }
 .habits label { display:flex; gap:9px; align-items:center; min-height:32px } .habits p { margin:0 0 12px } .habits button { margin-top:10px }
+.faces { margin:8px 2px 10px; color:var(--dim) } .tick { display:flex; gap:8px; align-items:center; min-height:28px } .side .hint { margin:0 2px 6px }
