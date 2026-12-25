@@ -1,6 +1,6 @@
 //! iPhone, iPad: gọi Photos và UIKit thẳng từ Rust.
 use block2::RcBlock;
-use objc2::{rc::Retained, runtime::AnyObject, AllocAnyThread, MainThreadMarker, MainThreadOnly};
+use objc2::{msg_send, rc::Retained, runtime::AnyObject, AllocAnyThread, MainThreadMarker, MainThreadOnly};
 use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 use objc2_photos::{PHAssetChangeRequest, PHPhotoLibrary};
 use objc2_ui_kit::{UIActivityViewController, UIApplication, UIImage};
@@ -31,6 +31,20 @@ pub fn save(name: &str, jpg: &[u8]) -> Result<String, Bad> {
     // SAFETY: đang ở luồng phụ, được phép chờ
     unsafe { PHPhotoLibrary::sharedPhotoLibrary().performChangesAndWait_error(RcBlock::as_ptr(&add)) }.map_err(|e| e.localizedDescription().to_string())?;
     Ok(f.to_string_lossy().into())
+}
+
+/// Gọi một lần khi cửa sổ đã có: khung web phủ kín màn hình, giao diện tự chừa tai thỏ và vạch dưới bằng env(safe-area-inset-*). Để mặc định
+/// thì máy chừa thêm lần nữa.
+pub fn settle_window() {
+    use crate::shell::wry::WebViewExtIOS;
+    let web = crate::shell::window().webview.webview();
+    const NEVER: isize = 2;
+    // SAFETY: WKWebView luôn có scrollView; hai thuộc tính này có từ iOS 11
+    unsafe {
+        let scroll: Retained<AnyObject> = msg_send![&*web, scrollView];
+        let _: () = msg_send![&*scroll, setContentInsetAdjustmentBehavior: NEVER];
+        let _: () = msg_send![&*scroll, setBounces: false];
+    }
 }
 
 /// Mở bảng chia sẻ của máy. Phải gọi ở luồng chính.

@@ -15,6 +15,7 @@ pub fn Sheets() -> Element {
                 Sheet::Filter => rsx! { Filter {} },
                 Sheet::Export => rsx! { Export {} },
                 Sheet::More => rsx! { More {} },
+                Sheet::About => rsx! { About {} },
             }
         }
     }
@@ -94,11 +95,21 @@ fn More() -> Element {
         button { class: "item", disabled: CLIP.read().is_none() || n == 0, onclick: done(acts::paste), "Dán thiết lập" }
         button { class: "item", disabled: n == 0, onclick: done(acts::reset), "Bỏ mọi chỉnh sửa" }
         if grid {
+            button { class: "item", onclick: |_| *SHEET.write() = Some(Sheet::About), "Về app và giấy phép" small { "bản " {env!("CARGO_PKG_VERSION")} } }
             if sure() {
                 button { class: "item red", onclick: move |_| { *SHEET.write() = None; acts::forget(targets()); choosing(false) }, "Bấm lần nữa để bỏ {n} ảnh" small { "ảnh trong thư viện còn nguyên" } }
             } else {
                 button { class: "item red", disabled: n == 0 || busy, onclick: move |_| sure.set(true), if chosen { "Bỏ ảnh đã chọn khỏi app" } else { "Bỏ các ảnh đang hiện khỏi app" } small { "app đang giữ {full:.0} MB" } }
             }
         }
+    }
+}
+
+#[component]
+fn About() -> Element {
+    rsx! {
+        h2 { "CES Studio " {env!("CARGO_PKG_VERSION")} }
+        p { class: "hint", "Ban điều hành Thể thao Nhân văn CES. Lọc, chỉnh, AI và xuất đều chạy trên máy này; app không gửi ảnh hay thông tin gì ra ngoài. App giữ bản sao của ảnh bạn chọn cho tới khi bạn bỏ ảnh khỏi app; ảnh trong thư viện của máy không bị thay đổi." }
+        pre { class: "legal", {include_str!("../../giay_phep.txt")} }
     }
 }

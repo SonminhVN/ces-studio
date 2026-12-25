@@ -1,0 +1,659 @@
+CES Studio 2 dùng các thành phần mở sau. Bản quyền thuộc về tác giả của từng thành phần.
+
+MÔ HÌNH AI
+YOLOX-Nano, Megvii: Apache-2.0. https://github.com/Megvii-BaseDetection/YOLOX
+YuNet, Shiqi Yu: BSD-3-Clause. https://github.com/ShiqiYu/libfacedetection
+MediaPipe Pose, Face Landmarker, Selfie Multiclass, EfficientNet-Lite0, Google: Apache-2.0. https://ai.google.dev/edge/mediapipe
+Image-Adaptive 3D LUT, Hui Zeng và cộng sự: Apache-2.0. https://github.com/HuiZeng/Image-Adaptive-3DLUT
+Bộ chỉnh sáng của AI Auto Tone (tone.bin): trọng số của CES Studio. Phần nhận ảnh trong nhà học từ Open Images Dataset (Google): nhãn CC BY 4.0,
+ảnh CC BY 2.0 của từng tác giả; app chỉ chứa trọng số, không chứa ảnh. https://storage.googleapis.com/openimages/web/index.html
+
+HÌNH
+Đầu của linh vật sói: Fluent Emoji, Copyright (c) Microsoft Corporation: MIT. Phần thân, áo, máy ảnh: vẽ riêng cho CES Studio.
+
+ANDROID
+AndroidX, Material Components, Google: Apache-2.0. Kotlin, JetBrains: Apache-2.0
+
+THƯ VIỆN RUST
+adler2 2.0.1: 0BSD OR MIT OR Apache-2.0. Jonas Schievink, oyvindln. https://github.com/oyvindln/adler2
+aligned 0.4.3: MIT OR Apache-2.0. https://github.com/rust-embedded-community/aligned
+aligned-vec 0.6.4: MIT. sarah. https://github.com/sarah-ek/aligned-vec/
+android_system_properties 0.1.7: MIT OR Apache-2.0. Nicolas Silva. https://github.com/nical/android_system_properties
+anyhow 1.0.105: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/anyhow
+arg_enum_proc_macro 0.3.4: MIT. Luca Barbato. https://github.com/lu-zero/arg_enum_proc_macro
+arrayvec 0.7.9: MIT OR Apache-2.0. bluss. https://github.com/bluss/arrayvec
+as-slice 0.2.1: MIT OR Apache-2.0. Jorge Aparicio, Emil Fresk. https://github.com/japaric/as-slice
+async-trait 0.1.92: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/async-trait
+av-scenechange 0.14.1: MIT. Josh Holmer. https://github.com/rust-av/av-scenechange
+av1-grain 0.2.5: BSD-2-Clause. https://github.com/rust-av/av1-grain
+avif-serialize 0.8.9: BSD-3-Clause. Kornel Lesiński. https://github.com/kornelski/avif-serialize
+base64 0.22.1: MIT OR Apache-2.0. Marshall Pierce. https://github.com/marshallpierce/rust-base64
+bit_field 0.10.4: MIT OR Apache-2.0. Philipp Oppermann. https://github.com/phil-opp/rust-bit-field
+bitflags 1.3.2: MIT/Apache-2.0. The Rust Project Developers. https://github.com/bitflags/bitflags
+bitflags 2.13.2: MIT OR Apache-2.0. The Rust Project Developers. https://github.com/bitflags/bitflags
+bitstream-io 4.10.0: MIT/Apache-2.0. Brian Langenberger. https://github.com/tuffy/bitstream-io
+block-buffer 0.10.4: MIT OR Apache-2.0. RustCrypto Developers. https://github.com/RustCrypto/utils
+bumpalo 3.20.4: MIT OR Apache-2.0. Nick Fitzgerald. https://github.com/fitzgen/bumpalo
+bytemuck 1.25.2: Zlib OR Apache-2.0 OR MIT. Lokathor. https://github.com/Lokathor/bytemuck
+byteorder 1.5.1: Unlicense OR MIT. Andrew Gallant. https://github.com/BurntSushi/byteorder
+byteorder-lite 0.1.0: Unlicense OR MIT. https://github.com/image-rs/byteorder-lite
+bytes 1.12.2: MIT. Carl Lerche, Sean McArthur. https://github.com/tokio-rs/bytes
+cesu8 1.1.0: Apache-2.0/MIT. Eric Kidd. https://github.com/emk/cesu8-rs
+cfb 0.7.3: MIT. Matthew D. Steele. https://github.com/mdsteele/rust-cfb
+cfg-if 1.0.5: MIT OR Apache-2.0. Alex Crichton. https://github.com/rust-lang/cfg-if
+color_quant 1.1.0: MIT. nwin. https://github.com/image-rs/color_quant.git
+combine 4.6.10: MIT. Markus Westerlind. https://github.com/Marwes/combine
+const_format 0.2.37: Zlib. rodrimati1992. https://github.com/rodrimati1992/const_format_crates/
+const_format_proc_macros 0.2.37: Zlib. rodrimati1992. https://github.com/rodrimati1992/const_format_crates/
+convert_case 0.4.0: MIT. David Purdum. https://github.com/rutrum/convert-case
+convert_case 0.8.0: MIT. rutrum. https://github.com/rutrum/convert-case
+cookie 0.18.4: MIT OR Apache-2.0. Sergio Benitez, Alex Crichton. https://github.com/SergioBenitez/cookie-rs
+cpufeatures 0.2.17: MIT OR Apache-2.0. RustCrypto Developers. https://github.com/RustCrypto/utils
+crc32fast 1.5.6: MIT OR Apache-2.0. Sam Rijs, Alex Crichton. https://github.com/srijs/rust-crc32fast
+crossbeam-channel 0.5.17: MIT OR Apache-2.0. https://github.com/crossbeam-rs/crossbeam
+crossbeam-deque 0.8.8: MIT OR Apache-2.0. https://github.com/crossbeam-rs/crossbeam
+crossbeam-epoch 0.9.21: MIT OR Apache-2.0. https://github.com/crossbeam-rs/crossbeam
+crossbeam-utils 0.8.23: MIT OR Apache-2.0. https://github.com/crossbeam-rs/crossbeam
+crypto-common 0.1.7: MIT OR Apache-2.0. RustCrypto Developers. https://github.com/RustCrypto/traits
+cssparser 0.29.6: MPL-2.0. Simon Sapin. https://github.com/servo/rust-cssparser
+cssparser-macros 0.6.1: MPL-2.0. Simon Sapin. https://github.com/servo/rust-cssparser
+darling 0.21.3: MIT. Ted Driggs. https://github.com/TedDriggs/darling
+darling_core 0.21.3: MIT. Ted Driggs. https://github.com/TedDriggs/darling
+darling_macro 0.21.3: MIT. Ted Driggs. https://github.com/TedDriggs/darling
+data-encoding 2.11.1: MIT. https://github.com/ia0/data-encoding
+deranged 0.5.9: MIT OR Apache-2.0. Jacob Pratt. https://github.com/jhpratt/deranged
+derive_more 0.99.20: MIT. Jelte Fennema. https://github.com/JelteF/derive_more
+digest 0.10.7: MIT OR Apache-2.0. RustCrypto Developers. https://github.com/RustCrypto/traits
+dioxus 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Dioxus Labs, ealmloff. https://github.com/DioxusLabs/dioxus/
+dioxus-asset-resolver 0.7.12: MIT OR Apache-2.0. Jonathan Kelley, Dioxus Labs. https://github.com/DioxusLabs/dioxus/
+dioxus-cli-config 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Evan Almloff. https://github.com/DioxusLabs/dioxus/
+dioxus-config-macro 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/
+dioxus-config-macros 0.7.10: MIT OR Apache-2.0. Dioxus Labs. https://github.com/DioxusLabs/dioxus/
+dioxus-core 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/
+dioxus-core-macro 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/
+dioxus-core-types 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Evan Almloff. https://github.com/DioxusLabs/dioxus/
+dioxus-desktop 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/
+dioxus-devtools 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Evan Almloff. https://github.com/DioxusLabs/dioxus/
+dioxus-devtools-types 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Evan Almloff. https://github.com/DioxusLabs/dioxus/
+dioxus-document 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Evan Almloff. https://github.com/DioxusLabs/dioxus/
+dioxus-history 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/
+dioxus-hooks 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/
+dioxus-html 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/
+dioxus-html-internal-macro 0.7.10: MIT OR Apache-2.0. https://github.com/DioxusLabs/dioxus/
+dioxus-interpreter-js 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/
+dioxus-rsx 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Evan Almloff. https://github.com/DioxusLabs/dioxus/
+dioxus-signals 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Evan Almloff. https://github.com/DioxusLabs/dioxus/
+dioxus-stores 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Evan Almloff. https://github.com/DioxusLabs/dioxus/
+dioxus-stores-macro 0.7.10: MIT OR Apache-2.0. Jonathan Kelley, Evan Almloff. https://github.com/DioxusLabs/dioxus/
+dioxus-web 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/
+displaydoc 0.2.7: MIT OR Apache-2.0. Jane Lusby. https://github.com/yaahc/displaydoc
+dpi 0.1.2: Apache-2.0 AND MIT. https://github.com/rust-windowing/winit
+dtoa 1.0.11: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/dtoa
+dtoa-short 0.3.5: MPL-2.0. Xidorn Quan. https://github.com/upsuper/dtoa-short
+dunce 1.0.5: CC0-1.0 OR MIT-0 OR Apache-2.0. Kornel. https://gitlab.com/kornelski/dunce
+either 1.19.0: MIT OR Apache-2.0. https://github.com/rayon-rs/either
+enumset 1.1.15: MIT/Apache-2.0. Alissa Rao. https://github.com/Lymia/enumset
+enumset_derive 0.15.1: MIT/Apache-2.0. Alissa Rao. https://github.com/Lymia/enumset
+equator 0.4.2: MIT. sarah. https://github.com/sarah-ek/equator/
+equator-macro 0.4.2: MIT. sarah. https://github.com/sarah-ek/equator/
+equivalent 1.0.3: Apache-2.0 OR MIT. https://github.com/indexmap-rs/equivalent
+errno 0.3.15: MIT OR Apache-2.0. Chris Wong, Dan Gohman. https://github.com/lambda-fairy/rust-errno
+euclid 0.22.14: MIT OR Apache-2.0. The Servo Project Developers. https://github.com/servo/euclid
+exr 1.74.3: BSD-3-Clause. johannesvollmer. https://github.com/johannesvollmer/exrs
+fax 0.2.7: MIT. Sebastian K. https://github.com/pdf-rs/fax
+fdeflate 0.3.7: MIT OR Apache-2.0. The image-rs Developers. https://github.com/image-rs/fdeflate
+flate2 1.1.11: MIT OR Apache-2.0. Alex Crichton, Josh Triplett. https://github.com/rust-lang/flate2-rs
+fnv 1.0.7: Apache-2.0 / MIT. Alex Crichton. https://github.com/servo/rust-fnv
+foreign-types 0.3.2: MIT/Apache-2.0. Steven Fackler. https://github.com/sfackler/foreign-types
+foreign-types-shared 0.1.1: MIT/Apache-2.0. Steven Fackler. https://github.com/sfackler/foreign-types
+form_urlencoded 1.2.3: MIT OR Apache-2.0. The rust-url developers. https://github.com/servo/rust-url
+futf 0.1.5: MIT / Apache-2.0. Keegan McAllister. https://github.com/servo/futf
+futures-channel 0.3.34: MIT OR Apache-2.0. https://github.com/rust-lang/futures-rs
+futures-core 0.3.34: MIT OR Apache-2.0. https://github.com/rust-lang/futures-rs
+futures-io 0.3.34: MIT OR Apache-2.0. https://github.com/rust-lang/futures-rs
+futures-macro 0.3.34: MIT OR Apache-2.0. https://github.com/rust-lang/futures-rs
+futures-sink 0.3.34: MIT OR Apache-2.0. https://github.com/rust-lang/futures-rs
+futures-task 0.3.34: MIT OR Apache-2.0. https://github.com/rust-lang/futures-rs
+futures-util 0.3.34: MIT OR Apache-2.0. https://github.com/rust-lang/futures-rs
+fxhash 0.2.1: Apache-2.0/MIT. cbreeden. https://github.com/cbreeden/fxhash
+generational-box 0.7.10: MIT OR Apache-2.0. Evan Almloff. https://github.com/DioxusLabs/dioxus/
+generic-array 0.14.7: MIT. Bartłomiej Kamiński, Aaron Trent. https://github.com/fizyk20/generic-array.git
+getrandom 0.2.17: MIT OR Apache-2.0. The Rand Project Developers. https://github.com/rust-random/getrandom
+getrandom 0.3.4: MIT OR Apache-2.0. The Rand Project Developers. https://github.com/rust-random/getrandom
+gif 0.14.2: MIT OR Apache-2.0. The image-rs Developers. https://github.com/image-rs/image-gif
+half 2.7.1: MIT OR Apache-2.0. Kathryn Long. https://github.com/VoidStarKat/half-rs
+hashbrown 0.17.2: MIT OR Apache-2.0. https://github.com/rust-lang/hashbrown
+html5ever 0.29.1: MIT OR Apache-2.0. The html5ever Project Developers. https://github.com/servo/html5ever
+http 1.6.0: MIT OR Apache-2.0. Alex Crichton, Carl Lerche, Sean McArthur. https://github.com/hyperium/http
+httparse 1.10.1: MIT OR Apache-2.0. Sean McArthur. https://github.com/seanmonstar/httparse
+icu_collections 2.4.0: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+icu_locale_core 2.4.0: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+icu_normalizer 2.4.0: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+icu_normalizer_data 2.4.0: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+icu_properties 2.4.0: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+icu_properties_data 2.4.0: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+icu_provider 2.4.0: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+ident_case 1.0.1: MIT/Apache-2.0. Ted Driggs. https://github.com/TedDriggs/ident_case
+idna 1.1.0: MIT OR Apache-2.0. The rust-url developers. https://github.com/servo/rust-url/
+idna_adapter 1.2.2: Apache-2.0 OR MIT. The rust-url developers. https://github.com/hsivonen/idna_adapter
+image 0.25.10: MIT OR Apache-2.0. The image-rs Developers. https://github.com/image-rs/image
+image-webp 0.2.5: MIT OR Apache-2.0. https://github.com/image-rs/image-webp
+imgref 1.12.3: CC0-1.0 OR Apache-2.0. Kornel Lesiński. https://github.com/kornelski/imgref
+indexmap 2.15.0: Apache-2.0 OR MIT. https://github.com/indexmap-rs/indexmap
+infer 0.19.0: MIT. Bojan. https://github.com/bojand/infer
+itertools 0.14.0: MIT OR Apache-2.0. bluss. https://github.com/rust-itertools/itertools
+itoa 1.0.19: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/itoa
+jni 0.21.1: MIT/Apache-2.0. Josh Chase. https://github.com/jni-rs/jni-rs
+jni 0.22.5: MIT OR Apache-2.0. jni team. https://github.com/jni-rs/jni-rs
+jni-macros 0.22.5: MIT OR Apache-2.0. https://github.com/jni-rs/jni-rs
+jni-sys 0.3.1: MIT OR Apache-2.0. Steven Fackler. https://github.com/jni-rs/jni-sys
+jni-sys 0.4.1: MIT OR Apache-2.0. Steven Fackler, Robert Bragg. https://github.com/jni-rs/jni-sys
+jni-sys-macros 0.4.1: MIT OR Apache-2.0. Robert Bragg. https://github.com/jni-rs/jni-sys
+jpeg-encoder 0.6.1: (MIT OR Apache-2.0) AND IJG. Volker Ströbel. https://github.com/vstroebel/jpeg-encoder
+js-sys 0.3.107: MIT OR Apache-2.0. The wasm-bindgen Developers. https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys
+kamadak-exif 0.6.2: BSD-2-Clause. KAMADA Ken'ichi. https://github.com/kamadak/exif-rs
+keyboard-types 0.7.0: MIT OR Apache-2.0. Pyfisch. https://github.com/pyfisch/keyboard-types
+konst 0.2.20: Zlib. rodrimati1992. https://github.com/rodrimati1992/konst/
+konst_macro_rules 0.2.19: Zlib. rodrimati1992. https://github.com/rodrimati1992/konst/
+kuchikiki 0.8.8-speedreader: MIT. Brave Authors, Ralph Giles, Simon Sapin. https://github.com/brave/kuchikiki
+lebe 0.5.3: BSD-3-Clause. johannesvollmer. https://github.com/johannesvollmer/lebe
+libc 0.2.192: MIT OR Apache-2.0. https://github.com/rust-lang/libc
+libloading 0.8.9: ISC. Simonas Kazlauskas. https://github.com/nagisa/rust_libloading/
+linux-raw-sys 0.12.1: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT. Dan Gohman. https://github.com/sunfishcode/linux-raw-sys
+litemap 0.8.3: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+lock_api 0.4.14: MIT OR Apache-2.0. Amanieu d'Antras. https://github.com/Amanieu/parking_lot
+log 0.4.35: MIT OR Apache-2.0. The Rust Project Developers. https://github.com/rust-lang/log
+longest-increasing-subsequence 0.1.0: MIT/Apache-2.0. Nick Fitzgerald. https://github.com/fitzgen/longest-increasing-subsequence
+loop9 0.1.5: MIT. Kornel. https://gitlab.com/kornelski/loop9.git
+mac 0.1.1: MIT/Apache-2.0. Jonathan Reem. https://github.com/reem/rust-mac.git
+markup5ever 0.14.1: MIT OR Apache-2.0. The html5ever Project Developers. https://github.com/servo/html5ever
+match_token 0.1.0: MIT OR Apache-2.0. https://github.com/servo/html5ever
+matches 0.1.10: MIT. https://github.com/SimonSapin/rust-std-candidates
+maybe-rayon 0.1.1: MIT. https://github.com/shssoichiro/maybe-rayon
+memchr 2.8.4: Unlicense OR MIT. Andrew Gallant, bluss. https://github.com/BurntSushi/memchr
+memfd 0.6.6: MIT OR Apache-2.0. Luca Bruno, Simonas Kazlauskas. https://github.com/lucab/memfd-rs
+memmap2 0.9.12: MIT OR Apache-2.0. Dan Burkert, Yevhenii Reizner, The Contributors. https://github.com/RazrFalcon/memmap2-rs
+miniz_oxide 0.8.9: MIT OR Zlib OR Apache-2.0. Frommi, oyvindln, Rich Geldreich richgel99@gmail.com. https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
+miniz_oxide 0.9.1: MIT OR Zlib OR Apache-2.0. Frommi, oyvindln, Rich Geldreich richgel99@gmail.com. https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
+moxcms 0.7.11: BSD-3-Clause OR Apache-2.0. Radzivon Bartoshyk. https://github.com/awxkee/moxcms.git
+moxcms 0.8.2: BSD-3-Clause OR Apache-2.0. Radzivon Bartoshyk. https://github.com/awxkee/moxcms.git
+mutate_once 0.1.2: BSD-2-Clause. KAMADA Ken'ichi. https://github.com/kamadak/mutate_once-rs
+native-tls 0.2.18: MIT OR Apache-2.0. Steven Fackler. https://github.com/rust-native-tls/rust-native-tls
+ndk 0.9.0: MIT OR Apache-2.0. The Rust Mobile contributors. https://github.com/rust-mobile/ndk
+ndk-context 0.1.1: MIT OR Apache-2.0. The Rust Windowing contributors. https://github.com/rust-windowing/android-ndk-rs
+ndk-sys 0.6.0+11769913: MIT OR Apache-2.0. The Rust Windowing contributors. https://github.com/rust-mobile/ndk
+new_debug_unreachable 1.0.6: MIT. Matt Brubeck, Jonathan Reem. https://github.com/mbrubeck/rust-debug-unreachable
+no_std_io2 0.9.4: Apache-2.0 OR MIT. https://github.com/wcampbell0x2a/no-std-io2
+nodrop 0.1.14: MIT/Apache-2.0. bluss. https://github.com/bluss/arrayvec
+nom 8.0.0: MIT. contact@geoffroycouprie.com. https://github.com/rust-bakery/nom
+noop_proc_macro 0.3.0: MIT. Luca Barbato. https://github.com/lu-zero/noop_proc_macro
+num-bigint 0.4.8: MIT OR Apache-2.0. The Rust Project Developers. https://github.com/rust-num/num-bigint
+num-conv 0.2.2: MIT OR Apache-2.0. Jacob Pratt. https://github.com/jhpratt/num-conv
+num-derive 0.4.2: MIT OR Apache-2.0. The Rust Project Developers. https://github.com/rust-num/num-derive
+num-integer 0.1.47: MIT OR Apache-2.0. The Rust Project Developers. https://github.com/rust-num/num-integer
+num-rational 0.4.2: MIT OR Apache-2.0. The Rust Project Developers. https://github.com/rust-num/num-rational
+num-traits 0.2.19: MIT OR Apache-2.0. The Rust Project Developers. https://github.com/rust-num/num-traits
+num_cpus 1.17.0: MIT OR Apache-2.0. Sean McArthur. https://github.com/seanmonstar/num_cpus
+num_enum 0.7.6: BSD-3-Clause OR MIT OR Apache-2.0. Daniel Wagner-Hall, Daniel Henry-Mantilla, Vincent Esche. https://github.com/illicitonion/num_enum
+num_enum_derive 0.7.6: BSD-3-Clause OR MIT OR Apache-2.0. Daniel Wagner-Hall, Daniel Henry-Mantilla, Vincent Esche. https://github.com/illicitonion/num_enum
+once_cell 1.21.4: MIT OR Apache-2.0. Aleksey Kladov. https://github.com/matklad/once_cell
+openssl 0.10.83: Apache-2.0. Steven Fackler. https://github.com/rust-openssl/rust-openssl
+openssl-macros 0.1.2: MIT OR Apache-2.0. https://github.com/rust-openssl/rust-openssl
+openssl-probe 0.2.2: MIT OR Apache-2.0. Alex Crichton. https://github.com/rustls/openssl-probe
+openssl-sys 0.9.119: MIT. Alex Crichton, Steven Fackler. https://github.com/rust-openssl/rust-openssl
+parking_lot 0.12.5: MIT OR Apache-2.0. Amanieu d'Antras. https://github.com/Amanieu/parking_lot
+parking_lot_core 0.9.12: MIT OR Apache-2.0. Amanieu d'Antras. https://github.com/Amanieu/parking_lot
+paste 1.0.15: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/paste
+pastey 0.1.1: MIT OR Apache-2.0. Aditya Kumar, David Tolnay. https://github.com/as1100k/pastey
+percent-encoding 2.3.2: MIT OR Apache-2.0. The rust-url developers. https://github.com/servo/rust-url/
+phf 0.10.1: MIT. Steven Fackler. https://github.com/sfackler/rust-phf
+phf 0.11.3: MIT. Steven Fackler. https://github.com/rust-phf/rust-phf
+phf 0.8.0: MIT. Steven Fackler. https://github.com/sfackler/rust-phf
+phf_generator 0.10.0: MIT. Steven Fackler. https://github.com/sfackler/rust-phf
+phf_macros 0.10.0: MIT. Steven Fackler. https://github.com/sfackler/rust-phf
+phf_shared 0.10.0: MIT. Steven Fackler. https://github.com/sfackler/rust-phf
+phf_shared 0.11.3: MIT. Steven Fackler. https://github.com/rust-phf/rust-phf
+phf_shared 0.8.0: MIT. Steven Fackler. https://github.com/sfackler/rust-phf
+pin-project 1.2.0: Apache-2.0 OR MIT. https://github.com/taiki-e/pin-project
+pin-project-internal 1.2.0: Apache-2.0 OR MIT. https://github.com/taiki-e/pin-project
+pin-project-lite 0.2.19: Apache-2.0 OR MIT. https://github.com/taiki-e/pin-project-lite
+png 0.18.1: MIT OR Apache-2.0. The image-rs Developers. https://github.com/image-rs/image-png
+potential_utf 0.1.6: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+powerfmt 0.2.1: MIT OR Apache-2.0. Jacob Pratt. https://github.com/jhpratt/powerfmt
+ppv-lite86 0.2.21: MIT OR Apache-2.0. The CryptoCorrosion Contributors. https://github.com/cryptocorrosion/cryptocorrosion
+precomputed-hash 0.1.1: MIT. Emilio Cobos Álvarez. https://github.com/emilio/precomputed-hash
+proc-macro-crate 3.5.0: MIT OR Apache-2.0. Bastian Köcher. https://github.com/bkchr/proc-macro-crate
+proc-macro-hack 0.5.20+deprecated: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/proc-macro-hack
+proc-macro2 1.0.107: MIT OR Apache-2.0. David Tolnay, Alex Crichton. https://github.com/dtolnay/proc-macro2
+proc-macro2-diagnostics 0.10.1: MIT/Apache-2.0. Sergio Benitez. https://github.com/SergioBenitez/proc-macro2-diagnostics
+profiling 1.0.18: MIT OR Apache-2.0. Philip Degarmo. https://github.com/aclysma/profiling
+profiling-procmacros 1.0.18: MIT OR Apache-2.0. Philip Degarmo. https://github.com/aclysma/profiling
+pxfm 0.1.30: BSD-3-Clause OR Apache-2.0. Radzivon Bartoshyk. https://github.com/awxkee/pxfm
+pxfm 0.2.3: BSD-3-Clause OR Apache-2.0. Radzivon Bartoshyk. https://github.com/awxkee/pxfm
+qoi 0.4.1: MIT/Apache-2.0. Ivan Smirnov. https://github.com/aldanor/qoi-rust
+quick-error 2.0.1: MIT/Apache-2.0. Paul Colomiets, Colin Kiegel. http://github.com/tailhook/quick-error
+quote 1.0.47: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/quote
+rand 0.8.8: MIT OR Apache-2.0. The Rand Project Developers, The Rust Project Developers. https://github.com/rust-random/rand
+rand 0.9.5: MIT OR Apache-2.0. The Rand Project Developers, The Rust Project Developers. https://github.com/rust-random/rand
+rand_chacha 0.3.1: MIT OR Apache-2.0. The Rand Project Developers, The Rust Project Developers, The CryptoCorrosion Contributors. https://github.com/rust-random/rand
+rand_chacha 0.9.0: MIT OR Apache-2.0. The Rand Project Developers, The Rust Project Developers, The CryptoCorrosion Contributors. https://github.com/rust-random/rand
+rand_core 0.6.4: MIT OR Apache-2.0. The Rand Project Developers, The Rust Project Developers. https://github.com/rust-random/rand
+rand_core 0.9.5: MIT OR Apache-2.0. The Rand Project Developers, The Rust Project Developers. https://github.com/rust-random/rand
+rav1e 0.8.1: BSD-2-Clause. Thomas Daede. https://github.com/xiph/rav1e/
+ravif 0.13.0: BSD-3-Clause. Kornel Lesiński. https://github.com/kornelski/cavif-rs
+raw-window-handle 0.5.2: MIT OR Apache-2.0 OR Zlib. Osspial. https://github.com/rust-windowing/raw-window-handle
+raw-window-handle 0.6.2: MIT OR Apache-2.0 OR Zlib. Osspial. https://github.com/rust-windowing/raw-window-handle
+rayon 1.12.0: MIT OR Apache-2.0. https://github.com/rayon-rs/rayon
+rayon-core 1.13.0: MIT OR Apache-2.0. https://github.com/rayon-rs/rayon
+rgb 0.8.53: MIT. Kornel Lesiński, James Forster. https://github.com/kornelski/rust-rgb
+ring 0.17.14: Apache-2.0 AND ISC. https://github.com/briansmith/ring
+rten 0.28.0: MIT OR Apache-2.0. Robert Knight. https://github.com/robertknight/rten
+rten-base 0.28.0: MIT OR Apache-2.0. Robert Knight. https://github.com/robertknight/rten
+rten-gemm 0.28.0: MIT OR Apache-2.0. Robert Knight. https://github.com/robertknight/rten
+rten-onnx 0.28.0: MIT OR Apache-2.0. Robert Knight. https://github.com/robertknight/rten
+rten-parallel 0.28.0: MIT OR Apache-2.0. Robert Knight. https://github.com/robertknight/rten
+rten-shape-inference 0.28.0: MIT OR Apache-2.0. Robert Knight. https://github.com/robertknight/rten
+rten-simd 0.28.0: MIT OR Apache-2.0. Robert Knight. https://github.com/robertknight/rten
+rten-tensor 0.28.0: MIT OR Apache-2.0. Robert Knight. https://github.com/robertknight/rten
+rten-vecmath 0.28.0: MIT OR Apache-2.0. Robert Knight. https://github.com/robertknight/rten
+rustc-hash 1.1.0: Apache-2.0/MIT. The Rust Project Developers. https://github.com/rust-lang-nursery/rustc-hash
+rustc-hash 2.1.5: Apache-2.0 OR MIT. The Rust Project Developers. https://github.com/rust-lang/rustc-hash
+rustix 1.1.7: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT. Dan Gohman, Jakub Konka. https://github.com/bytecodealliance/rustix
+rustls 0.23.49: Apache-2.0 OR ISC OR MIT. https://github.com/rustls/rustls
+rustls-pki-types 1.16.0: MIT OR Apache-2.0. https://github.com/rustls/pki-types
+rustls-webpki 0.103.17: ISC. https://github.com/rustls/webpki
+rustversion 1.0.23: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/rustversion
+scopeguard 1.2.0: MIT OR Apache-2.0. bluss. https://github.com/bluss/scopeguard
+selectors 0.24.0: MPL-2.0. The Servo Project Developers. https://github.com/servo/servo
+send_wrapper 0.6.0: MIT/Apache-2.0. Thomas Keh. https://github.com/thk1/send_wrapper
+serde 1.0.230: MIT OR Apache-2.0. Erick Tryzelaar, David Tolnay. https://github.com/serde-rs/serde
+serde-wasm-bindgen 0.6.5: MIT. Ingvar Stepanyan. https://github.com/RReverser/serde-wasm-bindgen
+serde_core 1.0.230: MIT OR Apache-2.0. Erick Tryzelaar, David Tolnay. https://github.com/serde-rs/serde
+serde_derive 1.0.230: MIT OR Apache-2.0. Erick Tryzelaar, David Tolnay. https://github.com/serde-rs/serde
+serde_json 1.0.157: MIT OR Apache-2.0. https://github.com/serde-rs/json
+serde_repr 0.1.21: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/serde-repr
+servo_arc 0.2.0: MIT OR Apache-2.0. The Servo Project Developers. https://github.com/servo/servo
+sha1 0.10.7: MIT OR Apache-2.0. RustCrypto Developers. https://github.com/RustCrypto/hashes
+sha2 0.10.9: MIT OR Apache-2.0. RustCrypto Developers. https://github.com/RustCrypto/hashes
+signal-hook 0.3.18: Apache-2.0/MIT. Michal 'vorner' Vaner, Thomas Himmelstoss. https://github.com/vorner/signal-hook
+signal-hook-registry 1.4.9: MIT OR Apache-2.0. Michal 'vorner' Vaner, Masaki Hara. https://github.com/vorner/signal-hook
+simd-adler32 0.3.10: MIT. Marvin Countryman. https://github.com/mcountryman/simd-adler32
+simd_cesu8 1.2.1: Apache-2.0 OR MIT. Sean C. Roach. https://github.com/seancroach/simd_cesu8
+simd_helpers 0.1.1: MIT. Luca Barbato. https://github.com/lu-zero/simd_helpers
+simdutf8 0.1.5: MIT OR Apache-2.0. Hans Kratz. https://github.com/rusticstuff/simdutf8
+siphasher 0.3.11: MIT/Apache-2.0. Frank Denis. https://github.com/jedisct1/rust-siphash
+siphasher 1.0.6: MIT OR Apache-2.0. Frank Denis. https://github.com/jedisct1/rust-siphash
+slab 0.4.12: MIT. Carl Lerche. https://github.com/tokio-rs/slab
+sledgehammer_bindgen 0.6.0: MIT. Evan Almloff. https://github.com/demonthos/sledgehammer_bindgen/
+sledgehammer_bindgen_macro 0.6.5: MIT. Evan Almloff. https://github.com/demonthos/sledgehammer_bindgen/
+sledgehammer_utils 0.3.1: MIT. Evan Almloff. https://github.com/demonthos/sledgehammer_utils/
+slotmap 1.1.1: Zlib. Orson Peters. https://github.com/orlp/slotmap
+smallvec 1.16.7: MIT OR Apache-2.0. The Servo Project Developers. https://github.com/smallvec/smallvec
+stable_deref_trait 1.2.1: MIT OR Apache-2.0. Robert Grosse. https://github.com/storyyeller/stable_deref_trait
+string_cache 0.8.9: MIT OR Apache-2.0. The Servo Project Developers. https://github.com/servo/string-cache
+subsecond 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/tree/main/packages/subsecond
+subsecond-types 0.7.10: MIT OR Apache-2.0. Jonathan Kelley. https://github.com/DioxusLabs/dioxus/tree/main/packages/subsecond
+subtle 2.6.1: BSD-3-Clause. Isis Lovecruft, Henry de Valence. https://github.com/dalek-cryptography/subtle
+syn 1.0.109: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/syn
+syn 2.0.119: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/syn
+syn 3.0.10: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/syn
+synstructure 0.14.0: MIT. Nika Layzell. https://github.com/mystor/synstructure
+tao 0.34.8: Apache-2.0. Tauri Programme within The Commons Conservancy, The winit contributors. https://github.com/tauri-apps/tao
+tao-macros 0.1.4: MIT OR Apache-2.0. Tauri Programme within The Commons Conservancy. https://github.com/tauri-apps/tao
+tendril 0.4.3: MIT/Apache-2.0. Keegan McAllister, Simon Sapin, Chris Morgan. https://github.com/servo/tendril
+thiserror 1.0.69: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/thiserror
+thiserror 2.0.24: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/thiserror
+thiserror-impl 1.0.69: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/thiserror
+thiserror-impl 2.0.24: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/thiserror
+tiff 0.11.3: MIT. The image-rs Developers. https://github.com/image-rs/image-tiff
+time 0.3.55: MIT OR Apache-2.0. Jacob Pratt, Time contributors. https://github.com/time-rs/time
+time-core 0.1.9: MIT OR Apache-2.0. Jacob Pratt, Time contributors. https://github.com/time-rs/time
+time-macros 0.2.32: MIT OR Apache-2.0. Jacob Pratt, Time contributors. https://github.com/time-rs/time
+tinystr 0.8.5: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+tokio 1.55.0: MIT. Tokio Contributors. https://github.com/tokio-rs/tokio
+tokio-macros 2.7.2: MIT. Tokio Contributors. https://github.com/tokio-rs/tokio
+toml_datetime 1.1.3+spec-1.1.0: MIT OR Apache-2.0. https://github.com/toml-rs/toml
+toml_edit 0.25.22+spec-1.1.0: MIT OR Apache-2.0. https://github.com/toml-rs/toml
+toml_parser 1.1.7+spec-1.1.0: MIT OR Apache-2.0. https://github.com/toml-rs/toml
+tracing 0.1.45: MIT. Eliza Weisman, Tokio Contributors. https://github.com/tokio-rs/tracing
+tracing-attributes 0.1.32: MIT. Tokio Contributors, Eliza Weisman, David Barsky. https://github.com/tokio-rs/tracing
+tracing-core 0.1.37: MIT. Tokio Contributors. https://github.com/tokio-rs/tracing
+tungstenite 0.28.0: MIT OR Apache-2.0. Alexey Galakhov, Daniel Abramov. https://github.com/snapview/tungstenite-rs
+typeid 1.0.3: MIT OR Apache-2.0. David Tolnay. https://github.com/dtolnay/typeid
+typenum 1.20.1: MIT OR Apache-2.0. https://github.com/paholg/typenum
+unicode-ident 1.0.27: (MIT OR Apache-2.0) AND Unicode-3.0. David Tolnay. https://github.com/dtolnay/unicode-ident
+unicode-segmentation 1.14.0: MIT OR Apache-2.0. kwantam, Manish Goregaokar. https://github.com/unicode-rs/unicode-segmentation
+unicode-xid 0.2.6: MIT OR Apache-2.0. erick.tryzelaar, kwantam, Manish Goregaokar. https://github.com/unicode-rs/unicode-xid
+untrusted 0.9.0: ISC. Brian Smith. https://github.com/briansmith/untrusted
+url 2.5.9: MIT OR Apache-2.0. The rust-url developers. https://github.com/servo/rust-url
+utf-8 0.7.6: MIT OR Apache-2.0. Simon Sapin. https://github.com/SimonSapin/rust-utf8
+utf8_iter 1.1.0: Apache-2.0 OR MIT. Henri Sivonen. https://github.com/hsivonen/utf8_iter
+utf_types 1.0.0: Apache-2.0 OR MIT. Henri Sivonen. https://github.com/hsivonen/utf_types
+uuid 1.30.0: Apache-2.0 OR MIT. https://github.com/uuid-rs/uuid
+v_frame 0.3.9: BSD-2-Clause. Luca Barbato. https://github.com/rust-av/v_frame
+warnings 0.2.1: MIT OR Apache-2.0. Evan Almloff. https://github.com/dioxuslabs/warnings
+warnings-macro 0.2.0: MIT OR Apache-2.0. Evan Almloff. https://github.com/dioxuslabs/warnings
+wasm-bindgen 0.2.130: MIT OR Apache-2.0. The wasm-bindgen Developers. https://github.com/wasm-bindgen/wasm-bindgen
+wasm-bindgen-futures 0.4.80: MIT OR Apache-2.0. The wasm-bindgen Developers. https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/futures
+wasm-bindgen-macro 0.2.130: MIT OR Apache-2.0. The wasm-bindgen Developers. https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro
+wasm-bindgen-macro-support 0.2.130: MIT OR Apache-2.0. The wasm-bindgen Developers. https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support
+wasm-bindgen-shared 0.2.130: MIT OR Apache-2.0. The wasm-bindgen Developers. https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared
+wasm-streams 0.4.2: MIT OR Apache-2.0. Mattias Buelens. https://github.com/MattiasBuelens/wasm-streams/
+web-sys 0.3.107: MIT OR Apache-2.0. The wasm-bindgen Developers. https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys
+webbrowser 1.2.8: MIT OR Apache-2.0. Amod Malviya @amodm. https://github.com/amodm/webbrowser-rs
+weezl 0.1.12: MIT OR Apache-2.0. The image-rs Developers. https://github.com/image-rs/weezl
+winnow 1.0.5: MIT. https://github.com/winnow-rs/winnow
+writeable 0.6.4: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+wry 0.53.5: Apache-2.0 OR MIT. Tauri Programme within The Commons Conservancy. https://github.com/tauri-apps/wry
+y4m 0.8.0: MIT. Kagami Hiiragi. https://github.com/image-rs/y4m.git
+yoke 0.8.4: Unicode-3.0. Manish Goregaokar. https://github.com/unicode-org/icu4x
+yoke-derive 0.8.4: Unicode-3.0. Manish Goregaokar. https://github.com/unicode-org/icu4x
+zerocopy 0.8.66: BSD-2-Clause OR Apache-2.0 OR MIT. https://github.com/google/zerocopy
+zerocopy-derive 0.8.66: BSD-2-Clause OR Apache-2.0 OR MIT. https://github.com/google/zerocopy
+zerofrom 0.1.8: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+zerofrom-derive 0.1.8: Unicode-3.0. Manish Goregaokar. https://github.com/unicode-org/icu4x
+zeroize 1.9.2: Apache-2.0 OR MIT. The RustCrypto Project Developers. https://github.com/RustCrypto/utils
+zerotrie 0.2.5: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+zerovec 0.11.9: Unicode-3.0. The ICU4X Project Developers. https://github.com/unicode-org/icu4x
+zerovec-derive 0.11.7: Unicode-3.0. Manish Goregaokar. https://github.com/unicode-org/icu4x
+zlib-rs 0.6.10: Zlib. https://github.com/trifectatechfoundation/zlib-rs
+zmij 1.0.23: MIT. David Tolnay. https://github.com/dtolnay/zmij
+zune-core 0.5.6: MIT OR Apache-2.0 OR Zlib. https://github.com/etemesi254/zune-image
+zune-inflate 0.2.56: MIT OR Apache-2.0 OR Zlib. https://github.com/etemesi254/zune-image/tree/dev/crates/zune-inflate
+zune-jpeg 0.5.19: MIT OR Apache-2.0 OR Zlib. caleb. https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
+
+------------------------------------------------------------
+Apache License 2.0
+
+Apache License
+                        Version 2.0, January 2004
+                     https://www.apache.org/licenses/LICENSE-2.0
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
+
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
+
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
+
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
+
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
+
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
+
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
+
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
+
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
+
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
+
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
+
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
+
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
+
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright [yyyy] [name of copyright owner]
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+------------------------------------------------------------
+MIT License
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------
+BSD 3-Clause License
+
+BSD 3-Clause License
+
+Copyright (c) 2020, Cloudflare, Inc.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+------------------------------------------------------------
+BSD 2-Clause License
+
+BSD 2-Clause License
+
+Copyright (c) 2022-2022, the rav1e contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+- Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+This software is based in part on the work of the Independent JPEG Group.

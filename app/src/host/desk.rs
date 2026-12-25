@@ -28,3 +28,5 @@ pub fn to_jpg(f: &Path) -> Result<(), String> {
 pub fn free_memory() -> u64 {
     8 << 30
 }
+
+pub fn settle_window() {}

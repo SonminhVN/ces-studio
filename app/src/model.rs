@@ -102,6 +102,7 @@ pub enum Sheet {
     Filter,
     Export,
     More,
+    About,
 }
 
 /// Bộ lọc trên cùng của lưới.
@@ -137,6 +138,8 @@ pub static CHOOSING: GlobalSignal<bool> = Signal::global(|| false);
 pub static PICKED: GlobalSignal<BTreeSet<u32>> = Signal::global(BTreeSet::new);
 pub static NOW: GlobalSignal<Option<u32>> = Signal::global(|| None); // ảnh đang xem
 pub static BUSY: GlobalSignal<Option<(String, usize, usize)>> = Signal::global(|| None); // việc nền: tên, xong, tổng
+/// AI đang tìm vùng da ở nền: đã xong, tổng. Không khoá nút nào.
+pub static HUNT: GlobalSignal<Option<(usize, usize)>> = Signal::global(|| None);
 pub static NOTE: GlobalSignal<String> = Signal::global(String::new);
 pub static CLIP: GlobalSignal<Option<Edit>> = Signal::global(|| None);
 pub static BEFORE: GlobalSignal<bool> = Signal::global(|| false);
