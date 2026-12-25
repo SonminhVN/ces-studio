@@ -118,7 +118,7 @@ pub fn take_in(id: u32, name: String) -> Res<Photo> {
 
 /// Cạnh dài lớn nhất dựng được với bộ nhớ đang trống, tối đa `want`.
 fn fits(w: usize, h: usize, want: usize) -> usize {
-    const EACH: f64 = 60.0; // số byte mỗi điểm ảnh lúc dựng, đo thật
+    const EACH: f64 = 62.0; // số byte mỗi điểm ảnh lúc dựng; đo thật: 55 tới 67 (test nang)
     let long = w.max(h);
     let most = (crate::host::free_memory() as f64 * 0.6 / EACH / (w * h) as f64).sqrt() * long as f64;
     want.min(long).min((most as usize).max(2048))
@@ -213,5 +213,28 @@ mod tests {
             let now = new.iter().find(|n| n.0 == i).map_or(e, |n| &n.1);
             println!("{} riêng: {:.2} {:.0} {:.0}  chung: {:.2} {:.0} {:.0}", p.name, e.exposure, e.shadows, e.get(29), now.exposure, now.shadows, now.get(29));
         }
+    }
+
+    /// Đo bộ nhớ và thời gian xuất cỡ gốc: CES_NANG=anh_24MP.jpg cargo test --release nang -- --nocapture
+    #[test]
+    fn nang() {
+        let Ok(f) = std::env::var("CES_NANG") else { return };
+        std::env::set_var("CES_KHO", std::env::temp_dir().join("ces_thu_kho"));
+        let peak = || fs::read_to_string("/proc/self/status").unwrap().lines().find(|l| l.starts_with("VmHWM")).unwrap().split_whitespace().nth(1).unwrap().parse::<f64>().unwrap() * 1024.0;
+        let id = 900020;
+        fs::copy(f, shelf::file(id, "_vao")).unwrap();
+        let t = std::time::Instant::now();
+        let mut p = take_in(id, "a.jpg".into()).unwrap();
+        println!("nhận ảnh {} ms", t.elapsed().as_millis());
+        p.edit = tune(&p, 3).unwrap().0;
+        (p.edit.clarity, p.edit.texture) = (20.0, 10.0);
+        let base = peak();
+        for side in [2048, 4096, 0] {
+            let t = std::time::Instant::now();
+            let (b, long) = finish(&p, side, 92).unwrap();
+            let k = long as f64 / p.w.max(p.h) as f64;
+            println!("cạnh {long}: {} ms, {:.1} MB, đỉnh {:.0} MB (trước đó {:.0}), {:.0} byte mỗi điểm", t.elapsed().as_millis(), b.len() as f64 / 1e6, peak() / 1e6, base / 1e6, peak() / (p.w as f64 * p.h as f64 * k * k));
+        }
+        shelf::drop_files(&[id]);
     }
 }

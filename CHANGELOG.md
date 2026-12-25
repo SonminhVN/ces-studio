@@ -2,6 +2,19 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.12.1 (25/12/2026)
+
+### Sửa lỗi
+
+- **AI Auto Tone, FULL AUTO sáng đều trong cùng một loạt chụp.** App đo sáng theo khuôn mặt; giữa hai tấm chụp liền nhau người ta quay đầu, một tấm thấy mặt tấm kia không, nên trước đây có tấm sáng tấm tối dù ảnh gốc gần như một.
+  - Nay các tấm chụp liền nhau (cách nhau dưới 15 giây, cùng máy) mà ảnh gốc sáng như nhau thì dùng chung một bộ thanh, lấy của tấm nằm giữa về độ sáng; tấm thấy mặt rõ được tin hơn.
+  - Đo trên 228 ảnh: chỗ lệch lớn nhất giữa hai tấm liền nhau từ 21,9 còn 5,1 trên thang 255, không còn cặp nào lệch quá 10.
+  - Ảnh bạn đã tự chỉnh thêm vẫn được tính riêng, và một ảnh lẻ trong Develop thì như cũ. Loạt cũ đang lệch: chọn cả loạt rồi bấm lại một lần.
+
+### Đang làm
+
+- **CES Studio 2.0 cho Android và iPhone**, viết bằng Rust, dùng chung lõi chỉnh ảnh và AI. Mã nằm ở thư mục `app/`, chưa nằm trong bộ cài.
+
 ## 1.12.0 (25/12/2026)
 
 ### Tính năng mới
