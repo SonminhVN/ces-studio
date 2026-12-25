@@ -22,9 +22,10 @@ try {
   say("MÁY " + navigator.userAgent);
   await until(() => $(".cell"), 30000); say(`     thấy lưới sau ${Math.round(performance.now() - t0)} ms, ${total()} ảnh`);
   await until(loaded, 60000); say(`     đủ hình trong tầm mắt sau ${Math.round(performance.now() - t0)} ms`);
-  const n = total(), again = all(".cell.tag").length > 0 || all(".line em")[1].textContent > 0;
+  const n = total(), count = i => +all(".rail .line em")[i].textContent, again = count(4) > 0;      // 4: Đã chỉnh, 7: ba sao trở lên
   if (again) {
-    ok(+all(".line em")[1].textContent >= 1 && +all(".line em")[4].textContent >= 3, `mở lại thư mục: ${all(".line em")[1].textContent} ảnh Tag, ${all(".line em")[4].textContent} ảnh đã chỉnh`); await wait(500); await shot("mo_lai");
+    ok(count(4) >= 4 && count(7) >= 1, `mở lại thư mục: ${count(4)} ảnh đã chỉnh, ${count(7)} ảnh có sao`); all(".rail .line")[4].click(); await wait(400); all(".cell")[0].click(); await wait(200); await key("d"); await still(); ok(all(".rail .line").some(l => l.textContent === "Lần trước") && !all(".row output").every(o => o.textContent === "0"), "chỉnh sửa lần trước còn nguyên trên các thanh");
+    ok(/^[1-9]\d* ảnh/.test(all(".side .line em")[0].textContent), "thói quen AI đã học còn: " + all(".side .line em")[0].textContent); await shot("mo_lai");
   } else {
     ok(n >= 12, `${n} ảnh trong thư mục`); await shot("luoi");
     ok(all(".cell").length < Math.min(n + 1, 160), `lưới chỉ vẽ ${all(".cell").length} ô`);
