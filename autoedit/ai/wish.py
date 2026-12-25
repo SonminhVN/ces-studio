@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, fields, replace
 from autoedit.ai.helper import plain
 
 DIGIT = {"khong": 0, "mot": 1, "hai": 2, "ba": 3, "bon": 4, "tu": 4, "nam": 5, "lam": 5, "sau": 6, "bay": 7, "chin": 9, "muoi": 10}
-WHO = r"(?:nguoi|nhan vat|cau thu|ban|em|be|vdv|van dong vien|thanh vien|chu the|guong mat|khuon mat|mat|dua|ong|co|chu|khach|sinh vien|hoc sinh|doi vien)"
+WHO = r"(?:nguoi|nhan vat|cau thu|ban|em|be|vdv|van dong vien|thanh vien|chu the|guong mat|khuon mat|mat|dua|thang|ong|co|chu|khach|sinh vien|hoc sinh|doi vien)"
 PIC = r"(?:anh|tam|hinh|pic|pics|pix|photo|photos|buc|kieu|file|shot)"
 N = r"(\d+)"
 SPAN = rf"{N}(?:\s*(?:,|-|/|~|den|toi|hoac|hay|\s)\s*{N}(?!\d))?"
@@ -128,11 +128,11 @@ def read(text) -> Wish:
     faults = " ".join(re.findall(rf"\b(?:bo|loai|loc bo|xoa|vut|tru|{NOT})\b(.{{0,80}}?)(?=\b(?:roi|xong|sau do|chinh|hau k[iy]|full|giu|lay|chon|edit|nhung)\b|\.|$)", rest))
     if _has(rf"net|ro net|sac net|{NOT} (?:bi |anh |co |lay |chon |dinh |con |tam |hinh )*(?:mo|nhoe|nhoa|rung|out net|mat net)|(?:bo|loai|loc|xoa|vut)(?: \w+){{0,4}}? (?:mo|nhoe|nhoa|rung|out net|mat net)", rest) and not _has("bu net|lam net|tang net", rest) or _has("(?:anh |bi )(?:mo|nhoe|rung|out net)", faults) or _has("anh nao(?: \\w+){0,2} (?:mo|nhoe|rung|out net)", rest):
         w.need.add("sharp")
-    if _has(rf"tron (?:nguoi|khung|ven|than|chu the)|toan ven|du (?:nguoi|dau|chan|tay chan|than)|{NOT} (?:bi |de |co )*(?:cat|cut|mat|lem|lep)(?: \w+){{0,3}}? ?(?:dau|chan|tay|nguoi|chu the)|(?:bo|loai|loc)(?: \w+){{0,4}}? (?:cat|cut) (?:dau|chan|nguoi)", rest) or _has("(?:cat|cut|mat) (?:dau|chan|nguoi|tay)", faults):
+    if _has(rf"tron (?:nguoi|khung|ven|than|chu the)|toan ven|du (?:nguoi|dau|chan|tay chan|than)|{NOT} (?:bi |de |co |lay |chon |tam |anh |hinh |nao |cai )*(?:cat|cut|mat|lem|lep)(?: \w+){{0,3}}? ?(?:dau|chan|tay|nguoi|chu the)|(?:bo|loai|loc)(?: \w+){{0,4}}? (?:cat|cut) (?:dau|chan|nguoi)", rest) or _has("(?:cat|cut|mat) (?:dau|chan|nguoi|tay)", faults):
         w.need.add("whole")
     if _has(rf"mo mat|mat mo(?! {PIC})|(?:{NOT}|bo|loai|loc)(?: \w+){{0,5}}? (?:nham mat|chop mat|lim dim|nham nghien)", rest) or _has("nham mat|chop mat|lim dim", faults):
         w.need.add("eyes")
-    if _has(rf"{NOT} (?:bi |anh |co )*(?:trung|lap|giong nhau)|(?:bo|loai|gom|gop)(?: \w+){{0,3}}? (?:trung|lap|giong nhau)", rest) and w.per is None or _has("(?:anh |bi )(?:trung|lap|giong nhau)", faults):
+    if _has(rf"{NOT} (?:bi |anh |co )*(?:trung|lap|giong nhau)|(?:bo|loai|gom|gop|loc)(?: \w+){{0,3}}? (?:trung|lap|giong nhau)", rest) and w.per is None or _has("(?:anh |bi )(?:trung|lap|giong nhau)", faults):
         w.need.add("dup")
     if _has(r"(?:thay|ro|co) (?:ro )?mat|mat(?: \w+){0,2} ro", rest):
         w.need.add("face")

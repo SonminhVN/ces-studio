@@ -11,6 +11,9 @@ Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối
   - Chưa đúng ý thì nói thêm: "50 tấm thôi", "mỗi người 2 tấm", "không cần trắng da". Chỉ ý đó đổi, phần còn lại giữ.
   - Xong thì lưới hiện đúng những ảnh đã chọn, có nút Hoàn tác, Gắn Tag, Xuất. Xuất vẫn phải bấm xác nhận.
   - Câu dài mà không thành kế hoạch được thì trợ lý đưa ra các việc nó bắt được cho bạn chọn, không trích sách bừa nữa.
+- **Trợ lý hiểu cách nói đời thường**: "mặt tối thui", "cỏ như cỏ khô", "chụp liên thanh trùng quá trời", "ảnh xuất ra mờ". Dạy thêm hơn 330 mẫu câu than phiền, nói vòng, nói lóng.
+  - Đo trên 52 câu chưa từng thấy: đúng ngay từ 22 lên 36 câu, ý đúng nằm trong ba gợi ý đầu từ 28 lên 47 câu, không có câu nào chắc mà sai. Các câu trượt đã được dạy thêm sau khi đo.
+  - Không đủ chắc thì trợ lý đưa ba việc gần nhất cho bạn chọn; chọn rồi thì lần sau nó nhớ.
 - **Culling → Lọc ảnh cầu thủ có thêm *Mỗi người*** (tối đa mấy tấm) và ***Ưu tiên khoảnh khắc*** (tấm đang cười, hét, ăn mừng được xếp trước trong các tấm nét ngang nhau).
 - **Soi cháy sáng sau khi chỉnh** (qua trợ lý): tấm nào sau khi chỉnh cháy thêm so với ảnh gốc thì hạ Highlights, Whites, sau cùng mới tới Exposure, vừa đủ để hết.
 
@@ -18,10 +21,6 @@ Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối
 
 - Tab Retouch, ô *Gồm cả tai và cổ*: hai người đứng sát nhau không còn vệt mờ trên má, cổ.
 - Khung trợ lý luôn cuộn tới lời nhắn mới nhất.
-
-### Đang làm
-
-- CES Studio 2.0 (thư mục `app/`, chưa nằm trong bộ cài): có giao diện máy tính với Culling, Develop, Retouch và xuất ảnh.
 
 ## 1.12.2 (25/12/2026)
 

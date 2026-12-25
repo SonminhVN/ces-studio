@@ -412,7 +412,7 @@ Bấm nút **Trợ lý** (hình sói) cạnh dấu ? trên cùng, hoặc phím *
   - "Không cháy sáng": chỉnh xong, app soi lại từng ảnh, tấm nào cháy thêm so với ảnh gốc thì hạ vùng sáng vừa đủ. Chỗ ảnh gốc đã trắng xoá thì cần *Vùng cháy (AI)*.
   - Thiếu người để giữ đúng "mỗi người 2 tấm" thì trợ lý lấy thêm cho đủ số và nói rõ.
 - **An toàn**: lệnh chỉnh ảnh có nút Hoàn tác ngay dưới câu trả lời. Xuất, xoá, bỏ hết chỉnh sửa thì trợ lý hỏi và chờ bạn bấm nút.
-- Trợ lý không chắc thì hỏi lại; bạn chọn đúng ý nào, lần sau nó nhớ câu đó.
+- Nói như nhắn tin cũng được: "mặt tối thui", "cỏ vàng quá", "logo to quá", "app đơ". Trợ lý không chắc thì hỏi lại; bạn chọn đúng ý nào, lần sau nó nhớ câu đó.
 - Mọi thứ chạy trên máy, không gửi câu hỏi hay ảnh đi đâu. Trợ lý chỉ rành việc trong app.
 
 ## Chế độ Learn

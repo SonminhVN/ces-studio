@@ -282,7 +282,7 @@ class Helper(QFrame):
         for part in re.split(r"[,.;\n]| và | với | để | nhưng | mà | rồi ", text):
             if len(part.split()) > 1:
                 k, p = self.brain.rank(part)[0]
-                if p >= .4 and k not in ("other", "hello", "who", "thanks") and BY_KEY[k] not in out:
+                if p >= .4 and k not in ("other", "hello", "who", "thanks", "dumb") and BY_KEY[k] not in out:
                     out.append(BY_KEY[k])
         return out[:4]
 
@@ -297,20 +297,26 @@ class Helper(QFrame):
         said = helper.Said(text)
         k, p = BY_KEY[rank[0][0]], rank[0][1]
         if k.key == "other" or p < helper.MAYBE:
+            near = [BY_KEY[n] for n, q in rank[:3] if q > helper.HINT]
+            if near and near[0] is k and not {"other", "hello", "thanks", "who"} & {s.key for s in near}:       # chưa đủ chắc, nhưng ý đúng thường nằm trong mấy việc đầu
+                return self.offer(text, [BY_KEY[n] for n, _q in rank[:3] if n != "dumb"])
             return self.search(text, rank)
         if not k.at and not k.do and not k.learn:                     # chào hỏi
-            return self.say(k.text, [(s, lambda s=s: self.ask(s), False) for s in TRY.get(self.tab(), ())[:3]] if k.key in ("hello", "who") else ())
+            return self.say(k.text, [(s, lambda s=s: self.ask(s), False) for s in TRY.get(self.tab(), ())[:3]] if k.key in ("hello", "who", "dumb") else ())
         self.last, self.last_text = k, text
         order = k.do and not said.ask and not said.where and (k.order or set(said.flat.split()[:5]) & VERBS or (k.key == "slider" and (said.nums or said.up or " qua" in said.flat)))
         if p < helper.SURE:
             near = [BY_KEY[n] for n, q in rank[:4] if n != "other" and q > .04][:3]
-            return self.say("Ý bạn là việc nào?", [(s.name, lambda s=s: self.chosen(text, s), False) for s in near] + [("Không phải các việc này", lambda: self.search(text, ()), False)])
+            return self.offer(text, near)
         if said.where and k.at:
             self.say(k.text)
             return self.guide(k)
         if order:
             return self._do(k, said)
         self.explain(k, text)
+
+    def offer(self, text, near):
+        self.say("Ý bạn là việc nào?", [(s.name, lambda s=s: self.chosen(text, s), False) for s in near] + [("Không phải các việc này", lambda: self.search(text, ()), False)])
 
     def explain(self, k, text):
         b = [("Chỉ cho tôi", lambda: self.guide(k), True)] if k.at else []

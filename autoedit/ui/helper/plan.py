@@ -136,6 +136,7 @@ def _end(m, w):
         m.go("culling")
         m.c_show.setCurrentIndex(m.c_show.findData("good"))
         m.set_all_stacks(True)                       # ảnh cùng người nằm chồng một ô: trải ra cho thấy đủ
+        m.view.setCurrentIndex(m.proxy.index(0, 0))         # khung xem chuyển sang ảnh đã chọn, không đứng lại ở một tấm bị loại
         m.select_items(its)
     if w.tag:
         for i in its:

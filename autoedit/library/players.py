@@ -184,7 +184,7 @@ def pick(groups, most, when, gap=1.0, each=0, free=()):
         queues.append(fresh + spare)
     chosen, turn = [], 0
     if not most:
-        return [i for q in queues for i in (q[:each] if each else q)] + list(free)
+        return [i for q in queues for i in q[:each]] + list(free) if each else []
     while len(chosen) < most and any(turn < len(q) for q in queues):
         if each and turn == each:
             chosen += list(free)[:most - len(chosen)]

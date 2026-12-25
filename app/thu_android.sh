@@ -23,6 +23,9 @@ once() {                                          # một lượt mở app, tớ
 }
 top() { adb shell dumpsys activity activities | grep -m1 topResumedActivity | sed 's/.* u0 //; s/ t[0-9]*}.*//'; }
 note() { echo "$*" | tee -a $out/ket_qua.txt; }
+# máy ảo vừa khởi động xong thì màn hình chính còn nặng, có lần đứng hẳn và nuốt luôn lần mở app đầu tiên: chờ nó yên, đóng hộp "không phản hồi" nếu có
+for i in $(seq 1 20); do case "$(top)" in *auncher*) break;; esac; sleep 3; done; sleep 12; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1
+adb shell monkey -p $id -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 15; case "$(top)" in $id*) ;; *) note "lần mở đầu chưa lên: $(top)";; esac; adb shell am force-stop $id; adb shell pm clear $id > /dev/null; sleep 2
 once 420 | tee -a $out/ket_qua.txt
 adb logcat -d > $out/logcat.txt
 echo "--- mở lại" | tee -a $out/ket_qua.txt; adb shell am force-stop $id; sleep 1; once 60 | tee -a $out/ket_qua.txt
@@ -40,7 +43,7 @@ tap_on() {                                         # bấm vào phần tử có 
 }
 tap_on 'thu_chon|content-desc="Photo taken|icon_thumb' || note "không thấy ảnh trong bảng chọn"
 tap_on 'text="(Select|SELECT|Add|Done|Open|OPEN)' || true
-sleep 5; note "chọn ảnh từ máy: $before -> $(have) ảnh, $(top)"; [ "$(have)" -gt "$before" ] || note "FAIL chưa nhận được ảnh chọn từ máy"
+for i in $(seq 1 15); do [ "$(have)" -gt "$before" ] && break; sleep 2; [ $i = 6 ] && { shot chon_chua_xong; note "đang ở $(top), chữ trên màn hình: $(timeout 25 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | tr '\n' ' ' | cut -c1-300)"; tap_on 'text="(Select|SELECT|Add|Done|Open|OPEN)' || true; }; done; note "chọn ảnh từ máy: $before -> $(have) ảnh, $(top)"; [ "$(have)" -gt "$before" ] || note "FAIL chưa nhận được ảnh chọn từ máy"
 adb shell input keyevent KEYCODE_BACK; sleep 4; note "nút lùi ở lưới: $(top)"; case "$(top)" in $id*) note "FAIL nút lùi không ra khỏi app";; esac
 adb shell cmd uimode night no > /dev/null; adb shell monkey -p $id -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 3; p=$(adb shell pidof $id); adb shell cmd uimode night yes > /dev/null; sleep 3; adb shell cmd uimode night no > /dev/null; sleep 2; [ "$(adb shell pidof $id)" = "$p" ] && note "đổi chế độ tối: app vẫn chạy" || note "FAIL đổi chế độ tối làm app mở lại"
 adb shell dumpsys meminfo $id | grep -E "TOTAL PSS|TOTAL:" | tee -a $out/ket_qua.txt

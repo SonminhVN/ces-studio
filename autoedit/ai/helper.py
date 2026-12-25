@@ -18,13 +18,16 @@ from autoedit import paths
 MODEL = paths.model("tro_ly.npz")
 BUCKETS, WIDTH = 1 << 14, 48
 COVER = .55                     # đoạn sách phải chứa từng này phần từ khoá của câu hỏi (từ hiếm nặng hơn) mới đáng đưa ra
-SURE, MAYBE = .55, .22          # chắc hơn SURE thì làm luôn; từ MAYBE tới SURE thì hỏi lại; dưới nữa thì tìm trong sách
+SURE, MAYBE = .55, .22          # chắc hơn SURE thì làm luôn; từ MAYBE tới SURE thì hỏi lại; dưới nữa thì đưa ba việc gần nhất cho chọn
+HINT = .06                      # việc nào dưới mức này thì không đáng đưa ra
 
 # viết tắt, tiếng lóng hay gặp khi nhắn tin
 SHORT = {"ko": "không", "k": "không", "hok": "không", "khong": "không", "dc": "được", "đc": "được", "dk": "được", "j": "gì", "ntn": "như thế nào", "sao": "sao",
          "z": "vậy", "v": "vậy", "r": "rồi", "mik": "mình", "mk": "mình", "bn": "bao nhiêu", "nhìu": "nhiều", "wa": "quá", "wá": "quá", "cx": "cũng", "vs": "với",
          "hem": "không", "lm": "làm", "tớ": "tôi", "t": "tôi", "pic": "ảnh", "hình": "ảnh", "tấm": "ảnh", "pix": "ảnh", "auto": "auto", "ps": "photoshop", "lr": "lightroom",
-         "lrc": "lightroom", "bật": "bật", "xoá": "xóa", "hoà": "hòa", "in4": "thông tin", "tks": "cảm ơn", "thanks": "cảm ơn", "thank": "cảm ơn", "hi": "chào", "hello": "chào"}
+         "lrc": "lightroom", "bật": "bật", "xoá": "xóa", "hoà": "hòa", "in4": "thông tin", "tks": "cảm ơn", "thanks": "cảm ơn", "thank": "cảm ơn", "hi": "chào", "hello": "chào",
+         "coi": "xem", "vô": "vào", "zô": "vào", "lun": "luôn", "bự": "to", "xéo": "nghiêng", "phông": "nền", "background": "nền", "sạn": "hạt", "hột": "hạt", "mập": "béo", "ú": "béo", "nhoè": "mờ", "nhòe": "mờ",
+         "nhoà": "mờ", "nhòa": "mờ", "lóa": "loá", "tông": "tone", "folder": "thư mục", "nhé": "", "nha": "", "ạ": "", "á": "", "dùm": "giúp", "giùm": "giúp", "hộ": "giúp", "hoài": "", "ghê": "quá"}
 
 
 def plain(s):

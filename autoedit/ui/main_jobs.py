@@ -36,6 +36,7 @@ GROUP_KEYS = ("group", "group_n", "group_best", "stack_top", "stack_t", "stack_i
 CANCELLED = "__cancelled__"      # mã lỗi riêng: người dùng huỷ xuất (không phải lỗi)
 
 
+APART = 4.0                    # đặt "Mỗi người" vài tấm thì các tấm đó nên khác nhau: chụp cách nhau dưới bấy nhiêu giây coi như một pha
 MOMENT = 14.0                  # điểm cộng cho tấm có biểu cảm khi "Ưu tiên khoảnh khắc" (điểm ảnh thường chạy từ 30 tới 90)
 
 class JobsMixin:
@@ -530,7 +531,7 @@ class JobsMixin:
             rest = sorted((i for i in pool if not i.auto_reject and i.path not in named and not (whole and who.get(i.path) is None)), key=lambda i: -(i.score or 0))
             tagged = sum(1 for i in self.model.items if i.tag and not i.reject)
             when, left = (lambda i: i.capture or 0), max(0, most - tagged)
-            got = [] if most and not left else players.pick(main, left, when, each=each, free=rest) if each else players.pick([*main, rest], left, when)
+            got = [] if most and not left else players.pick(main, left, when, gap=APART, each=each, free=rest) if each else players.pick([*main, rest], left, when)
             chosen = {i.path for i in got}
             for it in pool:
                 if not it.auto_reject and it.path not in chosen:
