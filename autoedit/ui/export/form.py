@@ -388,7 +388,7 @@ class ExportForm(QWidget):
         if es["after"] == "app" and not es["app_path"]:
             return "Chưa chọn ứng dụng mở ảnh (mục Post-Processing, dòng Application)."
         if es["retouch_on"] and es["use_edit"] and not es["retouch_tools"]:
-            return "Đang bật Retouch nhưng chưa chọn công cụ nào (Heal, Dodge & Burn, Portrait Volumes)."
+            return "Đang bật Retouch nhưng chưa chọn công cụ nào (Heal, Dodge & Burn, Portrait Volumes, Làm trắng răng)."
         return ""
 
     # ======================================================== cập nhật theo lựa chọn

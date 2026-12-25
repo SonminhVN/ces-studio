@@ -1,6 +1,6 @@
-"""Tab Retouch: Heal, Dodge & Burn, Portrait Volumes. Phép tính ở autoedit/engine/retouch.py.
+"""Tab Retouch: Heal, Dodge & Burn, Portrait Volumes, làm trắng răng. Phép tính ở autoedit/engine/retouch.py.
 
-Dùng lại khung của tab Develop (vùng xem, zoom, so sánh, History, filmstrip, Sync), chỉ thay cột phải bằng ba công cụ
+Dùng lại khung của tab Develop (vùng xem, zoom, so sánh, History, filmstrip, Sync), chỉ thay cột phải bằng các công cụ
 retouch. Thiết lập nằm chung trong item.edit (khoá rt_*) nên Copy / Sync / preset / xuất ảnh dùng được ngay."""
 from __future__ import annotations
 
@@ -18,11 +18,11 @@ from autoedit.ui.develop.develop_tab import DevelopTab
 from autoedit.ui.develop.render import BASE_SIDE, tint_image
 from autoedit.ui.develop.widgets import PanelGroup, muted_label
 
-GROUPS = ("rt_heal", "rt_db", "rt_vol", "rt_area")
+GROUPS = ("rt_heal", "rt_db", "rt_vol", "rt_teeth", "rt_area")
 RT_KEYS = [k for g in GROUPS for k in dv.GROUPS[g][1]]
 PRESETS = [("Tự nhiên", {"rt_heal": 80, "rt_db": 30, "rt_color": 20, "rt_vol": 15}),
-           ("Chân dung", {"rt_heal": 100, "rt_db": 50, "rt_color": 40, "rt_vol": 35}),
-           ("Kỹ (beauty)", {"rt_heal": 100, "rt_heal_sens": 70, "rt_db": 75, "rt_color": 60, "rt_vol": 50}),
+           ("Chân dung", {"rt_heal": 100, "rt_db": 50, "rt_color": 40, "rt_vol": 35, "rt_teeth": 40}),
+           ("Kỹ (beauty)", {"rt_heal": 100, "rt_heal_sens": 70, "rt_db": 75, "rt_color": 60, "rt_vol": 50, "rt_teeth": 60}),
            ("Ảnh thể thao", {"rt_heal": 60, "rt_db": 35, "rt_color": 30, "rt_vol": 25, "rt_heal_sens": 35})]
 
 
@@ -45,7 +45,7 @@ class RetouchTab(DevelopTab):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
         v.addWidget(self._head())
-        for fn in (self._heal, self._dodge, self._volumes):
+        for fn in (self._heal, self._dodge, self._volumes, self._teeth):
             v.addWidget(fn())
         v.addWidget(self._area())
         v.addStretch(1)
@@ -82,7 +82,7 @@ class RetouchTab(DevelopTab):
             b = QPushButton(name)
             b.setObjectName("rtPre")
             b.setCursor(Qt.PointingHandCursor)
-            b.setToolTip("Áp mức gợi ý cho cả ba công cụ, sau đó kéo thanh để tăng giảm")
+            b.setToolTip("Áp mức gợi ý cho các công cụ, sau đó kéo thanh để tăng giảm")
             b.clicked.connect(lambda _=False, n=name, vals=vals: self.apply_level(n, vals))
             g.addWidget(b, 1 + i // 2, i % 2)
             self.pre_btns.append(b)
@@ -120,9 +120,15 @@ class RetouchTab(DevelopTab):
         self._row(p, "rt_vol_sh", "Vùng tối", 0, 100)
         return p
 
+    def _teeth(self):
+        p = self._tool("Làm trắng răng", "rt_teeth", "AI tìm răng của từng người, chỉ răng: bớt ngả vàng và sáng lên, môi và lợi giữ nguyên.")
+        self._row(p, "rt_teeth", "Cường độ", 0, 100).setToolTip("Bớt màu vàng của răng. 30 đến 60 là tự nhiên")
+        self._row(p, "rt_teeth_light", "Độ sáng", 0, 100).setToolTip("Răng sáng thêm bao nhiêu khi làm trắng. 0 là chỉ bớt vàng")
+        return p
+
     def _area(self):
         p = self._panel("Vùng da", None, expanded=True)
-        self.k_mask = QCheckBox("Hiện vùng da được chỉnh (O)")
+        self.k_mask = QCheckBox("Hiện vùng được chỉnh (O)")
         self.k_mask.toggled.connect(self._mask_toggled)
         p.add(self.k_mask)
         self.k_body = QCheckBox("Gồm cả tai và cổ")
@@ -203,18 +209,18 @@ class RetouchTab(DevelopTab):
         if dragging and not self.k_mask.isChecked():
             return
         eff = dv.effective(edit)
-        m, faces, spots = retouch.overlay(base, eff)
+        m, faces, spots, smiles = retouch.overlay(base, eff)
         m = automask.Regions(self.item.path, edit, compute=False).reshape(m) if self.item else m
-        res["rt"] = (faces, spots, bool(dv.get(eff, "rt_heal")))
+        res["rt"] = (faces, spots, bool(dv.get(eff, "rt_heal")), smiles, bool(dv.get(eff, "rt_teeth")))
         if self.k_mask.isChecked():
             m = devlocal.apply_geometry(devlocal.apply_lens(m[..., None].repeat(3, 2), {k: eff[k] for k in ("lens_distort",) if k in eff}), eff)
             res["mask"] = tint_image(apply_crop(m, crop)[..., 0], (255, 40, 40), 120)
 
     def _rendered(self, gen, res, path):
         if isinstance(res, dict) and "rt" in res and self.item and path == self.item.path:
-            faces, spots, on = res["rt"]
+            faces, spots, on, smiles, white = res["rt"]
             self.l_state.setText("Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." if not faces else
-                                 f"{faces} khuôn mặt" + (f" · {spots} đốm được xoá" if on else ""))
+                                 f"{faces} khuôn mặt" + (f" · {spots} đốm được xoá" if on else "") + (f" · {smiles} người thấy răng" if white else ""))
         super()._rendered(gen, res, path)
 
 

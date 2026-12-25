@@ -38,7 +38,7 @@ def show(m, w):
                        + (", ưu tiên khoảnh khắc đẹp (tranh bóng, ăn mừng, biểu cảm)" if w.moment else "") + ".")
     if w.edit:
         skin = "" if w.skin == 0 else f", trắng da mức {w.skin or int(skintone.AUTO['skin_amt'])}"
-        out.append("FULL AUTO riêng từng ảnh: sáng theo da, cân màu" + skin + (", mịn da" if w.smooth else "") + (", khử nhiễu ảnh nào bị nhiễu" if w.clean else "") + ".")
+        out.append("FULL AUTO riêng từng ảnh: sáng theo da, cân màu" + skin + (", mịn da" if w.smooth else "") + (", làm trắng răng" if w.teeth else "") + (", khử nhiễu ảnh nào bị nhiễu" if w.clean else "") + ".")
         if w.unburnt:
             out.append("Soi lại từng ảnh: tấm nào cháy sáng thì hạ vùng sáng xuống tới khi hết.")
     if w.tag:
@@ -104,12 +104,14 @@ def _edit(m, w):
 
 
 def _finish(m, w):
-    """Phần FULL AUTO không làm theo ý riêng: mức trắng da, mịn da."""
+    """Phần FULL AUTO không làm theo ý riêng: mức trắng da, mịn da, răng."""
     change = {}
     if w.skin is not None:
         change["skin_amt"] = float(w.skin)
     if w.smooth:
-        change.update(retouch.START)
+        change.update({k: v for k, v in retouch.START.items() if k != "rt_teeth"})
+    if w.teeth:
+        change["rt_teeth"] = retouch.START["rt_teeth"]
     its = [i for i in kept(m, w) if change and any(dv.get(i.edit, k) != v for k, v in change.items())]
     for it in its:
         it.edit = dv.clean({**(it.edit or {}), **change})

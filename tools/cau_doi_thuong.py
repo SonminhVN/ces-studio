@@ -66,6 +66,7 @@ SAY = {
     "effects": ("{thêm|tạo} {hạt phim|grain|tối góc|sương mù}", "{khử|bớt} {mù|sương|đục}", "trời {mù|đục} quá"),
     "scope": ("{biểu đồ|cái bảng} {sáng|màu|} {này|góc trên|} {là gì|đọc sao|xem sao}", "sao biết ảnh {đủ sáng|cháy hay chưa}"),
     "merge": ("{ghép|gộp} {nhiều|mấy|3} ảnh {lại|thành một|chênh sáng}", "chụp {quét|nhiều ảnh} ghép {rộng ra|toàn cảnh}"),
+    "teeth": ("răng {em này|bạn này|khách} {vàng|ố} {quá|}", "cho răng {trắng|sáng} lên {xíu|chút|tí}", "cười mà răng {vàng|xỉn} {nhìn kỳ|xấu}", "răng {cà phê|thuốc lá|ám vàng}", "nụ cười {trắng sáng|toả nắng}"),
     "retouch": ("{mụn|tàn nhang|nếp nhăn|quầng thâm|da sần} {nhiều|} {quá|}", "da {sần|rỗ|không mịn|bóng dầu|nhiều mụn} {quá|}", "{tút|làm} {da|mặt} {giúp|cho mịn|cho đẹp|cho em này}", "{mặt|da mặt} {nhiều mụn|không mịn|nhăn}", "{xoá|bớt|giảm} {mụn|nếp nhăn|quầng thâm|bóng dầu}"),
     "export": ("xong rồi {lưu|xuất|cho ra file} {đi|}", "{lấy|cho} {ra|} file {jpg|ảnh} {đã chỉnh|hoàn chỉnh|}", "làm sao để có ảnh gửi khách", "{lưu|save} ảnh {về máy|ra máy|lại}"),
     "export_tag": ("chỉ xuất {mấy|những|} ảnh {đã chọn|đã tag|có cờ|ưng}", "xuất {mấy|những} ảnh đánh dấu"),

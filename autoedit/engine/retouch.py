@@ -1,9 +1,10 @@
-"""Retouch chân dung (tab Retouch): Heal, Dodge & Burn, Portrait Volumes. Tự viết, chạy trên máy.
+"""Retouch chân dung (tab Retouch): Heal, Dodge & Burn, Portrait Volumes, làm trắng răng. Tự viết, chạy trên máy.
 
 Mỗi khuôn mặt: 478 mốc mặt + mô hình màu da của chính người đó -> mặt nạ da (trừ mắt, lông mày, môi, râu, tóc).
 * Heal: tìm đốm nhỏ tối / đỏ nổi trên nền da, vá bằng nền nội suy + vân da lấy ngay cạnh.
 * Dodge & Burn: san dải tần giữa vân da và khối mặt (vết loang, quầng), lỗ chân lông và khối mặt giữ nguyên.
 * Portrait Volumes: tăng sáng / tối theo khối có sẵn của mặt và theo mốc mặt.
+* Làm trắng răng: bớt ngả vàng và sáng lên, chỉ trên răng (ai/teeth.py).
 Mọi kích thước tính theo bề ngang khuôn mặt nên preview và ảnh xuất cho cùng kết quả. Các bản đồ thay đổi được nhớ lại,
 kéo thanh cường độ chỉ là nhân hệ số."""
 from __future__ import annotations
@@ -14,13 +15,14 @@ import zlib
 import cv2
 import numpy as np
 
-from autoedit.ai import faceai
+from autoedit.ai import faceai, teeth
 from autoedit.design.inpaint import membrane
 
-KEYS = ("rt_heal", "rt_db", "rt_color", "rt_vol")          # có cường độ > 0 thì mới chạy
+KEYS = ("rt_heal", "rt_db", "rt_color", "rt_vol", "rt_teeth")          # có cường độ > 0 thì mới chạy
 TOOLS = (("rt_heal", "Heal", ("rt_heal",)), ("rt_db", "Dodge & Burn", ("rt_db", "rt_color")),
-         ("rt_vol", "Portrait Volumes", ("rt_vol",)))
-START = {"rt_heal": 80.0, "rt_db": 30.0, "rt_color": 20.0, "rt_vol": 15.0}       # mức "Tự nhiên"
+         ("rt_vol", "Portrait Volumes", ("rt_vol",)), ("rt_teeth", "Làm trắng răng", ("rt_teeth",)))
+START = {"rt_heal": 80.0, "rt_db": 30.0, "rt_color": 20.0, "rt_vol": 15.0, "rt_teeth": 50.0}       # mức "Tự nhiên"
+MOST = 40                                                  # nhiều nhất bấy nhiêu khuôn mặt trong một ảnh (ảnh tập thể), mặt to trước
 MIN_FACE = 28                                              # px: mặt nhỏ hơn thì bỏ qua
 OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150,
         136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
@@ -32,7 +34,8 @@ LIGHT = ((151, .11, .8), (6, .035, .7), (197, .035, .8), (195, .035, .8), (50, .
 SHADE = ((187, .075, .9), (411, .075, .9), (172, .09, .8), (397, .09, .8), (103, .08, .5), (332, .08, .5),
          (198, .03, .6), (420, .03, .6))
 _lock = threading.Lock()
-_cache: dict = {}                                          # khoá -> bản đồ (bỏ cái cũ nhất khi đầy)
+CACHE_MB = 160
+_cache: dict = {}                                          # khoá -> (bản đồ, số byte); đầy CACHE_MB thì bỏ cái cũ nhất
 
 
 # ------------------------------------------------------------------ retouch khi xuất (tab Export)
@@ -75,16 +78,23 @@ def export_summary(es):
     return " · ".join(f"{n} {max(rt.get(k, 0) for k in ks):.0f}" for g, n, ks in TOOLS if g in (es.get("retouch_tools") or []))
 
 
-def _memo(key, fn, limit=24):
+def _weight(v):
+    """Kết quả này chiếm bao nhiêu byte."""
+    return v.nbytes if isinstance(v, np.ndarray) else sum(map(_weight, v)) if isinstance(v, (list, tuple)) else 64
+
+
+def _memo(key, fn):
     with _lock:
         if key in _cache:
             _cache[key] = _cache.pop(key)
-            return _cache[key]
+            return _cache[key][0]
     v = fn()
+    n = _weight(v)
     with _lock:
-        while len(_cache) >= limit:
+        room = CACHE_MB * 1e6 - n
+        while _cache and sum(size for _v, size in _cache.values()) > room:
             _cache.pop(next(iter(_cache)))
-        _cache[key] = v
+        _cache[key] = v, n
     return v
 
 
@@ -117,7 +127,7 @@ def find_faces(rgb):
     """-> [{"roi": (x0, y0, x1, y1), "pts": mốc theo roi, "W": bề ngang mặt}], lớn -> nhỏ."""
     out = []
     H, W = rgb.shape[:2]
-    for f in faceai.detect(rgb, side=1600)[:12]:
+    for f in faceai.detect(rgb, side=1600)[:MOST]:
         x, y, w, h = f["box"]
         if w < MIN_FACE:
             continue
@@ -320,6 +330,11 @@ def _g(edit, k, d):
     return d if v is None else v
 
 
+def _teeth(rgb, fp, i, f):
+    """Răng của khuôn mặt thứ i (kết quả của teeth.look, toạ độ theo ô của mặt), None nếu không thấy."""
+    return _memo((fp, i, "teeth"), lambda: (teeth.look(_roi(rgb, f), f["pts"]),))[0]
+
+
 def apply(rgb, edit):
     """rgb float 0..1 -> ảnh đã retouch (cùng cỡ). Không có mặt người / không bật gì: trả lại đúng rgb."""
     edit = edit or {}
@@ -333,11 +348,17 @@ def apply(rgb, edit):
     out = np.array(rgb, np.float32)
     heal, db = _g(edit, "rt_heal", 0) / 100, _g(edit, "rt_db", 0) / 100
     col, vol = _g(edit, "rt_color", 0) / 100, _g(edit, "rt_vol", 0) / 100
+    white = _g(edit, "rt_teeth", 0) / 100
+    on_skin = heal > 0 or db > 0 or col > 0 or vol > 0
     for i, f in enumerate(faces):
-        W = f["W"]
+        W, dst = f["W"], _roi(out, f)
+        seen = white > 0 and _teeth(rgb, fp, i, f)
+        if seen:
+            teeth.whiten(dst, seen, white, _g(edit, "rt_teeth_light", 50) / 100)
+        if not on_skin:
+            continue
         small, k = _memo((fp, i, "small"), lambda f=f, W=W: _shrink(_roi(rgb, f), W, 360))
         m = _memo((fp, i, "skin", body), lambda f=f: skin_mask(small, f, body))
-        dst = _roi(out, f)
         if heal > 0 and W >= 48:
             key = (_g(edit, "rt_heal_sens", 50) / 100, _g(edit, "rt_heal_size", 50) / 100, bool(_g(edit, "rt_mole", True)))
             for y, x, d in _memo((fp, i, "heal", body) + key, lambda f=f: _heal_map(rgb, f, m, *key)):
@@ -364,17 +385,23 @@ def apply(rgb, edit):
 
 
 def overlay(rgb, edit):
-    """Cho tab Retouch: (mặt nạ da cả ảnh 0..1, số khuôn mặt, số đốm tìm thấy)."""
+    """Cho tab Retouch: (vùng được chỉnh trên cả ảnh 0..1, số khuôn mặt, số đốm tìm thấy, số người thấy răng). Vùng được chỉnh là da, thêm răng khi
+    đang làm trắng răng."""
     fp = _finger(rgb)
     faces = _memo((fp, "faces"), lambda: find_faces(rgb)) if faceai.available() else []
-    M, n = np.zeros(rgb.shape[:2], np.float32), 0
+    M, n, smiles = np.zeros(rgb.shape[:2], np.float32), 0, 0
     body = bool(_g(edit, "rt_body", False))
     for i, f in enumerate(faces):
         small, _k = _memo((fp, i, "small"), lambda f=f: _shrink(_roi(rgb, f), f["W"], 360))
         m = _memo((fp, i, "skin", body), lambda f=f: skin_mask(small, f, body))
         r = _roi(M, f)
         np.maximum(r, cv2.resize(m, (r.shape[1], r.shape[0]), interpolation=cv2.INTER_LINEAR), out=r)
+        seen = edit.get("rt_teeth") and _teeth(rgb, fp, i, f)
+        if seen:
+            x0, y0, x1, y1, white, _b = seen
+            np.maximum(r[y0:y1, x0:x1], white, out=r[y0:y1, x0:x1])
+            smiles += 1
         if edit.get("rt_heal") and f["W"] >= 48:
             key = (_g(edit, "rt_heal_sens", 50) / 100, _g(edit, "rt_heal_size", 50) / 100, bool(_g(edit, "rt_mole", True)))
             n += len(_memo((fp, i, "heal", body) + key, lambda f=f: _heal_map(rgb, f, m, *key)))
-    return M, len(faces), n
+    return M, len(faces), n, smiles

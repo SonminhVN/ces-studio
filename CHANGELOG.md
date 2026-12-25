@@ -2,6 +2,18 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.15.0 (25/12/2026)
+
+### Tính năng mới
+
+- **Làm trắng răng** (tab Retouch): AI tìm răng của từng người đang cười, bớt ngả vàng và làm sáng, có hai thanh *Cường độ* và *Độ sáng*. Môi, lợi, lưỡi, kẽ răng giữ nguyên. Ảnh ám vàng thì răng trắng theo ánh đèn, không hoá xanh.
+  - Áp cho cả loạt bằng Sync, hoặc tích *Làm trắng răng* ở tab Export, mục Retouch.
+  - Mức có sẵn *Chân dung* và *Kỹ (beauty)* nay làm trắng răng luôn; *Tự nhiên* và *Ảnh thể thao* thì không.
+- **Tab Retouch làm tới 40 khuôn mặt trong một ảnh** (trước đây chỉ 12 mặt lớn nhất), nên ảnh tập thể không còn người được làm, người không.
+- **Masking có thêm vùng *Răng***, cạnh Chủ thể, Nền, Da.
+- **Trợ lý** hiểu "làm trắng răng", "răng vàng quá", "tạo mask răng", và nhận ý này trong yêu cầu trọn gói.
+- Đo trên 229 miệng đang hé trong ảnh của ban: app nhận 145 miệng thấy răng. Các miệng còn lại phần lớn là môi khép hoặc mặt nhoè; vài miệng răng quá nhỏ hay khuất bóng bị bỏ sót, vì app thà bỏ sót còn hơn quét trắng lên môi.
+
 ## 1.14.0 (25/12/2026)
 
 ### Tính năng mới

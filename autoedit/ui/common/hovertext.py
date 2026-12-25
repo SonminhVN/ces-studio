@@ -110,6 +110,7 @@ MORE = {
     "Image Sizing": "Thu nhỏ ảnh theo cạnh dài, khung, megapixel hoặc phần trăm.",
     "Retouch": "Làm đẹp da mặt: xoá mụn, làm đều sáng tối, nhấn khối. Ở mục xuất thì áp cho cả loạt.",
     "Heal": "Xoá mụn, vết nhỏ trên da.", "Dodge & Burn": "Làm đều sáng tối trên da mà vẫn giữ vân da.",
+    "Làm trắng răng": "AI tìm răng của từng người rồi bớt ngả vàng, sáng lên. Môi, lợi giữ nguyên.",
     "Portrait Volumes": "Nhấn khối sáng tối của khuôn mặt cho có chiều sâu.",
     "Ảnh đã retouch riêng thì giữ thiết lập của ảnh đó": "Ảnh nào bạn đã tự chỉnh ở tab Retouch thì giữ đúng như vậy, "
                                                          "các ảnh còn lại dùng thiết lập chung.",

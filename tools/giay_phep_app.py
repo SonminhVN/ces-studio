@@ -25,6 +25,8 @@ WINDOWS = """
 WINDOWS
 WebView2Loader.dll, Microsoft Corporation: giấy phép của Microsoft Edge WebView2 SDK (kiểu BSD-3-Clause). https://www.nuget.org/packages/Microsoft.Web.WebView2
 libwebp (ghi ảnh WebP), Google: BSD-3-Clause. https://chromium.googlesource.com/webm/libwebp
+onnxruntime.dll (chạy các mô hình AI), Microsoft Corporation: MIT; các phần nó dùng ghi trong GIAY_PHEP_ONNX.txt. https://github.com/microsoft/onnxruntime
+msvcp140.dll, msvcp140_1.dll, vcruntime140.dll, vcruntime140_1.dll, Microsoft Corporation: phần được phép phân phối kèm của Visual C++ Redistributable.
 """
 ANDROID = "\nANDROID\nAndroidX, Material Components, Google: Apache-2.0. Kotlin, JetBrains: Apache-2.0\n"
 

@@ -1,4 +1,4 @@
-# CES Studio 1.14.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.15.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
@@ -9,6 +9,9 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.15.0**
+- **Làm trắng răng**: tab Retouch có mục mới, AI tìm răng của từng người rồi bớt ngả vàng, làm sáng. Masking (Develop) có thêm vùng **Răng** để tự chỉnh (xem mục *Tab Retouch*).
 
 **1.14.0**
 - **Lọc theo khoảnh khắc**: AI nhận từng ảnh là tranh bóng, xử lý bóng, thủ môn, ăn mừng, nghi thức, bên lề hay khán giả; xếp tấm có khoảnh khắc đẹp lên trước và chọn giúp một bộ ảnh đủ cảnh (xem mục *Khoảnh khắc*).
@@ -706,7 +709,7 @@ Nút trong **Color Mixer → Da người**. Chỉ da người thay đổi; quầ
 - **Tự nhiên / Beauty:** Tự nhiên giữ độ đậm của da thật, riêng ảnh sân cỏ buổi tối thì da ấm hơn và sáng vừa phải cho hợp nền đen; Beauty sáng hơn và nhạt màu hơn. App nhớ kiểu bạn dùng lần trước.
 - **Mức** chỉnh mạnh nhẹ cả hiệu ứng. **Sáng**, **Hồng**, **Đậm** chỉnh thêm theo ý bạn. Nhấp đúp tên thanh để về 0. Bấm nút lần nữa để tắt.
 - **Cả loạt:** chọn nhiều ảnh trên filmstrip rồi bấm, mỗi ảnh được đo riêng. Copy / Sync có mục **Auto trắng da**.
-- **Mask "Da":** Masking có thêm nút **Da** để tự chỉnh sáng, màu, độ mịn riêng cho vùng da.
+- **Mask "Da":** Masking có thêm nút **Da** để tự chỉnh sáng, màu, độ mịn riêng cho vùng da. Nút **Răng** bên cạnh cũng vậy, cho răng của mọi người đang cười.
 - Lần đầu mỗi ảnh mất khoảng một giây để tìm da, sau đó kéo thanh là thấy ngay. Người quá nhỏ hoặc quay lưng xa có thể không nhận ra. Da vốn tối được nâng nhẹ, không ép thành trắng. Ảnh đen trắng thì nút không có tác dụng.
 
 ### Vùng cháy (AI)
@@ -879,7 +882,8 @@ Tab thứ 4 (**Ctrl+Alt+4**), dành cho ảnh chân dung và ảnh có khuôn m�
 - **Heal**: xoá mụn, vết thâm, đốm nhỏ. **Độ nhạy** tăng thì bắt cả vết mờ; **Cỡ đốm** là đốm to nhất được xoá. Tích **Giữ nốt ruồi** để không xoá nốt ruồi.
 - **Dodge & Burn**: làm đều sáng tối trên da mà giữ vân da, khác với làm mịn kiểu nhoè. **Đều màu da** giảm vệt đỏ, vàng.
 - **Portrait Volumes**: tăng khối khuôn mặt bằng cách nâng vùng sáng và hạ vùng tối có sẵn, chỉnh riêng hai phần.
-- **Vùng da**: tích **Hiện vùng da được chỉnh** (phím **O**) để xem app đang tác động ở đâu; tích **Gồm cả tai và cổ** để xử lý thêm da ngoài khuôn mặt.
+- **Làm trắng răng**: AI tìm răng của từng người đang cười, chỉ răng đổi màu, môi và lợi giữ nguyên. **Cường độ** bớt ngả vàng (30 đến 60 là tự nhiên), **Độ sáng** là răng sáng thêm bao nhiêu. Ảnh ám vàng vì ánh đèn thì răng cũng chỉ trắng tương đối theo ánh đèn, không bị hoá xanh. Miệng khép, răng quá nhỏ hoặc bị khuất thì app để nguyên. Muốn tự chỉnh màu răng: Develop → Masking → **Răng**. Áp cho cả loạt: chọn nhiều ảnh rồi Sync, hoặc tích **Làm trắng răng** ở tab Export, mục Retouch.
+- **Vùng da**: tích **Hiện vùng được chỉnh** (phím **O**) để xem app đang tác động ở đâu; tích **Gồm cả tai và cổ** để xử lý thêm da ngoài khuôn mặt.
 
 **So sánh** trước / sau bằng phím **\** hoặc các nút chia đôi màn hình. "Trước" ở tab này là ảnh đã chỉnh màu nhưng chưa retouch. **Reset** chỉ bỏ phần retouch, giữ chỉnh màu.
 
@@ -1150,7 +1154,7 @@ Mỗi bộ nằm thành nhóm riêng trong panel Presets. Mở lại **Get more.
 ### Retouch khi xuất
 
 1. Trong tab Export, mở mục **Retouch: da mặt**, tích **Retouch tất cả ảnh khi xuất**.
-2. Tích công cụ muốn dùng: **Heal**, **Dodge & Burn**, **Portrait Volumes**. Chưa chỉnh gì thì dùng mức Tự nhiên.
+2. Tích công cụ muốn dùng: **Heal**, **Dodge & Burn**, **Portrait Volumes**, **Làm trắng răng**. Chưa chỉnh gì thì dùng mức Tự nhiên.
 3. Bấm **Cài đặt...**: app sang tab Retouch với ảnh đầu tiên trong nhóm sắp xuất. Kéo thanh để xem kết quả; bấm ảnh khác ở dải ảnh bên dưới để thử cùng mức đó. Lúc này bạn chỉ đang đặt thử, thiết lập của từng ảnh không bị đổi.
 4. Bấm nút xác nhận để về tab Export (hoặc **Huỷ** để giữ mức cũ), rồi bấm **Xuất**.
 
