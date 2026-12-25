@@ -191,10 +191,7 @@ async function cesPaint(n) {
   c.dataset.n = n;
 }
 
-// ------------------------------------------------------------ nút lùi của Android: mỗi lớp màn hình là một bước trong lịch sử
-let depth = 0, skip = 0;
-function cesDepth(d) {
-  while (depth < d) { history.pushState({}, ""); depth++; }
-  if (depth > d) { skip++; history.go(d - depth); depth = d; }
-}
-addEventListener("popstate", () => { if (skip) { skip--; return; } if (depth > 0) { depth--; tell({ t: "back" }); } });
+// ------------------------------------------------------------ nút lùi của Android: MainActivity.kt hỏi, còn lớp nào để lùi thì trả true
+let depth = 0;
+function cesDepth(d) { depth = d; }
+function cesBack() { if (!depth) return false; tell({ t: "back" }); return true; }

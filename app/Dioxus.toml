@@ -1,5 +1,6 @@
 [application]
 name = "CES Studio"
+android_main_activity = "android/MainActivity.kt"
 
 [bundle]
 identifier = "vn.ces.studio"

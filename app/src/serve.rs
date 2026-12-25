@@ -14,6 +14,8 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
             "t" => ("image/jpeg", fs::read(shelf::file(id, "_e.jpg")).or_else(|_| fs::read(shelf::file(id, "_s.jpg"))).ok()),
             "v" => ("image/jpeg", stage::large((id, ver, false)).map(|b| b.to_vec()).or_else(|| fs::read(shelf::file(id, "_m.jpg")).ok())),
             "f" => ("image/jpeg", stage::large((id, ver, true)).map(|b| b.to_vec()).or_else(|| fs::read(shelf::original(&plain?)).ok())),
+            #[cfg(feature = "tu_thu")]
+            "ms" => ("text/plain", Some(stage::SPENT.load(std::sync::atomic::Ordering::Relaxed).to_string().into_bytes())),
             "s" => ("application/octet-stream", Some(stage::frame())),
             "o" => match part.get(1).copied() {
                 Some("soi.png") => ("image/png", Some(include_bytes!("../../web/assets/soi.png").to_vec())),
