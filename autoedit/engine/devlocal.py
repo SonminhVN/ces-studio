@@ -177,14 +177,13 @@ def from_source(u, v, w, h, s):
 def _covers(Hinv, w, h, k, scale):
     """Kiểm tra khung ra (thu nhỏ theo scale) có nằm trọn trong ảnh nguồn không."""
     cx, cy = w / 2, h / 2
-    ts = np.linspace(0, 1, 9)
-    pts = np.concatenate([np.stack([ts * w, np.zeros_like(ts)], 1), np.stack([ts * w, np.full_like(ts, h)], 1),
-                          np.stack([np.zeros_like(ts), ts * h], 1), np.stack([np.full_like(ts, w), ts * h], 1)])
+    xs, ys, lo = np.linspace(0, w - 1, 9), np.linspace(0, h - 1, 9), np.zeros(9)     # tâm các điểm ảnh ở mép
+    pts = np.concatenate([np.stack([xs, lo], 1), np.stack([xs, lo + h - 1], 1), np.stack([lo, ys], 1), np.stack([lo + w - 1, ys], 1)])
     pts = (pts - [cx, cy]) / scale + [cx, cy]
     q = np.concatenate([pts, np.ones((len(pts), 1))], 1) @ Hinv.T
     xu, yu = q[:, 0] / q[:, 2], q[:, 1] / q[:, 2]
     xs, ys = _undist_to_src(xu, yu, w, h, k)
-    return bool(np.all((xs >= -0.5) & (xs <= w + 0.5) & (ys >= -0.5) & (ys <= h + 0.5)))
+    return bool(np.all((xs >= 0) & (xs <= w - 1) & (ys >= 0) & (ys <= h - 1)))           # ra ngoài một chút là mép ảnh pha màu nền
 
 
 def geometry_active(s):

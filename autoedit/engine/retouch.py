@@ -124,24 +124,26 @@ def _mblur(x, m, s):
 
 
 def find_faces(rgb):
-    """-> [{"roi": (x0, y0, x1, y1), "pts": mốc theo roi, "W": bề ngang mặt}], lớn -> nhỏ."""
-    out = []
+    """-> [{"roi": (x0, y0, x1, y1), "pts": mốc theo roi, "W": bề ngang mặt}], lớn -> nhỏ. Mặt quay nghiêng không đặt được mốc thì đứng cuối và có
+    "side": khuôn mặt theo roi; chỉ làm trắng răng được."""
+    out, turned = [], []
     H, W = rgb.shape[:2]
     for f in faceai.detect(rgb, side=1600)[:MOST]:
         x, y, w, h = f["box"]
         if w < MIN_FACE:
             continue
         r = faceai.landmarks(rgb, f)
-        if r is None or r[1] < 0.5:
-            continue
         x0, y0 = int(max(0, x - .45 * w)), int(max(0, y - .3 * h))
         x1, y1 = int(min(W, x + 1.45 * w)), int(min(H, y + 1.65 * h))
+        if r is None or r[1] < 0.5:
+            turned.append({"roi": (x0, y0, x1, y1), "side": {"box": (x - x0, y - y0, w, h), "pts": np.float32(f["pts"]) - (x0, y0)}})
+            continue
         pts = r[0][:, :2] - (x0, y0)
         out.append({"roi": (x0, y0, x1, y1), "pts": pts.astype(np.float32), "W": float(np.ptp(pts[OVAL, 0]) * .5 + w * .5),
                     "open": (x0 > 0, y0 > 0, x1 < W, y1 < H)})                # cạnh nào của ô không phải cạnh ảnh
     for f in out:                                                              # tâm (theo ô của f) và bề ngang các khuôn mặt khác
         f["others"] = [((g["pts"][10] + g["pts"][152]) / 2 + np.subtract(g["roi"][:2], f["roi"][:2]), g["W"]) for g in out if g is not f]
-    return out
+    return out + turned
 
 
 def _share(w, h, face, k):
@@ -332,7 +334,7 @@ def _g(edit, k, d):
 
 def _teeth(rgb, fp, i, f):
     """Răng của khuôn mặt thứ i (kết quả của teeth.look, toạ độ theo ô của mặt), None nếu không thấy."""
-    return _memo((fp, i, "teeth"), lambda: (teeth.look(_roi(rgb, f), f["pts"]),))[0]
+    return _memo((fp, i, "teeth"), lambda: (teeth.side(_roi(rgb, f), f["side"]) if "side" in f else teeth.look(_roi(rgb, f), f["pts"]),))[0]
 
 
 def apply(rgb, edit):
@@ -351,12 +353,13 @@ def apply(rgb, edit):
     white = _g(edit, "rt_teeth", 0) / 100
     on_skin = heal > 0 or db > 0 or col > 0 or vol > 0
     for i, f in enumerate(faces):
-        W, dst = f["W"], _roi(out, f)
+        dst = _roi(out, f)
         seen = white > 0 and _teeth(rgb, fp, i, f)
         if seen:
             teeth.whiten(dst, seen, white, _g(edit, "rt_teeth_light", 50) / 100)
-        if not on_skin:
+        if not on_skin or "side" in f:
             continue
+        W = f["W"]
         small, k = _memo((fp, i, "small"), lambda f=f, W=W: _shrink(_roi(rgb, f), W, 360))
         m = _memo((fp, i, "skin", body), lambda f=f: skin_mask(small, f, body))
         if heal > 0 and W >= 48:
@@ -392,16 +395,17 @@ def overlay(rgb, edit):
     M, n, smiles = np.zeros(rgb.shape[:2], np.float32), 0, 0
     body = bool(_g(edit, "rt_body", False))
     for i, f in enumerate(faces):
-        small, _k = _memo((fp, i, "small"), lambda f=f: _shrink(_roi(rgb, f), f["W"], 360))
-        m = _memo((fp, i, "skin", body), lambda f=f: skin_mask(small, f, body))
         r = _roi(M, f)
-        np.maximum(r, cv2.resize(m, (r.shape[1], r.shape[0]), interpolation=cv2.INTER_LINEAR), out=r)
+        if "side" not in f:
+            small, _k = _memo((fp, i, "small"), lambda f=f: _shrink(_roi(rgb, f), f["W"], 360))
+            m = _memo((fp, i, "skin", body), lambda f=f: skin_mask(small, f, body))
+            np.maximum(r, cv2.resize(m, (r.shape[1], r.shape[0]), interpolation=cv2.INTER_LINEAR), out=r)
         seen = edit.get("rt_teeth") and _teeth(rgb, fp, i, f)
         if seen:
             x0, y0, x1, y1, white, _b = seen
             np.maximum(r[y0:y1, x0:x1], white, out=r[y0:y1, x0:x1])
             smiles += 1
-        if edit.get("rt_heal") and f["W"] >= 48:
+        if edit.get("rt_heal") and "side" not in f and f["W"] >= 48:
             key = (_g(edit, "rt_heal_sens", 50) / 100, _g(edit, "rt_heal_size", 50) / 100, bool(_g(edit, "rt_mole", True)))
             n += len(_memo((fp, i, "heal", body) + key, lambda f=f: _heal_map(rgb, f, m, *key)))
-    return M, len(faces), n, smiles
+    return M, sum("side" not in f for f in faces), n, smiles

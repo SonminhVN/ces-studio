@@ -9,11 +9,8 @@ fn main() {
     let (w, h) = (v[0] as usize, v[1] as usize);
     let img = &v[2..];
     for (i, q) in floats("sua.bin").chunks_exact(36).enumerate() {
-        let a = |k: usize| -> [f32; 8] { q[k..k + 8].try_into().unwrap() };
-        let e = Edit {
-            temp: q[0], tint: q[1], exposure: q[2], contrast: q[3], highlights: q[4], shadows: q[5], whites: q[6], blacks: q[7], texture: q[8], clarity: q[9],
-            vibrance: q[10], saturation: q[11], hue: a(12), sat: a(20), lum: a(28), bw: false,
-        };
+        let mut e = Edit::default();
+        q.iter().enumerate().for_each(|(k, v)| e.set(k, *v));
         let t = Instant::now();
         let out = render(img, w, h, &e);
         eprintln!("{i}: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);

@@ -3,7 +3,7 @@
 //! _search trong autoedit/engine/develop.py.
 use crate::dev::{ces_dev, ces_dev_lum, clip, colour, contrast, lab_to_lin, levels, lin_to_lab, load, load1, Params, N, Fast};
 use crate::tone::levels_of;
-use crate::{cores, pool};
+use crate::{cores, plane::mirror, pool, P};
 use rayon::prelude::*;
 use std::ptr::null;
 
@@ -26,37 +26,36 @@ struct Goal {
     frame: f64,
 }
 
-/// Tổng quanh mỗi điểm trong ô (2r+1)², mép ảnh soi gương như cv2.boxFilter, đã chia trung bình.
+/// Trung bình quanh mỗi điểm trong ô (2r+1)², mép ảnh soi gương như cv2.boxFilter.
 fn blur(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
-    let mirror = |i: isize, n: usize| -> usize {
-        let last = n as isize - 1;
-        if last == 0 {
-            return 0;
-        }
-        let k = i.rem_euclid(2 * last);
-        (if k > last { 2 * last - k } else { k }) as usize
-    };
     let (n, k) = (2 * r + 1, 1.0 / ((2 * r + 1) * (2 * r + 1)) as f32);
-    let (mut across, mut pad) = (vec![0f32; w * h], vec![0f32; w + 2 * r]);
-    for (row, out) in src.chunks_exact(w).zip(across.chunks_exact_mut(w)) {
-        for (i, p) in pad.iter_mut().enumerate() {
-            *p = row[mirror(i as isize - r as isize, w)];
-        }
+    let mut across = vec![0f32; w * h];
+    crate::each_row(&mut across, w, w, |y, out| {
+        let row = &src[y * w..][..w];
+        let pad: Vec<f32> = (0..w + 2 * r).map(|i| row[mirror(i as isize - r as isize, w)]).collect();
         for j in 0..n {
             for (o, p) in out.iter_mut().zip(&pad[j..j + w]) {
                 *o += p;
             }
         }
-    }
+    });
     let mut out = vec![0f32; w * h];
-    for (y, row) in out.chunks_exact_mut(w).enumerate() {
-        for j in 0..n {
-            let from = mirror(y as isize + j as isize - r as isize, h) * w;
-            for (o, p) in row.iter_mut().zip(&across[from..from + w]) {
-                *o += p * k;
+    let (to, line) = (P::new(out.as_mut_ptr(), (w * 4) as isize), |y: isize| &across[mirror(y, h) * w..][..w]);
+    crate::spread(w, h, |y0, y1| {
+        let mut sum = vec![0f32; w];
+        for y in y0 as isize - r as isize..=(y0 + r) as isize {
+            sum.iter_mut().zip(line(y)).for_each(|(s, v)| *s += v);
+        }
+        for y in y0..y1 {
+            // SAFETY: mỗi dòng của out chỉ thuộc một phần
+            let o = unsafe { to.row_mut(y, w) };
+            let (new, old) = (line((y + r + 1) as isize), line(y as isize - r as isize));
+            for (((o, s), a), b) in o.iter_mut().zip(&mut sum).zip(new).zip(old) {
+                *o = *s * k;
+                *s += a - b;
             }
         }
-    }
+    });
     out
 }
 

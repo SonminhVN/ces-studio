@@ -12,11 +12,14 @@ pub mod habit;
 pub mod head;
 mod mask;
 pub mod mixer;
+pub mod moment;
 mod net;
 mod noise;
 pub mod photo;
 pub mod plane;
+pub mod retouch;
 pub mod settle;
+pub mod teeth;
 mod nr;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code, unused_variables))] // thân hàm chỉ có cho x86
 mod restore;
@@ -118,6 +121,13 @@ fn rows<F: Fn(usize) + Sync>(w: usize, h: usize, f: F) {
         }
     };
     spread(w, h, part);
+}
+
+/// f(số thứ tự, dòng) cho từng dòng `w` số của out, chia nhiều nhân. work: số việc của một dòng, để biết có đáng chia không.
+pub(crate) fn each_row(out: &mut [f32], w: usize, work: usize, f: impl Fn(usize, &mut [f32]) + Sync) {
+    let p = P::new(out.as_ptr(), (w * 4) as isize);
+    // SAFETY: mỗi dòng chỉ được giao cho một luồng, và nằm trong out
+    rows(work, out.len() / w.max(1), |y| f(y, unsafe { p.row_mut(y, w) }));
 }
 
 /// Số nhân được dùng (0 = tất cả): tiến trình xuất ảnh chạy song song nhau nên mỗi tiến trình chỉ lấy một phần.

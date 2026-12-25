@@ -2,6 +2,19 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.15.1 (26/12/2026)
+
+### Sửa lỗi
+
+- **Làm trắng răng nay nhận cả khuôn mặt quay nghiêng.** Trước đây app dựa vào 478 điểm mốc trên mặt; mặt nghiêng gần 90 độ thì không đặt được mốc nên bị bỏ qua, dù răng thấy rõ. Nay những khuôn mặt đó có một mô hình nhỏ riêng (234 KB, tự dạy từ ảnh của ban) khoanh răng quanh miệng. Áp dụng cho cả tab Retouch và vùng *Răng* trong Masking.
+  - Thử trên 93 khuôn mặt nghiêng, khuất mà mô hình chưa từng thấy: nhận 6 trên 7 người thấy răng; 2 trên 86 người còn lại bị nhận nhầm.
+  - Mặt nghiêng vẫn chưa làm được Heal, Dodge & Burn, Portrait Volumes, vì các mục đó cần đủ mốc mặt.
+- **Xoay ảnh không còn viền xám mảnh ở mép.** Khi xoay thẳng hoặc bật Constrain, app phóng ảnh vừa đủ để che chỗ trống nhưng hụt chừng một điểm ảnh.
+
+### Bên trong
+
+- Phần dựng ảnh bằng Rust gọn hơn và nhanh hơn: phép làm mượt của Highlights, Shadows không còn cộng lại cả ô cho từng dòng. Kết quả không đổi. Bỏ vài hàm không còn ai dùng.
+
 ## 1.15.0 (25/12/2026)
 
 ### Tính năng mới
