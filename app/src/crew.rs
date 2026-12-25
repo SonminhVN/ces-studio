@@ -1,7 +1,7 @@
 //! Việc nặng chạy ở luồng phụ: AI, dựng ảnh nhỏ, nhận ảnh mới, xuất. Giao diện không phải chờ việc nào.
 use crate::{model::*, pics::{self, Pic, Res}, shelf};
 use ces_ai::{colour, Eyes, Finder, Tuner, BIG, SIDE, SKIN, TUNE};
-use ces_core::{cull::Report, photo::{self, Edit}, plane::{Plane, Shrink}, white};
+use ces_core::{cull::Report, photo::{self, Edit}, plane::{Plane, Shrink}, settle::Seen, white};
 use futures_util::future::join_all;
 use std::{cell::Cell, fs, future::Future, sync::OnceLock};
 
@@ -64,21 +64,21 @@ pub fn look(p: &Photo) -> Res<Report> {
     eyes()?.look(&rgb, big.as_ref())
 }
 
-/// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, kèm tìm da và trắng da nhẹ). -> thiết lập mới
-pub fn tune(p: &Photo, how: u8) -> Res<Edit> {
+/// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, kèm tìm da và trắng da nhẹ). -> thiết lập mới, số đo để thống nhất cả loạt
+pub fn tune(p: &Photo, how: u8) -> Res<(Edit, Option<Seen>)> {
     let pic = whole(p)?;
     let hunt = how == 3 && p.skin != Skin::Found;
     let mut shots = pic.small(if hunt { &[TUNE, SKIN] } else { &[TUNE] }).into_iter();
     drop(pic);
     let rgb = shots.next().unwrap().plane();
-    let mut new = if how == 2 { colour(&rgb, &p.edit) } else { tuner()?.tone(&rgb, &p.edit, how == 3)? };
+    let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tone_seen(&rgb, &p.edit, how == 3).map(|(e, s)| (e, Some(s)))? };
     if how == 3 {
         new.skin = photo::Skin { amt: 30.0, ..Default::default() };
     }
     if let Some(s) = shots.next() {
         shelf::put_area(p.id, &finder()?.find(&s.plane())?).map_err(|e| e.to_string())?;
     }
-    Ok(new)
+    Ok((new, seen))
 }
 
 pub fn find_skin(p: &Photo) -> Res<()> {
@@ -118,7 +118,7 @@ pub fn take_in(id: u32, name: String) -> Res<Photo> {
 
 /// Cạnh dài lớn nhất dựng được với bộ nhớ đang trống, tối đa `want`.
 fn fits(w: usize, h: usize, want: usize) -> usize {
-    const EACH: f64 = 60.0; // số byte mỗi điểm ảnh lúc dựng, đo thật
+    const EACH: f64 = 62.0; // số byte mỗi điểm ảnh lúc dựng; đo thật: 55 tới 67 (test nang)
     let long = w.max(h);
     let most = (crate::host::free_memory() as f64 * 0.6 / EACH / (w * h) as f64).sqrt() * long as f64;
     want.min(long).min((most as usize).max(2048))
@@ -184,12 +184,57 @@ mod tests {
         let mut p = take_in(id, "1_cup.JPG".into()).unwrap();
         assert!(p.w == 1414 && p.h == 940 && p.ext == "jpg" && shelf::original(&p).exists());
         assert!(!look(&p).unwrap().pack().is_empty());
-        p.edit = tune(&p, 3).unwrap();
+        p.edit = tune(&p, 3).unwrap().0;
         assert!(p.edit.skin.amt == 30.0 && shelf::area(id).is_some());
         let (b, long) = finish(&p, 1000, 92).unwrap();
         let out = pics::decode(&b, 1).unwrap();
         assert!(long == 1000 && out.w == 1000 && out.h == 665, "{long} {}x{}", out.w, out.h);
         shelf::drop_files(&[id]);
         assert!(!shelf::original(&p).exists());
+    }
+
+    /// Đối chiếu phần thống nhất loạt chụp trên ảnh thật: CES_LOAT="a.jpg b.jpg" cargo test --release loat -- --nocapture
+    #[test]
+    fn loat() {
+        use ces_core::settle::{even, own, Shot};
+        let Ok(list) = std::env::var("CES_LOAT") else { return };
+        std::env::set_var("CES_KHO", std::env::temp_dir().join("ces_thu_kho"));
+        let all: Vec<_> = list.split_whitespace().enumerate().map(|(i, f)| {
+            let id = 900100 + i as u32;
+            fs::copy(f, shelf::file(id, "_vao")).unwrap();
+            let p = take_in(id, f.rsplit('/').next().unwrap().into()).unwrap();
+            let (e, s) = tune(&p, 1).unwrap();
+            shelf::drop_files(&[id]);
+            (p, e, s.unwrap())
+        }).collect();
+        let shots: Vec<Shot> = all.iter().map(|(p, e, s)| Shot { when: p.when, camera: &p.info.camera, seen: s.clone(), base: own(&p.edit), edit: e.clone() }).collect();
+        let new = even(&shots);
+        for (i, (p, e, _)) in all.iter().enumerate() {
+            let now = new.iter().find(|n| n.0 == i).map_or(e, |n| &n.1);
+            println!("{} riêng: {:.2} {:.0} {:.0}  chung: {:.2} {:.0} {:.0}", p.name, e.exposure, e.shadows, e.get(29), now.exposure, now.shadows, now.get(29));
+        }
+    }
+
+    /// Đo bộ nhớ và thời gian xuất cỡ gốc: CES_NANG=anh_24MP.jpg cargo test --release nang -- --nocapture
+    #[test]
+    fn nang() {
+        let Ok(f) = std::env::var("CES_NANG") else { return };
+        std::env::set_var("CES_KHO", std::env::temp_dir().join("ces_thu_kho"));
+        let peak = || fs::read_to_string("/proc/self/status").unwrap().lines().find(|l| l.starts_with("VmHWM")).unwrap().split_whitespace().nth(1).unwrap().parse::<f64>().unwrap() * 1024.0;
+        let id = 900020;
+        fs::copy(f, shelf::file(id, "_vao")).unwrap();
+        let t = std::time::Instant::now();
+        let mut p = take_in(id, "a.jpg".into()).unwrap();
+        println!("nhận ảnh {} ms", t.elapsed().as_millis());
+        p.edit = tune(&p, 3).unwrap().0;
+        (p.edit.clarity, p.edit.texture) = (20.0, 10.0);
+        let base = peak();
+        for side in [2048, 4096, 0] {
+            let t = std::time::Instant::now();
+            let (b, long) = finish(&p, side, 92).unwrap();
+            let k = long as f64 / p.w.max(p.h) as f64;
+            println!("cạnh {long}: {} ms, {:.1} MB, đỉnh {:.0} MB (trước đó {:.0}), {:.0} byte mỗi điểm", t.elapsed().as_millis(), b.len() as f64 / 1e6, peak() / 1e6, base / 1e6, peak() / (p.w as f64 * p.h as f64 * k * k));
+        }
+        shelf::drop_files(&[id]);
     }
 }

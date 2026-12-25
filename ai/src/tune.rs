@@ -5,6 +5,7 @@ use ces_core::cull::Box4;
 use ces_core::mixer::{bands, hsv, marks, mixer, night, on_top, undo, SKIN};
 use ces_core::photo::{light, render, stats, tone_to, Edit, Goal, Stats, HUE, TONE};
 use ces_core::plane::{even, Plane};
+use ces_core::settle::Seen;
 
 pub const SIDE: usize = 512; // cạnh dài ảnh vào
 const SKIN_IRE: f64 = 74.0;
@@ -124,8 +125,14 @@ impl Tuner {
         Ok(t)
     }
 
-    /// rgb: cạnh dài SIDE. colour: đặt luôn Auto của Color Mixer, trừ khi ảnh đã có màu của người dùng ở đó. -> thiết lập mới.
+    /// Như tone_seen, khi chỉ làm một ảnh.
     pub fn tone(&self, rgb: &Plane, old: &Edit, colour: bool) -> Res<Edit> {
+        Ok(self.tone_seen(rgb, old, colour)?.0)
+    }
+
+    /// rgb: cạnh dài SIDE. colour: đặt luôn Auto của Color Mixer, trừ khi ảnh đã có màu của người dùng ở đó. -> thiết lập mới, và số đo để
+    /// thống nhất với các tấm bên cạnh (ces_core::settle).
+    pub fn tone_seen(&self, rgb: &Plane, old: &Edit, colour: bool) -> Res<(Edit, Seen)> {
         let mut mixed = old.clone(); // còn phần Auto của Color Mixer
         let lifted = std::mem::take(&mut mixed.auto_lum);
         undo(&mut mixed, lifted);
@@ -170,7 +177,8 @@ impl Tuner {
             }
             out.auto_lum = marks(&before, &out, 0..36);
         }
-        Ok(out)
+        let seen = Seen::new(&show(&raw, &flat).v, &show(&raw, &Edit { skin: Default::default(), ..out.clone() }).v, raw.w, raw.h, &faces);
+        Ok((out, seen))
     }
 
     /// Các thanh phải kéo thêm để da lên đúng mốc: Luminance kênh cam, đỏ; còn thiếu thì thêm Shadows.

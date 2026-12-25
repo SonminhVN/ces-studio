@@ -248,6 +248,9 @@ def _version():
     from autoedit import APP_VERSION
     ps1 = os.path.join(ROOT, "tools", "installer", "cai_dat.ps1")
     assert not os.path.isfile(ps1) or f'$AppVersion = "{APP_VERSION}"' in open(ps1, encoding="utf-8-sig").read(), "đổi phiên bản bằng tools/doi_phien_ban.py"
+    if os.path.isfile(os.path.join(ROOT, "CHANGELOG.md")):
+        from tools import ghi_chu_ban
+        assert ghi_chu_ban.section(APP_VERSION), f"CHANGELOG.md chưa có phần cho bản {APP_VERSION}, GitHub sẽ không đăng được"
     return APP_VERSION
 
 
