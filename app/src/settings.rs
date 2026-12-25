@@ -19,12 +19,21 @@ pub struct Settings {
     pub no_side: bool,        // Culling: ẩn cột ảnh bên phải (phím P)
     pub all_steps: bool,      // Quick Develop hiện đủ các thanh
     pub presets: Vec<(String, Vec<f32>)>, // preset của tôi
-    pub skip_parts: Vec<String>, // các mục bỏ tick trong hộp Copy / Sync
+    pub skip_copy: Vec<String>, // các mục bỏ tick trong hộp Copy
+    pub skip_sync: Vec<String>, // và trong hộp Sync
+    pub skin_look: u8,        // kiểu trắng da dùng khi bấm Auto trắng da
     pub no_next: bool,        // đánh dấu xong không tự sang ảnh kế
     pub editor: String,       // ứng dụng để mở ảnh (Ctrl+E)
     pub copy_to: Vec<String>, // các nơi vừa chép, chuyển ảnh tới
     pub copy_how: String,     // trùng tên: both | skip | over
     pub name_as: String,      // mẫu tên của lần đổi tên trước
+    pub ftp_get: crate::ftp::Get, // nhận ảnh từ máy chủ
+    pub ftp_put: crate::ftp::Host, // gửi ảnh lên máy chủ
+    pub ftp_put_dir: String,
+    pub cam: crate::camera::Cam, // máy ảnh gửi thẳng vào app
+    pub save_dir: String,     // nơi vừa Save as
+    pub slide: crate::desk::show::Slide,
+    pub paper: crate::desk::show::Paper,
     pub captions: Vec<(String, crate::caption::Words)>, // mẫu caption
     // tab Export
     pub out: Out,
@@ -41,7 +50,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], skip_parts: ces_core::more::OWN.iter().map(|s| s.to_string()).collect(), no_next: false, editor: String::new(), copy_to: vec![], copy_how: "both".into(), name_as: "{ngay}_{so}".into(), captions: vec![], out: Out::default(), out_mine: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
+            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], skip_copy: ces_core::more::OWN.map(String::from).to_vec(), skip_sync: ces_core::more::OWN.map(String::from).to_vec(), skin_look: 0, no_next: false, editor: String::new(), copy_to: vec![], copy_how: "both".into(), name_as: "{ngay}_{so}".into(), ftp_get: Default::default(), ftp_put: Default::default(), ftp_put_dir: "/".into(), cam: Default::default(), save_dir: String::new(), slide: Default::default(), paper: Default::default(), captions: vec![], out: Out::default(), out_mine: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
             take: Plan::default(), take_sets: vec![],
         }
     }

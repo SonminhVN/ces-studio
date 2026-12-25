@@ -312,32 +312,33 @@ pub fn reset() {
     apply(targets(), "Bỏ chỉnh sửa", |_| Edit::default());
 }
 
-/// Các mục không chép: người dùng bỏ tick trong hộp Copy / Sync. Điện thoại: chỉ những mục gắn với riêng từng tấm.
+/// Các mục đã bỏ tick trong hộp Copy (sync: hộp Sync). Điện thoại không có hộp này: chỉ bỏ những mục gắn với riêng từng tấm.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn skipped() -> Vec<String> {
-    crate::settings::SETTINGS.peek().skip_parts.clone()
+fn skipped(sync: bool) -> Vec<String> {
+    let s = crate::settings::SETTINGS.peek();
+    if sync { s.skip_sync.clone() } else { s.skip_copy.clone() }
 }
 #[cfg(any(target_os = "android", target_os = "ios"))]
-fn skipped() -> Vec<String> {
+fn skipped(_: bool) -> Vec<String> {
     OWN.iter().map(|s| s.to_string()).collect()
 }
 
-/// Lấy từ `from` các mục đang tick, phần còn lại giữ của `old`.
-pub fn mixed(old: &Edit, from: &Edit) -> Edit {
-    let (mut e, skip) = (old.clone(), skipped());
-    PARTS.iter().filter(|p| !skip.iter().any(|s| s == p.1)).for_each(|p| e.take(from, p.2));
+/// Lấy từ `from` các mục được tick, phần còn lại giữ của `old`.
+pub fn mixed(old: &Edit, from: &Edit, skip: &[String]) -> Edit {
+    let mut e = old.clone();
+    PARTS.iter().filter(|p| !skip.iter().any(|s| s == p.0)).for_each(|p| e.take(from, p.2));
     e
 }
 
 pub fn copy() {
     let Some(p) = NOW.peek().and_then(photo).or_else(|| targets().first().copied().and_then(photo)) else { return };
-    *CLIP.write() = Some(p.edit);
+    *CLIP.write() = Some((p.edit, skipped(false)));
     *NOTE.write() = format!("Đã chép thiết lập của {}", p.name);
 }
 
 pub fn paste() {
-    let Some(e) = CLIP.read().clone() else { return };
-    apply(targets(), "Dán thiết lập", move |old| mixed(old, &e));
+    let Some((e, skip)) = CLIP.read().clone() else { return };
+    apply(targets(), "Dán thiết lập", move |old| mixed(old, &e, &skip));
 }
 
 /// Đồng bộ các ảnh đang chọn theo ảnh đang xem.
@@ -348,7 +349,8 @@ pub fn sync() {
         *NOTE.write() = "Chọn thêm ảnh ở Culling (Ctrl hoặc Shift + bấm) để đồng bộ theo ảnh đang xem".into();
         return;
     }
-    apply(ids, "Sync", move |old| mixed(old, &p.edit));
+    let skip = skipped(true);
+    apply(ids, "Sync", move |old| mixed(old, &p.edit, &skip));
 }
 
 /// Ảnh vừa chỉnh trước ảnh này, cho lệnh dán thiết lập của ảnh trước.
@@ -360,7 +362,8 @@ pub fn paste_previous() {
         *NOTE.write() = "Chưa có ảnh nào được xem trước ảnh này".into();
         return;
     };
-    apply(targets(), "Theo ảnh trước", move |old| mixed(old, &p.edit));
+    let skip = skipped(true);
+    apply(targets(), "Theo ảnh trước", move |old| mixed(old, &p.edit, &skip));
 }
 
 /// Match Total Exposures: bù Exposure cho các ảnh đang chọn sáng bằng ảnh đang xem, tính từ tốc độ, khẩu độ, ISO.

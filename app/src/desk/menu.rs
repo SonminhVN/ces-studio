@@ -1,6 +1,6 @@
 //! Menu chứa mọi việc nhập, xuất, kể cả những việc ít dùng. Bấm ngôi sao thì việc đó hiện ra ở Thao tác nhanh.
-use super::{export, go, home, Ico, CARD, FLAG, FOLDER, OUT};
-use crate::{acts, files, folder, model::*, settings::{tweak, SETTINGS}, take};
+use super::{export, go, home, show, wire, Ico, CARD, FLAG, FOLDER, OUT};
+use crate::{acts, files, folder, model::*, settings::{tweak, SETTINGS}, sift, take};
 use dioxus::prelude::*;
 
 const LIVE: &str = "M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M6.3 17.7a8 8 0 0 1 0-11.4M17.7 6.3a8 8 0 0 1 0 11.4";
@@ -28,15 +28,18 @@ const GROUPS: [(&str, &[Act]); 5] = [
         act("open", "Mở thư mục...", FOLDER, "Ctrl+O", "Mở thư mục ảnh có sẵn trong máy"),
         act("take", "Nhập ảnh từ thẻ nhớ (Ingest)...", CARD, "Ctrl+G", "Chép ảnh từ thẻ nhớ hoặc thư mục khác vào máy"),
         act("live", "Live Ingest...", LIVE, "Ctrl+Alt+G", "Theo dõi một thư mục: ảnh mới nằm vào đó thì tự vào app. Ctrl+Alt+G: bật, tắt ngay theo thiết lập lần trước"),
-        act("ftp_get", "Nhận ảnh từ máy chủ FTP...", CLOUD, "đang làm", "Bản 2.0 chưa có"),
-        act("ftp_cam", "Máy ảnh gửi ảnh qua Wi-Fi (FTP)...", WIFI, "đang làm", "Bản 2.0 chưa có"),
+        act("ftp_get", "Nhận ảnh từ máy chủ FTP...", CLOUD, "", "Ảnh mới gửi lên máy chủ thì tự về máy và hiện trong lưới"),
+        act("ftp_cam", "Máy ảnh gửi ảnh qua Wi-Fi (FTP)...", WIFI, "", "Máy ảnh cùng Wi-Fi gửi ảnh thẳng vào app, không cần máy chủ ngoài"),
     ]),
     ("Xuất ảnh", &[
         act("export", "Xuất... (tab Export)", OUT, "Ctrl+Alt+X", "Mở tab Export"),
         act("now", "Xuất ngay ảnh đang chọn", OUT, "Ctrl+Shift+E", "Xuất theo thiết lập đang có ở tab Export"),
         act("export_tag", "Xuất tất cả ảnh đã Tag", FLAG, "", "Xuất theo thiết lập đang có ở tab Export (Ctrl+Alt+Shift+X)"),
+        act("save_as", "Lưu ảnh thành...", OUT, "Ctrl+S", "Một ảnh: đặt tên và định dạng; nhiều ảnh: chọn thư mục"),
+        act("print", "In ảnh, lưu PDF...", OUT, "Ctrl+P", "1 tới 30 ảnh mỗi trang, chữ dưới ảnh"),
+        act("slides", "Trình chiếu", OUT, "Ctrl+Alt+L", "Toàn màn hình; ảnh mới vào hiện ngay. Chọn vài ảnh thì chỉ chiếu các ảnh đó"),
         act("last", "Mở thư mục vừa xuất", FOLDER, "", "Mở thư mục của lần xuất gần nhất"),
-        act("ftp_up", "Gửi ảnh lên máy chủ FTP...", CLOUD, "đang làm", "Bản 2.0 chưa có"),
+        act("ftp_up", "Gửi ảnh lên máy chủ FTP...", CLOUD, "Ctrl+U", "Dựng ảnh đang chọn theo tab Export rồi gửi lên. Bấm ở đây để đổi máy chủ; Ctrl+U ở Culling thì gửi luôn"),
     ]),
     ("File ảnh", &[
         act("rename", "Đổi tên ảnh...", FOLDER, "Ctrl+M", "Đặt tên theo mẫu: ngày chụp, số thứ tự... RAW, JPG, .xmp đổi theo nhau"),
@@ -53,13 +56,14 @@ const GROUPS: [(&str, &[Act]); 5] = [
         act("together", "Auto Sync: chỉnh một ảnh, cả nhóm đang chọn đổi theo", MIND, "", "Bật thì mọi thanh kéo ở Develop áp cho tất cả ảnh đang chọn"),
         act("light", "Cân sáng theo ảnh đang xem", MIND, "", "Match Total Exposures: tính từ tốc độ, khẩu độ, ISO của từng ảnh (Ctrl+Alt+Shift+M)"),
         act("pile", "Gộp ảnh đang chọn thành stack", FOLDER, "Ctrl+K", "S để mở, gộp; Ctrl+Shift+K để tách"),
+        act("twins", "Gom ảnh trùng thành stack", FOLDER, "", "Các ảnh gần giống nhau, chụp liền nhau vào một stack, tấm đẹp nhất đứng đầu. Cần Chạy lọc trước để AI xem ảnh"),
         act("piles", "Mở tất cả stack", FOLDER, "", "Bấm lần nữa để gộp lại"),
         act("quick", "Quick Collection", FLAG, "Ctrl+B", "B: đưa ảnh vào, bỏ ra. Ctrl+Alt+B: lưu thành bộ sưu tập"),
         act("invert", "Đảo vùng chọn", FLAG, "", "Chọn những ảnh chưa chọn, bỏ những ảnh đang chọn"),
         act("tagged", "Chọn các ảnh đã Tag", FLAG, "", ""),
         act("next", "Tự sang ảnh kế sau khi đánh dấu", FLAG, "", "Khi đang xem lớn: Tag, loại, chấm sao xong thì sang ảnh kế"),
     ]),
-    ("Khác", &[act("habits", "Thói quen AI đã học...", MIND, "", "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto"), act("keys", "Phím tắt...", KEYS, "Ctrl+/", "Bảng phím tắt")]),
+    ("Khác", &[act("habits", "Thói quen AI đã học...", MIND, "", "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto"), act("keys", "Phím tắt...", KEYS, "Ctrl+/", "Bảng phím tắt"), act("account", "Tài khoản...", KEYS, "", "Mã thành viên, đăng xuất khỏi máy này")]),
 ];
 
 fn run(key: &str) {
@@ -71,8 +75,15 @@ fn run(key: &str) {
         "export" => go(Page::Export),
         "now" => export::run(),
         "export_tag" => export::tagged(),
+        "save_as" => show::save_as(),
+        "print" => *SHEET.write() = Some(Sheet::Print),
+        "slides" => show::start(),
         "last" => export::open_last(),
+        "ftp_get" => *SHEET.write() = Some(Sheet::FtpGet),
+        "ftp_cam" => *SHEET.write() = Some(Sheet::FtpCam),
+        "ftp_up" => *SHEET.write() = Some(Sheet::FtpPut),
         "keys" => *SHEET.write() = Some(Sheet::Keys),
+        "account" => *SHEET.write() = Some(Sheet::Account),
         "habits" => *SHEET.write() = Some(Sheet::Habits),
         "rename" => *SHEET.write() = Some(Sheet::Rename),
         "copy" => *SHEET.write() = Some(Sheet::Send(false)),
@@ -86,6 +97,7 @@ fn run(key: &str) {
         "together" => { let on = *TOGETHER.peek(); *TOGETHER.write() = !on; *NOTE.write() = if on { "Đã tắt Auto Sync" } else { "Auto Sync đang bật: chỉnh ở Develop áp cho mọi ảnh đang chọn" }.into() }
         "light" => acts::match_light(),
         "pile" => acts::pile(),
+        "twins" => { let n = sift::pile_twins(); *NOTE.write() = if n > 0 { format!("Đã gom thành {n} stack, tấm đẹp nhất đứng đầu. S để mở ra") } else { "Không có nhóm ảnh trùng nào mới".into() } }
         "piles" => { let on = *ALL_PILES.peek(); *ALL_PILES.write() = !on; PILES.write().clear() }
         "quick" => acts::show_quick(),
         "invert" => { let had = PICKED.peek().clone(); acts::select(|p| !had.contains(&p.id)) }
@@ -105,14 +117,18 @@ fn state(a: &Act) -> (bool, bool, String) {
         "now" => (!targets().is_empty() && !busy, false, a.hint.into()),
         "last" => (!acts::LAST.read().is_empty(), false, String::new()),
         "take" => (!busy, false, a.hint.into()),
+        "ftp_get" => { let on = wire::pulling(); (true, on, if on { format!("đang chạy · {} ảnh", wire::PULLED.read().done) } else { String::new() }) }
+        "ftp_cam" => { let on = wire::listening(); (true, on, if on { format!("đang bật · {} ảnh", wire::CAMS.read().n) } else { String::new() }) }
+        "slides" => (!none, false, a.hint.into()),
         "rename" | "copy" | "move" | "invert" => (!none && !busy, false, a.hint.into()),
         "undo_file" => (files::can_undo() && !busy, false, String::new()),
-        "outside" | "trash" | "caption" => (!targets().is_empty(), false, a.hint.into()),
+        "outside" | "trash" | "caption" | "save_as" | "print" => (!targets().is_empty(), false, a.hint.into()),
         "trash_out" => { let n = PHOTOS.read().iter().filter(|p| p.out()).count(); (n > 0 && !busy, false, n.to_string()) }
         "sync" | "light" | "pile" => (PICKED.read().len() > 1, false, a.hint.into()),
         "together" => { let on = *TOGETHER.read(); (true, on, if on { "đang bật".into() } else { String::new() }) }
         "piles" => (PHOTOS.read().iter().any(|p| p.pile > 0), *ALL_PILES.read(), String::new()),
         "quick" => { let n = PHOTOS.read().iter().filter(|p| p.quick).count(); (n > 0, *SHOW.read() == Show::Quick, if n > 0 { n.to_string() } else { a.hint.into() }) }
+        "twins" => (PHOTOS.read().iter().any(|p| p.report.is_some()), false, if PHOTOS.read().iter().any(|p| p.report.is_some()) { String::new() } else { "chạy lọc trước".into() }),
         "tagged" => (!none, false, String::new()),
         "next" => { let on = !SETTINGS.read().no_next; (true, on, if on { "đang bật".into() } else { String::new() }) }
         _ => (a.hint != "đang làm", false, a.hint.into()),

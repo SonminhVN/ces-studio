@@ -147,6 +147,11 @@ pub enum Sheet {
     Send(bool), // chép (false) hay chuyển (true) sang thư mục khác
     Trash(bool), // bỏ vào Thùng rác: ảnh đang chọn (false), ảnh bị loại (true)
     Caption,
+    Account,
+    Print,
+    FtpGet,
+    FtpCam,
+    FtpPut,
     Gather, // lưu Quick Collection thành bộ sưu tập
 }
 
@@ -241,7 +246,24 @@ pub static BUSY: GlobalSignal<Option<(String, usize, usize)>> = Signal::global(|
 /// AI đang tìm vùng da ở nền: đã xong, tổng. Không khoá nút nào.
 pub static HUNT: GlobalSignal<Option<(usize, usize)>> = Signal::global(|| None);
 pub static NOTE: GlobalSignal<String> = Signal::global(String::new);
-pub static CLIP: GlobalSignal<Option<Edit>> = Signal::global(|| None);
+/// Thiết lập vừa chép, kèm các mục không lấy.
+pub static CLIP: GlobalSignal<Option<(Edit, Vec<String>)>> = Signal::global(|| None);
+/// Culling: đang xem ảnh gốc thay cho bản đã chỉnh (phím E).
+pub static ORIGIN: GlobalSignal<bool> = Signal::global(|| false);
+/// Bản số mấy của ảnh gốc: thêm bit này để không lẫn với bản đã chỉnh.
+pub const ORIGIN_VER: u32 = 1 << 31;
+
+impl Photo {
+    /// Ảnh như đang được xem ở Culling: bản đã chỉnh, hoặc ảnh gốc khi phím E đang bật.
+    pub fn as_seen(mut self) -> Photo {
+        if *ORIGIN.read() && !self.edit.is_plain() {
+            self.edit = Default::default();
+            self.ver |= ORIGIN_VER;
+        }
+        self
+    }
+}
+
 pub static BEFORE: GlobalSignal<bool> = Signal::global(|| false);
 /// Trước và sau cùng lúc: 0 không, 1 trái phải, 2 trên dưới, 3 chia đôi.
 pub static SPLIT: GlobalSignal<u8> = Signal::global(|| 0);
@@ -266,7 +288,7 @@ pub fn shown() -> Vec<u32> {
     let (least, tint) = (*LEAST.read(), *HUE.read());
     let (open, every) = (PILES.read(), *ALL_PILES.read());
     let mut v: Vec<&Photo> = all.iter().filter(|p| (p.pile == 0 || p.head || every || open.contains(&p.pile)) && show.takes(p) && p.stars >= least && (tint == 0 || p.label == tint) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
-    let (moments, plain) = (WANT.read().on, *PLAIN.read());
+    let (moments, plain) = (WANT.read().on, *ORIGIN.read());
     let score = |p: &Photo| p.report.as_ref().map_or(-1e9, |r| r.score() + if moments { bonus(p.moment.filter(|_| !plain)) } else { 0.0 });
     match *SORT.read() {
         Sort::Taken => v.sort_by(|a, b| (a.date(), &a.name, a.id).cmp(&(b.date(), &b.name, b.id))),

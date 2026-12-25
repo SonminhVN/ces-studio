@@ -1,6 +1,6 @@
 //! Lọc tự động: AI chấm từng ảnh, rồi áp các tiêu chí. Đổi tiêu chí thì áp lại ngay, không phải chấm lại.
 use crate::{crew, model::*};
-use ces_core::{cull::{groups, Report, Rules, Why}, moment::{self, bonus, foreign, KINDS, OTHER}};
+use ces_core::{cull::{groups, Rules, Why}, moment::{self, bonus, foreign, KINDS, OTHER}};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc};
 
@@ -125,23 +125,44 @@ fn few(all: &mut [Photo], plus: &dyn Fn(&Photo) -> f32, most: usize) {
     }
 }
 
+/// Các nhóm ảnh trùng nhau, trong những ảnh AI đã xem.
+fn alike(all: &[Photo]) -> Vec<Vec<usize>> {
+    let live: Vec<usize> = (0..all.len()).filter(|i| all[*i].report.is_some() && all[*i].when > 0.0 && all[*i].flag != Flag::Reject).collect();
+    let teams = groups(&live.iter().map(|i| (all[*i].when, all[*i].info.camera.as_str(), &all[*i].report.as_ref().unwrap().sign)).collect::<Vec<_>>(), WINDOW);
+    teams.into_iter().filter(|t| t.len() > 1).map(|t| t.into_iter().map(|k| live[k]).collect()).collect()
+}
+
+/// Tấm đẹp nhất trong một nhóm ảnh AI đã xem.
+fn finest(all: &[Photo], team: &[usize], plus: &dyn Fn(&Photo) -> f32, tie: bool) -> Option<usize> {
+    let sharp = |i: usize| all[i].report.as_ref().map_or(0.0, |r| r.sharp());
+    let top = team.iter().map(|i| sharp(*i)).fold(0.0, f32::max);
+    // người dùng đã Tag tấm nào thì tấm đó được giữ
+    let rank = |i: usize| (all[i].flag == Flag::Tag, !tie || sharp(i) >= TIE * top || top - sharp(i) <= 4.0, all[i].report.as_ref().map_or(0.0, |r| r.score()) + plus(&all[i]));
+    team.iter().copied().max_by(|a, b| rank(*a).partial_cmp(&rank(*b)).unwrap())
+}
+
+/// Gom các ảnh trùng thành stack, tấm đẹp nhất đứng đầu. Ảnh đang nằm trong một stack thì để yên. -> số stack mới.
+pub fn pile_twins() -> usize {
+    let mut all = PHOTOS.write();
+    let mut n = all.iter().map(|p| p.pile).max().unwrap_or(0);
+    let first = n;
+    for team in alike(&all) {
+        let team: Vec<usize> = team.into_iter().filter(|i| all[*i].pile == 0).collect();
+        let Some(best) = finest(&all, &team, &|p| bonus(p.moment), true).filter(|_| team.len() > 1) else { continue };
+        n += 1;
+        team.iter().for_each(|i| (all[*i].pile, all[*i].head) = (n, *i == best));
+    }
+    (n - first) as usize
+}
+
 /// Ảnh trùng: mỗi nhóm giữ tấm đẹp nhất. Đang ưu tiên khoảnh khắc thì trong các tấm nét ngang nhau, tấm có khoảnh khắc đẹp hơn được giữ.
 fn twins(all: &mut [Photo], plus: &dyn Fn(&Photo) -> f32, tie: bool) {
-    let live: Vec<usize> = (0..all.len()).filter(|i| all[*i].report.is_some() && all[*i].when > 0.0 && all[*i].flag != Flag::Reject).collect();
-    let reports: Vec<Arc<Report>> = live.iter().map(|i| all[*i].report.clone().unwrap()).collect();
-    let teams = groups(&live.iter().zip(&reports).map(|(i, r)| (all[*i].when, all[*i].info.camera.as_str(), &r.sign)).collect::<Vec<_>>(), WINDOW);
-    for team in teams.into_iter().filter(|t| t.len() > 1) {
-        let fit: Vec<usize> = team.into_iter().filter(|k| all[live[*k]].auto.is_none()).collect();
-        let top = fit.iter().map(|k| reports[*k].sharp()).fold(0.0, f32::max);
-        let rank = |k: usize| {
-            let (p, sharp) = (&all[live[k]], reports[k].sharp());
-            // người dùng đã Tag tấm nào thì tấm đó được giữ
-            (p.flag == Flag::Tag, !tie || sharp >= TIE * top || top - sharp <= 4.0, reports[k].score() + plus(p))
-        };
-        let Some(best) = fit.iter().copied().max_by(|a, b| rank(*a).partial_cmp(&rank(*b)).unwrap()) else { continue };
-        let name = all[live[best]].name.clone();
-        for k in fit.into_iter().filter(|k| *k != best) {
-            let p = &mut all[live[k]];
+    for team in alike(all) {
+        let fit: Vec<usize> = team.into_iter().filter(|i| all[*i].auto.is_none()).collect();
+        let Some(best) = finest(all, &fit, plus, tie) else { continue };
+        let name = all[best].name.clone();
+        for i in fit.into_iter().filter(|i| *i != best) {
+            let p = &mut all[i];
             if p.flag == Flag::None && !p.spare {
                 p.auto = Some((Why::Twin, format!("trùng với {name}, tấm đó đẹp hơn")));
             }

@@ -21,6 +21,16 @@ fn quick(_: u32) -> Option<Vec<u8>> {
     None
 }
 
+/// Ảnh đã dựng để in.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn ink(id: u32) -> Option<Vec<u8>> {
+    crate::desk::show::ink(id)
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn ink(_: u32) -> Option<Vec<u8>> {
+    None
+}
+
 /// Logo cho hình xem trước ở tab Export.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn logo() -> Vec<u8> {
@@ -38,6 +48,7 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
         let num = |i: usize| part.get(i).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
         let (id, ver) = (num(1), num(2));
         let (kind, body) = match part.first().copied().unwrap_or("") {
+            "t" if ver & ORIGIN_VER > 0 => ("image/jpeg", fs::read(shelf::file(id, "_s.jpg")).ok().or_else(|| quick(id))),
             "t" => ("image/jpeg", fs::read(shelf::file(id, "_e.jpg")).or_else(|_| fs::read(shelf::file(id, "_s.jpg"))).ok().or_else(|| quick(id))),
             "v" => ("image/jpeg", stage::large((id, ver, false)).map(|b| b.to_vec()).or_else(|| fs::read(shelf::file(id, "_m.jpg")).ok())),
             "f" => ("image/jpeg", stage::large((id, ver, true)).map(|b| b.to_vec()).or_else(|| fs::read(shelf::original(&plain?)).ok())),
@@ -45,6 +56,7 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
             "ms" => ("text/plain", Some(stage::SPENT.load(std::sync::atomic::Ordering::Relaxed).to_string().into_bytes())),
             "s" => ("application/octet-stream", Some(stage::frame())),
             "o" => match part.get(1).copied() {
+                Some("in") => ("image/jpeg", ink(num(2))),
                 Some("logo") => ("image/png", Some(logo())),
                 Some("soi.png") => ("image/png", Some(include_bytes!("../../web/assets/soi.png").to_vec())),
                 _ => ("text/plain", None),

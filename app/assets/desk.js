@@ -22,6 +22,7 @@ addEventListener("keydown", e => {
   }
   if (e.altKey && !ctrl && !/(Left|Right|Y)$/.test(k)) return;          // Alt+F4 và các phím của hệ điều hành
   if ($(".dialog, .menu")) {                                            // đang mở một hộp: bàn phím thuộc về hộp đó
+    if (k === "Enter" && !on?.matches("button, select, a")) { e.preventDefault(); return $(".dialog footer .main:not(:disabled):not(.no)")?.click(); }      // Enter là nút chính của hộp, trừ nút xoá
     if (plain && k !== "Esc") return;
     e.preventDefault();
     return k === "Esc" ? tell({ t: "key", k }) : undefined;
@@ -210,3 +211,11 @@ function cesBeep() {
 
 // đang phóng to mà ảnh vừa được chỉnh: xin lại bản đủ cỡ
 new MutationObserver(() => { const el = zoom.el; if (zoom.s > 1.4 && el?.isConnected && el.dataset.id) tell({ t: "zoom", n: +el.dataset.id }); }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-ver"] });
+
+/// Các trang in của lượt n đã có mặt và đủ ảnh: báo app mở hộp in.
+async function cesPrint(n) {
+  const all = () => [...document.querySelectorAll(".paperout img")];
+  for (let i = 0; i < 100 && !all()[0]?.src.endsWith("/" + n); i++) await wait(20);
+  await Promise.all(all().map(i => i.decode().catch(() => 0)));
+  tell({ t: "print" });
+}

@@ -56,6 +56,11 @@ pub fn tagged() {
     start(v, runs());
 }
 
+/// Lưu các ảnh này theo một thiết lập riêng (Save as).
+pub fn to(ids: Vec<u32>, o: Out) {
+    start(ids, vec![(String::new(), o)]);
+}
+
 fn start(ids: Vec<u32>, runs: Vec<(String, Out)>) {
     let Some(top) = top() else { return };
     if ids.is_empty() || BUSY.peek().is_some() {

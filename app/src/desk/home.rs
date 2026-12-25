@@ -26,7 +26,7 @@ pub fn Welcome() -> Element {
             img { class: "wolf", src: "/ces/o/soi.png", alt: "Linh vật sói mặc áo CES, cầm máy ảnh" }
             h1 { "Chưa có ảnh nào" }
             div {
-                button { class: "main big", title: "Chép ảnh từ thẻ nhớ hoặc thư mục khác vào máy", onclick: |_| take::ask(), Ico { d: CARD } if let Some((_, n)) = CARDS.read().first() { "Nhập ảnh từ thẻ {n}" } else { "Nhập ảnh" } kbd { "Ctrl+I" } }
+                button { class: "main big", title: "Chép ảnh từ thẻ nhớ hoặc thư mục khác vào máy", onclick: |_| take::ask(), Ico { d: CARD } if let Some((_, n)) = CARDS.read().first() { "Nhập ảnh từ thẻ {n}" } else { "Nhập ảnh" } kbd { "Ctrl+G" } }
                 button { class: "big", title: "Ảnh có sẵn trong máy, app không sửa vào file gốc", onclick: |_| ask(), Ico { d: FOLDER } "Mở thư mục" kbd { "Ctrl+O" } }
             }
             p { "Cắm thẻ nhớ thì cửa sổ nhập ảnh tự bật lên. Cũng có thể kéo thả một thư mục vào đây, hoặc " button { class: "link", onclick: |_| folder::sample(), "dùng thử ảnh mẫu" } "." }

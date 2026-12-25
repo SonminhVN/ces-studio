@@ -1,7 +1,7 @@
 //! Các hộp thoại làm việc với ảnh ở Culling: Copy / Sync từng mục, đổi tên, chép và chuyển, xoá, caption, bộ sưu tập.
 use super::export::{Check, Field, Pick};
 use crate::{acts, caption::{self, Words, FIELDS}, crew, files, model::*, settings::{tweak, SETTINGS}, shelf, take::VARS};
-use ces_core::more::{OWN, PARTS};
+use ces_core::more::{COLUMNS, OWN, PARTS};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::path::{Path, PathBuf};
 
@@ -11,38 +11,86 @@ fn close() {
 
 /// Khung chung: nền mờ, bấm ra ngoài là đóng.
 #[component]
-fn Frame(title: String, #[props(default)] class: &'static str, children: Element) -> Element {
+pub fn Frame(title: String, #[props(default)] class: &'static str, children: Element) -> Element {
     rsx! {
         div { class: "veil", onclick: |_| close() }
         section { class: "dialog {class}", role: "dialog", "aria-label": "{title}", h1 { "{title}" } {children} }
     }
 }
 
-// ------------------------------------------------------------ Copy, Sync
+// ------------------------------------------------------------ Copy, Sync: bố cục như Copy Settings của bản 1.x và Lightroom
+/// Bộ chọn sẵn: (tên, các mục được tick; None: tất cả).
+fn subset(k: &str) -> Vec<&'static str> {
+    const TONE: [&str; 8] = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks", "pcurve", "pointcurve"];
+    let of = |names: &[&str]| -> Vec<&'static str> { COLUMNS.iter().flat_map(|c| c.iter()).filter(|g| names.contains(&g.0)).flat_map(|g| g.1.iter().copied()).collect() };
+    match k {
+        "all" => PARTS.iter().map(|p| p.0).collect(),
+        "default" => PARTS.iter().map(|p| p.0).filter(|p| !OWN.contains(p)).collect(),
+        "basic" => of(&["Basic"]),
+        "tone" => TONE.to_vec(),
+        "color" => [vec!["wb", "vibrance", "saturation"], of(&["Color Mixer", "Color Grading", "Calibration"])].concat(),
+        "detail" => of(&["Detail", "Effects"]),
+        _ => vec![],
+    }
+}
+const SUBSETS: [(&str, &str); 7] = [("default", "Default (mặc định)"), ("all", "Tất cả"), ("basic", "Basic"), ("tone", "Tone (sáng / tương phản / curve)"), ("color", "Màu (WB, Color Mixer, Grading, Calibration)"), ("detail", "Detail & Effects"), ("none", "Không chọn")];
+
+/// Tính năng đã có ở bản này.
+fn made(id: &str) -> bool {
+    PARTS.iter().any(|p| p.0 == id && !p.2.is_empty())
+}
+
 #[component]
 pub fn SyncBox(all: bool) -> Element {
-    let skip = SETTINGS.read().skip_parts.clone();
     let n = PICKED.read().iter().filter(|i| Some(**i) != *NOW.read()).count();
-    let mut groups: Vec<&'static str> = PARTS.iter().map(|p| p.0).collect();
-    groups.dedup();
+    let mut skip = use_signal(|| if all { SETTINGS.peek().skip_sync.clone() } else { SETTINGS.peek().skip_copy.clone() });
+    let mut only = move |on: Vec<&'static str>| skip.set(PARTS.iter().map(|p| p.0).filter(|p| !on.contains(p)).map(String::from).collect());
+    let off = |id: &str| skip.read().iter().any(|s| s == id);
+    let which = SUBSETS.iter().map(|s| s.0).find(|k| { let on = subset(k); PARTS.iter().filter(|p| !p.2.is_empty()).all(|p| off(p.0) != on.contains(&p.0)) }).unwrap_or("custom");
+    let to = if n == 1 { PICKED.read().iter().copied().find(|i| Some(*i) != *NOW.read()).and_then(photo).map(|p| p.name).unwrap_or_default() } else { format!("{n} ảnh") };
+    let title = if all { format!("Đồng bộ thiết lập: {} → {to}", current().map(|p| p.name).unwrap_or_default()) } else { "Copy Settings: sao chép thiết lập".into() };
+    let done = move |_| {
+        let s_ = skip.peek().clone();
+        tweak(|s| if all { s.skip_sync = s_ } else { s.skip_copy = s_ });
+        close();
+        if all { acts::sync() } else { acts::copy() }
+    };
     rsx! {
-        Frame { title: if all { "Sync: chọn mục để đồng bộ" } else { "Copy: chọn mục để chép" }, class: "parts",
+        Frame { title, class: "parts",
             div { class: "cols4",
-                for g in groups {
-                    section { key: "{g}", h2 { "{g}" }
-                        for (_, name, _) in PARTS.iter().filter(|p| p.0 == g).copied() {
-                            Check { key: "{name}", on: !skip.iter().any(|s| s == name), text: name, set: move |v: bool| tweak(|s| { s.skip_parts.retain(|k| k != name); if !v { s.skip_parts.push(name.into()) } }) }
+                for (i, col) in COLUMNS.iter().enumerate() {
+                    div { key: "{i}",
+                        for (name, kids) in col.iter().copied().filter(|g| g.1.iter().any(|k| made(k))) {
+                            { let kids: Vec<&'static str> = kids.iter().copied().filter(|k| made(k)).collect();
+                              let ticked = kids.iter().filter(|k| !off(k)).count();
+                              let (whole, some, one) = (ticked == kids.len(), ticked > 0 && ticked < kids.len(), kids.len() == 1 && PARTS.iter().any(|p| p.0 == kids[0] && p.1 == name));
+                              let list = kids.clone();
+                              rsx! {
+                                section { key: "{name}",
+                                    label { class: if some { "parent some" } else { "parent" },
+                                        input { r#type: "checkbox", checked: whole, "aria-checked": if some { "mixed" } else if whole { "true" } else { "false" }, onchange: move |_| { let mut s = skip.write(); s.retain(|k| !list.contains(&k.as_str())); if whole { s.extend(list.iter().map(|k| k.to_string())) } } }
+                                        "{name}"
+                                    }
+                                    if !one {
+                                        for k in kids {
+                                            label { key: "{k}", class: "kid", input { r#type: "checkbox", checked: !off(k), onchange: move |e| { let mut s = skip.write(); s.retain(|x| x != k); if !e.checked() { s.push(k.into()) } } } {PARTS.iter().find(|p| p.0 == k).unwrap().1} }
+                                        }
+                                    }
+                                }
+                            } }
                         }
                     }
                 }
             }
-            if all { p { class: "hint", role: "status", if n > 0 { "{n} ảnh đang chọn sẽ theo ảnh đang xem." } else { "Chọn thêm ảnh ở Culling (Ctrl hoặc Shift + bấm) rồi mở lại hộp này." } } }
-            footer {
-                button { onclick: |_| tweak(|s| s.skip_parts.clear()), "Chọn hết" }
-                button { onclick: |_| tweak(|s| s.skip_parts = PARTS.iter().map(|p| p.1.to_string()).collect()), "Bỏ hết" }
-                button { title: "Mọi mục, trừ Crop và Transform", onclick: |_| tweak(|s| s.skip_parts = OWN.map(String::from).to_vec()), "Mặc định" }
-                button { onclick: |_| close(), "Đóng" }
-                button { class: "main", disabled: all && n == 0, onclick: move |_| { close(); if all { acts::sync() } else { acts::copy() } }, if all { "Đồng bộ {n} ảnh" } else { "Copy" } }
+            if all && n == 0 { p { class: "hint", role: "status", "Chọn thêm ảnh ở Culling (Ctrl hoặc Shift + bấm) rồi mở lại hộp này." } }
+            footer { class: "copyfoot",
+                button { onclick: move |_| only(subset("all")), "Check All" }
+                button { onclick: move |_| only(vec![]), "Check None" }
+                label { "Subset:" select { "aria-label": "Bộ chọn sẵn", onchange: move |e| if e.value() != "custom" { only(subset(&e.value())) },
+                    option { value: "custom", selected: which == "custom", "Tuỳ chọn" }
+                    for (k, t) in SUBSETS { option { key: "{k}", value: k, selected: which == k, "{t}" } } } }
+                button { class: "main", disabled: all && n == 0, onclick: done, if all { "Synchronize" } else { "Copy" } }
+                button { onclick: |_| close(), "Cancel" }
             }
         }
     }

@@ -18,7 +18,7 @@ fn size(b: u64) -> String {
 }
 
 /// Hộp chọn thư mục rồi giao kết quả cho f.
-fn choose(title: &'static str, f: impl FnOnce(String) + 'static) {
+pub fn choose(title: &'static str, f: impl FnOnce(String) + 'static) {
     spawn_forever(async move {
         if let Some(d) = rfd::AsyncFileDialog::new().set_title(title).pick_folder().await {
             f(d.path().to_string_lossy().into());

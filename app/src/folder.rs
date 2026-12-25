@@ -51,9 +51,9 @@ struct Found {
     changed: u64,
 }
 
-fn scan(top: &Path) -> (Vec<Found>, usize) {
-    fn walk(top: &Path, dir: &Path, deep: usize, out: &mut Vec<Found>) {
-        let (mut subs, from) = (vec![], out.len());
+fn scan(top: &Path, skip: &Path) -> (Vec<Found>, usize) {
+    // cả thư mục con như bản 1.x, trừ nơi app xuất ảnh ra
+    fn walk(top: &Path, dir: &Path, skip: &Path, deep: usize, out: &mut Vec<Found>) {
         for f in fs::read_dir(dir).into_iter().flatten().flatten() {
             let (path, name) = (f.path(), f.file_name().to_string_lossy().to_string());
             let Ok(m) = f.metadata() else { continue };
@@ -61,7 +61,7 @@ fn scan(top: &Path) -> (Vec<Found>, usize) {
                 continue;
             }
             if m.is_dir() {
-                subs.push(path);
+                if deep > 0 && !matches!(name.as_str(), "Xuat" | "_XUAT") && path != skip { walk(top, &path, skip, deep - 1, out) }
                 continue;
             }
             let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -70,14 +70,9 @@ fn scan(top: &Path) -> (Vec<Found>, usize) {
                 out.push(Found { name: path.strip_prefix(top).unwrap_or(&path).to_string_lossy().replace('\\', "/"), path: path.to_string_lossy().into(), ext, bytes: m.len(), changed });
             }
         }
-        // thư mục không có ảnh nào nằm thẳng bên trong (thẻ nhớ, thư mục mẹ): tìm trong các thư mục con
-        if out.len() == from && deep > 0 {
-            subs.sort();
-            subs.iter().for_each(|s| walk(top, s, deep - 1, out));
-        }
     }
     let mut out = vec![];
-    walk(top, top, 3, &mut out);
+    walk(top, top, skip, 12, &mut out);
     // máy chụp RAW + JPG: mỗi tấm hiện một lần, bằng file JPG
     let stem = |f: &Found| f.path[..f.path.len() - f.ext.len()].to_lowercase();
     let flat: BTreeSet<String> = out.iter().filter(|f| f.ext == "jpg" || f.ext == "jpeg").map(stem).collect();
@@ -86,6 +81,12 @@ fn scan(top: &Path) -> (Vec<Found>, usize) {
     out.sort_by(|a, b| a.name.cmp(&b.name));
     let hidden = all - out.len();
     (out, hidden)
+}
+
+/// Thư mục xuất do người dùng tự chọn. Nằm trong thư mục ảnh thì ảnh xuất ra không quay lại lưới.
+fn out_dir() -> PathBuf {
+    let s = settings::SETTINGS.peek();
+    PathBuf::from(if s.out.place == "folder" { s.out.folder.as_str() } else { "" })
 }
 
 // ------------------------------------------------------------ sổ của từng thư mục
@@ -173,6 +174,7 @@ pub fn close() {
         if *LIVE.peek() {
             live_on(false);
         }
+        crate::desk::wire::stop_all();
         leave();
         *FOLDER.write() = None;
         *PAIRS.write() = 0;
@@ -192,9 +194,9 @@ pub fn open(dir: PathBuf) {
     });
     spawn_forever(async move {
         let first = *shelf::NEXT.peek();
-        let at = dir.clone();
+        let (at, skip) = (dir.clone(), out_dir());
         let got = crew::run(move || {
-            let (found, hidden) = scan(&at);
+            let (found, hidden) = scan(&at, &skip);
             let b: Book = fs::read(book(&at)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
             let known: HashMap<(&str, u64), &shelf::Line> = b.photos.iter().map(|l| ((l.name.as_str(), l.bytes), l)).collect();
             let photos: Vec<(Photo, bool)> = found.into_iter().enumerate().map(|(i, f)| {
@@ -243,11 +245,29 @@ pub fn open(dir: PathBuf) {
 pub static LIVE: GlobalSignal<bool> = Signal::global(|| false);
 /// Số ảnh Live Ingest đã đưa vào từ lúc bật.
 pub static LIVED: GlobalSignal<usize> = Signal::global(|| 0);
+/// Ảnh đang được đổ thẳng vào thư mục đang mở (FTP, máy ảnh): khỏi xem thư mục theo dõi.
+static POURED: GlobalSignal<bool> = Signal::global(|| false);
+
+/// Thư mục sắp có ảnh đổ vào: tạo nếu chưa có, mở trong app, bật Live Ingest.
+pub fn pour_into(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| format!("Không tạo được thư mục {}: {e}", dir.display()))?;
+    if !FOLDER.peek().as_ref().is_some_and(|f| dir.starts_with(f)) {
+        open(dir.to_path_buf());
+    }
+    *POURED.write() = true;
+    *LIVED.write() = 0;
+    *LIVE.write() = true;
+    Ok(())
+}
+
 /// Các tấm trong thư mục theo dõi không lấy nữa: có sẵn từ trước lúc bật, hoặc đã chép.
 static PASSED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
 /// Thư mục theo dõi riêng, khi nó khác thư mục đang mở và người dùng chọn chép ảnh sang.
 fn inbox() -> Option<PathBuf> {
+    if *POURED.peek() {
+        return None;
+    }
     let s = settings::SETTINGS.peek();
     let d = PathBuf::from(&s.live_dir);
     (s.live_copy && !s.live_dir.is_empty() && FOLDER.peek().as_ref() != Some(&d)).then_some(d)
@@ -259,6 +279,7 @@ pub fn live_on(on: bool) {
         *NOTE.write() = format!("Không thấy thư mục theo dõi: {dir}");
         return;
     }
+    *POURED.write() = false;
     let here = FOLDER.peek().clone();
     if on && !dir.is_empty() && here.as_deref() != Some(Path::new(&dir)) && (!copy || here.is_none()) {
         open(PathBuf::from(&dir)); // làm việc thẳng trong thư mục theo dõi, như bản 1.x
@@ -307,8 +328,8 @@ pub async fn live() {
             }
         }
         let Some(dir) = FOLDER.peek().clone().filter(|_| *LIVE.peek() && BUSY.peek().is_none() && THUMBS.peek().is_none()) else { continue };
-        let me = TURN.load(Relaxed);
-        let found = tokio::task::spawn_blocking(move || scan(&dir).0).await.unwrap_or_default();
+        let (me, skip) = (TURN.load(Relaxed), out_dir());
+        let found = tokio::task::spawn_blocking(move || scan(&dir, &skip).0).await.unwrap_or_default();
         let have: BTreeSet<String> = PHOTOS.peek().iter().map(|p| p.path.clone()).collect();
         let fresh: Vec<Found> = found.into_iter().filter(|f| !have.contains(&f.path)).collect();
         let still = |f: &Found| last.get(&f.path) == Some(&f.bytes);
@@ -336,13 +357,13 @@ pub async fn live() {
         let ids: Vec<u32> = new.iter().map(|p| p.id).collect();
         let empty = PHOTOS.peek().is_empty();
         PHOTOS.write().extend(new);
+        *LIVED.write() += ids.len();
         if empty {
             pick(ids[0]);
         }
         crate::sift::judge();
         thumbs(me, ids.iter().copied().collect()).await;
         let then = settings::SETTINGS.peek().live_then.clone();
-        *LIVED.write() += ids.len();
         *NOTE.write() = format!("Live Ingest: {} ảnh mới", ids.len());
         if then == "full" {
             crate::acts::auto_for(ids, 3);

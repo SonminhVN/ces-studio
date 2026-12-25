@@ -61,6 +61,27 @@ pub fn free_memory() -> u64 {
     fs::read_to_string("/proc/meminfo").ok().and_then(|t| t.lines().find(|l| l.starts_with("MemAvailable"))?.split_whitespace().nth(1)?.parse::<u64>().ok()).map_or(6 << 30, |k| k * 1024)
 }
 
+/// Chỗ trống trên ổ chứa thư mục này. None: không biết.
+pub fn free_space(dir: &Path) -> Option<u64> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetDiskFreeSpaceExW(dir: *const u16, mine: *mut u64, total: *mut u64, free: *mut u64) -> i32;
+        }
+        let w: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+        let mut mine = 0u64;
+        // SAFETY: w kết thúc bằng 0, mine là chỗ ghi hợp lệ, hai con trỏ kia được phép rỗng
+        (unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut mine, std::ptr::null_mut(), std::ptr::null_mut()) } != 0).then_some(mine)
+    }
+    #[cfg(not(windows))]
+    {
+        let out = std::process::Command::new("df").arg("-Pk").arg(dir).output().ok()?;
+        String::from_utf8_lossy(&out.stdout).lines().nth(1)?.split_whitespace().nth(3)?.parse::<u64>().ok().map(|k| k * 1024)
+    }
+}
+
 pub fn settle_window() {}
 
 /// Mở các file bằng một ứng dụng khác.

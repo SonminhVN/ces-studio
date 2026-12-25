@@ -29,7 +29,13 @@ mod taste;
 #[cfg(feature = "tu_thu")]
 mod trial;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod access;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod camera;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod caption;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod ftp;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod desk;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

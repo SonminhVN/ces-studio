@@ -183,43 +183,35 @@ pub const SWITCHES: [(&str, &[Span]); 8] = [
     ("curve", &CURVES), ("mixer", &MIXER), ("grading", &GRADING), ("detail", &DETAIL), ("lens", &LENS), ("transform", &TRANSFORM), ("effects", &EFFECTS), ("calibration", &CALIBRATION),
 ];
 
-/// Các mục trong hộp Copy / Sync, như bản 1.x: (nhóm, tên, gồm những gì).
-pub const PARTS: [(&str, &str, &[Span]); 32] = [
-    ("Xử lý", "Đen trắng, Profile", &[(BW, BW), (at(Dial::Profile), at(Dial::ProfileAmount))]),
-    ("Basic", "Cân bằng trắng", &[(0, 1)]),
-    ("Basic", "Exposure", &[(2, 2)]),
-    ("Basic", "Contrast", &[(3, 3)]),
-    ("Basic", "Highlights", &[(4, 4)]),
-    ("Basic", "Shadows", &[(5, 5)]),
-    ("Basic", "Whites", &[(6, 6)]),
-    ("Basic", "Blacks", &[(7, 7)]),
-    ("Basic", "Texture", &[(8, 8)]),
-    ("Basic", "Clarity", &[(9, 9)]),
-    ("Basic", "Dehaze", &[(at(Dial::Dehaze), at(Dial::Dehaze))]),
-    ("Basic", "Vibrance", &[(10, 10)]),
-    ("Basic", "Saturation", &[(11, 11)]),
-    ("Màu", "Tone Curve", &CURVES),
-    ("Màu", "Color Mixer, B&W Mix", &MIXER),
-    ("Màu", "Color Grading", &GRADING),
-    ("Màu", "Calibration", &CALIBRATION),
-    ("Màu", "Trắng da", &[(SKIN, SKIN + 3), (LOOK, LOOK)]),
-    ("Chi tiết", "Sharpening", &[(at(Dial::Sharp), at(Dial::SharpMask))]),
-    ("Chi tiết", "Noise Reduction", &[(at(Dial::NrLight), at(Dial::NrColourSmooth))]),
-    ("Hiệu ứng", "Tối góc", &[(at(Dial::VigStyle), at(Dial::VigKeep))]),
-    ("Hiệu ứng", "Hạt phim", &[(at(Dial::Grain), at(Dial::GrainRough))]),
-    ("Ống kính", "Sắc sai, viền màu", &[(at(Dial::FixCa), at(Dial::FringeGreen))]),
-    ("Ống kính", "Tối góc ống kính", &[(at(Dial::LensVig), at(Dial::LensVigMid))]),
-    ("Ống kính", "Méo ống kính", &[(at(Dial::Distort), at(Dial::Distort))]),
-    ("Hình học", "Upright, Transform, xoay", &TRANSFORM),
-    ("Hình học", "Crop", &CROP),
-    ("Retouch", "Heal", &[(TOUCH, TOUCH + 2), (MOLE, MOLE)]),
-    ("Retouch", "Dodge & Burn", &[(TOUCH + 3, TOUCH + 5)]),
-    ("Retouch", "Portrait Volumes", &[(TOUCH + 6, TOUCH + 8)]),
-    ("Retouch", "Làm trắng răng", &[(TOUCH + 9, TOUCH + 10)]),
-    ("Retouch", "Vùng da, công cụ đang bật", &[(BODY, HALT)]),
+/// Một mục chép được trong hộp Copy / Sync: (mã, tên, gồm những gì). Rỗng: tính năng đó bản này chưa có, hộp không hiện.
+pub type Part = (&'static str, &'static str, &'static [Span]);
+
+pub const PARTS: [Part; 45] = [
+    ("treatment", "Treatment & Profile", &[(BW, BW), (at(Dial::Profile), at(Dial::ProfileAmount))]),
+    ("wb", "White Balance", &[(0, 1)]), ("exposure", "Exposure", &[(2, 2)]), ("contrast", "Contrast", &[(3, 3)]), ("highlights", "Highlights", &[(4, 4)]), ("shadows", "Shadows", &[(5, 5)]),
+    ("whites", "Whites", &[(6, 6)]), ("blacks", "Blacks", &[(7, 7)]), ("burn", "Vùng cháy (AI)", &[]), ("texture", "Texture", &[(8, 8)]), ("clarity", "Clarity", &[(9, 9)]),
+    ("dehaze", "Dehaze", &[(at(Dial::Dehaze), at(Dial::Dehaze))]), ("vibrance", "Vibrance", &[(10, 10)]), ("saturation", "Saturation", &[(11, 11)]),
+    ("pcurve", "Parametric Curve", &[CURVES[0]]), ("pointcurve", "Point Curve", &[CURVES[1]]),
+    ("hsl", "Mixer (HSL)", &[MIXER[0]]), ("bwmix", "B&W Mix", &[MIXER[1]]), ("skin_tone", "Auto trắng da", &[(SKIN, SKIN + 3), (LOOK, LOOK)]), ("grading", "Color Grading", &GRADING),
+    ("sharpen", "Sharpening", &[(at(Dial::Sharp), at(Dial::SharpMask))]), ("smart_dn", "Smart Denoise", &[]), ("nr_lum", "Luminance Noise Reduction", &[(at(Dial::NrLight), at(Dial::NrLightContrast))]),
+    ("nr_color", "Color Noise Reduction", &[(at(Dial::NrColour), at(Dial::NrColourSmooth))]), ("flicker_rm", "Smart Deflicker (khử nháy, đều sáng)", &[]),
+    ("lens_ca", "Remove Chromatic Aberration", &[(at(Dial::FixCa), at(Dial::FringeGreen))]), ("lens_distort", "Manual Distortion", &[(at(Dial::Distort), at(Dial::Distort))]), ("lens_vig", "Manual Vignetting", &[(at(Dial::LensVig), at(Dial::LensVigMid))]),
+    ("upright_mode", "Upright Mode", &[(at(Dial::Upright), at(Dial::Upright))]), ("upright_tr", "Upright Transforms", &[(at(Dial::UpRotate), at(Dial::UpHorizontal))]), ("manual_tr", "Manual Transform", &[(at(Dial::Vertical), at(Dial::Constrain))]),
+    ("pc_vignette", "Post-Crop Vignetting", &[(at(Dial::VigStyle), at(Dial::VigKeep))]), ("grain", "Grain", &[(at(Dial::Grain), at(Dial::GrainRough))]),
+    ("spots", "Spot Removal", &[]), ("redeye", "Red Eye", &[]), ("crop", "Crop", &CROP), ("crop_ai", "Phục hồi nét sau crop", &[]), ("calibration", "Calibration", &CALIBRATION),
+    ("masks", "Masking", &[]), ("shape", "Nắn dáng", &[]),
+    ("rt_heal", "Heal", &[(TOUCH, TOUCH + 2), (MOLE, MOLE)]), ("rt_db", "Dodge & Burn", &[(TOUCH + 3, TOUCH + 5)]), ("rt_vol", "Portrait Volumes", &[(TOUCH + 6, TOUCH + 8)]), ("rt_teeth", "Làm trắng răng", &[(TOUCH + 9, TOUCH + 10)]), ("rt_area", "Vùng da", &[(BODY, HALT)]),
 ];
-/// Những mục gắn với riêng từng tấm: mặc định không chép.
-pub const OWN: [&str; 2] = ["Upright, Transform, xoay", "Crop"];
+/// Mặc định không chép: những mục gắn với riêng từng tấm.
+pub const OWN: [&str; 8] = ["upright_mode", "upright_tr", "manual_tr", "spots", "redeye", "crop", "masks", "shape"];
+
+/// Bố cục hộp Copy / Sync, bốn cột như Lightroom: (nhãn mục cha, các mục con). Một mục con trùng nhãn thì mục cha chính là nó.
+pub const COLUMNS: [&[(&str, &[&str])]; 4] = [
+    &[("Treatment & Profile", &["treatment"]), ("Basic", &["wb", "exposure", "contrast", "highlights", "shadows", "whites", "blacks", "burn", "texture", "clarity", "dehaze", "vibrance", "saturation"]), ("Curve", &["pcurve", "pointcurve"])],
+    &[("Color Mixer", &["hsl", "bwmix", "skin_tone"]), ("Color Grading", &["grading"]), ("Detail", &["sharpen", "smart_dn", "nr_lum", "nr_color", "flicker_rm"]), ("Lens Corrections", &["lens_ca", "lens_distort", "lens_vig"]), ("Transform", &["upright_mode", "upright_tr", "manual_tr"])],
+    &[("Effects", &["pc_vignette", "grain"]), ("Remove", &["spots", "redeye"]), ("Crop", &["crop"]), ("Phục hồi nét sau crop", &["crop_ai"]), ("Calibration", &["calibration"])],
+    &[("Masking", &["masks"]), ("Nắn dáng", &["shape"]), ("Retouch", &["rt_heal", "rt_db", "rt_vol", "rt_teeth", "rt_area"])],
+];
 
 /// Bốn đường cong: chung, đỏ, lục, lam. Mỗi điểm (vào, ra) 0..255; rỗng là đường thẳng.
 pub type Curves = [Vec<[f32; 2]>; 4];
@@ -399,6 +391,18 @@ mod tests {
             e.set(i, 1.0);
             assert_eq!(e.get(i), 1.0, "thanh {i}");
         }
+    }
+
+    #[test]
+    fn every_part_has_its_place_in_the_box() {
+        let mut shown: Vec<&str> = COLUMNS.iter().flat_map(|c| c.iter()).flat_map(|g| g.1.iter().copied()).collect();
+        let mut all: Vec<&str> = PARTS.iter().map(|p| p.0).collect();
+        shown.sort_unstable();
+        all.sort_unstable();
+        assert_eq!(shown, all);
+        // không thiết lập nào nằm ngoài các mục, trừ dấu bật tắt của các mục ở cột phải
+        let missed: Vec<usize> = (0..56).chain(CURVE..MORE + COUNT).filter(|i| *i != at(Dial::Off) && !PARTS.iter().flat_map(|p| p.2).any(|s| (s.0..=s.1).contains(i))).collect();
+        assert_eq!(missed, []);
     }
 
     #[test]

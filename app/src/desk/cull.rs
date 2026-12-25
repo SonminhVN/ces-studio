@@ -1,6 +1,6 @@
 //! Tab Culling. Trái: Thao tác nhanh, Quick Develop, Lọc tự động. Trên lưới: chọn nhóm ảnh nào được hiện. Giữa: lưới hoặc ảnh lớn. Dưới: phân
 //! loại các ảnh đang chọn (Tag, Loại, sao, nhãn màu). Phải: ảnh đang xem.
-use super::{boxes::Capt, cell, develop::{Looks, Row}, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
+use super::{boxes::Capt, cell, develop::SkinBox, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
 use crate::{acts, crew, dials::*, folder, look, model::*, pics::Pic, serve::url, settings::{tweak, SETTINGS}, sift, stage, take::{self, CARDS}};
 use ces_core::{cull::Why, moment::{KINDS, OTHER}};
 use dioxus::prelude::*;
@@ -107,15 +107,8 @@ fn Quick() -> Element {
     });
     rsx! {
         button { class: "main full", disabled: off || busy, title: "Một nút làm hết: AI Auto Tone, Auto màu, trắng da nhẹ, riêng từng ảnh (Ctrl+Alt+U). Không tự xuất.", onclick: |_| acts::auto(3), "FULL AUTO" }
-        div { class: if off { "skin off" } else { "skin" },
-            Row { i: ces_core::more::SKIN, name: "Trắng da" }
-            if e.skin.amt > 0.0 {
-                Looks {}
-                Row { i: 37, name: "Sáng" }
-                Row { i: 38, name: "Hồng" }
-                Row { i: 39, name: "Đậm" }
-            }
-        }
+        h2 { "Da người" }
+        SkinBox {}
         div { class: "opt", span { "Preset" }
             select { disabled: off, "aria-label": "Áp preset", onchange: |ev| { let v = ev.value(); if let Some((n, e)) = all_presets().into_iter().find(|p| p.0 == v) { apply_preset(&n, e) } js("document.activeElement?.blur?.(); document.querySelectorAll('.opt select')[0].value = ''".into()) },
                 option { value: "", selected: true, "Chọn preset" }
@@ -139,7 +132,7 @@ fn Quick() -> Element {
         }
         button { class: "tiny more", onclick: move |_| tweak(|s| s.all_steps = !all), if all { "Thu gọn" } else { "Thêm thanh" } }
         div { class: "pair",
-            button { disabled: off, title: "Chép thiết lập của ảnh đang xem (Ctrl+Shift+C)", onclick: |_| acts::copy(), "Chép" }
+            button { disabled: off, title: "Chọn mục rồi chép thiết lập của ảnh đang xem (Ctrl+Shift+C)", onclick: |_| *SHEET.write() = Some(Sheet::Sync(false)), "Chép" }
             button { disabled: off || CLIP.read().is_none(), title: "Dán cho các ảnh đang chọn (Ctrl+Shift+V)", onclick: |_| acts::paste(), "Dán" }
         }
         div { class: "pair",
@@ -408,7 +401,7 @@ fn Cell(p: CellProps) -> Element {
             if p.unread {
                 div { class: "broken", "Không đọc được file này" }
             } else {
-                img { src: url("t", id, p.ver), alt: "", draggable: "false" }
+                img { src: url("t", id, if *ORIGIN.read() { p.ver | ORIGIN_VER } else { p.ver }), alt: "", draggable: "false" }
             }
             if p.pile > 0 { span { class: "pile", title: "Stack {p.pile} ảnh, bấm S để mở hoặc gộp", "{p.pile}" } }
             if p.quick { i { class: "qc", title: "Trong Quick Collection (B)" } }
@@ -517,7 +510,7 @@ fn Loupe() -> Element {
         let _ = *NOW.read();
         js("unzoom()".into());
     });
-    let Some(p) = current() else { return rsx! {} };
+    let Some(p) = current().map(Photo::as_seen) else { return rsx! {} };
     let (large, sharp) = (look::large_ready(&p), look::sharp_ready(&p));
     rsx! {
         div { class: "loupe",
@@ -530,6 +523,7 @@ fn Loupe() -> Element {
                     img { src: url("f", p.id, p.ver), alt: "", draggable: "false" }
                 }
             }
+            if *ORIGIN.read() { span { class: "badge say", "Ảnh gốc · E để xem bản đã chỉnh" } }
             if p.flag == Flag::Tag {
                 span { class: "badge", "Đã Tag" }
             } else if p.out() {
@@ -606,7 +600,7 @@ fn Side() -> Element {
     rsx! {
         aside { class: "side",
             if *PAGE.read() == Page::Grid {
-                button { class: "view", title: "Xem lớn (Space)", onclick: |_| *PAGE.write() = Page::View, img { src: url("t", p.id, p.ver), alt: "{p.name}" } }
+                button { class: "view", title: "Xem lớn (Space)", onclick: |_| *PAGE.write() = Page::View, img { src: url("t", p.id, if *ORIGIN.read() { p.ver | ORIGIN_VER } else { p.ver }), alt: "{p.name}" } }
             }
             Histogram {}
             h3 { "{p.name}" if p.raw { small { "RAW" } } }

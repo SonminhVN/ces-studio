@@ -1,6 +1,6 @@
 //! Tab Develop. Trái: Navigator, Presets, Snapshots, History (left.rs). Giữa: ảnh, phân loại, dải ảnh. Phải: biểu đồ sáng, các nút Auto, các thanh.
 use super::{cull::{Bar, Film}, keys::AIM, left::Left, js, panels::*, tools::{CropBox, Over, Strip}, Panel};
-use crate::{acts, dials::*, look, model::*, serve::url, taste};
+use crate::{acts, dials::*, look, model::*, serve::url, settings::{tweak, SETTINGS}, taste};
 use ces_core::more::{at, rest, Dial, SKIN};
 use dioxus::prelude::*;
 
@@ -78,17 +78,40 @@ pub fn Stage() -> Element {
     }
 }
 
-/// Ba kiểu trắng da.
+/// Khối Da người, như bản 1.x: kiểu da, thanh Mức (độ mạnh) và các thanh Sáng, Hồng, Đậm bên dưới.
 #[component]
-pub fn Looks() -> Element {
-    let look = seen().skin.look as usize;
+pub fn SkinBox() -> Element {
+    let e = seen();
+    let (off, look, none) = (e.skin.amt <= 0.0, e.skin.look as usize, targets().is_empty());
+    let p = current();
+    let say = match p.map(|p| p.skin) {
+        _ if off => "Kéo thanh Mức để làm trắng da mọi người trong ảnh.",
+        _ if e.grey() => "Ảnh đang ở chế độ đen trắng nên không chỉnh màu da.",
+        Some(Skin::Failed) => "Không tìm được người trong ảnh này.",
+        Some(Skin::Unknown) => "AI đang tìm da...",
+        _ => "",
+    };
     rsx! {
-        div { class: "tabs3",
-            for (i, n) in ["Tự nhiên", "Beauty", "Trắng sáng"].into_iter().enumerate() {
-                button { key: "{n}", class: if look == i { "on" }, onclick: move |_| acts::apply(targets(), n, move |old| { let mut e = old.clone(); e.skin.look = i as u8; e }), "{n}" }
+        div { class: if none { "skin off" } else { "skin" },
+            div { class: "tabs3",
+                for (i, n) in ["Tự nhiên", "Beauty", "Trắng sáng"].into_iter().enumerate() {
+                    button { key: "{n}", class: if look == i { "on" }, onclick: move |_| { tweak(|s| s.skin_look = i as u8); acts::apply(targets(), &format!("Da: {n}"), move |old| { let mut e = old.clone(); e.skin.look = i as u8; e }) }, "{n}" }
+                }
             }
+            div { title: "Độ mạnh: hoà ảnh gốc với da đã chỉnh. 0 là tắt, 100 là trọn vẹn", Row { i: SKIN, name: "Mức" } }
+            div { class: if off { "faint" }, title: "Da sáng hơn hoặc tối hơn mức app chọn", Row { i: SKIN + 1, name: "Sáng" } }
+            div { class: if off { "faint" }, title: "Trái: ngả vàng, phải: ngả hồng", Row { i: SKIN + 2, name: "Hồng", groove: "linear-gradient(90deg,#d9b45f,#e58fa0)" } }
+            div { class: if off { "faint" }, title: "Màu da nhạt đi hoặc đậm lên", Row { i: SKIN + 3, name: "Đậm", groove: "linear-gradient(90deg,#777,#e04040)" } }
+            if !say.is_empty() { p { class: "hint", role: "status", "{say}" } }
         }
     }
+}
+
+/// Nút Auto trắng da: bật mức tự nhiên cho các ảnh đang chọn; ảnh đang xem đã bật thì tắt.
+fn auto_skin() {
+    let on = seen().skin.amt <= 0.0;
+    let look = SETTINGS.peek().skin_look;
+    acts::apply(targets(), if on { "Auto trắng da" } else { "Tắt Auto trắng da" }, move |old| { let mut e = old.clone(); e.skin.amt = if on { 100.0 } else { 0.0 }; if on { e.skin.look = look } e });
 }
 
 /// Tốc độ, khẩu độ, ISO, tiêu cự dưới biểu đồ sáng.
@@ -150,19 +173,8 @@ pub fn Develop() -> Element {
                         Row { key: "{i}", i, name }
                     }
                 }
-                Panel { id: "white", title: "Trắng da",
-                    Row { i: SKIN, name: "Mức" }
-                    if now.skin.amt > 0.0 {
-                        Looks {}
-                        Row { i: 37, name: "Sáng" }
-                        Row { i: 38, name: "Hồng" }
-                        Row { i: 39, name: "Đậm" }
-                        if p.skin == Skin::Failed {
-                            p { class: "hint", "AI không tìm được vùng da trong ảnh này." }
-                        } else if p.skin == Skin::Unknown {
-                            p { class: "hint", "Đang tìm vùng da..." }
-                        }
-                    }
+                Panel { id: "white", title: "Da người", extra: rsx! { button { class: if now.skin.amt > 0.0 { "tiny on" } else { "tiny" }, title: "AI tìm da của từng người, đưa màu da về đúng màu rồi làm trắng hồng. Bấm lần nữa để tắt", onclick: |_| auto_skin(), "Auto trắng da" } },
+                    SkinBox {}
                 }
                 Curve {}
                 Mixer { busy }

@@ -1,6 +1,6 @@
 [package]
 name = "ces_app"
-version = "2.0.0-dev.9"
+version = "2.0.0-dev.10"
 edition = "2021"
 description = "CES Studio 2 chạy thẳng trên máy: máy tính và điện thoại"
 publish = false
@@ -48,6 +48,10 @@ png = "0.18"
 tiff = "0.11"
 webp = { version = "0.3", default-features = false }
 ab_glyph = "0.2"
+sha2 = "0.10"
+suppaftp = { version = "13", default-features = false, features = ["native-tls"] }
+if-addrs = "0.13"
+ureq = { version = "3", default-features = false, features = ["native-tls", "platform-verifier"] }
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 
 [profile.release]

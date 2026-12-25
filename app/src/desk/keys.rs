@@ -1,7 +1,7 @@
 //! Phím tắt của bản máy tính, cùng phím với bản 1.x. Bảng KEYS vừa là nơi tra phím, vừa là nội dung hộp "Phím tắt" (Ctrl+/).
 //! Phím của 1.x mà việc của nó chưa có ở đây (crop, masking, stack, caption, gửi FTP...) thì để trống, không gán cho việc khác.
 //! desk.js đọc phím ra tên như "Ctrl+Shift+E" rồi gửi sang.
-use super::{cull, export, go, home, js, left, tools};
+use super::{cull, export, go, home, js, left, show, tools, wire};
 use crate::{acts, dials::{apply_level, seen, VEIL}, files, folder, host, model::*, settings::{is_open, set_open, tweak, SETTINGS}, take};
 use dioxus::prelude::*;
 use std::path::Path;
@@ -43,6 +43,9 @@ const KEYS: [(&str, &[Key]); 9] = [
         many("Ctrl+Alt+X Ctrl+Alt+Shift+E", "Ctrl+Alt+X", ALL, "Mở tab Export cho các ảnh đang chọn", |_| go(Page::Export)),
         key("Ctrl+Shift+E", ALL, "Xuất ngay theo thiết lập đang có", |_| export::run()),
         key("Ctrl+Alt+Shift+X", ALL, "Xuất mọi ảnh đã Tag", |_| export::tagged()),
+        key("Ctrl+U", CULL, "Gửi ảnh đang chọn lên máy chủ FTP", |_| wire::send_now()),
+        key("Ctrl+S", WORK, "Lưu ảnh đang chọn thành file mới", |_| show::save_as()),
+        many("Ctrl+P Ctrl+Shift+P", "Ctrl+P", WORK, "In ảnh, lưu thành PDF", |_| if !targets().is_empty() { *SHEET.write() = Some(Sheet::Print) }),
         key("Ctrl+Q", ALL | FREE, "Thoát", |_| quit()),
     ]),
     ("Chuyển tab", &[
@@ -89,6 +92,11 @@ const KEYS: [(&str, &[Key]); 9] = [
         many("Z Space", "Z / Space", D | R, "Vừa khung ↔ 100 % (Culling: Z)", |_| js("cesOne()".into())),
         many("Ctrl+= Ctrl+Shift+= Ctrl+-", "Ctrl+= / Ctrl+-", V | D | R, "Phóng to, thu nhỏ một nấc", |k| js(format!("cesStep({})", if k.ends_with('=') { 1 } else { -1 }))),
         many("Ctrl+= Ctrl+Shift+= Ctrl+-", "Ctrl+= / Ctrl+-", G, "Ở lưới: cỡ ô", |k| tweak(|s| s.cell = if k.ends_with('=') { s.cell + 20 } else { s.cell.saturating_sub(20) }.clamp(110, 420))),
+        key("E", CULL, "Culling: xem ảnh gốc / bản đã chỉnh", |_| {
+            let now = !*ORIGIN.peek();
+            *ORIGIN.write() = now;
+            *NOTE.write() = if now { "Đang xem ảnh gốc, E để về bản đã chỉnh" } else { "Đang xem bản đã chỉnh" }.into();
+        }),
         key("\\", D | R, "Trước / sau", |_| {
             let now = *BEFORE.peek();
             *BEFORE.write() = !now;
@@ -111,6 +119,7 @@ const KEYS: [(&str, &[Key]); 9] = [
             let now = *LIGHTS.peek();
             *LIGHTS.write() = (now + 1) % 3;
         }),
+        key("Ctrl+Alt+L", ALL, "Trình chiếu toàn màn hình, ảnh mới vào hiện ngay", |_| show::start()),
         key("F11", ALL | FREE, "Toàn màn hình", |_| {
             let on = !*WIDE.peek();
             *WIDE.write() = on;
@@ -127,7 +136,7 @@ const KEYS: [(&str, &[Key]); 9] = [
             let on = !seen().bw;
             acts::apply(targets(), if on { "Đen trắng" } else { "Bỏ đen trắng" }, move |old| ces_core::photo::Edit { bw: on, ..old.clone() });
         }),
-        many("Ctrl+Shift+C Ctrl+Shift+V", "Ctrl+Shift+C / V", WORK, "Chép, dán thiết lập", |k| if k.ends_with('C') { acts::copy() } else { acts::paste() }),
+        many("Ctrl+Shift+C Ctrl+Shift+V", "Ctrl+Shift+C / V", WORK, "Chép, dán thiết lập", |k| if k.ends_with('V') { acts::paste() } else if !targets().is_empty() { *SHEET.write() = Some(Sheet::Sync(false)) }),
         key("Ctrl+Shift+S", WORK, "Sync: chọn mục rồi đồng bộ các ảnh đang chọn", |_| *SHEET.write() = Some(Sheet::Sync(true))),
         key("Ctrl+Alt+S", WORK, "Quick Sync: đồng bộ ngay theo ảnh đang xem", |_| acts::sync()),
         key("Ctrl+Alt+V", WORK, "Dán thiết lập của ảnh xem trước đó", |_| acts::paste_previous()),
@@ -141,6 +150,7 @@ const KEYS: [(&str, &[Key]); 9] = [
         key("Ctrl+Shift+U", D, "Auto White Balance", |_| tools::auto_wb()),
         key("W", D, "Ống hút cân bằng trắng", |_| tools::toggle(Tool::Pipette)),
         key("R", D, "Crop và xoay; Enter để xong, Esc để bỏ", |_| tools::toggle(Tool::Crop)),
+        key("C", CULL, "Culling: sang Crop", |_| { go(Page::Develop); tools::hold(Tool::Crop) }),
         key("Ctrl+Alt+R", D, "Bỏ crop", |_| tools::uncrop()),
         many("Ctrl+Alt+Shift+H Ctrl+Alt+Shift+S Ctrl+Alt+Shift+L Ctrl+Alt+Shift+N", "Ctrl+Alt+Shift+H / S / L", D, "Kéo trên ảnh để đổi Hue, Saturation, Luminance; N để thôi", |k| match k.as_bytes()[k.len() - 1] {
             b'H' => tools::hold(Tool::Pull(0)),
@@ -190,6 +200,9 @@ const RIGHT: [&str; 9] = ["basic", "curve", "mixer", "grading", "detail", "lens"
 
 /// Một phím vừa nhấn. Đang mở hộp nào đó thì desk.js chỉ gửi Esc.
 pub fn press(k: &str) {
+    if show::on() {
+        return show::press(k);
+    }
     if k == "Esc" {
         return escape();
     }
@@ -231,9 +244,9 @@ static BARE: GlobalSignal<u8> = Signal::global(|| 0);
 /// Quanh ảnh: 0 bình thường, 1 tối bớt, 2 tắt hẳn.
 static LIGHTS: GlobalSignal<u8> = Signal::global(|| 0);
 /// Cửa sổ đang phủ kín màn hình vì phím F11.
-static WIDE: GlobalSignal<bool> = Signal::global(|| false);
+pub static WIDE: GlobalSignal<bool> = Signal::global(|| false);
 
-fn fullscreen(on: bool) {
+pub fn fullscreen(on: bool) {
     crate::shell::window().set_fullscreen(on);
 }
 
@@ -330,6 +343,7 @@ fn quit() {
         *NOTE.write() = format!("{what}: xong rồi hãy thoát"); // câu này hiện khi việc xong
         return;
     }
+    wire::stop_all();
     folder::keep();
     crate::shell::window().close();
 }
@@ -375,10 +389,10 @@ mod tests {
     /// Các phím này của 1.x làm việc mà bản này chưa có: phải để trống.
     #[test]
     fn keys_of_missing_tools_stay_empty() {
-        for k in ["Ctrl+Alt+E", "C", "E", "Ctrl+H", "Ctrl+S", "Ctrl+P", "Q", "M", "K", "H", "Ctrl+T", "Ctrl+Alt+M", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
+        for k in ["Ctrl+Alt+E", "Ctrl+H", "Q", "M", "K", "H", "Ctrl+T", "Ctrl+Alt+M", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
             assert!([G, V, D, R, X, FREE].iter().all(|at| find(k, *at).is_none()), "{k}");
         }
-        assert!(find("Ctrl+U", G).is_none()); // ở Culling: gửi FTP
+        assert!(find("Ctrl+U", G).is_some_and(|k| k.name.contains("FTP")) && find("Ctrl+U", D).is_some_and(|k| k.name.contains("Auto Tone")));
         assert!(find("Ctrl+R", D).is_some_and(|k| k.name == "Mở thư mục chứa ảnh"));
     }
 }

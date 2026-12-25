@@ -7,10 +7,13 @@ mod home;
 mod ingest;
 mod keys;
 mod left;
+mod login;
 mod menu;
 mod panels;
 mod retouch;
+pub mod show;
 mod tools;
+pub mod wire;
 
 use crate::{acts, both::js, folder, look, model::*, settings::{is_open, set_open, SETTINGS}, sift, stage, take};
 use dioxus::{core::spawn_forever, document, html::HasFileData, prelude::*};
@@ -45,6 +48,7 @@ async fn listen() {
             "zoom" => look::whole(w.n as u32),
             "stage" => stage::view(w.n as u32),
             "key" => keys::press(&w.k),
+            "print" => show::go(),
             "hand" => match w.s.as_str() {
                 "curve" => panels::curve_hand(&w.k, w.a, w.b),
                 "wheel" => panels::wheel_hand(&w.k, w.a, w.b),
@@ -95,15 +99,27 @@ fn use_neighbours() {
     use_effect(|| {
         let v = shown();
         let Some(at) = NOW.read().and_then(|n| v.iter().position(|i| *i == n)) else { return };
+        let _ = *ORIGIN.read();
         if *PAGE.read() == Page::View {
             look::prepare([0isize, 1, 2, -1].into_iter().filter_map(|d| at.checked_add_signed(d).and_then(|i| v.get(i)).copied()).collect());
         }
     });
 }
 
+/// Chưa có quyền thì chỉ thấy màn hình đăng nhập.
 #[component]
 pub fn App() -> Element {
+    #[cfg(feature = "tu_thu")]
+    use_hook(|| spawn_forever(crate::trial::run()));
+    crate::both::use_both(|| { folder::save(); }, 8000);
+    if *login::IN.read() { rsx! { Studio {} } } else { rsx! { login::Login {} } }
+}
+
+#[component]
+fn Studio() -> Element {
     use_hook(|| {
+        spawn_forever(login::renew());
+        spawn_forever(wire::watch());
         spawn_forever(listen());
         spawn_forever(take::watch());
         spawn_forever(folder::live());
@@ -112,10 +128,7 @@ pub fn App() -> Element {
         if let Some(d) = std::env::args_os().nth(1).map(std::path::PathBuf::from).filter(|d| d.is_dir()) {
             folder::open(d);
         }
-        #[cfg(feature = "tu_thu")]
-        spawn_forever(crate::trial::run());
     });
-    crate::both::use_both(|| { folder::save(); }, 8000);
     use_neighbours();
     tools::use_tools();
     // nhớ ảnh vừa xem trước ảnh này, cho lệnh dán thiết lập của ảnh trước
@@ -131,6 +144,7 @@ pub fn App() -> Element {
     crate::shell::use_wry_event_handler(|e, _| {
         use crate::shell::tao::event::{Event, WindowEvent};
         if matches!(e, Event::WindowEvent { event: WindowEvent::CloseRequested, .. }) {
+            wire::stop_all();
             folder::keep();
         }
     });
@@ -158,6 +172,7 @@ pub fn App() -> Element {
             } else {
                 cull::Culling {}
             }
+            if show::on() { show::Slides {} }
             match *SHEET.read() {
                 None => rsx! {},
                 Some(Sheet::Keys) => rsx! { keys::Help {} },
@@ -171,6 +186,11 @@ pub fn App() -> Element {
                 Some(Sheet::Send(away)) => rsx! { boxes::SendBox { away } },
                 Some(Sheet::Trash(out)) => rsx! { boxes::TrashBox { out } },
                 Some(Sheet::Caption) => rsx! { boxes::CaptionBox {} },
+                Some(Sheet::FtpGet) => rsx! { wire::GetBox {} },
+                Some(Sheet::FtpCam) => rsx! { wire::CamBox {} },
+                Some(Sheet::FtpPut) => rsx! { wire::PutBox {} },
+                Some(Sheet::Print) => rsx! { show::PrintBox {} },
+                Some(Sheet::Account) => rsx! { login::Account {} },
                 Some(Sheet::Gather) => rsx! { boxes::GatherBox {} },
                 Some(_) => rsx! { export::Habits {} },
             }
@@ -212,6 +232,8 @@ fn Job() -> Element {
     let quiet = match (*folder::THUMBS.read(), *HUNT.read()) {
         (_, Some((a, b))) => Some(format!("Đang tìm da {a} / {b}")),
         (Some((a, b)), _) => Some(format!("Ảnh nhỏ {a} / {b}")),
+        _ if wire::pulling() => { let s = wire::PULLED.read(); Some(if s.done < s.all { format!("FTP {} / {}", s.done, s.all) } else { "FTP: chờ ảnh mới".into() }) }
+        _ if wire::listening() => { let s = wire::CAMS.read(); Some(if s.cams > 0 { format!("{} máy ảnh đang nối, {} ảnh", s.cams, s.n) } else { "Chờ máy ảnh nối vào".into() }) }
         _ => None,
     };
     rsx! {
