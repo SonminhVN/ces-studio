@@ -171,17 +171,20 @@ def gather(shots, join=JOIN, whole=False):
     return [None if m is None else rank[m] for m in main]
 
 
+def spread(line, when, gap):
+    """Tách một dãy ảnh (đẹp đứng trước) làm hai: mỗi pha một tấm, và các tấm chụp cách tấm đã có dưới `gap` giây."""
+    fresh, spare = [], []
+    for it in line:
+        (spare if any(abs(when(it) - when(o)) < gap for o in fresh) else fresh).append(it)
+    return fresh, spare
+
+
 def pick(groups, most, when, gap=1.0, each=0, free=()):
     """Chọn `most` ảnh, chia đều cho các nhóm: lần lượt mỗi nhóm một tấm đẹp nhất còn lại. Tấm chụp cách tấm đã lấy của nhóm dưới `gap`
     giây (cùng một pha) để sau cùng. groups: các nhóm, trong nhóm ảnh đẹp đứng trước; when(ảnh): giờ chụp.
     each: mỗi nhóm không quá bấy nhiêu tấm (0: không giới hạn); lấy tới mức đó mà vẫn thiếu thì dùng tới ảnh trong `free` (ảnh không thuộc về
     ai), vẫn thiếu nữa mới cho mỗi nhóm thêm tấm. most 0: chỉ theo `each`. -> danh sách ảnh."""
-    queues = []
-    for g in groups:
-        fresh, spare = [], []
-        for it in g:
-            (spare if any(abs(when(it) - when(o)) < gap for o in fresh) else fresh).append(it)
-        queues.append(fresh + spare)
+    queues = [fresh + spare for fresh, spare in (spread(g, when, gap) for g in groups)]
     chosen, turn = [], 0
     if not most:
         return [i for q in queues for i in q[:each]] + list(free) if each else []

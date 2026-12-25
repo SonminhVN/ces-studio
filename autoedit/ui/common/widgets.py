@@ -14,7 +14,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, Q
 from PySide6.QtWidgets import QAbstractItemView, QListView, QStyle, QStyledItemDelegate, QWidget
 
 from autoedit import host
-from autoedit.library import cull
+from autoedit.library import cull, moments
 from autoedit.engine import develop, fastjpeg, flicker, native
 from autoedit.library.catalog import COLORS, Item
 from autoedit.engine.core import fast_load
@@ -273,6 +273,8 @@ class FilterProxy(QSortFilterProxyModel):
         if s == "quick" and not it.extra.get("quick"):
             return False
         if s.startswith("col:") and s[4:] not in it.extra.get("cols", ()):
+            return False
+        if s.startswith("mm:") and s[3:] != moments.kind(it.analysis):
             return False
         if s == "tagged" and not it.tag:
             return False

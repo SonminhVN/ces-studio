@@ -86,3 +86,7 @@ File chỉ chứa 1280 trọng số, không chứa ảnh. Dùng để: AI Auto T
 tro_ly.npz — mạng hiểu câu của trợ lý, tự dạy bằng tools/day_tro_ly.py từ các mẫu câu viết tay trong ui/helper/skills.py. Không dùng dữ liệu
 hay mô hình của ai khác. Đầu vào: câu chia thành từ, cặp từ và cụm 3 chữ cái; đầu ra: người dùng đang muốn việc nào.
 Dùng để: trợ lý, phím F2 (ai/helper.py). Thiếu file -> trợ lý chỉ còn tìm trong sách hướng dẫn.
+
+moment.npz — bộ nhận khoảnh khắc ảnh bóng đá, tự huấn luyện (hồi quy logistic trên đặc trưng của scene_efficientnet_lite0.tflite và 46 số đo
+hình học: người, bóng, dáng, màu áo). Ảnh học: hai album futsal của giải, ảnh gốc sân đêm, một album sân cỏ và một giải chạy bộ của ban điều hành.
+File chỉ chứa trọng số, không chứa ảnh. Dùng để: mục Khoảnh khắc ở Lọc hỗ trợ (ai/moment.py). Thiếu file -> mục này bị khoá.

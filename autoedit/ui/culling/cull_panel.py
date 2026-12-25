@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
-from autoedit.library import cull
+from autoedit.library import cull, moments
 from autoedit.ui.common import theme
 from autoedit.ui.common.icons import icon
 from autoedit.ui.culling.players_ui import TIGHT
@@ -157,12 +157,13 @@ class CullPanel(QWidget):
 
         self._ui_criteria(sec_state, lay)
         self._ui_players(sec_state, lay)
+        self._ui_moments(sec_state, lay)
         self._ui_duplicates(sec_state, lay)
         self._ui_color(sec_state, main, lay)
         lay.addStretch(1)
 
         self._ui_runbar()
-        for key, s in (("crit", self.sec_crit), ("players", self.sec_players), ("dup", self.sec_dup), ("color", self.sec_color)):
+        for key, s in (("crit", self.sec_crit), ("players", self.sec_players), ("moments", self.sec_moments), ("dup", self.sec_dup), ("color", self.sec_color)):
             s.toggled.connect(lambda on, key=key: self._sec_saved(key, on))
 
         self._save_timer = QTimer(self)
@@ -272,12 +273,7 @@ class CullPanel(QWidget):
         g.setHorizontalSpacing(6)
         g.setVerticalSpacing(4)
         self.c_most, self.c_each, self.c_ptight = QComboBox(), QComboBox(), QComboBox()
-        self.c_most.setEditable(True)
-        self.c_most.setInsertPolicy(QComboBox.NoInsert)
-        self.c_most.addItem("Tất cả ảnh", 0)
-        for n in MOST:
-            self.c_most.addItem(f"{n} ảnh", n)
-        self.c_most.lineEdit().editingFinished.connect(self._typed_most)
+        self._number_box(self.c_most)
         self.c_most.setToolTip("Chỉ giữ bấy nhiêu ảnh đẹp nhất, chia đều cho mọi cầu thủ; ảnh còn lại được đánh dấu loại (không xoá).\n"
                                "Mỗi pha bóng lấy một tấm trước rồi mới tới tấm kế tiếp. Ảnh đã Tag luôn được giữ và tính vào số này.\n"
                                "Chọn trong danh sách hoặc gõ số bất kỳ.")
@@ -291,9 +287,6 @@ class CullPanel(QWidget):
         for r, (text, wdg) in enumerate((("Chỉ lấy", self.c_most), ("Mỗi người", self.c_each), ("Mức tách", self.c_ptight))):
             g.addWidget(QLabel(text), r, 0)
             g.addWidget(wdg, r, 1)
-        self.k_moment = QCheckBox("Ưu tiên khoảnh khắc")
-        self.k_moment.setToolTip("Trong các tấm nét ngang nhau của một người, tấm đang cười, hét, ăn mừng được xếp lên trước.")
-        g.addWidget(self.k_moment, 3, 0, 1, 2)
         g.setColumnStretch(1, 1)
         s.bl.addWidget(self.w_players)
         from autoedit.ai import players as ai_players
@@ -304,31 +297,102 @@ class CullPanel(QWidget):
         self.k_players.toggled.connect(self._changed)
         self.c_most.currentIndexChanged.connect(self._changed)
         self.c_each.currentIndexChanged.connect(self._changed)
-        self.k_moment.toggled.connect(self._changed)
         self.c_ptight.currentIndexChanged.connect(self._changed)
         lay.addWidget(s)
 
-    def _most(self):
+    def _ui_moments(self, sec_state, lay):
+        """Mục Khoảnh khắc: nhận loại cảnh, chọn loại muốn lấy, số ảnh muốn lấy."""
+        s = self.sec_moments = _Section("Khoảnh khắc", sec_state.get("moments", True))
+        self.k_moment = QCheckBox("Ưu tiên khoảnh khắc đẹp (AI)")
+        self.k_moment.setToolTip("Bật rồi bấm Chạy lọc: AI xem mỗi ảnh là cảnh gì (tranh bóng, xử lý bóng, thủ môn, ăn mừng...), ai đang cười, hét.\n"
+                                 "Trong các tấm nét ngang nhau, tấm có khoảnh khắc đẹp hơn được xếp lên trước.\n"
+                                 "AI học từ hai album futsal của giải. Ảnh không phải bóng đá thì chỉ xét biểu cảm.\n"
+                                 "Mỗi ảnh chỉ xem một lần, chạy ngay trên máy.")
+        s.bl.addWidget(self.k_moment)
+        self.w_moments = QWidget()
+        g = QGridLayout(self.w_moments)
+        g.setContentsMargins(22, 0, 0, 0)
+        g.setHorizontalSpacing(6)
+        g.setVerticalSpacing(3)
+        self.c_many = QComboBox()
+        self._number_box(self.c_many)
+        self.c_many.setToolTip("Chỉ giữ bấy nhiêu ảnh, chia theo tỉ lệ các loại cảnh của một bộ ảnh hoàn chỉnh; loại nào thiếu ảnh thì nhường cho loại khác.\n"
+                               "Mỗi pha lấy một tấm trước. Ảnh đã Tag luôn được giữ và tính vào số này. Ảnh còn lại chỉ bị đánh dấu loại, không xoá.")
+        self.l_many, self.l_many_players = QLabel("Chỉ lấy"), QLabel("Số ảnh muốn lấy: đặt ở mục Cầu thủ.")
+        self.l_many_players.setObjectName("cpHint")
+        g.addWidget(self.l_many, 0, 0)
+        g.addWidget(self.c_many, 0, 1)
+        g.addWidget(self.l_many_players, 1, 0, 1, 2)
+        self.kinds = {}
+        for r, key in enumerate(moments.KEYS):
+            k, n = QCheckBox(moments.NAMES[key]), self._count_label()
+            k.setToolTip("Bỏ tích: khi Chạy lọc, ảnh loại này bị đánh dấu loại.\nBấm số ảnh ở bên phải để chỉ xem loại này trên lưới.")
+            n.setTextInteractionFlags(Qt.LinksAccessibleByMouse)
+            n.linkActivated.connect(lambda _u, key=key: self.main.show_moment(key))
+            k.toggled.connect(self._changed)
+            g.addWidget(k, r + 2, 0)
+            g.addWidget(n, r + 2, 1, Qt.AlignRight)
+            self.kinds[key] = (k, n)
+        self.l_plain = QLabel("Bộ ảnh này không giống bóng đá, nên AI chỉ xét biểu cảm khuôn mặt.")
+        self.l_plain.setObjectName("cpHint")
+        self.l_plain.setWordWrap(True)
+        g.addWidget(self.l_plain, len(self.kinds) + 2, 0, 1, 2)
+        g.setColumnStretch(1, 1)
+        s.bl.addWidget(self.w_moments)
+        from autoedit.ai import moment
+        if not moment.available():
+            self.k_moment.setEnabled(False)
+            self.k_moment.setToolTip("Thiếu mô hình AI (autoedit/models)")
+        self.k_moment.toggled.connect(self._changed)
+        self.k_moment.toggled.connect(self._moments_vis)
+        self.k_players.toggled.connect(self._moments_vis)
+        self.c_many.currentIndexChanged.connect(self._changed)
+        lay.addWidget(s)
+
+    def _moments_vis(self, *_):
+        by_player = self.k_players.isChecked()
+        self.w_moments.setVisible(self.k_moment.isChecked())
+        self.l_many.setVisible(not by_player)
+        self.c_many.setVisible(not by_player)
+        self.l_many_players.setVisible(by_player)
+
+    def _number_box(self, box):
+        """Ô chọn hoặc gõ số ảnh muốn lấy."""
+        box.setEditable(True)
+        box.setInsertPolicy(QComboBox.NoInsert)
+        box.addItem("Tất cả ảnh", 0)
+        for n in MOST:
+            box.addItem(f"{n} ảnh", n)
+        box.lineEdit().editingFinished.connect(lambda: self._typed_number(box))
+
+    @staticmethod
+    def _number(box):
         """Số ảnh muốn lấy đang ghi trong ô (0 = tất cả)."""
-        digits = "".join(ch for ch in self.c_most.currentText() if ch.isdigit())
+        digits = "".join(ch for ch in box.currentText() if ch.isdigit())
         return min(int(digits), 99999) if digits else 0
 
-    def _set_most(self, n):
-        i = self.c_most.findData(n)
+    @staticmethod
+    def _set_number(box, n):
+        i = box.findData(n)
         if i >= 0:
-            self.c_most.setCurrentIndex(i)
-        self.c_most.setEditText("Tất cả ảnh" if not n else f"{n} ảnh")
+            box.setCurrentIndex(i)
+        box.setEditText("Tất cả ảnh" if not n else f"{n} ảnh")
 
     def set_pick(self, most, each=0, moment=False):
         """Số ảnh muốn lấy, mỗi người tối đa, có ưu tiên khoảnh khắc không."""
-        self._set_most(most)
+        self._set_number(self.c_most, most)
         if self.c_each.findData(each) < 0:
             self.c_each.addItem(f"Tối đa {each} ảnh", each)
         self.c_each.setCurrentIndex(self.c_each.findData(each))
-        self.k_moment.setChecked(moment)
+        self.k_moment.setChecked(moment and self.k_moment.isEnabled())
 
-    def _typed_most(self):
-        self._set_most(self._most())
+    def set_moments(self, most):
+        """Số ảnh muốn lấy theo khoảnh khắc (đang nhận dạng cầu thủ thì là số của mục Cầu thủ)."""
+        self._set_number(self.c_most if self.k_players.isChecked() else self.c_many, most)
+        self._changed()
+
+    def _typed_number(self, box):
+        self._set_number(box, self._number(box))
         self._changed()
 
     def _ui_duplicates(self, sec_state, lay):
@@ -484,6 +548,8 @@ class CullPanel(QWidget):
     def load_from_cfg(self):
         """Đọc lại cấu hình lọc (khi mở thư mục / hộp thoại Lọc ảnh vừa lưu / Cài đặt)."""
         c = self.main.cfg["cull"]
+        if c.pop("players_moment", False):              # tên cũ của ô này (trước 1.14.0)
+            c["moments"] = True
         self._loading = True
         try:
             self.k_face.setChecked(bool(c.get("require_face", False)))
@@ -500,7 +566,10 @@ class CullPanel(QWidget):
             self.k_stack.setChecked(bool(c.get("stack", True)))
             self.k_players.setChecked(bool(c.get("players")) and self.k_players.isEnabled())
             self.w_players.setVisible(self.k_players.isChecked())
-            self.set_pick(int(c.get("players_most") or 0), int(c.get("players_each") or 0), bool(c.get("players_moment")))
+            self.set_pick(int(c.get("players_most") or 0), int(c.get("players_each") or 0), bool(c.get("moments")))
+            self._set_number(self.c_many, int(c.get("moments_most") or 0))
+            for key, (k, _n) in self.kinds.items():
+                k.setChecked(key not in (c.get("moments_skip") or ()))
             self.c_ptight.setCurrentIndex(max(0, self.c_ptight.findData(c.get("players_tight", "medium"))))
             self.s_gap.setValue(float(c.get("burst_gap", 0.6)))
             self.s_keep.setValue(int(c.get("keep_per_burst", 2)))
@@ -510,6 +579,7 @@ class CullPanel(QWidget):
         finally:
             self._loading = False
         self._mode_vis()
+        self._moments_vis()
         self._eyes_enable()
         self.refresh()
 
@@ -521,7 +591,8 @@ class CullPanel(QWidget):
                  stack=self.k_stack.isChecked(), burst_gap=self.s_gap.value(),
                  keep_per_burst=self.s_keep.value(), dup_sensitivity=self.c_sens.currentData(),
                  dup_window=self.s_win.value(), dup_keep=self.s_dkeep.value(),
-                 players=self.k_players.isChecked(), players_most=self._most(), players_each=self.c_each.currentData() or 0, players_moment=self.k_moment.isChecked(),
+                 players=self.k_players.isChecked(), players_most=self._number(self.c_most), players_each=self.c_each.currentData() or 0,
+                 moments=self.k_moment.isChecked(), moments_most=self._number(self.c_many), moments_skip=[key for key, (k, _n) in self.kinds.items() if not k.isChecked()],
                  players_tight=self.c_ptight.currentData())
         for k, _s, spin, _h, _n, on_key, thr_key, _d in self.rows.values():
             v[on_key], v[thr_key] = k.isChecked(), spin.value()
@@ -587,7 +658,12 @@ class CullPanel(QWidget):
             hist.set_scores(sc)
             hist.set_threshold(spin.value(), on)
             n.setText(self._count(sum(1 for v in sc if v < spin.value()), len(sc), on))
-        tot = sum(1 for a in new if cull.reasons(a, c))
+        plain, seen = moments.foreign(new), moments.counts(new)
+        for key, (k, n) in self.kinds.items():
+            k.setEnabled(not plain)
+            n.setText("—" if not seen else f"<a href='x' style='color:#7ab0e8'>{seen[key]} ảnh</a>" if seen[key] else "0")
+        self.l_plain.setVisible(plain)
+        tot = sum(1 for a in new if cull.reasons(a, c) or moments.skipped(a, c, plain))
         old = len(al) - len(new)
         if new:
             txt = f"Theo tiêu chí: <b style='color:#ef6b6b'>loại {tot}</b> / {len(new)} ảnh"
@@ -630,6 +706,9 @@ class CullPanel(QWidget):
             self.result.setText(f"Đang xét mắt {st['eyes']} ảnh trong các nhóm, kết quả hiện khi xong." if not self.main.cfg["cull"].get("eyes_on") else
                                 f"Đang xét mắt {st['eyes']} ảnh, kết quả hiện khi xong.")
             return
+        if st.get("moment"):
+            self.result.setText(f"Đang nhận khoảnh khắc trong {st['moment']} ảnh, kết quả hiện khi xong. Mỗi ảnh chỉ xem một lần.")
+            return
         if st.get("cancelled"):
             self.b_run.setEnabled(True)
             self.result.setText("Đã huỷ. Bấm Chạy lọc để làm tiếp.")
@@ -639,7 +718,7 @@ class CullPanel(QWidget):
             return
         self.b_run.setEnabled(True)
         det = [f"{st[k]} {t}" for k, t in (("noface", "không mặt"), ("part", "người bị cắt"), ("faceblur", "mặt mờ"), ("subjblur", "chủ thể mờ"),
-                                           ("eyes", "mắt nhắm"), ("quality", "cháy/tối"), ("dup", "ảnh lặp"), ("pick", "ngoài số ảnh muốn lấy"))
+                                           ("eyes", "mắt nhắm"), ("quality", "cháy/tối"), ("kind", "loại cảnh không lấy"), ("dup", "ảnh lặp"), ("pick", "ngoài số ảnh muốn lấy"))
                if st.get(k)]
         txt = f"Đã lọc {st['n']} ảnh: <b>giữ {st['kept']}</b>, <b style='color:#ef6b6b'>loại {st['rejected']}</b>"
         if det:

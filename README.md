@@ -47,6 +47,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 - **Live Ingest** theo dõi thư mục nhận ảnh lúc đang chụp. Nhiều máy ảnh thì gộp theo giờ chụp hoặc mỗi máy một tab. Ảnh mới tự nhận preset hoặc AI Auto Tone, ảnh đang xem không bị nhảy.
 - **Đánh dấu** bằng phím: Tag, Loại, 0–5 sao, nhãn màu, tự sang ảnh kế. Lọc lưới theo mọi dấu đó.
 - **AI lọc ảnh**, chạy khi bạn cần nên mở thư mục không phải chờ: đo nét của chủ thể và khuôn mặt, nhận mắt nhắm, cháy sáng, ảnh trùng trong một loạt bấm máy, rồi xếp ảnh trùng thành stack với tấm tốt nhất nằm trên. Chỉ lọc theo tiêu chí bạn tích.
+- **Khoảnh khắc** (bóng đá, futsal): AI nhận mỗi ảnh là tranh bóng, xử lý bóng, thủ môn, ăn mừng, đội hình, bên lề hay khán giả, xếp khoảnh khắc đẹp lên trước và chọn giúp N ảnh đủ cảnh.
 - **Trợ lý**: hỏi bằng tiếng Việt, trợ lý chỉ đúng nút cần bấm hoặc làm thay ("tăng sáng 0.5", "loại ảnh mờ rồi full auto"), kể cả yêu cầu trọn gói ("lọc 100 tấm đẹp nhất, mỗi người 2, 3 tấm, hậu kỳ đẹp, da trắng, không cháy sáng"). Chạy trên máy, không gửi gì đi đâu.
 - **FULL AUTO**: một nút cho các ảnh đang chọn. AI đo từng ảnh rồi tự khử nháy đèn, đặt tone, cân màu, làm trắng da nhẹ, khử nhiễu; bước nào ảnh không cần thì bỏ qua. Không tự xuất.
 - **Quick Develop**: preset, AI Auto Tone, Auto của Color Mixer, Smart Denoise, Smart Deflicker cho cả loạt đang chọn.
@@ -126,6 +127,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.14.0** | Lọc theo khoảnh khắc: AI nhận tranh bóng, xử lý bóng, thủ môn, ăn mừng, nghi thức, khán giả; ưu tiên khoảnh khắc đẹp và chọn giúp một bộ ảnh đủ cảnh |
 | **1.13.0** | Trợ lý hiểu yêu cầu trọn gói: nói một câu nhiều ý, xem kế hoạch, bấm một nút là lọc và chỉnh xong; lọc cầu thủ có giới hạn mỗi người mấy tấm |
 | **1.12.2** | AI Auto Tone, FULL AUTO học được thật sự cách bạn chỉnh lại ảnh, mỗi loại cảnh một thói quen |
 | **1.12.1** | AI Auto Tone, FULL AUTO cho sáng đều trong cùng một loạt chụp, không còn tấm sáng tấm tối |

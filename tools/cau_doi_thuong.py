@@ -18,6 +18,8 @@ SAY = {
     "cull_eyes": ("ảnh nào {nhắm mắt|chớp mắt|lim dim} thì {bỏ|loại}", "bỏ {hết|mấy} ảnh {nhắm mắt|chớp mắt}", "{mắt nhắm|mắt lim dim|nhắm tịt mắt}", "chỉ lấy ảnh mở mắt"),
     "cull_dup": ("{chụp|bấm} liên thanh {ra|bị} {cả đống|nhiều} ảnh {giống nhau|y chang}", "{nhiều|cả đống} ảnh {giống nhau|y chang nhau|na ná}", "giữ {một|1} ảnh đẹp nhất trong {loạt|đống giống nhau}", "{trùng|lặp} nhiều quá"),
     "cull_face": ("ảnh {không có ai|không có người|quay lưng|không thấy mặt} thì {bỏ|loại}", "chỉ lấy ảnh {thấy mặt|có mặt người|thấy rõ mặt}", "bỏ ảnh {quay lưng|không thấy mặt ai}"),
+    "moments": ("{lựa|kiếm|lấy} mấy {pha|tấm} {đẹp|gay cấn|hay} {giùm|}", "tấm nào đang {ăn mừng|giành bóng|bắt bóng}", "có {tấm|ảnh} nào {ghi bàn|ăn mừng|thủ môn bay người} không", "{gom|kiếm} hết ảnh thủ môn",
+                "bớt mấy tấm {đứng chơi|đứng không|khán giả} đi", "chọn {#|vài chục} tấm đủ {khoảnh khắc|cảnh} đăng album", "ưu tiên pha tranh bóng"),
     "players": ("mỗi {người|cầu thủ|bạn|đứa|thành viên} {lấy|giữ|chọn} {#|vài|mấy} ảnh", "chia đều ảnh cho {mọi người|các cầu thủ|cả đội}", "ai cũng {có ảnh|phải có hình}", "gom ảnh theo {từng người|từng cầu thủ|số áo}", "tìm {hết|} ảnh của {người này|cầu thủ này|số #}", "chọn # ảnh {đẹp nhất|đẹp|ngon nhất|ổn nhất}"),
     "cull_clear": ("{lỡ|bấm nhầm|lỡ tay} {loại|x|bỏ} {ảnh|mất ảnh} {này|đẹp|}", "{lấy lại|cứu lại|khôi phục|trả lại} ảnh {đã loại|bị loại|vừa loại}", "{bỏ|gỡ|xoá} dấu {loại|x}", "ảnh đẹp mà bị {loại|đánh x} {mất|}", "{loại|bỏ|x} {lộn|nhầm} ảnh {đẹp|này|rồi|}", "lọc nhầm"),
     "tag": ("{đánh dấu|chấm|ghim|gắn cờ} ảnh {này|được chọn|ưng ý}", "{chọn|lấy} ảnh này {để xuất|}", "ưng ảnh này", "phím chọn ảnh ưng"),

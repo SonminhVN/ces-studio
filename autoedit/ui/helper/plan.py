@@ -35,7 +35,7 @@ def show(m, w):
         if n or w.per:
             who = m.cull_panel.k_players.isEnabled()
             out.append((f"Chọn <b>{n} ảnh</b> đẹp nhất" if n else "Chọn ảnh đẹp nhất của từng người") + (f", mỗi người tối đa <b>{w.per} tấm</b>" if w.per and who else ", chia đều cho mọi người" if who else "")
-                       + (", ưu tiên tấm có biểu cảm" if w.moment else "") + ".")
+                       + (", ưu tiên khoảnh khắc đẹp (tranh bóng, ăn mừng, biểu cảm)" if w.moment else "") + ".")
     if w.edit:
         skin = "" if w.skin == 0 else f", trắng da mức {w.skin or int(skintone.AUTO['skin_amt'])}"
         out.append("FULL AUTO riêng từng ảnh: sáng theo da, cân màu" + skin + (", mịn da" if w.smooth else "") + (", khử nhiễu ảnh nào bị nhiễu" if w.clean else "") + ".")

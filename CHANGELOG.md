@@ -2,6 +2,22 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.14.0 (25/12/2026)
+
+### Tính năng mới
+
+- **Culling → Lọc hỗ trợ có mục *Khoảnh khắc*** (bóng đá, futsal; mặc định tắt). AI học từ hai album futsal của giải để nhận mỗi ảnh là tranh bóng, xử lý bóng, thủ môn, ăn mừng, đội hình, bên lề, khán giả hay không có bóng.
+  - Trong các tấm nét ngang nhau (ảnh trùng, ảnh của một cầu thủ), tấm có khoảnh khắc đẹp hơn được xếp trước. Bản trước chỉ xét người đang cười, hét.
+  - **Chỉ lấy N ảnh**: app chọn một bộ đủ cảnh theo tỉ lệ của album mẫu, mỗi pha một tấm trước.
+  - Bấm số ảnh cạnh mỗi loại để chỉ xem loại đó trên lưới; bỏ tích loại không cần để Chạy lọc loại ra.
+  - Bộ ảnh không phải bóng đá thì app tự nhận ra và chỉ xét biểu cảm.
+- **Trợ lý** hiểu "lọc khoảnh khắc đẹp", "chọn 50 pha bóng", "cho xem ảnh thủ môn", "ảnh nào ăn mừng".
+
+### Độ chính xác
+
+- Thử bằng cách để riêng cả một trận ra ngoài lúc dạy, ở bốn trận: tách pha hành động với ảnh đứng yên đạt AUC 0,98, 0,97, 1,00 và 0,81 (trận cuối là ảnh gốc sân đêm, nhiều pha ở xa). Gọi đúng tên từng loại trong tám loại: 58 %, 69 %, 60 % và 43 %.
+- Ô *Ưu tiên khoảnh khắc* trong mục Cầu thủ chuyển sang mục này; ai đang tích thì vẫn được tích.
+
 ## 1.13.0 (25/12/2026)
 
 ### Tính năng mới
