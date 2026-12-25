@@ -13,6 +13,7 @@ name = "ces_ai"
 version = "0.1.0"
 dependencies = [
  "ces_core",
+ "rayon",
  "rten",
  "rten-tensor",
 ]
