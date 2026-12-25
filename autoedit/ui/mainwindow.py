@@ -210,6 +210,8 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         if st is None:
             from autoedit.engine import ai_style
             st = self._ai_style = ai_style.StyleMemory(ai_style.default_path(self.preset_dir))
+            if st.note:
+                self.log(st.note)
         return st
 
     def log(self, msg):
@@ -283,7 +285,7 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
             self.develop_tab.set_tool(None)
         if not dev:
             self._dev_keys(False)       # trả phím QAction về trước khi module Edit cất đi
-            self.develop_tab.ai_learn_flush()
+        self.taste.tab(dev)
         em = self.tabs.widget(idx) is self.edit_module
         if em != getattr(self, "_in_em", False):
             self._in_em = em
@@ -342,6 +344,7 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
             return
         self.stop_tether()
         self.act_live.setChecked(False)
+        self.taste.flush()
         self.caption_bar.save()
         self.edit_module.flush_save()
         self.autosave(final=True)
@@ -481,7 +484,7 @@ class MainWindow(MainLayout, MenusMixin, SelectMixin, PreviewMixin, ColorMixin, 
         self.stop_ingest(wait=True)
         if "file_pool" in self.__dict__:
             self.file_pool.waitForDone(60000)           # ghi nốt caption và ảnh đang chép dở
-        self.develop_tab.ai_learn_flush()
+        self.taste.flush(last=True)
         self.edit_module.flush_save()
         if self.export_tab.tab:
             self.export_tab.tab.flush()

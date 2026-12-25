@@ -25,7 +25,7 @@ const pull = async (name, part, steps = 12) => {          // kéo một thanh b�
 
 try {
   say("MÁY " + navigator.userAgent);
-  { const b = await until(() => $(".top, .brand")?.getBoundingClientRect()); say(`     khung web ${innerWidth} x ${innerHeight}, màn hình ${screen.width} x ${screen.height}, x${devicePixelRatio}, chừa trên ${getComputedStyle($(".app")).paddingTop}, thanh đầu ở ${Math.round(b.top)}, đáy app ở ${Math.round($(".app").getBoundingClientRect().bottom)}, 100vh ${(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;height:100vh"; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; })()}`); }
+  { const b = await until(() => $(".top, .brand")?.getBoundingClientRect()); say(`     khung web ${innerWidth} x ${innerHeight}, màn hình ${screen.width} x ${screen.height}, x${devicePixelRatio}, chừa trên ${getComputedStyle($(".app")).paddingTop}, thanh đầu ở ${Math.round(b.top)}, đáy app ở ${Math.round($(".app").getBoundingClientRect().bottom)}, đáy bấm được ${!!document.elementFromPoint(innerWidth / 2, screen.height - (/iPhone/.test(navigator.userAgent) ? 4 : screen.height - innerHeight + 4))}, 100vh ${(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;height:100vh"; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; })()}`); }
   if (all(".cell").length) {                               // lần mở thứ hai: công việc cũ phải còn
     await wait(1200);
     ok(all(".cell").length === 7 && all(".edited").length === 7 && all(".mark").length >= 1 && all(".stars").length >= 1, `mở lại app: còn ${all(".cell").length} ảnh, ${all(".edited").length} đã chỉnh, Tag và sao còn`);

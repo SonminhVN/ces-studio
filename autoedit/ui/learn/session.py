@@ -35,7 +35,7 @@ class Session(QObject):
             QMessageBox.information(m, "Learn", "App đang xuất, gửi hoặc chép ảnh. Đợi xong rồi mở Learn nhé.")
             return False
         m.caption_bar.save()
-        m.develop_tab.ai_learn_flush()
+        m.taste.flush()
         m.edit_module.flush_save()
         if m.export_tab.tab:
             m.export_tab.tab.flush()
@@ -57,7 +57,7 @@ class Session(QObject):
                             export_on_tag=False, output=os.path.join(folder(), "_XUAT"), ingest_preset="")
         m.cfg["ftp"] = {**m.cfg.get("ftp", {}), "host": "", "user": "", "password": ""}      # bài học không gửi gì ra ngoài
         m.__dict__.update(save_cfg=lambda: None)             # thiết lập thử trong bài học không ghi xuống đĩa
-        m.develop_tab.__dict__["ai_learn_flush"] = lambda *_a, **_k: None
+        m.taste.paused = True                                # ảnh bài học không phải gu của người dùng
         real = m.open_folder
 
         def other(path):                                     # người dùng tự mở thư mục khác: nghỉ học, mở thư mục đó
@@ -110,7 +110,7 @@ class Session(QObject):
         self.sync_controls()
         self._view(k["view"])
         m.__dict__.pop("save_cfg", None)
-        m.develop_tab.__dict__.pop("ai_learn_flush", None)
+        m.taste.paused = False
         m.save_cfg()
         shutil.rmtree(folder(), ignore_errors=True)
         if not restore_folder:

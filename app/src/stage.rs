@@ -4,14 +4,16 @@ use ces_core::{photo::Edit, plane::Plane, white::{self, Cover}};
 use std::{collections::VecDeque, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Condvar, Mutex, OnceLock}, time::{Duration, Instant}};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
-const FULL: usize = 1600;
-const FAST: usize = 640;
+/// (bản nét, bản nhanh khi đang kéo thanh)
+fn sides() -> (usize, usize) {
+    if desk() { (2048, 1024) } else { (1600, 640) }
+}
 const LEAST: usize = 384; // máy yếu: bản nhanh nhỏ dần tới cỡ này
 const SMOOTH: Duration = Duration::from_millis(40); // dựng lâu hơn mức này thì kéo thanh thấy giật
 
 #[derive(Clone)]
 struct Want {
-    id: u32,
+    p: Photo,
     edit: Edit,
     before: bool,
     moving: bool,
@@ -40,8 +42,8 @@ pub fn start() -> UnboundedReceiver<(u32, Vec<u32>)> {
     hear
 }
 
-pub fn ask(id: u32, edit: Edit, before: bool, moving: bool) {
-    *WANT.lock().unwrap() = Some(Want { id, edit, before, moving });
+pub fn ask(p: Photo, edit: Edit, before: bool, moving: bool) {
+    *WANT.lock().unwrap() = Some(Want { p, edit, before, moving });
     CALL.notify_one();
 }
 
@@ -51,22 +53,25 @@ pub fn frame() -> Vec<u8> {
 
 fn work() {
     let mut base: Option<Base> = None;
-    let mut side = FAST; // cỡ bản nhanh, tự chỉnh theo sức máy
+    let mut side = 0; // cỡ bản nhanh, tự chỉnh theo sức máy
     loop {
         let w = {
             let mut g = CALL.wait_while(WANT.lock().unwrap(), |w| w.is_none()).unwrap();
             g.take().unwrap()
         };
-        if base.as_ref().is_none_or(|b| b.id != w.id) {
+        let id = w.p.id;
+        if base.as_ref().is_none_or(|b| b.id != id) {
             base = None; // trả bộ nhớ của ảnh cũ trước khi mở ảnh mới
-            let Ok(pic) = crew::copy(w.id, "_m.jpg") else { continue };
-            let full = pic.plane().fit(FULL);
+            let Ok(pic) = crew::proxy(&w.p) else { continue };
+            let (large, fast) = sides();
+            side = if side == 0 { fast } else { side };
+            let full = pic.plane().fit(large);
             let fast = full.fit(side);
-            base = Some(Base { id: w.id, sizes: [full, fast], cover: None });
+            base = Some(Base { id, sizes: [full, fast], cover: None });
         }
         let b = base.as_mut().unwrap();
         if w.edit.skin.amt > 0.0 && b.cover.is_none() {
-            b.cover = shelf::area(w.id).map(|a| [a.at(b.sizes[0].w, b.sizes[0].h), a.at(b.sizes[1].w, b.sizes[1].h)]);
+            b.cover = shelf::area(id).map(|a| [a.at(b.sizes[0].w, b.sizes[0].h), a.at(b.sizes[1].w, b.sizes[1].h)]);
         }
         if w.moving {
             let t = Instant::now();
@@ -88,16 +93,22 @@ fn work() {
     }
 }
 
+/// Biểu đồ sáng: 3 x 64 cột, cứ `step` điểm ảnh lấy một.
+pub fn histogram(pic: &Pic, step: usize) -> Vec<u32> {
+    let mut n = vec![0u32; 192];
+    for q in pic.rgb.chunks_exact(3).step_by(step) {
+        for k in 0..3 {
+            n[k * 64 + (q[k] >> 2) as usize] += 1;
+        }
+    }
+    n
+}
+
 fn show(b: &Base, w: &Want, size: usize) {
     let p = &b.sizes[size];
     let done = if w.before { None } else { Some(Plane::new(p.w, p.h, 3, white::develop(&p.v, p.w, p.h, &w.edit, b.cover.as_ref().map(|c| &c[size])))) };
     let pic = Pic::from(done.as_ref().unwrap_or(p));
-    let mut hist = vec![0u32; 192];
-    for q in pic.rgb.chunks_exact(3).step_by(if size == 0 { 7 } else { 2 }) {
-        for k in 0..3 {
-            hist[k * 64 + (q[k] >> 2) as usize] += 1;
-        }
-    }
+    let hist = histogram(&pic, if size == 0 { 7 } else { 2 });
     let mut out = Vec::with_capacity(8 + pic.w * pic.h * 4);
     out.extend([pic.w as u32, pic.h as u32].iter().flat_map(|v| v.to_le_bytes()));
     pic.rgb.chunks_exact(3).for_each(|q| out.extend([q[0], q[1], q[2], 255]));
@@ -112,6 +123,7 @@ fn show(b: &Base, w: &Want, size: usize) {
 }
 
 // ------------------------------------------------------------ ảnh lớn khi lướt xem
+pub const KEPT: usize = 12; // số ảnh lớn dựng sẵn được giữ
 type Key = (u32, u32, bool); // ảnh, bản, đủ cỡ hay vừa màn hình
 static LARGE: Mutex<VecDeque<(Key, Arc<Vec<u8>>)>> = Mutex::new(VecDeque::new());
 
@@ -125,14 +137,14 @@ pub fn ready(p: &Photo, whole: bool) -> bool {
     if large(k).is_some() {
         return true;
     }
-    let made = if whole { crew::finish(p, 0, 92).map(|t| t.0) } else { crew::copy(p.id, "_m.jpg").and_then(|m| crate::pics::encode(&Pic::from(&crew::develop(&m.plane(), p.id, &p.edit)), 90, None)) };
+    let made = if whole { crew::finish(p, 0, 92).map(|t| t.0) } else { crew::proxy(p).and_then(|m| crate::pics::encode(&if p.edit.is_plain() { m } else { Pic::from(&crew::develop(&m.plane(), p.id, &p.edit)) }, 90, None)) };
     let Ok(b) = made else { return false };
     let mut all = LARGE.lock().unwrap();
     if whole {
         all.retain(|t| !t.0 .2);
     }
     all.push_back((k, Arc::new(b)));
-    while all.len() > 8 {
+    while all.len() > KEPT {
         all.pop_front();
     }
     true

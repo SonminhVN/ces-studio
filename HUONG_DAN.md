@@ -1,4 +1,4 @@
-# CES Studio 1.12.1: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.12.2: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
@@ -9,6 +9,9 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.12.2**
+- **AI Auto Tone, FULL AUTO học được thói quen chỉnh ảnh của bạn.** Trước đây app có ghi lại nhưng gần như không áp được vào ảnh. Nay kéo lại vài ảnh là lần sau AI làm sẵn, mỗi loại cảnh một thói quen (xem mục *AI Auto Tone → Học thói quen của bạn*). Những gì học trước bản này được để riêng, AI học lại từ đầu.
 
 **1.12.1**
 - **AI Auto Tone, FULL AUTO không còn tấm sáng tấm tối trong cùng một loạt chụp**: các tấm chụp liền nhau mà ảnh gốc sáng như nhau thì dùng chung một bộ thanh, lấy của tấm nằm giữa về độ sáng. Ảnh bạn đã tự chỉnh thêm thì vẫn tính riêng. Loạt cũ đang lệch: chọn cả loạt rồi bấm lại một lần.
@@ -99,12 +102,18 @@ Các bản trước: xem file `CHANGELOG.md` hoặc mục Releases trên GitHub.
      - **Ngược sáng, trời cháy**: nâng cả ảnh cho đủ sáng mặt thì nền trắng xoá, nên app giữ nền như ảnh gốc rồi nâng riêng màu da: kéo **Luminance** kênh **Cam** và **Đỏ** trong **Color Mixer**, còn thiếu thì thêm **Shadows**. Không dùng mask nên không có viền quanh người. Muốn mặt sáng thêm thì kéo tiếp Luminance kênh Cam, hoặc tăng **Mức** ở khối **Da người**. Khung có nhiều màu gỗ, đất thì app nâng nhẹ tay hơn. Áo cam trong khung cũng sáng lên một chút.
      - Ảnh không thấy mặt nào thì đo cả khung như trước.
      - **Ảnh trong nhà**: giữ dáng biểu đồ của chính ảnh, điểm sáng nhất dừng ở khoảng 87 %, nên biểu đồ lệch nhẹ sang trái và tường, áo trắng còn chi tiết.
-  3. **Cộng phong cách riêng của bạn** (xem dưới).
-  4. **Đặt các thanh** Exposure / Contrast / Highlights / Shadows / Whites / Blacks (+ Vibrance). Kết quả là thanh kéo, sửa tiếp được. Dòng chữ nhỏ dưới nút cho biết AI nhận ra gì.
+  3. **Đặt các thanh** Exposure / Contrast / Highlights / Shadows / Whites / Blacks (+ Vibrance). Kết quả là thanh kéo, sửa tiếp được. Dòng chữ nhỏ dưới nút cho biết AI nhận ra gì.
+  4. **Cộng thói quen của bạn** (xem dưới).
 
-  **Học phong cách của bạn**: bấm AI Auto Tone, kéo lại các thanh theo ý bạn, rồi sang ảnh khác. App so ảnh của bạn với ảnh AI đề xuất và ghi nhớ chênh lệch. Lần sau AI áp thói quen chung của bạn, và ưu tiên cách bạn từng chỉnh những ảnh **cùng loại cảnh**. Giữ nguyên kết quả AI cũng được tính là "đồng ý". Nút **⋯** cạnh AI Auto Tone: xem phong cách đã học, bật / tắt học, **xuất / nhập** phong cách ra file để chia sẻ trong ban, quên hết. Dữ liệu nằm ở `presets/ai_style.json` trên máy bạn, chỉ gồm số liệu, không có ảnh.
+  **Học thói quen của bạn**: chạy AI Auto Tone hoặc FULL AUTO, kéo lại các thanh Basic theo ý bạn (trong Develop, hoặc bằng nút + − ở Quick Develop), rồi làm tiếp ảnh khác. App nhớ bạn đã kéo thêm bao nhiêu ở từng thanh. Lần sau, số đó được **cộng thẳng vào kết quả**, và dòng chữ dưới nút ghi rõ cộng gì, ví dụ *cộng thói quen của bạn: Exposure +0.25, Shadows +8*.
+  - Mỗi **loại cảnh** (đá bóng đêm, chạy bộ ban ngày, trong nhà...) có thói quen riêng. Cảnh chưa gặp thì dùng thói quen chung, nhẹ tay hơn.
+  - Một ảnh thì AI chỉ theo một phần, để một tấm cá biệt không kéo cả loạt. Khoảng 4 ảnh cùng loại là theo hơn nửa, trên chục ảnh là gần đủ. Đổi gu thì vài chục ảnh sau AI đổi theo.
+  - Ảnh bạn **giữ nguyên** số của AI khi xem trong Develop, hoặc đem **xuất**, được tính là đồng ý. Nhờ vậy sửa 5 tấm hỏng trong 200 tấm không làm AI tưởng tấm nào cũng cần sửa.
+  - **Không tính** là gu của bạn: Undo về trước khi chạy AI, Reset, áp preset, dán hoặc đồng bộ thiết lập từ ảnh khác, ảnh trong chế độ Learn.
+  - Trời, đèn sắp cháy thì phần kéo sáng được bớt lại; bạn vẫn kéo sáng nhiều lần ở loại cảnh đó thì AI làm theo.
+  - Nút **⋯** cạnh AI Auto Tone: xem đã học gì, bật / tắt học, bật / tắt cộng, **xuất / nhập** ra file để chia sẻ trong ban, quên hết. Dữ liệu nằm ở `presets/ai_style.json` trên máy bạn, chỉ gồm số liệu, không có ảnh.
 
-  Thử với hai "người dùng ảo" có gu khác nhau (sai số so với gu của họ, càng nhỏ càng tốt): người thích ảnh sáng trong 6,3 → **4,8 sau 3 ảnh** → 4,4 sau 60 ảnh; người thích ảnh tối đậm 5,7 → **3,5 sau 3 ảnh** → 3,9 sau 60 ảnh. Nghĩa là chỉ cần chỉnh lại vài ảnh là AI đã theo gần hơn hẳn, chỉnh thêm nữa thì ít cải thiện.
+  Thử với "người dùng ảo" lần nào cũng chỉnh lại đúng một kiểu, trên ảnh chạy bộ chưa dùng để học: người thích sáng hơn 0,35 EV, AI theo được 55 % sau 4 ảnh và 85 % sau 18 ảnh; người thích tối hơn 0,3 EV, 66 % và 96 %.
 
   **Đo hiệu quả** (sai số độ sáng ΔL trong không gian Lab, càng nhỏ càng tốt; 150 ảnh không dùng để học, bị làm hỏng phơi sáng / tương phản / màu ngẫu nhiên rồi cho tự khôi phục):
 

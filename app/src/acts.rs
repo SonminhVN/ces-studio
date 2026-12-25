@@ -1,6 +1,6 @@
 //! Các lệnh của app. Giao diện chỉ gọi vào đây.
-use crate::{crew, host, model::*, shelf};
-use ces_core::{photo::Edit, settle::{self, Seen, Shot}};
+use crate::{crew, host, model::*, shelf, taste};
+use ces_core::{habit::{pulls, Pull}, photo::Edit, settle::{self, Seen, Shot}};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::{cell::{Cell, RefCell}, collections::BTreeSet, fs, io::Write};
 
@@ -35,7 +35,7 @@ impl Coming {
         progress();
         spawn_forever(async move {
             // vài ảnh cùng lúc, ảnh sau chờ tới lượt
-            static ROOM: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(crew::HANDS);
+            static ROOM: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
             let _room = ROOM.acquire().await;
             match crew::run(move || crew::take_in(id, name)).await {
                 Some(Ok(p)) => PHOTOS.write().push(p),
@@ -106,6 +106,25 @@ pub fn flag(f: Flag) {
             (p.auto, p.spare) = (None, true); // lấy lại ảnh mà lọc tự động đã loại
         }
     });
+    onward(&ids);
+}
+
+/// Máy tính: đang xem từng ảnh thì đánh dấu xong sang ảnh kế.
+fn onward(ids: &[u32]) {
+    if desk() && *PAGE.peek() == Page::View && ids.len() == 1 {
+        walk(1);
+    }
+}
+
+/// Phím 0 tới 5: đúng số sao đó, bấm lại không đổi.
+pub fn stars_to(n: u8) {
+    let ids = targets();
+    change(&ids, |p| p.stars = n);
+    onward(&ids);
+}
+
+pub fn label(n: u8) {
+    change(&targets(), |p| p.label = if p.label == n { 0 } else { n });
 }
 
 pub fn stars(n: u8) {
@@ -116,6 +135,12 @@ pub fn stars(n: u8) {
 
 // ------------------------------------------------------------ chỉnh ảnh
 /// Ghi thiết lập cho các ảnh rồi dựng lại ảnh nhỏ.
+/// Người dùng tự kéo một thanh: như apply, và để AI học theo.
+pub fn pull(ids: Vec<u32>, name: &str, f: impl Fn(&Edit) -> Edit) {
+    let who = ids.clone();
+    taste::hand(&who, || apply(ids, name, f));
+}
+
 pub fn apply(ids: Vec<u32>, name: &str, f: impl Fn(&Edit) -> Edit) {
     if ids.is_empty() {
         return;
@@ -136,16 +161,23 @@ pub fn auto(how: u8) {
     if ids.is_empty() || BUSY.peek().is_some() {
         return;
     }
+    if how != 2 {
+        taste::flush(); // học phần người dùng đã chỉnh trước khi AI đặt số mới
+    }
+    let (known, asked) = (taste::known(), ids.len() == 1);
     spawn_forever(async move {
         let (bad, shots) = (Cell::new(0), RefCell::new(vec![]));
         let done = crew::each(&ids, name, || true, |id| {
-            let (bad, shots) = (&bad, &shots);
+            let (bad, shots, known) = (&bad, &shots, known.clone());
             async move {
                 let Some(p) = photo(id) else { return };
-                match crew::run(move || crew::tune(&p, how)).await {
-                    Some(Ok((e, seen))) => {
-                        shots.borrow_mut().extend(seen.map(|s| (id, s)));
+                match crew::run(move || crew::tune(&p, how, &known)).await {
+                    Some(Ok((e, rest))) => {
                         change(&[id], |p| p.step(name, e.clone()));
+                        if let Some((seen, own, look)) = rest {
+                            taste::put(id, own, Some(look), asked);
+                            shots.borrow_mut().push((id, seen, own));
+                        }
                         crew::refresh(vec![id]).await;
                     }
                     _ => bad.set(bad.get() + 1),
@@ -160,15 +192,18 @@ pub fn auto(how: u8) {
 }
 
 /// Cả nhóm đã tính xong: các tấm chụp liền nhau mà ảnh gốc sáng như nhau thì dùng chung một bộ thanh.
-async fn settle(shots: Vec<(u32, Seen)>) {
-    let list: Vec<(Photo, Seen)> = shots.into_iter().filter_map(|(id, s)| Some((photo(id)?, s))).collect();
-    let shots: Vec<Shot> = list.iter().map(|(p, s)| Shot { when: p.when, camera: &p.info.camera, seen: s.clone(), base: settle::own(&p.edit), edit: p.edit.clone() }).collect();
+async fn settle(shots: Vec<(u32, Seen, Pull)>) {
+    let list: Vec<(Photo, Seen, Pull)> = shots.into_iter().filter_map(|(id, s, own)| Some((photo(id)?, s, own))).collect();
+    let shots: Vec<Shot> = list.iter().map(|(p, s, _)| Shot { when: p.when, camera: &p.info.camera, seen: s.clone(), base: settle::own(&p.edit), edit: p.edit.clone() }).collect();
     let new: Vec<(u32, Edit)> = settle::even(&shots).into_iter().map(|(i, e)| (list[i].0.id, e)).collect();
     for (id, e) in &new {
         change(&[*id], |p| {
             p.edit = e.clone();
             p.past[p.at].1 = e.clone(); // vẫn là một bước trong History
         });
+        // các thanh lấy của tấm nào thì phần thói quen nằm trong đó cũng là của tấm ấy
+        let from = list.iter().find(|(p, ..)| pulls(&p.edit) == pulls(e));
+        taste::put(*id, from.map_or([0.0; 7], |f| f.2), None, false);
     }
     crew::refresh(new.iter().map(|n| n.0).collect()).await;
 }
@@ -193,7 +228,7 @@ pub fn find_skin() {
             *HUNT.write() = Some((done.get(), done.get() + left));
         };
         tell();
-        futures_util::future::join_all((0..crew::HANDS).map(|_| async {
+        futures_util::future::join_all((0..crew::hands()).map(|_| async {
             loop {
                 let Some(p) = next(&taken.borrow()) else { break };
                 let id = p.id;
@@ -251,6 +286,7 @@ pub fn export(share: bool) {
         return;
     }
     *SHEET.write() = None;
+    taste::learn(&ids, 1.0); // ảnh đem giao là ảnh đã ưng
     spawn_forever(async move {
         let (n, mut done, mut less, mut why) = (ids.len(), vec![], 0, String::new());
         for (i, id) in ids.iter().enumerate() {

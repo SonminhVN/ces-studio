@@ -1,7 +1,7 @@
 //! Xem từng ảnh: lướt ngang, chụm để phóng to, đánh dấu bằng ngón cái.
-use super::{back, icons, js, Icon, LARGE, REEL};
-use crate::{acts, crew, model::*, stage};
-use dioxus::{core::spawn_forever, prelude::*};
+use super::{back, icons, js, Icon, REEL};
+use crate::{acts, look, model::*};
+use dioxus::prelude::*;
 
 /// Mở màn hình xem ở một ảnh.
 pub fn open(id: Option<u32>) {
@@ -26,50 +26,6 @@ pub fn slid(i: usize) {
     }
 }
 
-fn direct(p: &Photo) -> bool {
-    p.edit.is_plain() && !p.raw && p.turn <= 1
-}
-
-/// Đang phóng to: đưa bản đủ cỡ ra khi dựng xong.
-pub fn whole(id: u32) {
-    let Some(p) = photo(id) else { return };
-    let k = (id, p.ver, true);
-    if LARGE.peek().contains(&k) {
-        return;
-    }
-    LARGE.write().push(k);
-    spawn_forever(async move {
-        if !direct(&p) && !crew::run(move || stage::ready(&p, true)).await.unwrap_or(false) {
-            LARGE.write().retain(|t| *t != k);
-            return;
-        }
-        SHARP.write().replace((k.0, k.1));
-    });
-}
-
-/// Ảnh đủ cỡ đang có sẵn: (ảnh, bản).
-static SHARP: GlobalSignal<Option<(u32, u32)>> = Signal::global(|| None);
-
-/// Dựng sẵn ảnh đang xem và hai ảnh hai bên.
-fn prepare(ids: Vec<u32>) {
-    spawn_forever(async move {
-        for id in ids {
-            let Some(p) = photo(id) else { continue };
-            let k = (id, p.ver, false);
-            if p.edit.is_plain() || LARGE.peek().contains(&k) {
-                continue;
-            }
-            if crew::run(move || stage::ready(&p, false)).await.unwrap_or(false) {
-                let mut l = LARGE.write();
-                l.retain(|t| t.0 != id);
-                l.push(k);
-                let extra = l.len().saturating_sub(7); // stage.rs chỉ giữ tám tấm
-                l.drain(..extra);
-            }
-        }
-    });
-}
-
 #[component]
 pub fn View() -> Element {
     let list = REEL.read().clone();
@@ -81,7 +37,7 @@ pub fn View() -> Element {
         let at = list.iter().position(|i| Some(*i) == now).unwrap_or(0);
         let near = |d: isize| at.checked_add_signed(d).and_then(|i| list.get(i)).copied();
         let _ = PHOTOS.read().len(); // chỉnh xong thì dựng lại
-        prepare([0, 1, -1].into_iter().filter_map(near).collect());
+        look::prepare([0, 1, -1].into_iter().filter_map(near).collect());
         let first = *placed.peek() == usize::MAX;
         placed.set(at);
         js(format!("unzoom(); cesReel({at},{})", !first));
@@ -122,8 +78,7 @@ pub fn View() -> Element {
 #[component]
 fn Slide(id: u32) -> Element {
     let Some(p) = photo(id) else { return rsx! {} };
-    let large = p.edit.is_plain() || LARGE.read().contains(&(id, p.ver, false));
-    let sharp = *SHARP.read() == Some((id, p.ver));
+    let (large, sharp) = (look::large_ready(&p), look::sharp_ready(&p));
     rsx! {
         div { class: "zoom", "data-id": "{id}", style: "--r:{p.ratio()}",
             img { src: "/ces/t/{id}/{p.ver}", alt: "", draggable: "false" }

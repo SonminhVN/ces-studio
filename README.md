@@ -130,6 +130,7 @@ CES Studio 2.0 cho Android và iPhone: lọc, FULL AUTO, trắng da, chỉnh mà
 
 | Bản | Điểm chính |
 |---|---|
+| **1.12.2** | AI Auto Tone, FULL AUTO học được thật sự cách bạn chỉnh lại ảnh, mỗi loại cảnh một thói quen |
 | **1.12.1** | AI Auto Tone, FULL AUTO cho sáng đều trong cùng một loạt chụp, không còn tấm sáng tấm tối |
 | **1.12.0** | Trợ lý sói: hỏi cách dùng, chỉ đúng nút, làm thay theo lệnh; chạy ngay trên máy |
 | **1.11.1** | Hết viền sáng quanh người sau FULL AUTO; FULL AUTO làm luôn Auto của Color Mixer và trắng da nhẹ; lọc được ảnh cắt đầu, cắt chân; ảnh RAW xem ở Culling giống hệt bản xuất; đo nét người chính xác hơn, không bị nền nét đánh lừa |

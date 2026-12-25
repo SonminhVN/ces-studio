@@ -23,6 +23,7 @@ from autoedit.ui.culling.color_dialogs import CameraDialog, PresetDialog
 from autoedit.ui.culling.cull_panel import CullPanel
 from autoedit.ui.culling.quick_develop import QuickDevelop
 from autoedit.ui.develop.develop_tab import DevelopTab
+from autoedit.ui.develop.taste import Taste
 from autoedit.ui.develop.flicker_ui import FlickerService
 from autoedit.ui.culling.players_ui import PlayerService
 from autoedit.ui.develop.mask_ui import MaskService
@@ -168,6 +169,7 @@ class MainLayout:
         self.t_smart.setInterval(60)
         self.t_smart.timeout.connect(self._smart_refresh)
         self.cards = HoverCards(self)             # rê chuột để yên trên công cụ: thẻ mô tả
+        self.taste = Taste(self)
         self.develop_tab = DevelopTab(self)
         self.develop_tab.attach(self.proxy, self.view.selectionModel())
         self.develop_tab.editChanged.connect(self.on_edit_changed)

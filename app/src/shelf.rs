@@ -5,7 +5,7 @@ use crate::model::*;
 use ces_core::{cull::Report, photo::Edit, white::Area};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, sync::{Arc, OnceLock}};
+use std::{collections::BTreeMap, fs, path::PathBuf, sync::{Arc, OnceLock, RwLock}};
 
 pub fn dir() -> &'static PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -16,11 +16,60 @@ pub fn dir() -> &'static PathBuf {
     })
 }
 
+/// Bản máy tính: ảnh nằm ngoài kho, các bản nhỏ của nó mang tên theo đường dẫn, dung lượng, giờ sửa file; mở lại thư mục là dùng lại được.
+static KEYS: RwLock<BTreeMap<u32, String>> = RwLock::new(BTreeMap::new());
+
+pub fn link(id: u32, path: &str, bytes: u64, changed: u64) {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in path.bytes().chain(bytes.to_le_bytes()).chain(changed.to_le_bytes()) {
+        h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3); // FNV-1a: chỉ để đặt tên file, giống nhau qua mọi lần chạy
+    }
+    KEYS.write().unwrap().insert(id, format!("{h:016x}"));
+}
+
+pub fn unlink_all() {
+    KEYS.write().unwrap().clear();
+}
+
 pub fn file(id: u32, part: &str) -> PathBuf {
+    if let Some(k) = KEYS.read().unwrap().get(&id) {
+        return dir().join(&k[..2]).join(format!("{k}{part}"));
+    }
     dir().join(format!("{id}{part}"))
 }
 
+/// Ghi một bản nhỏ, tự tạo thư mục con nếu chưa có.
+pub fn put(id: u32, part: &str, d: &[u8]) -> std::io::Result<()> {
+    let f = file(id, part);
+    fs::write(&f, d).or_else(|_| {
+        fs::create_dir_all(f.parent().unwrap())?;
+        fs::write(&f, d)
+    })
+}
+
+/// Kho của bản máy tính chỉ là bộ nhớ đệm: quá `most` byte thì bỏ bớt file lâu không dùng.
+pub fn trim(most: u64) {
+    let mut all: Vec<(std::time::SystemTime, u64, PathBuf)> = fs::read_dir(dir()).into_iter().flatten().flatten().filter(|d| d.path().is_dir()).flat_map(|d| fs::read_dir(d.path()).into_iter().flatten().flatten())
+        .filter_map(|f| { let m = f.metadata().ok()?; Some((m.modified().ok()?, m.len(), f.path())) }).collect();
+    let mut sum: u64 = all.iter().map(|f| f.1).sum();
+    if sum <= most {
+        return;
+    }
+    all.sort();
+    for (_, n, f) in all {
+        if sum <= most * 8 / 10 {
+            break;
+        }
+        if fs::remove_file(f).is_ok() {
+            sum -= n;
+        }
+    }
+}
+
 pub fn original(p: &Photo) -> PathBuf {
+    if !p.path.is_empty() {
+        return PathBuf::from(&p.path);
+    }
     file(p.id, &format!(".{}", p.ext))
 }
 
@@ -49,7 +98,7 @@ pub fn put_area(id: u32, a: &Area) -> std::io::Result<()> {
             i = from + run;
         }
     }
-    fs::write(file(id, "_a.bin"), out)
+    put(id, "_a.bin", &out)
 }
 
 pub fn area(id: u32) -> Option<Area> {
@@ -77,23 +126,26 @@ pub fn area(id: u32) -> Option<Area> {
 // ------------------------------------------------------------ sổ ghi công việc
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
-struct Line {
+pub struct Line {
     id: u32,
-    name: String,
+    pub name: String,
     ext: String,
     raw: bool,
     turn: u16,
     w: u32,
     h: u32,
-    bytes: u64,
+    pub bytes: u64,
     info: Info,
     when: f64,
     flag: u8,
     stars: u8,
+    label: u8,
     spare: bool,
     ver: u32,
     edit: Vec<f32>,
     report: Vec<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ai: Option<crate::taste::Put>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -105,12 +157,14 @@ struct Book {
 
 pub static NEXT: GlobalSignal<u32> = Signal::global(|| 1); // số cho ảnh kế tiếp, không dùng lại số cũ
 
-fn line(p: &Photo) -> Line {
+/// Những gì cần nhớ của một ảnh.
+pub fn line(p: &Photo) -> Line {
     Line {
         id: p.id, name: p.name.clone(), ext: p.ext.clone(), raw: p.raw, turn: p.turn, w: p.w, h: p.h, bytes: p.bytes, info: p.info.clone(), when: p.when,
-        flag: p.flag as u8, stars: p.stars, spare: p.spare, ver: p.ver,
+        flag: p.flag as u8, stars: p.stars, label: p.label, spare: p.spare, ver: p.ver,
         edit: if p.edit.is_plain() { vec![] } else { p.edit.pack() },
         report: p.report.as_ref().map(|r| r.pack()).unwrap_or_default(),
+        ai: p.ai.clone(),
     }
 }
 
@@ -127,21 +181,26 @@ pub fn save() {
     });
 }
 
+/// Trả lại công việc đã nhớ cho một ảnh.
+pub fn recall(p: &mut Photo, l: &Line) {
+    p.flag = match l.flag { 1 => Flag::Tag, 2 => Flag::Reject, _ => Flag::None };
+    (p.stars, p.label, p.spare) = (l.stars.min(5), l.label.min(5), l.spare);
+    p.skin = if file(p.id, "_a.bin").exists() { Skin::Found } else { Skin::Unknown };
+    p.report = Report::unpack(&l.report).map(Arc::new);
+    p.ai = l.ai.clone();
+    let edit = Edit::unpack(&l.edit).unwrap_or_default();
+    if !edit.is_plain() {
+        p.step("Lần trước", edit);
+    }
+}
+
 /// Mở lại công việc lần trước.
 pub fn open() {
     let book: Book = fs::read(dir().join("so.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut all = vec![];
     for l in book.photos {
-        let edit = Edit::unpack(&l.edit).unwrap_or_default();
-        let mut p = Photo {
-            id: l.id, name: l.name, ext: l.ext, raw: l.raw, turn: l.turn, w: l.w, h: l.h, bytes: l.bytes, info: l.info, when: l.when,
-            flag: match l.flag { 1 => Flag::Tag, 2 => Flag::Reject, _ => Flag::None }, stars: l.stars.min(5), spare: l.spare, ver: l.ver,
-            skin: if file(l.id, "_a.bin").exists() { Skin::Found } else { Skin::Unknown },
-            report: Report::unpack(&l.report).map(Arc::new), ..Default::default()
-        };
-        if !edit.is_plain() {
-            p.step("Lần trước", edit);
-        }
+        let mut p = Photo { id: l.id, name: l.name.clone(), ext: l.ext.clone(), raw: l.raw, turn: l.turn, w: l.w, h: l.h, bytes: l.bytes, info: l.info.clone(), when: l.when, ver: l.ver, ..Default::default() };
+        recall(&mut p, &l);
         if original(&p).exists() && file(p.id, "_s.jpg").exists() {
             all.push(p);
         }

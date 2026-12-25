@@ -327,6 +327,33 @@ fn embedded(path: &str, kind: u32, out: &mut [u8], info: &mut [u32]) -> Option<u
     out.starts_with(&[0xFF, 0xD8]).then_some(n)
 }
 
+/// Phần đầu của một file JPG, cho giao diện viết bằng Rust.
+pub struct Peek {
+    pub bytes: Vec<u8>, // phần đầu file đã đọc, đủ khối EXIF
+    pub w: u32,         // cỡ ảnh chưa xoay
+    pub h: u32,
+    pub thumb: Option<Vec<u8>>, // ảnh nhỏ trong EXIF, khoảng 160 điểm
+}
+
+/// None: không phải JPG, hoặc file hỏng.
+pub fn peek(path: &str) -> Option<Peek> {
+    let (mut b, mut h) = (Buf::open(path)?, NONE);
+    let _ = walk(&mut b, &mut h);
+    if h.w == 0 || h.h == 0 {
+        return None;
+    }
+    let thumb = b.v.get(b.thumb.0..b.thumb.0 + b.thumb.1).filter(|t| t.starts_with(&[0xFF, 0xD8])).map(<[u8]>::to_vec);
+    Some(Peek { bytes: b.v, w: h.w, h: h.h, thumb })
+}
+
+/// Ảnh xem trước nhỏ nhất mà máy ảnh nhúng thêm (khối MPF, cỡ VGA tới Full HD).
+pub fn preview(path: &str) -> Option<Vec<u8>> {
+    let (mut buf, mut info) = (vec![0u8; MOST], [0u32; 3]);
+    let n = embedded(path, 1, &mut buf, &mut info)?;
+    buf.truncate(n);
+    Some(buf)
+}
+
 /// Chép ảnh JPG nhúng của một file vào buf: kind 0 = thumbnail EXIF, 1 = ảnh xem trước nhỏ nhất, 2 = lớn nhất.
 /// info: chỗ cho 3 số: mã xoay, chiều rộng và chiều cao của ảnh gốc (chưa xoay).
 /// -> số byte (0: không có, hoặc không đủ chỗ).

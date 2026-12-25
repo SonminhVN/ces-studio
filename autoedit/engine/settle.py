@@ -12,7 +12,7 @@ NEAR = 15.0                   # hai tấm liền nhau cách nhau tối đa bấy
 LIKE = .022                   # số đo của ảnh gốc (0..1) lệch dưới mức này là "sáng như nhau"
 DRIFT = .035                  # ... so với tấm đầu loạt: để loạt dài không trôi dần sang cảnh khác
 KEYS = ("med", "p25", "p75", "r", "g", "b")
-SHARED = (*TONE_SET, *colormatch.HSL_KEYS, "auto_lum", "auto_mix")        # các thanh do Auto đặt, được dùng chung
+SHARED = (*TONE_SET, *colormatch.HSL_KEYS, "auto_lum", "auto_mix", "own")        # các thanh do Auto đặt, được dùng chung; own: phần thói quen đã cộng
 
 
 def seen(raw, out, faces):
