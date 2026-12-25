@@ -62,10 +62,10 @@ jobs:
           MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/cai.exe" /S
           ls -la "$D"; test -f "$D/CES Studio 2.exe" && test -f "$D/WebView2Loader.dll" && test -f "$D/onnxruntime.dll" && test -f "$M" && echo "OK   cài xong, có lối tắt"
           reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CES Studio 2' | grep -a Display
-          rm -rf kho2; mkdir kho2; export CES_KHO="$(cygpath -w "$PWD/kho2")" CES_CO=1366x768
+          rm -rf kho2 anh/Xuat; mkdir kho2; export CES_KHO="$(cygpath -w "$PWD/kho2")" CES_CO=1366x768
           "$D/CES Studio 2.exe" "$(cygpath -w "$PWD/anh")" > cai.txt 2> cai.loi.txt &
           for i in $(seq 1 60); do sleep 4; grep -q "^XONG" cai.txt && break; done
-          grep -a "^HỎNG" cai.txt; sleep 1
+          grep -a "^FAIL\|^HỎNG" cai.txt; sleep 1
           # cài đè lúc app đang mở: phải tự đóng app cũ rồi chép được
           MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/cai.exe" /S && echo "OK   cài đè"
           MSYS_NO_PATHCONV=1 "$D/uninstall.exe" /S; for i in $(seq 1 15); do sleep 1; test -d "$D" || break; done
