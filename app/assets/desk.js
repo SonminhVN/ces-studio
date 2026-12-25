@@ -19,7 +19,7 @@ addEventListener("keydown", e => {
     if (k === "Esc" || k === "Enter") return on.blur();
     if (plain || EDIT.test(k)) return;
   }
-  if (e.altKey && !ctrl && !/(Left|Right)$/.test(k)) return;            // Alt+F4 và các phím của hệ điều hành
+  if (e.altKey && !ctrl && !/(Left|Right|Y)$/.test(k)) return;          // Alt+F4 và các phím của hệ điều hành
   if ($(".dialog, .menu")) {                                            // đang mở một hộp: bàn phím thuộc về hộp đó
     if (plain && k !== "Esc") return;
     e.preventDefault();
@@ -92,12 +92,37 @@ function cesReveal(from, to) {
 function cesFilm() { $(".film .now")?.scrollIntoView({ block: "nearest", inline: "center" }); }
 document.addEventListener("wheel", e => { const f = e.target.closest?.(".film"); if (f && !e.deltaX) { f.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 
+// ------------------------------------------------------------ công cụ trên ảnh (crop, ống hút, kẻ đường...) và các ô kéo ở cột phải (đường cong, vòng màu)
+// gửi chỗ chuột theo tỉ lệ của ảnh hay của ô, kèm phần vừa nắm (data-h). Kéo thì mỗi 14 ms gửi một lần
+let held = null;
+const pad = e => e.target.closest?.(".tool, [data-pad]");
+function handTell(k, e, el, h) {
+  const r = (el.dataset.pad ? el : el.closest(".zoom")).getBoundingClientRect();
+  tell({ t: "hand", s: el.dataset.pad || "", k, h, a: (e.clientX - r.left) / r.width, b: (e.clientY - r.top) / r.height, c: r.height });
+}
+document.addEventListener("pointerdown", e => {
+  const el = pad(e);
+  if (!el || e.button) return;
+  e.preventDefault();
+  document.activeElement?.blur?.();
+  held = { el, h: e.target.closest("[data-h]")?.dataset.h || "", last: null };
+  handTell("down", e, el, held.h);
+});
+addEventListener("pointermove", e => {
+  if (!held) return;
+  if (!held.last) setTimeout(() => { if (held?.last) { handTell("move", held.last, held.el, held.h); held.last = null; } }, 14);
+  held.last = e;
+});
+addEventListener("pointerup", e => { if (held) { const g = held; held = null; handTell("up", e, g.el, g.h); } });
+document.addEventListener("dblclick", e => { const el = pad(e); if (el) handTell("twice", e, el, ""); });
+document.addEventListener("contextmenu", e => { const el = pad(e); if (el) { e.preventDefault(); handTell("right", e, el, ""); } });
+
 // ------------------------------------------------------------ xem lớn: bấm để xem 100 % đúng chỗ bấm, kéo để dời, Ctrl + lăn để phóng
 let drag = null;
 const real = el => Math.max(1.5, +el.dataset.w / el.clientWidth / devicePixelRatio);    // mức phóng để một điểm ảnh bằng một điểm màn hình
 document.addEventListener("pointerdown", e => {
   const el = e.target.closest?.(".zoom");
-  if (!el || e.button) return;
+  if (!el || e.button || pad(e)) return;
   if (zoom.el !== el) Object.assign(zoom, { el, s: 1, x: 0, y: 0 });
   drag = { el, x: e.clientX, y: e.clientY, zx: zoom.x, zy: zoom.y, moved: false };
   e.preventDefault();

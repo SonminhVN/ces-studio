@@ -102,13 +102,13 @@ fn Quick() -> Element {
     let steps: &[(usize, &'static str)] = if all { &[(2, "Exposure"), (3, "Contrast"), (4, "Highlights"), (5, "Shadows"), (6, "Whites"), (7, "Blacks"), (9, "Clarity"), (10, "Vibrance")] } else { &[(2, "Exposure"), (9, "Clarity"), (10, "Vibrance")] };
     let nudge = |i: usize, name: &'static str, d: f32| acts::pull(targets(), name, move |old| {
         let (mut e, (min, max, _)) = (old.clone(), span(i));
-        set(&mut e, i, (get(old, i) + d).clamp(min, max));
+        e.set(i, (old.get(i) + d).clamp(min, max));
         e
     });
     rsx! {
         button { class: "main full", disabled: off || busy, title: "Một nút làm hết: AI Auto Tone, Auto màu, trắng da nhẹ, riêng từng ảnh (Ctrl+Alt+U). Không tự xuất.", onclick: |_| acts::auto(3), "FULL AUTO" }
         div { class: if off { "skin off" } else { "skin" },
-            Row { i: SKIN, name: "Trắng da" }
+            Row { i: ces_core::more::SKIN, name: "Trắng da" }
             if e.skin.amt > 0.0 {
                 Looks {}
                 Row { i: 37, name: "Sáng" }
@@ -505,7 +505,7 @@ fn Loupe() -> Element {
     let (large, sharp) = (look::large_ready(&p), look::sharp_ready(&p));
     rsx! {
         div { class: "loupe",
-            div { key: "{p.id}", class: "zoom", "data-id": "{p.id}", "data-ver": "{p.ver}", "data-w": "{p.w}", style: "--r:{p.ratio()}",
+            div { key: "{p.id}", class: "zoom", "data-id": "{p.id}", "data-ver": "{p.ver}", "data-w": "{p.size().0}", style: "--r:{p.ratio()}",
                 img { src: url("t", p.id, p.ver), alt: "", draggable: "false" }
                 if large {
                     img { src: url("v", p.id, p.ver), alt: "{p.name}", draggable: "false" }
@@ -573,7 +573,7 @@ fn Side() -> Element {
         let Some(p) = want().and_then(|w| photo(w.0)) else { return };
         spawn(async move {
             let id = p.id;
-            let h = crew::run(move || crew::small(&p).map(|s| stage::histogram(&if p.edit.is_plain() { s } else { Pic::from(&crew::develop(s.plane(), p.id, &p.edit)) }, 1))).await;
+            let h = crew::run(move || crew::small(&p).map(|s| stage::histogram(&if p.edit.is_plain() { s } else { Pic::from(&crew::develop(s.plane(), &p, &p.edit)) }, 1))).await;
             if let (Some(Ok(h)), true) = (h, *NOW.peek() == Some(id)) {
                 *HIST.write() = h;
             }

@@ -221,16 +221,22 @@ fn paint(rgb: &mut Plane, s: &Skin, Cover { skin: mask, lips }: &Cover) {
     }
 }
 
-/// Dựng ảnh đủ các bước: chỉnh màu rồi trắng da. cover: vùng da cùng cỡ ảnh, None nếu chưa tìm.
-pub fn develop(rgb: &[f32], w: usize, h: usize, e: &Edit, cover: Option<&Cover>) -> Vec<f32> {
-    develop_in(rgb.to_vec(), w, h, e, cover)
+impl Cover {
+    pub(crate) fn map(self, f: impl Fn(&Plane) -> Plane) -> Cover {
+        Cover { skin: f(&self.skin), lips: f(&self.lips) }
+    }
 }
 
-/// Như develop, ghi đè lên chính ảnh vào.
-pub fn develop_in(rgb: Vec<f32>, w: usize, h: usize, e: &Edit, cover: Option<&Cover>) -> Vec<f32> {
-    let out = render_in(rgb, w, h, e);
+/// Chỉnh màu rồi trắng da. cover: vùng da cùng cỡ ảnh, None nếu chưa tìm.
+pub fn develop(rgb: &[f32], w: usize, h: usize, e: &Edit, cover: Option<&Cover>) -> Vec<f32> {
+    develop_in(rgb.to_vec(), w, h, e, cover, 1.0)
+}
+
+/// Như develop, ghi đè lên chính ảnh vào. scale: cỡ ảnh này so với ảnh gốc.
+pub fn develop_in(rgb: Vec<f32>, w: usize, h: usize, e: &Edit, cover: Option<&Cover>, scale: f32) -> Vec<f32> {
+    let out = render_in(rgb, w, h, e, scale);
     match cover {
-        Some(a) if e.skin.amt > 0.0 && !e.bw => {
+        Some(a) if e.skin.amt > 0.0 && !e.grey() => {
             let mut p = Plane::new(w, h, 3, out);
             paint(&mut p, &e.skin, a);
             p.v

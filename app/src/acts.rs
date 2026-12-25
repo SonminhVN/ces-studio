@@ -343,7 +343,8 @@ pub fn export(share: bool) {
         for (i, id) in ids.iter().enumerate() {
             *BUSY.write() = Some(("Đang xuất".into(), i, n));
             let Some(p) = photo(*id) else { continue };
-            let long = p.w.max(p.h) as usize;
+            let (w, h) = p.size();
+            let long = w.max(h) as usize;
             let made = crew::run(move || {
                 let (b, got) = crew::finish(&p, side, 92)?;
                 let stem = p.name.rsplit_once('.').map_or(p.name.as_str(), |t| t.0);

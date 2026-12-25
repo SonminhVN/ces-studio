@@ -211,7 +211,7 @@ pub fn Export() -> Element {
     let n = list.len();
     let runs = runs();
     let (busy, now) = (BUSY.read().is_some(), NOW.read().or(list.first().copied()));
-    let mp: f64 = list.iter().filter_map(|i| photo(*i)).map(|p| p.w as f64 * p.h as f64 / 1e6).sum();
+    let mp: f64 = list.iter().filter_map(|i| photo(*i)).map(|p| { let (w, h) = p.size(); w as f64 * h as f64 / 1e6 }).sum();
     // hình xem trước cần ảnh lớn và logo
     use_effect(|| if let Some(id) = *NOW.read() { look::prepare(vec![id]) });
     let mark = use_memo(|| SETTINGS.read().out.mark.clone());
@@ -277,11 +277,12 @@ fn Save() -> Element {
 fn Look(id: u32, o: Out, at: usize, total: usize) -> Element {
     let Some(p) = photo(id) else { return rsx! {} };
     let large = look::large_ready(&p);
-    let (w, h) = ship::size(&o, p.w as usize, p.h as usize);
+    let (cw, ch) = p.size();
+    let (w, h) = ship::size(&o, cw as usize, ch as usize);
     let (k, lw, lh) = *LOGO.read();
     let m = &o.mark;
     // cùng cách đặt với ship::spot, tính theo phần trăm của khung ảnh
-    let wide = m.size.min(if lw > 0 { 100.0 * p.h.max(1) as f32 / p.w.max(1) as f32 * lw as f32 / lh.max(1) as f32 } else { 100.0 });
+    let wide = m.size.min(if lw > 0 { 100.0 / p.ratio() * lw as f32 / lh.max(1) as f32 } else { 100.0 });
     let (gx, gy) = (m.inset * p.ratio().recip().min(1.0), m.inset * p.ratio().min(1.0));
     let mut c = m.anchor.chars();
     let (v, u) = (c.next().unwrap_or('t'), c.next().unwrap_or('c'));

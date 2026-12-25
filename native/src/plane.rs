@@ -246,6 +246,13 @@ impl Plane {
         Plane { w, h, n: 1, v: out }
     }
 
+    /// Làm mượt một thang của wavelet: nhân 1 4 6 4 1, các điểm cách nhau `step`.
+    pub fn wavelet(&self, step: usize) -> Plane {
+        let mut k = vec![0f32; 4 * step + 1];
+        [1.0, 4.0, 6.0, 4.0, 1.0].iter().enumerate().for_each(|(i, v)| k[i * step] = v / 16.0);
+        self.sep(&k, &k)
+    }
+
     /// Trung bình ô 3 x 3.
     pub fn box3(&self) -> Plane {
         let k = [1.0 / 3.0; 3];

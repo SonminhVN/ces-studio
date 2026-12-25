@@ -7,12 +7,16 @@ mod blend;
 mod burn;
 pub mod cull;
 mod dev;
+mod finish;
 mod fit;
 pub mod habit;
 pub mod head;
+pub mod lens;
 mod mask;
+pub mod measure;
 pub mod mixer;
 pub mod moment;
+pub mod more;
 mod net;
 mod noise;
 pub mod photo;
@@ -27,6 +31,7 @@ mod show;
 mod skin;
 mod tone;
 pub mod white;
+pub mod whole;
 
 #[cfg(not(target_family = "wasm"))]
 use rayon::prelude::*;

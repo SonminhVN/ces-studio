@@ -1,13 +1,13 @@
 //! Tab Develop. Trái: Navigator, Presets, Snapshots, History (left.rs). Giữa: ảnh, phân loại, dải ảnh. Phải: biểu đồ sáng, các nút Auto, các thanh.
-use super::{cull::{Bar, Film}, keys::AIM, left::Left, js, Panel};
+use super::{cull::{Bar, Film}, keys::AIM, left::Left, js, panels::*, tools::{CropBox, Over, Strip}, Panel};
 use crate::{acts, dials::*, look, model::*, serve::url, taste};
-use ces_core::photo::{HUE, LUM, SAT};
+use ces_core::more::{at, rest, Dial, SKIN};
 use dioxus::prelude::*;
 
 /// Một thanh: kéo, phím mũi tên khi đang chọn, bấm vào số để gõ, nhấp đúp vào tên để về 0.
 #[component]
 pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> Element {
-    let v = get(&seen(), i);
+    let v = seen().get(i);
     let (min, max, step) = span(i);
     let mut typing = use_signal(|| false);
     let commit = move |v: f32| {
@@ -15,7 +15,7 @@ pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> El
         let v = v.clamp(min, max);
         acts::pull(targets(), name, move |old| {
             let mut e = old.clone();
-            set(&mut e, i, v);
+            e.set(i, v);
             e
         });
     };
@@ -25,12 +25,12 @@ pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> El
             input {
                 r#type: "range", min: "{min}", max: "{max}", step: "{step}", value: "{v}",
                 class: if !groove.is_empty() { "tinted" },
-                style: "--g:{groove};--p:{(v - min) / (max - min)};--z:{-min / (max - min)}",
+                style: "--g:{groove};--p:{(v - min) / (max - min)};--z:{(rest(i) - min) / (max - min)}",
                 "aria-label": "{name}",
                 "data-n": if i == 2 { "0.05" }, // một nấc của phím mũi tên
                 oninput: move |e| if let Ok(v) = e.value().parse() {
                     let mut d = seen();
-                    set(&mut d, i, v);
+                    d.set(i, v);
                     *DRAFT.write() = Some(d);
                 },
                 onchange: move |e| if let Ok(v) = e.value().parse() { commit(v) },
@@ -55,16 +55,22 @@ pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> El
 pub fn Stage() -> Element {
     use_stage();
     let Some(p) = current() else { return rsx! {} };
-    let before = *BEFORE.read();
-    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before && !*VEIL.read();
+    let (before, tool, split) = (*BEFORE.read(), *TOOL.read(), *SPLIT.read());
+    let split = if tool == Tool::None && !*FACING.read() { split } else { 0 };
+    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before && !*VEIL.read() && !*BURNT.read() && split == 0 && !matches!(tool, Tool::Crop | Tool::Lines);
+    let own = if tool == Tool::Crop { p.w.max(1) as f32 / p.h.max(1) as f32 } else { let mut q = p.clone(); q.edit = seen(); q.ratio() };
+    let wide = p.size().0 * if split == 1 { 2 } else { 1 };
+    let ratio = match split { 1 => own * 2.0, 2 => own / 2.0, _ => own };
     rsx! {
         div { class: "stagebox", onmounted: |_| js("cesFit()".into()),
-            div { class: "zoom", "data-id": "{p.id}", "data-ver": "{p.ver}", "data-w": "{p.w}", style: "--r:{p.ratio()}",
+            div { class: "zoom", "data-id": "{p.id}", "data-ver": "{p.ver}", "data-w": "{wide}", style: "--r:{ratio}",
                 canvas { id: "stage", "aria-label": "{p.name}" }
                 if sharp {
                     img { src: url("f", p.id, p.ver), alt: "", draggable: "false" }
                 }
+                Over {}
             }
+            if split > 0 { span { class: "badge", if split == 2 { "Trên: ảnh gốc, dưới: đã chỉnh" } else { "Trái: ảnh gốc, phải: đã chỉnh" } } }
             if before {
                 span { class: "badge", if *FACING.read() { "Chưa retouch" } else { "Ảnh gốc" } }
             }
@@ -103,7 +109,6 @@ pub fn Before(name: &'static str) -> Element {
 
 #[component]
 pub fn Develop() -> Element {
-    let mut part = use_signal(|| 0usize);
     let Some(p) = current() else { return rsx! {} };
     let busy = BUSY.read().is_some();
     let now = seen();
@@ -112,12 +117,18 @@ pub fn Develop() -> Element {
             Left {}
             main {
                 Stage {}
-                Bar { Before { name: "Ảnh gốc" } }
+                Bar {
+                    Before { name: "Ảnh gốc" }
+                    button { class: if *SPLIT.read() > 0 { "on" }, title: "Ảnh gốc và ảnh đã chỉnh cạnh nhau (Y; Alt+Y trên dưới, Shift+Y chia đôi)", onclick: |_| { let now = *SPLIT.peek(); *SPLIT.write() = (now == 0) as u8; js("cesFit()".into()) }, "So cạnh nhau" kbd { "Y" } }
+                    button { class: if *BURNT.read() { "on" }, title: "Tô đỏ chỗ cháy sáng, tô xanh chỗ mất vùng tối (J)", onclick: |_| { let now = *BURNT.peek(); *BURNT.write() = !now }, "Báo cháy" kbd { "J" } }
+                }
                 Film {}
             }
             aside { class: "side panels",
                 Histogram {}
                 Taken {}
+                Strip {}
+                if *TOOL.read() == Tool::Crop { CropBox {} }
                 button { class: "main full", disabled: busy, title: "AI Auto Tone, Auto màu, trắng da nhẹ (Ctrl+Alt+U)", onclick: |_| acts::auto(3), "FULL AUTO" }
                 button { class: "line", title: "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto", onclick: |_| *SHEET.write() = Some(Sheet::Habits), span { "Thói quen AI đã học" } em { "{taste::MEMORY.read().samples.len()} ảnh" } }
                 div { class: "pair",
@@ -125,7 +136,9 @@ pub fn Develop() -> Element {
                     button { disabled: p.edit.is_plain(), title: "Bỏ mọi chỉnh sửa (Ctrl+Shift+R)", onclick: |_| acts::reset(), "Reset" }
                 }
                 Panel { id: "basic", title: "Basic",
+                    Treatment {}
                     h2 { "Cân bằng trắng" }
+                    Balance {}
                     Row { i: 0, name: "Temp", groove: TEMP }
                     Row { i: 1, name: "Tint", groove: TINT }
                     h2 { "Sáng tối" }
@@ -133,7 +146,7 @@ pub fn Develop() -> Element {
                         Row { key: "{i}", i, name }
                     }
                     h2 { "Chi tiết và màu" }
-                    for (i, name) in [(8, "Texture"), (9, "Clarity"), (10, "Vibrance"), (11, "Saturation")] {
+                    for (i, name) in [(8, "Texture"), (9, "Clarity"), (at(Dial::Dehaze), "Dehaze"), (10, "Vibrance"), (11, "Saturation")] {
                         Row { key: "{i}", i, name }
                     }
                 }
@@ -151,16 +164,14 @@ pub fn Develop() -> Element {
                         }
                     }
                 }
-                Panel { id: "mixer", title: "Color Mixer", extra: rsx! { button { class: "tiny", disabled: busy, title: "Tự cân các màu của ảnh này", onclick: |_| acts::auto(2), "Auto" } },
-                    div { class: "tabs3",
-                        for (i, n) in ["Hue", "Saturation", "Luminance"].into_iter().enumerate() {
-                            button { key: "{n}", class: if part() == i { "on" }, onclick: move |_| part.set(i), "{n}" }
-                        }
-                    }
-                    for (i, (name, _)) in COLOURS.into_iter().enumerate() {
-                        Row { key: "{part}{i}", i: [HUE, SAT, LUM][part()] + i, name, groove: groove(part(), i) }
-                    }
-                }
+                Curve {}
+                Mixer { busy }
+                Grading {}
+                Detail {}
+                LensPart {}
+                TransformPart {}
+                Effects {}
+                Calibration {}
             }
         }
     }

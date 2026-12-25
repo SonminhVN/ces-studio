@@ -1,5 +1,5 @@
 //! Ảnh trong phiên làm việc và mọi trạng thái dùng chung của giao diện.
-use ces_core::{cull::{Report, Why}, moment::{bonus, Moment}, photo::Edit};
+use ces_core::{cull::{Report, Why}, moment::{bonus, Moment}, photo::Edit, whole::frame};
 use dioxus::prelude::*;
 use std::{collections::BTreeSet, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc}};
 
@@ -87,8 +87,17 @@ impl Photo {
         if self.info.taken.is_empty() { &self.saved } else { &self.info.taken }
     }
 
+    /// Cỡ của ảnh ra, đã cắt khung.
+    pub fn size(&self) -> (u32, u32) {
+        match self.edit.crop() {
+            Some(c) if self.w * self.h > 0 => { let [x0, y0, x1, y1] = frame(c, self.w as usize, self.h as usize); ((x1 - x0) as u32, (y1 - y0) as u32) }
+            _ => (self.w, self.h),
+        }
+    }
+
     pub fn ratio(&self) -> f32 {
-        self.w.max(1) as f32 / self.h.max(1) as f32
+        let (w, h) = self.size();
+        w.max(1) as f32 / h.max(1) as f32
     }
 
     /// Ghi một bước vào History; đang ở giữa thì các bước phía sau bị bỏ.
@@ -209,6 +218,22 @@ pub static HUNT: GlobalSignal<Option<(usize, usize)>> = Signal::global(|| None);
 pub static NOTE: GlobalSignal<String> = Signal::global(String::new);
 pub static CLIP: GlobalSignal<Option<Edit>> = Signal::global(|| None);
 pub static BEFORE: GlobalSignal<bool> = Signal::global(|| false);
+/// Trước và sau cùng lúc: 0 không, 1 trái phải, 2 trên dưới, 3 chia đôi.
+pub static SPLIT: GlobalSignal<u8> = Signal::global(|| 0);
+/// Báo cháy sáng (đỏ) và mất vùng tối (xanh).
+pub static BURNT: GlobalSignal<bool> = Signal::global(|| false);
+
+/// Công cụ đang cầm ở Develop (desk/tools.rs).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Tool {
+    None,
+    Crop,
+    Pipette, // ống hút cân bằng trắng
+    Lines,   // Upright Guided: kẻ các đường phải thẳng
+    Pull(u8), // kéo trên ảnh: 0 Hue, 1 Saturation, 2 Luminance, 3 Tone Curve
+}
+
+pub static TOOL: GlobalSignal<Tool> = Signal::global(|| Tool::None);
 
 /// Các ảnh đang hiện, đúng thứ tự trên lưới.
 pub fn shown() -> Vec<u32> {

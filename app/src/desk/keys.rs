@@ -1,8 +1,8 @@
 //! Phím tắt của bản máy tính, cùng phím với bản 1.x. Bảng KEYS vừa là nơi tra phím, vừa là nội dung hộp "Phím tắt" (Ctrl+/).
 //! Phím của 1.x mà việc của nó chưa có ở đây (crop, masking, stack, caption, gửi FTP...) thì để trống, không gán cho việc khác.
 //! desk.js đọc phím ra tên như "Ctrl+Shift+E" rồi gửi sang.
-use super::{cull, export, go, home, js, left};
-use crate::{acts, dials::{apply_level, seen, VEIL}, folder, host, model::*, settings::{tweak, SETTINGS}, take};
+use super::{cull, export, go, home, js, left, tools};
+use crate::{acts, dials::{apply_level, seen, VEIL}, folder, host, model::*, settings::{is_open, set_open, tweak, SETTINGS}, take};
 use dioxus::prelude::*;
 use std::path::Path;
 
@@ -93,6 +93,16 @@ const KEYS: [(&str, &[Key]); 8] = [
             let now = *BEFORE.peek();
             *BEFORE.write() = !now;
         }),
+        key("J", D, "Báo cháy sáng (đỏ), mất vùng tối (xanh)", |_| {
+            let now = *BURNT.peek();
+            *BURNT.write() = !now;
+        }),
+        many("Y Alt+Y Shift+Y", "Y / Alt+Y / Shift+Y", D, "Trước và sau: trái phải, trên dưới, chia đôi", |k| {
+            let how = match k { "Y" => 1, "Alt+Y" => 2, _ => 3 };
+            let now = *SPLIT.peek();
+            *SPLIT.write() = if now == how { 0 } else { how };
+            js("if (zoom.el) place(zoom.el, 1, 0, 0); cesFit()".into());
+        }),
         key("P", CULL, "Culling: ẩn / hiện cột ảnh bên phải", |_| tweak(|s| s.no_side = !s.no_side)),
         key("Tab", D | R, "Ẩn / hiện hai cột bên", |_| bare(SIDES)),
         key("Shift+Tab", D | R, "Ẩn / hiện mọi thứ quanh ảnh", |_| bare(ROUND)),
@@ -124,6 +134,17 @@ const KEYS: [(&str, &[Key]); 8] = [
         many("Ctrl+Z", "Ctrl+Z", V | D | R, "Hoàn tác", |_| acts::undo(-1)),
         key("Ctrl+Shift+Z", V | D | R, "Làm lại", |_| acts::undo(1)),
         key("Ctrl+Y", D | R, "", |_| acts::undo(1)),
+        key("Ctrl+Shift+U", D, "Auto White Balance", |_| tools::auto_wb()),
+        key("W", D, "Ống hút cân bằng trắng", |_| tools::toggle(Tool::Pipette)),
+        key("R", D, "Crop và xoay; Enter để xong, Esc để bỏ", |_| tools::toggle(Tool::Crop)),
+        key("Ctrl+Alt+R", D, "Bỏ crop", |_| tools::uncrop()),
+        many("Ctrl+Alt+Shift+H Ctrl+Alt+Shift+S Ctrl+Alt+Shift+L Ctrl+Alt+Shift+N", "Ctrl+Alt+Shift+H / S / L", D, "Kéo trên ảnh để đổi Hue, Saturation, Luminance; N để thôi", |k| match k.as_bytes()[k.len() - 1] {
+            b'H' => tools::hold(Tool::Pull(0)),
+            b'S' => tools::hold(Tool::Pull(1)),
+            b'L' => tools::hold(Tool::Pull(2)),
+            _ => tools::hold(Tool::None),
+        }),
+        key("Enter", D, "", |_| tools::hold(Tool::None)),
         key("O", R, "Retouch: hiện vùng da được chỉnh", |_| {
             let now = *VEIL.peek();
             *VEIL.write() = !now;
@@ -134,11 +155,11 @@ const KEYS: [(&str, &[Key]); 8] = [
         key("Ctrl+Shift+N", D | R, "Tạo preset mới", |_| left::new_preset()),
     ]),
     ("Mở, đóng các mục ở Develop", &[
-        many("Ctrl+1 Ctrl+3", "Ctrl+1, Ctrl+3", D, "Basic, Color Mixer", |k| {
+        many("Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 Ctrl+5 Ctrl+6 Ctrl+7 Ctrl+8 Ctrl+9", "Ctrl+1 … 9", D, "Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens, Transform, Effects, Calibration", |k| {
             sides();
-            flip(if k == "Ctrl+1" { "basic" } else { "mixer" });
+            flip(RIGHT[(k.as_bytes()[k.len() - 1] - b'1') as usize]);
         }),
-        key("Ctrl+0", D, "Đóng hết các mục bên phải", |_| ["basic", "white", "mixer"].into_iter().for_each(fold)),
+        key("Ctrl+0", D, "Đóng hết các mục bên phải", |_| RIGHT.iter().chain(&["white"]).for_each(|id| set_open(id, false))),
         many("Ctrl+Shift+0 Ctrl+Shift+1 Ctrl+Shift+2 Ctrl+Shift+3", "Ctrl+Shift+0 … 3", D, "Navigator, Presets, Snapshots, History", |k| {
             sides();
             flip(["nav", "presets", "snaps", "history"][(k.as_bytes()[k.len() - 1] - b'0') as usize]);
@@ -146,6 +167,9 @@ const KEYS: [(&str, &[Key]); 8] = [
     ]),
     ("Trợ giúp", &[key("Ctrl+/", ALL | FREE, "Bảng phím tắt này", |_| *SHEET.write() = Some(Sheet::Keys))]),
 ];
+
+/// Các mục ở cột phải, theo phím Ctrl+1 … 9.
+const RIGHT: [&str; 9] = ["basic", "curve", "mixer", "grading", "detail", "lens", "transform", "effects", "calibration"];
 
 /// Một phím vừa nhấn. Đang mở hộp nào đó thì desk.js chỉ gửi Esc.
 pub fn press(k: &str) {
@@ -169,6 +193,8 @@ fn find(k: &str, at: u8) -> Option<&'static Key> {
 fn escape() {
     if SHEET.peek().is_some() {
         *SHEET.write() = None;
+    } else if *TOOL.peek() != Tool::None {
+        tools::drop_tool();
     } else if *BARE.peek() > 0 || *LIGHTS.peek() > 0 {
         if *BARE.peek() & FULL > 0 {
             fullscreen(*WIDE.peek());
@@ -240,16 +266,11 @@ pub fn use_look() -> &'static str {
 
 // ------------------------------------------------------------ các mục gập mở được (Panel)
 pub fn unfold(id: &str) {
-    tweak(|s| s.closed.retain(|c| c != id));
-}
-
-fn fold(id: &str) {
-    unfold(id);
-    tweak(|s| s.closed.push(id.into()));
+    set_open(id, true);
 }
 
 fn flip(id: &str) {
-    if SETTINGS.peek().closed.iter().any(|c| c == id) { unfold(id) } else { fold(id) }
+    set_open(id, !is_open(id));
 }
 
 // ------------------------------------------------------------ chỉnh thanh Basic bằng , . + -
@@ -337,7 +358,7 @@ mod tests {
     /// Các phím này của 1.x làm việc mà bản này chưa có: phải để trống.
     #[test]
     fn keys_of_missing_tools_stay_empty() {
-        for k in ["Ctrl+E", "Ctrl+Alt+E", "Ctrl+I", "I", "B", "Ctrl+B", "S", "Ctrl+K", "Ctrl+Shift+K", "C", "E", "Ctrl+M", "Ctrl+H", "Ctrl+S", "Ctrl+P", "Delete", "Ctrl+Delete", "Ctrl+Backspace", "W", "R", "Q", "M", "K", "H", "J", "Y", "Ctrl+T", "Ctrl+Shift+U", "Ctrl+Shift+S", "Ctrl+Alt+S", "Ctrl+Alt+V", "Ctrl+Alt+M", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
+        for k in ["Ctrl+E", "Ctrl+Alt+E", "Ctrl+I", "I", "B", "Ctrl+B", "S", "Ctrl+K", "Ctrl+Shift+K", "C", "E", "Ctrl+M", "Ctrl+H", "Ctrl+S", "Ctrl+P", "Delete", "Ctrl+Delete", "Ctrl+Backspace", "Q", "M", "K", "H", "Ctrl+T", "Ctrl+Shift+S", "Ctrl+Alt+S", "Ctrl+Alt+V", "Ctrl+Alt+M", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
             assert!([G, V, D, R, X, FREE].iter().all(|at| find(k, *at).is_none()), "{k}");
         }
         assert!(find("Ctrl+U", G).is_none() && find("Ctrl+Y", G).is_none()); // ở Culling: gửi FTP, chép ảnh sang thư mục khác

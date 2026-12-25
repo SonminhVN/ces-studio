@@ -471,10 +471,11 @@ pub fn make(p: &Photo, o: &Out) -> Res<(Vec<u8>, usize, usize)> {
         p.edit.retouch.off = o.retouch_off;
         p.edit.retouch.teeth = if o.retouch_teeth { p.edit.retouch.teeth.max(50.0) } else { 0.0 };
     }
-    let (w, h) = size(o, p.w as usize, p.h as usize);
-    let long = w.max(h);
-    let mut a = crew::built(&p, if long < p.w.max(p.h) as usize || p.w == 0 { long } else { 0 })?;
-    if p.w > 0 && a.w.max(a.h) < long && long > p.w.max(p.h) as usize {
+    let (cw, ch) = p.size();
+    let (w, h) = size(o, cw as usize, ch as usize);
+    let (long, most) = (w.max(h), cw.max(ch) as usize);
+    let mut a = crew::built(&p, if long < most || p.w == 0 { long } else { 0 })?;
+    if p.w > 0 && a.w.max(a.h) < long && long > most {
         a = grow(&a, w, h);
     }
     if o.sharpen_on {

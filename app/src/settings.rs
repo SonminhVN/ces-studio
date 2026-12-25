@@ -46,6 +46,22 @@ fn file() -> PathBuf {
 
 pub static SETTINGS: GlobalSignal<Settings> = Signal::global(|| fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
 
+/// Các mục ban đầu gập sẵn. Trong sổ thì mở ra được ghi là "+tên".
+const SHUT: [&str; 7] = ["curve", "grading", "detail", "lens", "transform", "effects", "calibration"];
+
+pub fn is_open(id: &str) -> bool {
+    let c = &SETTINGS.read().closed;
+    if SHUT.contains(&id) { c.iter().any(|c| c.strip_prefix('+') == Some(id)) } else { !c.iter().any(|c| c == id) }
+}
+
+pub fn set_open(id: &str, on: bool) {
+    let key = if SHUT.contains(&id) { format!("+{id}") } else { id.to_string() };
+    tweak(|s| {
+        s.closed.retain(|c| *c != key);
+        if on == key.starts_with('+') { s.closed.push(key) }
+    });
+}
+
 /// Đổi một mục rồi ghi lại.
 pub fn tweak(f: impl FnOnce(&mut Settings)) {
     let mut s = SETTINGS.peek().clone();

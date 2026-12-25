@@ -21,7 +21,7 @@ fn peek(e: Option<Edit>) {
     };
     spawn_forever(async move {
         let id = p.id;
-        let made = crew::run(move || crew::small(&p).and_then(|s| pics::encode(&pics::Pic::from(&crew::develop(s.plane(), p.id, &e)), 84, None))).await;
+        let made = crew::run(move || crew::small(&p).and_then(|s| pics::encode(&pics::Pic::from(&crew::develop(s.plane(), &p, &e)), 84, None))).await;
         if let (Some(Ok(b)), true) = (made, TURN.load(Relaxed) == me) {
             *TRY.write() = Some((id, format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))));
         }
@@ -109,7 +109,7 @@ fn Group(name: String, items: Vec<(String, Edit)>, mine: bool) -> Element {
                 div { key: "{n}", class: "leaf",
                     button { class: "line", title: "Bấm để áp, rê chuột để xem thử ở Navigator",
                         onclick: { let (n, e) = (n.clone(), e.clone()); move |_| { peek(None); apply_preset(&n, e.clone()) } },
-                        onmouseenter: { let e = e.clone(); move |_| if let Some(p) = current() { peek(Some(Edit { skin: p.edit.skin, retouch: p.edit.retouch, ..e.clone() })) } },
+                        onmouseenter: { let e = e.clone(); move |_| if let Some(p) = current() { peek(Some(over(&p.edit, &e))) } },
                         onmouseleave: |_| peek(None),
                         span { "{n}" }
                     }

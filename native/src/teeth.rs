@@ -25,7 +25,7 @@ pub struct Teeth {
     skin_b: f32,
 }
 
-fn rgb([l, a, b]: [f32; 3]) -> [f32; 3] {
+pub(crate) fn rgb([l, a, b]: [f32; 3]) -> [f32; 3] {
     let fy = (l + 16.0) / 116.0;
     let g = |f: f32| if f > 0.206893 { f * f * f } else { (f - 16.0 / 116.0) / 7.787 };
     let (x, y, z) = (g(fy + a / 500.0) * 0.950456, if l > 8.0 { fy * fy * fy } else { l / 903.3 }, g(fy - b / 200.0) * 1.088754);

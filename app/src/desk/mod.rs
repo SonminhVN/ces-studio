@@ -7,9 +7,11 @@ mod ingest;
 mod keys;
 mod left;
 mod menu;
+mod panels;
 mod retouch;
+mod tools;
 
-use crate::{acts, both::js, folder, look, model::*, settings::{tweak, SETTINGS}, sift, stage, take};
+use crate::{acts, both::js, folder, look, model::*, settings::{is_open, set_open, SETTINGS}, sift, stage, take};
 use dioxus::{core::spawn_forever, document, html::HasFileData, prelude::*};
 
 /// Phần lưới đang nhìn thấy: cuộn tới đâu, cao, rộng (điểm ảnh).
@@ -21,6 +23,8 @@ struct Word {
     t: String,
     n: u64,
     k: String,
+    s: String,
+    h: String,
     a: f32,
     b: f32,
     c: f32,
@@ -40,6 +44,11 @@ async fn listen() {
             "zoom" => look::whole(w.n as u32),
             "stage" => stage::view(w.n as u32),
             "key" => keys::press(&w.k),
+            "hand" => match w.s.as_str() {
+                "curve" => panels::curve_hand(&w.k, w.a, w.b),
+                "wheel" => panels::wheel_hand(&w.k, w.a, w.b),
+                _ => tools::hand(&w.k, &w.h, w.a, w.b, w.c),
+            },
             _ => {}
         }
     }
@@ -48,11 +57,11 @@ async fn listen() {
 /// Một mục gập mở được. Nhớ trạng thái giữa các lần mở app.
 #[component]
 pub fn Panel(id: &'static str, title: &'static str, #[props(default = rsx! {})] extra: Element, children: Element) -> Element {
-    let open = !SETTINGS.read().closed.iter().any(|c| c == id);
+    let open = is_open(id);
     rsx! {
         section { class: if open { "panel open" } else { "panel" }, "data-id": id,
             div { class: "ph",
-                button { class: "pt", "aria-expanded": open, onclick: move |_| tweak(|s| if open { s.closed.push(id.into()) } else { s.closed.retain(|c| c != id) }), "{title}" }
+                button { class: "pt", "aria-expanded": open, onclick: move |_| set_open(id, !open), "{title}" }
                 div { class: "px", {extra} }
             }
             if open { div { class: "pb", {children} } }
@@ -107,6 +116,7 @@ pub fn App() -> Element {
     });
     crate::both::use_both(|| { folder::save(); }, 8000);
     use_neighbours();
+    tools::use_tools();
     // đóng cửa sổ ngay sau khi đánh dấu: ghi sổ xong mới thoát
     crate::shell::use_wry_event_handler(|e, _| {
         use crate::shell::tao::event::{Event, WindowEvent};

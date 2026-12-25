@@ -1,7 +1,7 @@
 //! Việc nặng chạy ở luồng phụ: AI, dựng ảnh nhỏ, nhận ảnh mới, xuất. Giao diện không phải chờ việc nào.
 use crate::{model::*, pics::{self, Pic, Res}, shelf};
 use ces_ai::{colour, Eyes, Finder, Judge, Moment, Tuner, BIG, SIDE, SKIN, TUNE, FACES};
-use ces_core::{cull::Report, habit::{Pull, Sample}, retouch::{Canvas, Face}, photo::{self, Edit}, plane::Plane, settle::Seen, white};
+use ces_core::{cull::Report, habit::{Pull, Sample}, retouch::Face, photo::{self, Edit}, plane::Plane, settle::Seen, whole::{self, With}};
 use dioxus::prelude::*;
 use futures_util::future::join_all;
 use std::{cell::Cell, fs, future::Future, sync::{atomic::{AtomicUsize, Ordering::Relaxed}, OnceLock}};
@@ -69,7 +69,7 @@ pub async fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> O
 
 // ------------------------------------------------------------ các việc, gọi trong run()
 /// Ảnh gốc, cạnh dài ít nhất `side` (0: đủ cỡ). Ảnh RAW: JPG nhúng lớn nhất.
-fn whole(p: &Photo, side: usize) -> Res<Pic> {
+fn open(p: &Photo, side: usize) -> Res<Pic> {
     let f = shelf::original(p);
     if p.raw {
         return pics::decode_for(&pics::raw_jpg(&f)?, p.turn, side);
@@ -84,13 +84,13 @@ pub fn proxy(p: &Photo) -> Res<Pic> {
         return copy(p.id, "_m.jpg");
     }
     let side = view_side();
-    let pic = whole(p, side)?;
+    let pic = open(p, side)?;
     if pic.w.max(pic.h) <= side { Ok(pic) } else { Ok(Pic::from(&pic.small(side))) }
 }
 
 /// Ảnh chưa chỉnh để dựng trên màn hình, mỗi cỡ một bản.
 pub fn sizes(p: &Photo, large: usize, fast: usize) -> Res<[Plane; 2]> {
-    let pic = if p.path.is_empty() { copy(p.id, "_m.jpg")? } else { whole(p, large)? };
+    let pic = if p.path.is_empty() { copy(p.id, "_m.jpg")? } else { open(p, large)? };
     Ok([pic.small(large), pic.small(fast)])
 }
 
@@ -100,7 +100,7 @@ pub fn small(p: &Photo) -> Res<Pic> {
         return Ok(s);
     }
     let near = if p.raw || p.path.is_empty() { None } else { ces_core::head::preview(&p.path).and_then(|d| pics::decode_for(&d, p.turn, THUMB).ok()).filter(|q| q.w.max(q.h) >= THUMB) };
-    let pic = match near { Some(q) => q, None => whole(p, THUMB)? };
+    let pic = match near { Some(q) => q, None => open(p, THUMB)? };
     let s = if pic.w.max(pic.h) > THUMB { Pic::from(&pic.small(THUMB)) } else { pic };
     let _ = pics::encode(&s, 86, None).map(|b| shelf::put(p.id, "_s.jpg", &b));
     Ok(s)
@@ -121,18 +121,17 @@ pub fn faces(p: &Photo) -> Res<Vec<Face>> {
     Ok(f)
 }
 
-/// Dựng ảnh theo thiết lập, kể cả trắng da và retouch (khi đã tìm khuôn mặt, xem faces).
-pub fn develop(mut p: Plane, id: u32, e: &Edit) -> Plane {
-    if let Some(f) = e.retouch.on().then(|| shelf::faces(id)).flatten() {
-        p = Canvas::new(&p, &f).apply(&p, &e.retouch);
-    }
-    let cover = (e.skin.amt > 0.0).then(|| shelf::area(id)).flatten().map(|a| a.at(p.w, p.h));
-    Plane::new(p.w, p.h, 3, white::develop_in(p.v, p.w, p.h, e, cover.as_ref()))
+/// Dựng ảnh theo thiết lập, đủ mọi bước. Retouch, trắng da chỉ có khi đã tìm khuôn mặt, vùng da (xem faces, find_skin).
+pub fn develop(plane: Plane, p: &Photo, e: &Edit) -> Plane {
+    let faces = e.retouch.on().then(|| shelf::faces(p.id)).flatten();
+    let area = (e.skin.amt > 0.0).then(|| shelf::area(p.id)).flatten();
+    let scale = plane.long() as f32 / p.w.max(p.h).max(1) as f32;
+    whole::build(plane, e, With { faces: faces.as_deref(), area: area.as_ref(), scale, seed: p.id })
 }
 
 /// Chấm ảnh để lọc. report: đo nét, mặt, khung; moment: nhận khoảnh khắc. Việc nào không cần thì trả None.
 pub fn look(p: &Photo, report: bool, moment: bool) -> Res<(Option<Report>, Option<Moment>)> {
-    let pic = whole(p, if report { BIG } else { SIDE })?;
+    let pic = open(p, if report { BIG } else { SIDE })?;
     let rgb = pic.small(SIDE);
     let big = (report && pic.w.max(pic.h) > SIDE).then(|| pic.small(BIG).bytes());
     drop(pic);
@@ -142,7 +141,7 @@ pub fn look(p: &Photo, report: bool, moment: bool) -> Res<(Option<Report>, Optio
 
 /// Đặc trưng cảnh của một ảnh, để học thói quen.
 pub fn scene(p: &Photo) -> Res<Vec<i8>> {
-    tuner()?.scene(&whole(p, TUNE)?.small(TUNE), &p.edit)
+    tuner()?.scene(&open(p, TUNE)?.small(TUNE), &p.edit)
 }
 
 /// Phần kết quả Auto cần cho cả loạt chụp và cho việc học thói quen. Auto màu không có.
@@ -150,7 +149,7 @@ pub type Rest = Option<(Seen, Pull, Vec<i8>)>;
 
 /// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, và trắng da nhẹ; vùng da tìm sau, ở nền). known: thói quen đã học
 pub fn tune(p: &Photo, how: u8, known: &[Sample]) -> Res<(Edit, Rest)> {
-    let rgb = whole(p, TUNE)?.small(TUNE);
+    let rgb = open(p, TUNE)?.small(TUNE);
     let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tune(&rgb, &p.edit, how == 3, known).map(|t| (t.edit, Some((t.seen, t.own, t.look))))? };
     if how == 3 {
         new.skin = photo::Skin { amt: 30.0, ..Default::default() };
@@ -159,7 +158,7 @@ pub fn tune(p: &Photo, how: u8, known: &[Sample]) -> Res<(Edit, Rest)> {
 }
 
 pub fn find_skin(p: &Photo) -> Res<()> {
-    let s = whole(p, SKIN)?.small(SKIN);
+    let s = open(p, SKIN)?.small(SKIN);
     shelf::put_area(p.id, &finder()?.find(&s)?).map_err(|e| e.to_string())
 }
 
@@ -201,6 +200,25 @@ fn fits(retouch: bool, w: usize, h: usize, want: usize) -> usize {
     want.min(long).min((most as usize).max(2048))
 }
 
+/// Cạnh dài phải mở để phần còn lại sau khi cắt khung dài `side` điểm.
+pub fn before_crop(p: &Photo, side: usize) -> usize {
+    let (w, h) = p.size();
+    if side == 0 || p.w == 0 { side } else { (side as f64 * p.w.max(p.h) as f64 / w.max(h) as f64).ceil() as usize }
+}
+
+/// Ảnh chưa chỉnh, đủ cỡ.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn real_size(p: &Photo) -> Res<Plane> {
+    Ok(open(p, 0)?.plane())
+}
+
+/// Dựng một ảnh cho màn hình xem lớn.
+pub fn shown(p: &Photo) -> Res<Pic> {
+    let m = if p.path.is_empty() { copy(p.id, "_m.jpg")? } else { open(p, before_crop(p, view_side()))? };
+    let m = m.small(before_crop(p, view_side()));
+    Ok(Pic::from(&if p.edit.is_plain() { m } else { develop(m, p, &p.edit) }))
+}
+
 /// Dựng một ảnh để xuất, cạnh dài không quá `side` (0: cỡ gốc). -> ảnh số thực, chưa ghi thành file
 pub fn built(p: &Photo, side: usize) -> Res<Plane> {
     if p.lacks_skin() && shelf::area(p.id).is_none() {
@@ -209,11 +227,13 @@ pub fn built(p: &Photo, side: usize) -> Res<Plane> {
     if p.edit.retouch.on() {
         faces(p)?;
     }
-    let pic = whole(p, side)?;
-    let to = fits(p.edit.retouch.on(), pic.w, pic.h, if side == 0 { usize::MAX } else { side });
+    let need = before_crop(p, side);
+    let pic = open(p, need)?;
+    let to = fits(p.edit.retouch.on(), pic.w, pic.h, if need == 0 { usize::MAX } else { need });
     let plane = if to < pic.w.max(pic.h) { pic.small(to) } else { pic.plane() };
     drop(pic);
-    Ok(develop(plane, p.id, &p.edit))
+    let out = develop(plane, p, &p.edit);
+    Ok(if side > 0 && out.long() > side { out.fit(side) } else { out })
 }
 
 /// Khối EXIF của file gốc.
@@ -268,7 +288,7 @@ pub async fn refresh(ids: Vec<u32>) {
             let to = shelf::file(id, "_e.jpg");
             if e.is_plain() {
                 let _ = fs::remove_file(to);
-            } else if let Ok(b) = small(&p).and_then(|s| pics::encode(&Pic::from(&develop(s.plane(), id, &e)), 84, None)) {
+            } else if let Ok(b) = small(&p).and_then(|s| pics::encode(&Pic::from(&develop(s.plane(), &p, &e)), 84, None)) {
                 let _ = shelf::put(id, "_e.jpg", &b);
             }
         })
@@ -381,7 +401,7 @@ mod tests {
             let r = photo::render(&p.v, p.w, p.h, &e); lap("   chỉnh màu");
             photo::render(&p.v, p.w, p.h, &Edit { highlights: 0.0, shadows: 0.0, ..e.clone() }); lap("   chỉnh màu, không Highlights Shadows");
             let c = area.at(p.w, p.h); lap("   vùng da về đúng cỡ");
-            let v = white::develop(&p.v, p.w, p.h, &e, Some(&c)); lap("   chỉnh màu + trắng da");
+            let v = ces_core::white::develop(&p.v, p.w, p.h, &e, Some(&c)); lap("   chỉnh màu + trắng da");
             let q = Pic::from(&Plane::new(p.w, p.h, 3, v)); lap("   về 8 bit");
             pics::encode(&q, 95, None).unwrap(); lap("   nén JPG"); drop(r);
         }
