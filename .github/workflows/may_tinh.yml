@@ -49,3 +49,24 @@ jobs:
             echo "=== $lan"; cat "$lan.txt"; tail -20 "$lan.loi.txt"
           done
           grep -q "^HỎNG 0" moi.txt && grep -q "^HỎNG 0" lai.txt
+      # đóng thành file cài như bản gửi người dùng, cài im lặng, chạy thử từ chỗ đã cài, rồi gỡ: phải sạch
+      - name: File cài
+        run: |
+          command -v makensis > /dev/null || export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          command -v makensis > /dev/null || choco install nsis -y --no-progress > /dev/null
+          cd app
+          MSYS_NO_PATHCONV=1 makensis -V2 -INPUTCHARSET UTF8 -DVERSION=thu "-DBIN=$(cygpath -w "$RUNNER_TEMP/app/ces_app.exe")" "-DLOADER=$(cygpath -w "$RUNNER_TEMP/app/WebView2Loader.dll")" "-DOUT=$(cygpath -w "$RUNNER_TEMP/cai.exe")" cai_windows.nsi
+          cd ..
+          D="$(cygpath "$LOCALAPPDATA")/Programs/CES Studio 2"; M="$(cygpath "$APPDATA")/Microsoft/Windows/Start Menu/Programs/CES Studio 2.lnk"
+          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/cai.exe" /S
+          ls -la "$D"; test -f "$D/CES Studio 2.exe" && test -f "$D/WebView2Loader.dll" && test -f "$M" && echo "OK   cài xong, có lối tắt"
+          reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CES Studio 2' | grep -a Display
+          rm -rf kho2; mkdir kho2; export CES_KHO="$(cygpath -w "$PWD/kho2")" CES_CO=1366x768
+          "$D/CES Studio 2.exe" "$(cygpath -w "$PWD/anh")" > cai.txt 2> cai.loi.txt &
+          for i in $(seq 1 60); do sleep 4; grep -q "^XONG" cai.txt && break; done
+          grep -a "^HỎNG" cai.txt; sleep 1
+          # cài đè lúc app đang mở: phải tự đóng app cũ rồi chép được
+          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/cai.exe" /S && echo "OK   cài đè"
+          MSYS_NO_PATHCONV=1 "$D/uninstall.exe" /S; for i in $(seq 1 15); do sleep 1; test -d "$D" || break; done
+          test ! -e "$D" && test ! -e "$M" && echo "OK   gỡ sạch"
+          grep -q "^HỎNG 0" cai.txt && test ! -e "$D"

@@ -1,7 +1,8 @@
 """Phần làm thay của trợ lý. Mỗi việc nhận Job (cửa sổ, câu đã đọc, các ảnh) và trả về một trong:
 
     "chữ"                      đã làm xong
-    Done(chữ, busy, undo)      busy(): còn đang chạy nền, bước kế tiếp phải chờ; undo: hoàn tác được bằng một nút
+    Done(chữ, busy, undo)      busy(): còn đang chạy nền, bước kế tiếp phải chờ; undo: hoàn tác được bằng một nút; note(): câu báo khi chạy
+                               xong; more: nút thêm [(chữ, hàm)]
     Ask(câu hỏi, nút, hàm)     cần người dùng bấm nút mới làm (xuất, xoá, reset)
     Sorry(chữ)                 không làm được, nói lý do
 
@@ -22,6 +23,8 @@ class Done:
     text: str
     busy: object = None
     undo: bool = False
+    note: object = None
+    more: tuple = ()
 
 
 @dataclass
