@@ -12,12 +12,12 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from autoedit.ai import faceai, lips, people, segment, skin
+from autoedit.ai import faceai, lips, people, segment, skin, teeth
 from autoedit.engine import bodyshape, core, develop, devlocal, highlight, photocache, skintone
 from autoedit.engine import raw as rawlib
 
-KINDS = ("subject", "person", "skin", "lips", "background", "sky")
-SAVED = {"subject": ".png", "person": ".ng.png", "skin": ".da.png", "lips": ".moi.png", "burn": ".chay.png"}    # loại chạy lâu: cất trên đĩa, đuôi file
+KINDS = ("subject", "person", "skin", "lips", "teeth", "background", "sky")
+SAVED = {"subject": ".png", "person": ".ng.png", "skin": ".da.png", "lips": ".moi.png", "teeth": ".rang.png", "burn": ".chay.png"}    # loại chạy lâu: cất trên đĩa, đuôi file
 TWINS = ("skin", "person", "lips")     # một lượt AI ra cả ba; "lips" chỉ để Auto trắng da giữ sắc môi, không chọn được trong Masking
 # "burn" không phải vùng chọn mà là bản đồ sáng ba kênh của highlight.py; đi chung ở đây để dùng chung hàng đợi AI và chỗ cất
 SIDE = 1600                    # cạnh dài của vùng cất trên đĩa
@@ -79,7 +79,7 @@ def make(path, kind):
         if got is not None:
             return got
         rgb = core.load_rgb(path, SIDE, develop=True)
-        found = dict(zip(TWINS, _people(rgb))) if kind in TWINS else {kind: {"subject": _subject, "sky": _sky, "burn": highlight.estimate}[kind](rgb)}
+        found = dict(zip(TWINS, _people(rgb))) if kind in TWINS else {kind: {"subject": _subject, "sky": _sky, "teeth": _teeth, "burn": highlight.estimate}[kind](rgb)}
         for k, m in found.items():
             m, version = (np.clip(m, 0, 1) * 255 + .5).astype(np.uint8), VERSION.get(k, 1)
             if k in SAVED:
@@ -113,6 +113,10 @@ def _people(rgb):
     grey = cv2.cvtColor(rgb.astype(np.float32), cv2.COLOR_RGB2YCrCb)[..., 1]            # Cr: da tách khỏi vải và cỏ rõ nhất
     m = np.clip(segment.guided(grey, m, r, 2e-5) * 1.25 - .12, 0, 1)
     return m * (1 - mouth), segment.refine(rgb.astype(np.float32), body), lip
+
+
+def _teeth(rgb):
+    return teeth.find(rgb, faceai.detect(rgb)[:40]) if faceai.available() else np.zeros(rgb.shape[:2], np.float32)
 
 
 def _shrink(rgb, side=640):

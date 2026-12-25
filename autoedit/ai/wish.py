@@ -58,6 +58,7 @@ class Wish:
     unburnt: bool | None = None                     # chỉnh xong không được cháy sáng
     skin: int | None = None                         # mức trắng da, 0: không làm
     smooth: bool | None = None                      # mịn da (Retouch)
+    teeth: bool | None = None                       # làm trắng răng
     clean: bool | None = None                       # khử nhiễu
     tag: bool | None = None
     out: bool | None = None
@@ -65,7 +66,7 @@ class Wish:
 
     def ideas(self):
         """Số ý bắt được."""
-        return sum(v is not None and v != set() for v in (self.count or self.share, self.per, self.need or None, self.moment, self.edit, self.unburnt, self.skin, self.smooth, self.clean, self.tag, self.out))
+        return sum(v is not None and v != set() for v in (self.count or self.share, self.per, self.need or None, self.moment, self.edit, self.unburnt, self.skin, self.smooth, self.teeth, self.clean, self.tag, self.out))
 
     def picks(self):
         return bool(self.count or self.share or self.per or self.need or self.best)
@@ -152,6 +153,8 @@ def read(text) -> Wish:
         w.skin = 30 if _has(r"tu nhien|nhe|vua|chut|that da", rest) else 60 if _has(r"that trang|trang bat|trang sang|trang tinh|rat trang|cuc trang|trang nhieu|trang hon", rest) else 45
     if _has(r"min da|da(?: \w+)? min|min mang|xoa mun|lam da mat|muot da|lang min", rest) and not _off(r"min da|lam min", rest):
         w.smooth = True
+    if _has(r"(?:trang|sang|tay trang) (?:cai |ham )?rang|(?<!ro )rang (?:phai |cho |cung |thi |that )?(?:trang|sang|dep)|(?<!ro )rang(?: \w+)? (?:vang|o|xin)|(?:het|bot|khong) (?:o |vang )+rang", rest) and not _off(r"(?:trang|lam|sua) rang", rest):
+        w.teeth = True
     if _has(r"(?:khu|giam|bot|het|loc|sach|xoa|khong|dung)(?: \w+)? (?:nhieu(?! anh| tam| hinh| nguoi)|noise|hat)|denoise", rest) and not _off(r"khu (?:nhieu|noise)", rest):
         w.clean = True
     # ---------------- xong thì sao
@@ -162,7 +165,7 @@ def read(text) -> Wish:
     elif _has(r"xuat(?! sac)|export|luu ra|ra file|giao khach|gui khach", rest):
         w.out = True
     # da trắng, mịn, không cháy, khử nhiễu đều là chỉnh ảnh, trừ khi họ bảo đừng chỉnh
-    if w.edit is None and (w.skin or w.smooth or w.clean):
+    if w.edit is None and (w.skin or w.smooth or w.teeth or w.clean):
         w.edit = True
     if w.edit is None and w.unburnt:
         w.edit = True if w.count or w.per or w.moment else None

@@ -74,7 +74,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 
 ### Retouch
 
-- Xoá mụn và khuyết điểm, Dodge & Burn làm đều da, nhấn khối khuôn mặt. Chạy cho một ảnh hoặc cả loạt lúc xuất.
+- Xoá mụn và khuyết điểm, Dodge & Burn làm đều da, nhấn khối khuôn mặt, làm trắng răng. Chạy cho một ảnh hoặc cả loạt lúc xuất.
 
 ### Export
 
@@ -127,6 +127,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **1.15.0** | Làm trắng răng ở tab Retouch và vùng Răng trong Masking |
 | **1.14.0** | Lọc theo khoảnh khắc: AI nhận tranh bóng, xử lý bóng, thủ môn, ăn mừng, nghi thức, khán giả; ưu tiên khoảnh khắc đẹp và chọn giúp một bộ ảnh đủ cảnh |
 | **1.13.0** | Trợ lý hiểu yêu cầu trọn gói: nói một câu nhiều ý, xem kế hoạch, bấm một nút là lọc và chỉnh xong; lọc cầu thủ có giới hạn mỗi người mấy tấm |
 | **1.12.2** | AI Auto Tone, FULL AUTO học được thật sự cách bạn chỉnh lại ảnh, mỗi loại cảnh một thói quen |

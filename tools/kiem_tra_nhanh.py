@@ -446,6 +446,26 @@ def _moments():
     return f"{got['kind']}; chọn 40 ảnh: {dict(kept)}"
 
 
+@step("Làm trắng răng (tìm răng, bớt vàng)")
+def _teeth():
+    import numpy as np
+    from autoedit.ai import teeth
+    # miệng vẽ tay: da, môi đỏ, lòng miệng có hàm răng ngả vàng và khe tối
+    im, pts, t = np.full((160, 240, 3), (.75, .56, .46), np.float32), np.zeros((478, 3), np.float32), np.linspace(0, 2 * np.pi, 21)[:-1]
+    yy, xx = np.mgrid[:160, :240]
+    oval = lambda a, b: ((xx - 120) / a) ** 2 + ((yy - 80) / b) ** 2 < 1      # noqa: E731
+    im[oval(80, 40)], im[oval(60, 22)], im[oval(56, 18) & (yy < 86)] = (.72, .3, .3), (.15, .06, .06), (.85, .78, .58)
+    for ring, a, b in ((teeth.OUTER, 80, 40), (teeth.INNER, 60, 22)):
+        pts[list(ring), 0], pts[list(ring), 1] = 120 - a * np.cos(t), 80 + b * np.sin(t)
+    seen, was = teeth.look(im, pts), im.copy()
+    if seen is None:
+        raise RuntimeError("không thấy răng ở miệng vẽ mẫu")
+    teeth.whiten(im, seen, 1.0)
+    if im[78, 120, 2] < was[78, 120, 2] + .08 or np.abs(im[115, 120] - was[115, 120]).max() > .01 or np.abs(im[96, 120] - was[96, 120]).max() > .03:
+        raise RuntimeError(f"răng {was[78, 120]} -> {im[78, 120]}, môi {was[115, 120]} -> {im[115, 120]}")
+    return f"răng {np.round(was[78, 120], 2)} -> {np.round(im[78, 120], 2)}, môi giữ nguyên"
+
+
 @step("Thiết kế nhiều lớp + ghi / đọc PSD")
 def _psd():
     import numpy as np

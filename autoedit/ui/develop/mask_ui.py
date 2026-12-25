@@ -24,7 +24,7 @@ from autoedit.ui.develop.widgets import ColorWheel, GRADIENTS, SliderRow, cap_la
 NEED = 800                      # MB: RAM cần khi nhận diện một ảnh (máy ít RAM nạp mô hình kiểu gọn hơn: 600)
 IDLE = 60_000                   # hết việc bấy lâu thì trả lại bộ nhớ của mô hình
 
-PART_NAMES = {"subject": "Chủ thể", "person": "Dáng người", "background": "Nền", "skin": "Da", "sky": "Bầu trời", "linear": "Linear Gradient", "radial": "Radial Gradient",
+PART_NAMES = {"subject": "Chủ thể", "person": "Dáng người", "background": "Nền", "skin": "Da", "teeth": "Răng", "sky": "Bầu trời", "linear": "Linear Gradient", "radial": "Radial Gradient",
               "brush": "Brush", "color_range": "Dải màu", "lum_range": "Dải sáng"}
 # (khoá, tên, nhỏ nhất, lớn nhất, bước, số lẻ, màu rãnh), theo nhóm như Lightroom
 LOCAL_ROWS = {
@@ -52,7 +52,7 @@ def ai_missing(it, shape=False):
     return out
 
 
-FAR = {"skin", "person", "lips", "burn"}         # mô hình nhẹ, kết quả cất trên đĩa: cả loạt ảnh thì chia cho các tiến trình của main.pool
+FAR = {"skin", "person", "lips", "teeth", "burn"}         # mô hình nhẹ, kết quả cất trên đĩa: cả loạt ảnh thì chia cho các tiến trình của main.pool
 FAR_MB = 350
 
 
@@ -298,27 +298,28 @@ class MaskMixin:
         return w
 
     def _mask_new_buttons(self):
-        """Ba nút lớn Chủ thể / Nền / Da ở trên (dùng nhiều nhất), các cách chọn vùng khác ở dưới."""
+        """Bốn nút lớn Chủ thể / Nền / Da / Răng ở trên (AI tự chọn), các cách chọn vùng khác ở dưới."""
         g = QGridLayout()
         g.setContentsMargins(6, 2, 6, 0)
         g.setSpacing(4)
         self.mask_btns = {}
         for i, (k, ico, tip) in enumerate((("subject", "person", "AI tìm người trong ảnh, rồi chỉnh màu và ánh sáng riêng cho họ"),
                                            ("background", "background", "Mọi thứ phía sau chủ thể: làm tối nền, bớt màu nền..."),
-                                           ("skin", "face", "AI tìm da mặt, tay, chân của mọi người trong ảnh"))):
+                                           ("skin", "face", "AI tìm da mặt, tay, chân của mọi người trong ảnh"),
+                                           ("teeth", "tooth", "AI tìm răng của mọi người đang cười.\nMuốn làm trắng nhanh: tab Retouch, mục Làm trắng răng"))):
             b = self._btn(PART_NAMES[k], lambda _=False, k=k: self.pick_region(k), tip)
             b.setIcon(theme.icon(ico, 18))
             b.setIconSize(QSize(18, 18))
             b.setMinimumHeight(34)
             b.setCheckable(True)
-            g.addWidget(b, 0, i * 2, 1, 2)
+            g.addWidget(b, 0, i * 3, 1, 3)
             self.mask_btns[k] = b
         for i, (k, t, tip) in enumerate((("sky", "Bầu trời", "AI tìm bầu trời"), ("brush", "Brush (K)", "Tô vùng bằng cọ"),
                                          ("linear", "Linear (M)", "Linear Gradient: kéo trên ảnh"),
                                          ("radial", "Radial (⇧M)", "Radial Gradient: kéo từ tâm"),
                                          ("color", "Dải màu", "Color Range: nhấp chọn màu trên ảnh"),
                                          ("lum_range", "Dải sáng", "Luminance Range: chọn theo độ sáng"))):
-            g.addWidget(self._btn(t, lambda _=False, k=k: self.new_mask(k), tip), 1 + i // 3, i % 3 * 2, 1, 2)
+            g.addWidget(self._btn(t, lambda _=False, k=k: self.new_mask(k), tip), 1 + i // 3, i % 3 * 4, 1, 4)
         return g
 
     def _brush_controls(self):
