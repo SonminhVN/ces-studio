@@ -1,6 +1,6 @@
 #!/bin/bash
 # Dựng bản Windows 64 bit ngay trên Linux: dung_windows.sh [thư mục ra]. -> file cài và gói chạy thẳng.
-# Cần: rustup target add x86_64-pc-windows-gnu; gói gcc-mingw-w64-x86-64-posix, nsis, zip, unzip, curl.
+# Cần: rustup target add x86_64-pc-windows-gnu; gói gcc-mingw-w64-x86-64-posix, nsis, zip, curl, python3.
 set -eu
 cd "$(dirname "$0")"
 OUT=$(realpath -m "${1:-ra}"); V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1); T=target/x86_64-pc-windows-gnu/release
