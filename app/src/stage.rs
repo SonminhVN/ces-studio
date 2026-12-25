@@ -1,11 +1,13 @@
 //! Dựng ảnh đang chỉnh. Một luồng riêng luôn nhận yêu cầu mới nhất: đang kéo thanh thì dựng bản nhỏ cho kịp tay, dừng tay thì dựng bản nét.
 use crate::{crew, model::*, pics::Pic, shelf};
 use ces_core::{photo::Edit, plane::Plane, white::{self, Cover}};
-use std::{collections::VecDeque, sync::{Arc, Condvar, Mutex, OnceLock}, time::Duration};
+use std::{collections::VecDeque, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Condvar, Mutex, OnceLock}, time::{Duration, Instant}};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 const FULL: usize = 1600;
 const FAST: usize = 640;
+const LEAST: usize = 384; // máy yếu: bản nhanh nhỏ dần tới cỡ này
+const SMOOTH: Duration = Duration::from_millis(40); // dựng lâu hơn mức này thì kéo thanh thấy giật
 
 #[derive(Clone)]
 struct Want {
@@ -21,6 +23,8 @@ struct Base {
     cover: Option<[Cover; 2]>,
 }
 
+/// Khung nhanh gần nhất dựng mất bao nhiêu mili giây.
+pub static SPENT: AtomicU32 = AtomicU32::new(0);
 /// Khung hình mới nhất: số thứ tự, và 8 byte cỡ (rộng, cao) rồi tới RGBA.
 static FRAME: Mutex<(u32, Vec<u8>)> = Mutex::new((0, Vec::new()));
 static WANT: Mutex<Option<Want>> = Mutex::new(None);
@@ -47,6 +51,7 @@ pub fn frame() -> Vec<u8> {
 
 fn work() {
     let mut base: Option<Base> = None;
+    let mut side = FAST; // cỡ bản nhanh, tự chỉnh theo sức máy
     loop {
         let w = {
             let mut g = CALL.wait_while(WANT.lock().unwrap(), |w| w.is_none()).unwrap();
@@ -56,7 +61,7 @@ fn work() {
             base = None; // trả bộ nhớ của ảnh cũ trước khi mở ảnh mới
             let Ok(pic) = crew::copy(w.id, "_m.jpg") else { continue };
             let full = pic.plane().fit(FULL);
-            let fast = full.fit(FAST);
+            let fast = full.fit(side);
             base = Some(Base { id: w.id, sizes: [full, fast], cover: None });
         }
         let b = base.as_mut().unwrap();
@@ -64,7 +69,15 @@ fn work() {
             b.cover = shelf::area(w.id).map(|a| [a.at(b.sizes[0].w, b.sizes[0].h), a.at(b.sizes[1].w, b.sizes[1].h)]);
         }
         if w.moving {
+            let t = Instant::now();
             show(b, &w, 1);
+            let took = t.elapsed();
+            SPENT.store(took.as_millis() as u32, Relaxed);
+            if took > SMOOTH && side > LEAST {
+                side = (side * 4 / 5).max(LEAST);
+                b.sizes[1] = b.sizes[0].fit(side);
+                b.cover = None; // vùng da phải theo cỡ mới, lượt sau tính lại
+            }
             let g = WANT.lock().unwrap();
             let (g, _) = CALL.wait_timeout_while(g, Duration::from_millis(160), |w| w.is_none()).unwrap();
             if g.is_some() {
@@ -76,8 +89,6 @@ fn work() {
 }
 
 fn show(b: &Base, w: &Want, size: usize) {
-    #[cfg(feature = "tu_thu")]
-    let t = std::time::Instant::now();
     let p = &b.sizes[size];
     let done = if w.before { None } else { Some(Plane::new(p.w, p.h, 3, white::develop(&p.v, p.w, p.h, &w.edit, b.cover.as_ref().map(|c| &c[size])))) };
     let pic = Pic::from(done.as_ref().unwrap_or(p));
@@ -95,8 +106,6 @@ fn show(b: &Base, w: &Want, size: usize) {
         *f = (f.0 + 1, out);
         f.0
     };
-    #[cfg(feature = "tu_thu")]
-    println!("     dựng khung {} px: {:.0} ms", p.long(), t.elapsed().as_secs_f64() * 1e3);
     if let Some(t) = TELL.get() {
         let _ = t.send((n, hist));
     }

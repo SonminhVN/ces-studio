@@ -104,3 +104,4 @@ pub fn free_memory() -> u64 {
     fs::read_to_string("/proc/meminfo").ok().and_then(|t| t.lines().find(|l| l.starts_with("MemAvailable"))?.split_whitespace().nth(1)?.parse::<u64>().ok()).map_or(1 << 30, |k| k * 1024)
 }
 
+pub fn settle_window() {}

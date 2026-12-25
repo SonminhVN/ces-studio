@@ -7,6 +7,7 @@ case "$1" in may) target=aarch64-apple-ios; platform=iPhoneOS;; gia) target=aarc
 extra=${2:-}
 export IPHONEOS_DEPLOYMENT_TARGET=16.0
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src=thu_vien --remap-path-prefix=$(cd .. && pwd)=ces --remap-path-prefix=$HOME=nha ${RUSTFLAGS:-}"
 cargo build --release --target "$target" --no-default-features --features "mobile${extra:+,$extra}"
 app="ra/$1/Payload/CES Studio.app"
 mkdir -p "$app"

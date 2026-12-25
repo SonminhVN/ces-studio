@@ -88,8 +88,11 @@ img { -webkit-user-drag:none }
 .check { display:flex; align-items:center; justify-content:space-between; min-height:48px } .check input { appearance:none; -webkit-appearance:none; width:50px; height:30px; border-radius:15px; background:#4a4a4f; position:relative; margin:0; flex:none; transition:background .15s } .check input::after { content:""; position:absolute; left:3px; top:3px; width:24px; height:24px; border-radius:50%; background:#fff; transition:transform .15s } .check input:checked { background:var(--blue) } .check input:checked::after { transform:translateX(20px) }
 .item { display:flex; width:100%; min-height:50px; align-items:center; justify-content:space-between; text-align:left; gap:12px; padding:0 10px; border-radius:10px } .item.on { background:#3b4f6c } .red { color:#ff9d96 }
 
+.legal { font:11px/1.45 ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--dim); background:var(--pit); border-radius:10px; padding:10px; max-height:46vh; overflow-y:auto; -webkit-user-select:text; user-select:text }
+
 /* ---- việc đang chạy, câu báo */
 .job { position:fixed; left:12px; right:12px; bottom:calc(84px + var(--down)); max-width:520px; margin:auto; z-index:4; display:flex; justify-content:space-between; gap:12px; background:#38383cf2; border-radius:12px; padding:11px 14px 13px; font-size:14px; overflow:hidden; box-shadow:0 4px 16px #0007 } .job.note { padding:11px 14px; justify-content:center; text-align:center }
+.job.soft { left:auto; right:12px; padding:5px 12px; border-radius:14px; font-size:12px; color:var(--dim); box-shadow:none; pointer-events:none }
 .job i { position:absolute; left:0; bottom:0; height:3px; width:calc(var(--p) * 100%); background:var(--blue); transition:width .2s }
 .app:has(.judge) .job { bottom:calc(150px + var(--down)) } .app:has(.tools) .job { bottom:auto; top:calc(66px + var(--up)) }
 
@@ -97,7 +100,7 @@ img { -webkit-user-drag:none }
 .hello { flex:1; overflow-y:auto; display:flex; flex-direction:column; padding:14px 24px calc(24px + var(--down)); text-align:center } .hello .brand { flex:none; text-align:left; margin:0 -12px } .hello img { height:min(34vh, 300px); margin:auto auto 0; object-fit:contain } .hello h1 { font-size:24px; margin:20px 0 8px; color:var(--hi) } .hello p { color:var(--dim); margin:0 auto 22px; max-width:36ch; text-wrap:pretty } .hello .big { width:100%; max-width:420px; margin:0 auto 10px } .hello .big:last-child { margin-bottom:auto }
 
 /* ---- máy nằm ngang, máy tính bảng: thanh chỉnh sang bên phải */
-@media (min-width:700px) { .wall { --h:170px } }
+@media (min-width:700px) { .wall { --h:170px } .bar { justify-content:center } .bar button { max-width:130px } .bar .auto { max-width:260px } .judge { width:640px; margin:0 auto } }
 @media (orientation:landscape) and (min-width:640px) {
   .dev { display:grid; grid-template:56px 1fr / 1fr 340px } .dev .top { grid-column:1/-1 } .tools { display:flex; flex-direction:column; min-height:0 } .panel { flex:1; height:auto }
 }

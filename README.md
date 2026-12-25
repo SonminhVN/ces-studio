@@ -122,6 +122,10 @@ Gặp lỗi hoặc có góp ý, mở một mục mới ở [Issues](https://gith
 
 Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn. App chỉ ra mạng khi bạn gửi hoặc nhận FTP, tải preset ở mục Get more, và để kiểm tra mã thành viên (gửi mã, tên máy, mã máy đã băm, số phiên bản cho người quản lý; không gửi ảnh). Mật khẩu FTP lưu dạng chữ thường trong `config.json` trên máy, đừng chia sẻ file này.
 
+## Trên điện thoại (đang làm)
+
+CES Studio 2.0 cho Android và iPhone: lọc, FULL AUTO, trắng da, chỉnh màu và xuất ngay trên máy. Viết bằng Rust, dùng chung lõi với bản máy tính. Xem [app/README.md](app/README.md).
+
 ## Phiên bản
 
 | Bản | Điểm chính |

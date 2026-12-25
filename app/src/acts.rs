@@ -2,7 +2,7 @@
 use crate::{crew, host, model::*, shelf};
 use ces_core::{photo::Edit, settle::{self, Seen, Shot}};
 use dioxus::{core::spawn_forever, prelude::*};
-use std::{cell::{Cell, RefCell}, fs, io::Write};
+use std::{cell::{Cell, RefCell}, collections::BTreeSet, fs, io::Write};
 
 // ------------------------------------------------------------ nhận ảnh
 /// Một file đang được gửi vào kho từng phần.
@@ -145,12 +145,7 @@ pub fn auto(how: u8) {
                 match crew::run(move || crew::tune(&p, how)).await {
                     Some(Ok((e, seen))) => {
                         shots.borrow_mut().extend(seen.map(|s| (id, s)));
-                        change(&[id], |p| {
-                            if how == 3 {
-                                p.skin = Skin::Found;
-                            }
-                            p.step(name, e.clone());
-                        });
+                        change(&[id], |p| p.step(name, e.clone()));
                         crew::refresh(vec![id]).await;
                     }
                     _ => bad.set(bad.get() + 1),
@@ -159,6 +154,7 @@ pub fn auto(how: u8) {
         })
         .await;
         settle(shots.into_inner()).await;
+        find_skin();
         *NOTE.write() = if bad.get() > 0 { format!("{name}: {} ảnh, {} ảnh không làm được", done - bad.get(), bad.get()) } else { format!("{name}: {done} ảnh") };
     });
 }
@@ -177,20 +173,40 @@ async fn settle(shots: Vec<(u32, Seen)>) {
     crew::refresh(new.iter().map(|n| n.0).collect()).await;
 }
 
-/// Tìm vùng da cho các ảnh có trắng da mà chưa có vùng da (vừa kéo thanh Trắng da, vừa dán thiết lập).
+/// Tìm vùng da ở nền cho các ảnh có trắng da mà chưa có vùng da (vừa FULL AUTO, vừa kéo thanh Trắng da, vừa dán thiết lập). Ảnh đang xem đi
+/// trước. Không khoá nút nào; ảnh nào xong thì hiện ngay.
 pub fn find_skin() {
-    let ids: Vec<u32> = PHOTOS.peek().iter().filter(|p| p.lacks_skin()).map(|p| p.id).collect();
-    if ids.is_empty() || BUSY.peek().is_some() {
+    let next = |taken: &BTreeSet<u32>| {
+        let all = PHOTOS.peek();
+        let mut left = all.iter().filter(|p| p.lacks_skin() && !taken.contains(&p.id));
+        let now = *NOW.peek();
+        left.clone().find(|p| Some(p.id) == now).or_else(|| left.next()).cloned()
+    };
+    if HUNT.peek().is_some() || next(&BTreeSet::new()).is_none() {
         return;
     }
+    *HUNT.write() = Some((0, 0));
     spawn_forever(async move {
-        crew::each(&ids, "AI đang tìm vùng da", || true, |id| async move {
-            let Some(p) = photo(id) else { return };
-            let ok = crew::run(move || crew::find_skin(&p)).await.is_some_and(|r| r.is_ok());
-            change(&[id], |p| p.skin = if ok { Skin::Found } else { Skin::Failed });
-            crew::refresh(vec![id]).await;
-        })
+        let (taken, done) = (RefCell::new(BTreeSet::new()), Cell::new(0));
+        let tell = || {
+            let left = PHOTOS.peek().iter().filter(|p| p.lacks_skin()).count();
+            *HUNT.write() = Some((done.get(), done.get() + left));
+        };
+        tell();
+        futures_util::future::join_all((0..crew::HANDS).map(|_| async {
+            loop {
+                let Some(p) = next(&taken.borrow()) else { break };
+                let id = p.id;
+                taken.borrow_mut().insert(id);
+                let ok = crew::run(move || crew::find_skin(&p)).await.is_some_and(|r| r.is_ok());
+                change(&[id], |p| p.skin = if ok { Skin::Found } else { Skin::Failed });
+                done.set(done.get() + 1);
+                tell();
+                crew::refresh(vec![id]).await;
+            }
+        }))
         .await;
+        *HUNT.write() = None;
     });
 }
 
@@ -266,6 +282,7 @@ pub fn export(share: bool) {
         }
         *NOTE.write() = note;
         if share && !done.is_empty() {
+            crate::phone::pause(200).await; // để câu báo kịp hiện trước khi bảng chia sẻ phủ lên
             if let Err(e) = host::share(&done) {
                 *NOTE.write() = e;
             }
