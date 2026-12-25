@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 use std::io::Write;
 
 pub async fn run() {
-    crate::phone::pause(if crate::model::desk() { 10 } else { 1500 }).await;
+    crate::both::pause(if crate::model::desk() { 10 } else { 1500 }).await;
     // CES_BAI: phim là bài phím tắt; đường dẫn tới một file .js là bài đang viết dở, khỏi phải dựng lại app
     let what = std::env::var("CES_BAI").unwrap_or_default();
     let lesson = match (crate::model::desk(), what.as_str()) {

@@ -5,6 +5,7 @@ use crate::{face, lips, people, warp, Net, Res};
 use ces_core::cull::Box4;
 use ces_core::plane::{percentile, Plane};
 use ces_core::retouch;
+use ces_core::teeth::{self, Side, CELL, GRID};
 use ces_core::white::Area;
 
 pub const SIDE: usize = 1600;
@@ -20,12 +21,13 @@ const HIP: f32 = 0.55;
 pub const FACES: usize = 2048;
 const FACES_SCAN: usize = 1600;
 
-/// Bộ mô hình để tìm da và môi.
+/// Bộ mô hình để tìm da, môi, mốc mặt và răng.
 pub struct Finder {
     people: Net,
     face: Net,
     skin: Net,
     points: Net,
+    teeth: Net,
 }
 
 /// Một ô vuông để mô hình nhìn: tâm, nửa cạnh, khung những người nằm trong đó (x0, y0, x1, y1), đơn vị điểm ảnh.
@@ -219,9 +221,9 @@ fn legs(t: &Plane, prob: &[f32], l: &Look) -> Vec<f32> {
 }
 
 impl Finder {
-    /// Nội dung các file yolox_nano.onnx, face_detection_yunet.onnx, skin_multiclass.onnx, face_landmarks.onnx.
-    pub fn new(people: Vec<u8>, face_net: Vec<u8>, skin: Vec<u8>, points: Vec<u8>) -> Res<Finder> {
-        Ok(Finder { people: Net::load(people)?, face: Net::load(face::any_size(face_net))?, skin: Net::load(skin)?, points: Net::load(points)? })
+    /// Nội dung các file yolox_nano.onnx, face_detection_yunet.onnx, skin_multiclass.onnx, face_landmarks.onnx, teeth.onnx.
+    pub fn new(people: Vec<u8>, face_net: Vec<u8>, skin: Vec<u8>, points: Vec<u8>, teeth: Vec<u8>) -> Res<Finder> {
+        Ok(Finder { people: Net::load(people)?, face: Net::load(face::any_size(face_net))?, skin: Net::load(skin)?, points: Net::load(points)?, teeth: Net::load(teeth)? })
     }
 
     /// Nhìn các ô (song song, vì mô hình một mình không dùng hết các nhân) rồi ghép vào whole.
@@ -249,7 +251,36 @@ impl Finder {
         Ok((x0, y0, warp(&m, [k, 0.0, (x0 as f32 - (l.x - l.r)) * k, 0.0, k, (y0 as f32 - (l.y - l.r)) * k], x1 - x0, y1 - y0)))
     }
 
-    /// Khuôn mặt và 478 mốc trên mặt, cho Retouch. rgb: cạnh dài FACES, chưa chỉnh.
+    /// Mặt quay nghiêng: khoanh răng trên ô vuông quanh miệng. None: không thấy răng.
+    fn side(&self, rgb: &Plane, f: &face::Face, many: bool) -> Res<Option<Side>> {
+        let ([cx, cy], cos, sin, k) = teeth::cell(&f.points, f.at[3]);
+        let (half, long) = (CELL as f32 / 2.0, 0.75 * CELL as f32 / k);
+        let (x0, y0) = ((cx - long).max(0.0) as usize, (cy - long).max(0.0) as usize);
+        let (x1, y1) = (((cx + long) as usize + 2).min(rgb.w), ((cy + long) as usize + 2).min(rgb.h));
+        if x1 < x0 + 8 || y1 < y0 + 8 {
+            return Ok(None);
+        }
+        let mut im = rgb.cut(x0, y0, x1, y1);
+        let n = (1.0 / k) as usize; // thu nhỏ nhiều: gộp điểm trước cho khỏi răng cưa
+        if n > 1 {
+            im = im.area((im.w / n).max(1), (im.h / n).max(1));
+        }
+        let (sx, sy) = (im.w as f32 / (x1 - x0) as f32, im.h as f32 / (y1 - y0) as f32);
+        let (px, py) = (cx - (cos - sin) * half / k - x0 as f32 + 0.5, cy - (sin + cos) * half / k - y0 as f32 + 0.5);
+        let t = warp(&im, [cos / k * sx, -sin / k * sx, px * sx - 0.5, sin / k * sy, cos / k * sy, py * sy - 0.5], CELL, CELL);
+        let planes = (0..3).flat_map(|c| t.v.iter().skip(c).step_by(3).map(|v| v.clamp(0.0, 1.0) - 0.5).collect::<Vec<_>>()).collect();
+        let p = self.teeth.go([1, 3, CELL, CELL], planes, &["teeth"], many)?.remove(0);
+        let on: Vec<usize> = (0..p.len()).filter(|i| p[*i] > 0.5).collect();
+        let mid = |f: fn(usize) -> usize| (on.iter().map(|i| f(*i) as f32 + 0.5).sum::<f32>() / on.len() as f32 / GRID as f32 - 0.5).abs();
+        // ít quá, hoặc xa miệng (viền áo, dây, chữ) thì không phải răng
+        if on.len() < 14 || mid(|i| i % GRID) > 0.24 || mid(|i| i / GRID) > 0.2 {
+            return Ok(None);
+        }
+        let (w, h) = (rgb.w as f32, rgb.h as f32);
+        Ok(Some(Side { tall: f.at[3] / h, points: f.points.map(|q| [q[0] / w, q[1] / h]), sure: p.into_iter().map(byte).collect() }))
+    }
+
+    /// Khuôn mặt và 478 mốc trên mặt, cho Retouch. Mặt quay nghiêng không đặt được mốc thì chỉ được trả về khi thấy răng. rgb: cạnh dài FACES, chưa chỉnh.
     pub fn faces(&self, rgb: &Plane) -> Res<Vec<retouch::Face>> {
         let (w, h) = (rgb.w as f32, rgb.h as f32);
         let small = rgb.fit(FACES_SCAN);
@@ -258,7 +289,11 @@ impl Finder {
         let one = |f: &face::Face| -> Res<Option<retouch::Face>> {
             let (points, sure) = lips::points(&self.points, rgb, f, found.len() > 2)?;
             let [x, y, fw, fh] = f.at;
-            Ok((sure >= 0.5).then(|| retouch::Face { at: [x / w, y / h, fw / w, fh / h], wide: retouch::width(&points, fw) / w, points: points.iter().map(|p| [p[0] / w, p[1] / h]).collect() }))
+            let at = [x / w, y / h, fw / w, fh / h];
+            if sure < 0.5 {
+                return Ok(self.side(rgb, f, found.len() > 2)?.map(|s| retouch::Face { at, wide: fw / w, points: vec![], side: Some(s) }));
+            }
+            Ok(Some(retouch::Face { at, wide: retouch::width(&points, fw) / w, points: points.iter().map(|p| [p[0] / w, p[1] / h]).collect(), side: None }))
         };
         Ok(found[..found.len().min(40)].par_iter().map(one).collect::<Res<Vec<_>>>()?.into_iter().flatten().collect())
     }

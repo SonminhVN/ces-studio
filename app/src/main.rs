@@ -6,12 +6,14 @@
 //!   serve.rs    đưa ảnh cho giao diện            dials.rs   các thanh, preset, biểu đồ sáng
 //!   taste.rs    học thói quen chỉnh ảnh cho Auto
 //!   sift.rs     lọc tự động                      acts.rs    các lệnh
+//!   both.rs     phần chạy nền chung của hai giao diện
 //!   host/       phần riêng của từng hệ điều hành
 //!   phone/      giao diện điện thoại, máy tính bảng
 //!   desk/       giao diện máy tính, cùng folder.rs (mở thư mục ảnh), take.rs (nhập từ thẻ nhớ), ship.rs (xuất ảnh), settings.rs (cài đặt)
 #![cfg_attr(all(windows, not(feature = "tu_thu")), windows_subsystem = "windows")]
 #![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))] // có những hàm chỉ giao diện máy tính gọi
 mod acts;
+mod both;
 mod crew;
 mod dials;
 mod host;
@@ -49,6 +51,10 @@ macro_rules! page {
 <style>"#, include_str!($css), "</style><script>", include_str!("../assets/chung.js"), include_str!($js), r#"</script></head><body><div id="main"></div></body></html>"#
     ) };
 }
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[global_allocator]
+static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
     let c = shell::Config::new().with_background_color((26, 26, 27, 255)).with_disable_context_menu(true);

@@ -4,10 +4,9 @@ mod grid;
 mod sheets;
 mod view;
 
-use crate::{acts, dials::{FOUND, HIST}, look, model::*, serve, shelf, stage};
+use crate::{acts, both::js, look, model::*, shelf};
 use base64::prelude::*;
 use dioxus::{core::spawn_forever, document, prelude::*};
-use std::time::Duration;
 
 /// Các ảnh đang lướt xem. Chụp lại lúc mở, để đánh dấu xong ảnh không biến khỏi dãy ngay dưới ngón tay.
 static REEL: GlobalSignal<Vec<u32>> = Signal::global(Vec::new);
@@ -63,14 +62,6 @@ pub fn choosing(on: bool) {
     PICKED.write().clear();
 }
 
-pub fn js(code: String) {
-    let _ = document::eval(&code);
-}
-
-pub async fn pause(ms: u64) {
-    tokio::time::sleep(Duration::from_millis(ms)).await;
-}
-
 #[component]
 pub fn App() -> Element {
     use_hook(|| {
@@ -78,56 +69,13 @@ pub fn App() -> Element {
         shelf::open();
         crate::taste::flush(); // lần trước app bị đóng khi vừa chỉnh xong
         spawn_forever(listen());
-        let mut frames = stage::start();
-        spawn_forever(async move {
-            while let Some(mut f) = frames.recv().await {
-                while let Ok(newer) = frames.try_recv() {
-                    f = newer;
-                }
-                *HIST.write() = f.1;
-                let found = *stage::FOUND.lock().unwrap();
-                if *FOUND.peek() != found {
-                    *FOUND.write() = found;
-                }
-                js(format!("cesPaint({})", f.0));
-            }
-        });
         #[cfg(feature = "tu_thu")]
         spawn_forever(crate::trial::run());
     });
-    crate::shell::use_asset_handler("ces", |q, r| {
-        let id = q.uri().path().split('/').nth(3).and_then(|s| s.parse().ok()).unwrap_or(0);
-        let p = PHOTOS.peek().iter().find(|p| p.id == id).cloned();
-        serve::answer(q, r, p);
-    });
-    // gom các thay đổi liền nhau rồi mới ghi sổ
-    let mut turn = use_signal(|| 0u32);
-    use_effect(move || {
-        let _ = PHOTOS.read().len();
-        let me = turn.with_peek(|t| t + 1);
-        turn.set(me);
-        spawn(async move {
-            pause(600).await;
-            if *turn.peek() == me {
-                shelf::save();
-                acts::find_skin();
-            }
-        });
-    });
+    crate::both::use_both(shelf::save, 4200);
     use_effect(|| {
         let deep = match *PAGE.read() { Page::Grid => *CHOOSING.read() as u8, Page::View => 1, Page::Develop | Page::Retouch | Page::Export => 2 } + SHEET.read().is_some() as u8;
         js(format!("cesDepth({deep})"));
-    });
-    use_effect(|| crate::taste::moved(NOW.read().filter(|_| *PAGE.read() != Page::Grid)));
-    // câu báo tự mất sau vài giây
-    use_effect(|| {
-        let now = NOTE.read().clone();
-        spawn(async move {
-            pause(4200).await;
-            if *NOTE.peek() == now && !now.is_empty() {
-                NOTE.write().clear();
-            }
-        });
     });
     let empty = use_memo(|| PHOTOS.read().is_empty());
     rsx! {

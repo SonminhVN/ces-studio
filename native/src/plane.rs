@@ -37,6 +37,16 @@ pub fn percentile(v: &mut [f32], q: f64) -> f32 {
     (a as f64 + (b as f64 - a as f64) * (at - i as f64)) as f32
 }
 
+/// Màu sRGB 0..1 của một điểm -> Lab.
+pub fn lab([r, g, b]: [f32; 3]) -> [f32; 3] {
+    let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let (r, g, b) = (lin(r), lin(g), lin(b));
+    let f = |t: f32| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+    let y = 0.212671 * r + 0.715160 * g + 0.072169 * b;
+    let (fx, fy, fz) = (f((0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.950456), f(y), f((0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.088754));
+    [if y > 0.008856 { 116.0 * fy - 16.0 } else { 903.3 * y }, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+}
+
 impl Plane {
     pub fn new(w: usize, h: usize, n: usize, v: Vec<f32>) -> Plane {
         assert_eq!(v.len(), w * h * n);
@@ -96,11 +106,20 @@ impl Plane {
                 })
                 .collect()
         };
-        self.mix(axis(self.w, w), axis(self.h, h))
+        let mut v = vec![0f32; w * h * self.n];
+        each_row(&mut v, w * self.n, w * self.n, self.mixed(axis(self.w, w), axis(self.h, h)));
+        Plane { w, h, n: self.n, v }
     }
 
     /// Đổi cỡ bằng nội suy hai chiều (INTER_LINEAR).
     pub fn linear(&self, w: usize, h: usize) -> Plane {
+        let mut v = vec![0f32; w * h * self.n];
+        each_row(&mut v, w * self.n, w * self.n, self.stretched(w, h));
+        Plane { w, h, n: self.n, v }
+    }
+
+    /// Như linear mà không dựng cả ảnh: hàm trả về ghi dòng thứ y của ảnh w x h.
+    pub(crate) fn stretched(&self, w: usize, h: usize) -> impl Fn(usize, &mut [f32]) + Sync + '_ {
         let axis = |src: usize, dst: usize| -> Vec<(usize, usize, f32)> {
             let k = src as f64 / dst as f64;
             (0..dst)
@@ -117,24 +136,22 @@ impl Plane {
                 })
                 .collect()
         };
-        self.mix(axis(self.w, w), axis(self.h, h))
+        self.mixed(axis(self.w, w), axis(self.h, h))
     }
 
     /// Mỗi điểm đích là hai điểm nguồn (số thứ tự, số thứ tự, phần của điểm sau) theo mỗi chiều.
-    fn mix(&self, ax: Vec<(usize, usize, f32)>, ay: Vec<(usize, usize, f32)>) -> Plane {
-        let (w, h, n) = (ax.len(), ay.len(), self.n);
-        let mut out = vec![0f32; w * h * n];
-        each_row(&mut out, w * n, w * n, |y, row| {
+    fn mixed(&self, ax: Vec<(usize, usize, f32)>, ay: Vec<(usize, usize, f32)>) -> impl Fn(usize, &mut [f32]) + Sync + '_ {
+        let (n, wide) = (self.n, self.w * self.n);
+        move |y, row| {
             let (y0, y1, fy) = ay[y];
+            let line: Vec<f32> = self.v[y0 * wide..][..wide].iter().zip(&self.v[y1 * wide..][..wide]).map(|(a, b)| a + (b - a) * fy).collect();
             for (o, &(x0, x1, fx)) in row.chunks_exact_mut(n).zip(&ax) {
                 for (c, o) in o.iter_mut().enumerate() {
-                    let p = |x: usize, y: usize| self.v[(y * self.w + x) * n + c];
-                    let (a, b) = (p(x0, y0) + (p(x1, y0) - p(x0, y0)) * fx, p(x0, y1) + (p(x1, y1) - p(x0, y1)) * fx);
-                    *o = a + (b - a) * fy;
+                    let a = line[x0 * n + c];
+                    *o = a + (line[x1 * n + c] - a) * fx;
                 }
             }
-        });
-        Plane { w, h, n, v: out }
+        }
     }
 
     /// Ảnh màu RGB -> xám.
@@ -159,26 +176,24 @@ impl Plane {
     fn sep(&self, kx: &[f32], ky: &[f32]) -> Plane {
         let (w, h, rx, ry) = (self.w, self.h, kx.len() / 2, ky.len() / 2);
         let mut mid = vec![0f32; w * h];
-        let mut line = vec![0f32; w + 2 * rx];
-        for (s, d) in self.v.chunks_exact(w).zip(mid.chunks_exact_mut(w)) {
-            for (x, o) in line.iter_mut().enumerate() {
-                *o = s[mirror(x as isize - rx as isize, w)];
-            }
+        each_row(&mut mid, w, w * kx.len(), |y, d| {
+            let s = &self.v[y * w..][..w];
+            let line: Vec<f32> = (0..w + 2 * rx).map(|x| s[mirror(x as isize - rx as isize, w)]).collect();
             for (i, k) in kx.iter().enumerate() {
                 for (o, v) in d.iter_mut().zip(&line[i..]) {
                     *o += k * v;
                 }
             }
-        }
+        });
         let mut out = vec![0f32; w * h];
-        for (y, d) in out.chunks_exact_mut(w).enumerate() {
+        each_row(&mut out, w, w * ky.len(), |y, d| {
             for (i, k) in ky.iter().enumerate() {
                 let s = mirror(y as isize + i as isize - ry as isize, h);
                 for (o, v) in d.iter_mut().zip(&mid[s * w..][..w]) {
                     *o += k * v;
                 }
             }
-        }
+        });
         Plane { w, h, n: 1, v: out }
     }
 

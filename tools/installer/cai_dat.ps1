@@ -24,7 +24,7 @@ $env:PYTHONIOENCODING = "utf-8"          # Python in tiếng Việt ra ống d�
 $env:PYTHONUTF8 = "1"
 
 $AppName = "CES Studio"
-$AppVersion = "1.15.0"                    # giữ khớp APP_VERSION trong autoedit/__init__.py
+$AppVersion = "1.15.1"                    # giữ khớp APP_VERSION trong autoedit/__init__.py
 $Publisher = "Ban điều hành Thể thao Nhân văn CES"
 $RegKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CES Studio"
 $OldName = "AutoPhotoDesk"               # tên nội bộ của bản 1.0.1 trở về trước

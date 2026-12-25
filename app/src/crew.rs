@@ -47,7 +47,7 @@ fn tuner() -> Res<&'static Tuner> {
 
 fn finder() -> Res<&'static Finder> {
     static K: Kit<Finder> = OnceLock::new();
-    K.get_or_init(|| Finder::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/skin_multiclass.onnx"), model!("ai/models/face_landmarks.onnx"))).as_ref().map_err(String::clone)
+    K.get_or_init(|| Finder::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/skin_multiclass.onnx"), model!("ai/models/face_landmarks.onnx"), model!("autoedit/models/teeth.onnx"))).as_ref().map_err(String::clone)
 }
 
 /// Số việc người dùng đang chờ.

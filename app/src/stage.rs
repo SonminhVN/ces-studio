@@ -9,11 +9,11 @@ fn sides() -> (usize, usize) {
     if desk() { (VIEW.load(Relaxed) as usize, 1024) } else { (1600, 640) }
 }
 /// Máy tính: cạnh dài của bản nét, theo khung ảnh trên màn hình.
-static VIEW: AtomicU32 = AtomicU32::new(1536);
+static VIEW: AtomicU32 = AtomicU32::new(1408);
 
 /// Khung ảnh trên màn hình dài `px` điểm. Khung lớn lên thì dựng lại ảnh đang xem cho đủ nét.
 pub fn view(px: u32) {
-    let new = px.next_multiple_of(256).clamp(1280, 2560);
+    let new = px.next_multiple_of(64).clamp(1280, 2560); // làm tròn thô thì màn hình 1080p vượt mức 1/4 của ảnh 24 MP, phải giải mã gấp đôi cỡ
     if VIEW.swap(new, Relaxed) < new {
         let last = LAST.lock().unwrap().clone();
         let mut w = WANT.lock().unwrap();

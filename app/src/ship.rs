@@ -192,46 +192,9 @@ pub fn size(o: &Out, w: usize, h: usize) -> (usize, usize) {
 }
 
 // ------------------------------------------------------------ làm nét khi xuất
-/// Làm nét trên độ sáng L của Lab, màu giữ nguyên. Khác biệt nhỏ hơn 0,6 thì bỏ, để vùng phẳng không bị sần.
 fn sharpen(p: &mut Plane, o: &Out) {
     let (r, a) = match o.sharpen_for.as_str() { "matte" => (1.0, 0.65), "glossy" => (0.8, 0.55), _ => (0.6, 0.45) };
-    let a = a * match o.sharpen.as_str() { "low" => 0.6, "high" => 1.5, _ => 1.0f32 };
-    let light = |q: &[f32]| { let l = [linear(q[0]), linear(q[1]), linear(q[2])]; lift(0.212671 * l[0] + 0.71516 * l[1] + 0.072169 * l[2]) };
-    let l = Plane::new(p.w, p.h, 1, p.v.par_chunks_exact(3).map(light).collect());
-    let soft = l.blur(r);
-    p.v.par_chunks_exact_mut(3).zip(l.v.par_iter().zip(&soft.v)).for_each(|(q, (l, s))| {
-        let d = l - s;
-        if d.abs() < 0.6 {
-            return;
-        }
-        // cộng vào L mà giữ a, b: f(X), f(Y), f(Z) cùng dời một đoạn
-        let add = ((l + a * d).clamp(0.0, 100.0) - l) / 116.0;
-        let [r, g, b] = [linear(q[0]), linear(q[1]), linear(q[2])];
-        let xyz = [(0.412453 * r + 0.35758 * g + 0.180423 * b) / 0.950456, 0.212671 * r + 0.71516 * g + 0.072169 * b, (0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.088754];
-        let [x, y, z] = xyz.map(|v| back(bend(v) + add));
-        let (x, z) = (x * 0.950456, z * 1.088754);
-        let out = [3.240479 * x - 1.53715 * y - 0.498535 * z, -0.969256 * x + 1.875991 * y + 0.041556 * z, 0.055648 * x - 0.204043 * y + 1.057311 * z];
-        q.iter_mut().zip(out).for_each(|(q, v)| *q = gamma(v));
-    });
-}
-
-fn linear(v: f32) -> f32 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-}
-fn gamma(v: f32) -> f32 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
-}
-fn bend(v: f32) -> f32 {
-    if v > 0.008856 { v.cbrt() } else { 7.787 * v + 16.0 / 116.0 }
-}
-fn back(v: f32) -> f32 {
-    if v > 0.206893 { v * v * v } else { (v - 16.0 / 116.0) / 7.787 }
-}
-/// Y tuyến tính -> L 0..100
-fn lift(y: f32) -> f32 {
-    if y > 0.008856 { 116.0 * y.cbrt() - 16.0 } else { 903.3 * y }
+    ces_core::photo::sharpen(p, r, a * match o.sharpen.as_str() { "low" => 0.6, "high" => 1.5, _ => 1.0 });
 }
 
 // ------------------------------------------------------------ logo, chữ bản quyền
@@ -403,24 +366,14 @@ fn sixteen(p: &Plane) -> Vec<u16> {
 }
 
 fn jpg(rgb: &[u8], w: usize, h: usize, q: u8, o: &Out, exif: Option<&[u8]>, icc: Option<&[u8]>) -> Res<Vec<u8>> {
-    use jpeg_encoder::{ColorType, Density, Encoder, SamplingFactor};
-    if w > 65535 || h > 65535 {
-        return Err("ảnh lớn quá cỡ JPG cho phép".into());
-    }
-    let mut out = Vec::with_capacity(w * h / 3);
-    let mut e = Encoder::new(&mut out, q);
-    e.set_sampling_factor(if o.chroma == "444" || o.chroma == "auto" && q >= 90 { SamplingFactor::F_1_1 } else { SamplingFactor::F_2_2 });
-    e.set_progressive(o.progressive);
-    e.set_density(Density::Inch { x: o.ppi as u16, y: o.ppi as u16 });
-    let bad = |e: jpeg_encoder::EncodingError| e.to_string();
-    if let Some(x) = exif {
-        e.add_app_segment(1, x).map_err(bad)?;
-    }
-    if let Some(i) = icc {
-        e.add_icc_profile(i).map_err(bad)?;
-    }
-    e.encode(rgb, w as u16, h as u16, ColorType::Rgb).map_err(bad)?;
-    Ok(out)
+    use jpeg_encoder::{PixelDensity, SamplingFactor};
+    crate::pics::jpeg(rgb, w, h, q, !o.progressive, |e| {
+        e.set_sampling_factor(if o.chroma == "444" || o.chroma == "auto" && q >= 90 { SamplingFactor::F_1_1 } else { SamplingFactor::F_2_2 });
+        e.set_progressive(o.progressive);
+        e.set_density(PixelDensity::dpi(o.ppi as u16));
+        exif.map_or(Ok(()), |x| e.add_app_segment(1, x.to_vec()))?;
+        icc.map_or(Ok(()), |i| e.add_icc_profile(i))
+    })
 }
 
 fn webp(rgb: &[u8], w: usize, h: usize, q: u8) -> Vec<u8> {

@@ -9,9 +9,8 @@ mod left;
 mod menu;
 mod retouch;
 
-use crate::{acts, dials::{FOUND, HIST}, folder, look, model::*, serve, settings::{tweak, SETTINGS}, sift, stage, take};
+use crate::{acts, both::js, folder, look, model::*, settings::{tweak, SETTINGS}, sift, stage, take};
 use dioxus::{core::spawn_forever, document, html::HasFileData, prelude::*};
-use std::time::Duration;
 
 /// Phần lưới đang nhìn thấy: cuộn tới đâu, cao, rộng (điểm ảnh).
 static PORT: GlobalSignal<(f32, f32, f32)> = Signal::global(|| (0.0, 800.0, 1000.0));
@@ -71,14 +70,6 @@ pub fn Ico(d: &'static str) -> Element {
     rsx! { svg { class: "ico", view_box: "0 0 24 24", "aria-hidden": "true", path { d } } }
 }
 
-pub fn js(code: String) {
-    let _ = document::eval(&code);
-}
-
-async fn pause(ms: u64) {
-    tokio::time::sleep(Duration::from_millis(ms)).await;
-}
-
 /// Sang màn hình khác, chưa chọn ảnh nào thì lấy ảnh đầu.
 fn go(p: Page) {
     if NOW.peek().is_none() {
@@ -106,20 +97,6 @@ pub fn App() -> Element {
         spawn_forever(listen());
         spawn_forever(take::watch());
         spawn_forever(folder::live());
-        let mut frames = stage::start();
-        spawn_forever(async move {
-            while let Some(mut f) = frames.recv().await {
-                while let Ok(newer) = frames.try_recv() {
-                    f = newer;
-                }
-                *HIST.write() = f.1;
-                let found = *stage::FOUND.lock().unwrap();
-                if *FOUND.peek() != found {
-                    *FOUND.write() = found;
-                }
-                js(format!("cesPaint({})", f.0));
-            }
-        });
         std::thread::spawn(|| crate::shelf::trim(3 << 30));
         // mở thẳng một thư mục: kéo thư mục thả vào biểu tượng app, hoặc gõ ở dòng lệnh
         if let Some(d) = std::env::args_os().nth(1).map(std::path::PathBuf::from).filter(|d| d.is_dir()) {
@@ -128,35 +105,7 @@ pub fn App() -> Element {
         #[cfg(feature = "tu_thu")]
         spawn_forever(crate::trial::run());
     });
-    crate::shell::use_asset_handler("ces", |q, r| {
-        let id = q.uri().path().split('/').nth(3).and_then(|s| s.parse().ok()).unwrap_or(0);
-        let p = PHOTOS.peek().iter().find(|p| p.id == id).cloned();
-        serve::answer(q, r, p);
-    });
-    // gom các thay đổi liền nhau rồi mới ghi sổ
-    let mut turn = use_signal(|| 0u32);
-    use_effect(move || {
-        let _ = PHOTOS.read().len();
-        let me = turn.with_peek(|t| t + 1);
-        turn.set(me);
-        spawn(async move {
-            pause(700).await;
-            if *turn.peek() == me {
-                folder::save();
-                acts::find_skin();
-            }
-        });
-    });
-    use_effect(|| {
-        let now = NOTE.read().clone();
-        spawn(async move {
-            pause(8000).await;
-            if *NOTE.peek() == now && !now.is_empty() {
-                NOTE.write().clear();
-            }
-        });
-    });
-    use_effect(|| crate::taste::moved(NOW.read().filter(|_| *PAGE.read() != Page::Grid)));
+    crate::both::use_both(|| { folder::save(); }, 8000);
     use_neighbours();
     // đóng cửa sổ ngay sau khi đánh dấu: ghi sổ xong mới thoát
     crate::shell::use_wry_event_handler(|e, _| {

@@ -120,18 +120,6 @@ def analyze_people(rgb, faces, dets=None):
     return out
 
 
-def main_person(people):
-    """Người chính: to nhất, ưu tiên gần giữa ảnh."""
-    if not people:
-        return None
-
-    def key(p):
-        x, y, w, h = p["box"]
-        cx = x + w / 2
-        return w * h * (1.0 - 0.6 * abs(cx - 0.5))
-    return max(people, key=key)
-
-
 def subject_mask(rgb, dets=None, side=1000):
     """Tách người khỏi nền (giống "Select Subject"): khung người YOLOX làm gợi ý cho GrabCut.
     rgb float 0..1 -> mask uint8 (0..255) cùng cỡ ảnh, hoặc None nếu không thấy người."""

@@ -369,7 +369,7 @@ pub fn export(share: bool) {
         }
         *NOTE.write() = note;
         if share && !done.is_empty() {
-            crate::phone::pause(200).await; // để câu báo kịp hiện trước khi bảng chia sẻ phủ lên
+            crate::both::pause(200).await; // để câu báo kịp hiện trước khi bảng chia sẻ phủ lên
             if let Err(e) = host::share(&done) {
                 *NOTE.write() = e;
             }

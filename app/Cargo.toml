@@ -19,7 +19,7 @@ tokio = { version = "1", features = ["rt", "sync", "time"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 rayon = "1.10"
 base64 = "0.22"
-jpeg-encoder = { version = "0.6", features = ["simd"] }
+jpeg-encoder = { version = "0.7", features = ["simd"] }
 kamadak-exif = "0.6"
 moxcms = "0.7"
 serde = { version = "1", features = ["derive"] }
@@ -42,6 +42,7 @@ objc2-photos = { version = "0.3", features = ["PHAssetChangeRequest", "PHPhotoLi
 objc2-ui-kit = { version = "0.3", features = ["UIActivityViewController", "UIApplication", "UIImage", "UIResponder", "UIView", "UIViewController", "UIWindow", "UIPopoverPresentationController", "UIPresentationController", "block2"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+mimalloc = { version = "0.1", default-features = false } # giữ lại bộ nhớ giữa các lần dựng ảnh: xin mới mỗi lần chậm gấp đôi
 image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff"] }
 png = "0.18"
 tiff = "0.11"

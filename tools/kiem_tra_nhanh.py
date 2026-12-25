@@ -463,6 +463,9 @@ def _teeth():
     teeth.whiten(im, seen, 1.0)
     if im[78, 120, 2] < was[78, 120, 2] + .08 or np.abs(im[115, 120] - was[115, 120]).max() > .01 or np.abs(im[96, 120] - was[96, 120]).max() > .03:
         raise RuntimeError(f"răng {was[78, 120]} -> {im[78, 120]}, môi {was[115, 120]} -> {im[115, 120]}")
+    p = teeth.NET(np.zeros((1, 3, teeth.CELL, teeth.CELL), np.float32))      # mô hình cho mặt quay nghiêng
+    if p.shape != (1, 1, 48, 48) or p.max() > .5:
+        raise RuntimeError(f"teeth.onnx: {p.shape}, {p.max():.2f} ở ô trống")
     return f"răng {np.round(was[78, 120], 2)} -> {np.round(im[78, 120], 2)}, môi giữ nguyên"
 
 

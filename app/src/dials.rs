@@ -158,7 +158,7 @@ pub fn Faces() -> Element {
         p { class: "faces", role: "status",
             match found {
                 None => rsx! { "Đang tìm khuôn mặt..." },
-                Some((_, 0, ..)) => rsx! { "Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." },
+                Some((_, 0, _, t)) if t.unwrap_or(0) == 0 => rsx! { "Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." },
                 Some((_, n, s, t)) => rsx! { "{n} khuôn mặt" if on { ", xoá {s} đốm" } if let Some(t) = t { ", {t} người thấy răng" } },
             }
         }

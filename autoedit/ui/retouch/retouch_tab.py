@@ -219,7 +219,7 @@ class RetouchTab(DevelopTab):
     def _rendered(self, gen, res, path):
         if isinstance(res, dict) and "rt" in res and self.item and path == self.item.path:
             faces, spots, on, smiles, white = res["rt"]
-            self.l_state.setText("Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." if not faces else
+            self.l_state.setText("Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." if not faces and not smiles else
                                  f"{faces} khuôn mặt" + (f" · {spots} đốm được xoá" if on else "") + (f" · {smiles} người thấy răng" if white else ""))
         super()._rendered(gen, res, path)
 

@@ -106,12 +106,46 @@ pub fn decode_for(jpg: &[u8], turn: u16, side: usize) -> Res<Pic> {
 
 /// exif: khối EXIF để kèm vào file, từ `carry`.
 pub fn encode(p: &Pic, quality: u8, exif: Option<&[u8]>) -> Res<Vec<u8>> {
-    let mut out = Vec::with_capacity(p.w * p.h / 3);
-    let mut e = jpeg_encoder::Encoder::new(&mut out, quality);
-    if let Some(x) = exif {
-        e.add_app_segment(1, x).map_err(|e| e.to_string())?;
+    jpeg(&p.rgb, p.w, p.h, quality, true, |e| exif.map_or(Ok(()), |x| e.add_app_segment(1, x.to_vec())))
+}
+
+/// Nén JPG. split: cắt ảnh thành dải, nén trên mọi nhân rồi ghép bằng các mốc RST của chính chuẩn JPG; ảnh lũy tiến thì không cắt được.
+/// dress: đặt thêm thiết lập, thông tin kèm theo.
+pub fn jpeg(rgb: &[u8], w: usize, h: usize, quality: u8, split: bool, dress: impl Fn(&mut jpeg_encoder::Encoder<&mut Vec<u8>>) -> Result<(), jpeg_encoder::EncodingError> + Sync) -> Res<Vec<u8>> {
+    if w * h == 0 || w > 65535 || h > 65535 {
+        return Err("cỡ ảnh không ghi thành JPG được".into());
     }
-    e.encode(&p.rgb, p.w as u16, p.h as u16, jpeg_encoder::ColorType::Rgb).map_err(|e| e.to_string())?;
+    let tall = if split { (65535 / w.div_ceil(8)).min(64) / 2 * 16 } else { h }; // giữa hai mốc có tối đa 65535 ô
+    let parts = rgb.par_chunks(w * 3 * tall).map(|s| {
+        let mut out = Vec::with_capacity(s.len() / 6);
+        let mut e = jpeg_encoder::Encoder::new(&mut out, quality);
+        dress(&mut e)?;
+        e.encode(s, w as u16, (s.len() / w / 3) as u16, jpeg_encoder::ColorType::Rgb)?;
+        Ok(out)
+    }).collect::<Result<Vec<_>, jpeg_encoder::EncodingError>>().map_err(|e| e.to_string())?;
+    let mut all = parts.into_iter();
+    let mut out = all.next().unwrap();
+    if all.len() == 0 {
+        return Ok(out);
+    }
+    // đầu file của dải đầu thành đầu file của cả ảnh: sửa chiều cao, thêm khoảng cách giữa các mốc
+    let (mut at, mut cell) = (2, 0x11);
+    while out[at + 1] != 0xDA {
+        if out[at + 1] == 0xC0 {
+            out[at + 5..at + 7].copy_from_slice(&(h as u16).to_be_bytes());
+            cell = out[at + 11] as usize;
+        }
+        at += 2 + u16::from_be_bytes([out[at + 2], out[at + 3]]) as usize;
+    }
+    let body = at + 2 + u16::from_be_bytes([out[at + 2], out[at + 3]]) as usize;
+    let every = (w.div_ceil(8 * (cell >> 4)) * tall / (8 * (cell & 15))) as u16;
+    out.truncate(out.len() - 2);
+    for (i, p) in all.enumerate() {
+        out.extend([0xFF, 0xD0 + (i % 8) as u8]);
+        out.extend(&p[body..p.len() - 2]);
+    }
+    out.extend([0xFF, 0xD9]);
+    out.splice(at..at, [0xFF, 0xDD, 0, 4, (every >> 8) as u8, every as u8]);
     Ok(out)
 }
 
@@ -338,5 +372,15 @@ mod tests {
         assert_eq!(carry(&j).unwrap(), x);
         let d = decode(&j, 1).unwrap();
         assert!(d.w == 64 && d.rgb.iter().all(|v| v.abs_diff(90) < 3));
+    }
+
+    /// Nén theo dải phải mở ra đúng ảnh nén liền một mạch.
+    #[test]
+    fn strips_join_into_one_jpeg() {
+        for (w, h, q) in [(700, 1300, 95), (701, 1301, 80), (9000, 1030, 95), (64, 20, 80)] {
+            let rgb: Vec<u8> = (0..w * h * 3).map(|i| ((i / 3 % w) * 255 / w + (i / 3 / w) * 97 / h + i % 3 * 20) as u8).collect();
+            let [a, b] = [true, false].map(|split| decode(&jpeg(&rgb, w, h, q, split, |_| Ok(())).unwrap(), 1).unwrap());
+            assert!((a.w, a.h) == (w, h) && a.rgb == b.rgb, "{w}x{h}");
+        }
     }
 }
