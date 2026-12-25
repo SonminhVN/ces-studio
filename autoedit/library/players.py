@@ -171,9 +171,11 @@ def gather(shots, join=JOIN, whole=False):
     return [None if m is None else rank[m] for m in main]
 
 
-def pick(groups, most, when, gap=1.0):
+def pick(groups, most, when, gap=1.0, each=0, free=()):
     """Chọn `most` ảnh, chia đều cho các nhóm: lần lượt mỗi nhóm một tấm đẹp nhất còn lại. Tấm chụp cách tấm đã lấy của nhóm dưới `gap`
-    giây (cùng một pha) để sau cùng. groups: các nhóm, trong nhóm ảnh đẹp đứng trước; when(ảnh): giờ chụp. -> danh sách ảnh."""
+    giây (cùng một pha) để sau cùng. groups: các nhóm, trong nhóm ảnh đẹp đứng trước; when(ảnh): giờ chụp.
+    each: mỗi nhóm không quá bấy nhiêu tấm (0: không giới hạn); lấy tới mức đó mà vẫn thiếu thì dùng tới ảnh trong `free` (ảnh không thuộc về
+    ai), vẫn thiếu nữa mới cho mỗi nhóm thêm tấm. most 0: chỉ theo `each`. -> danh sách ảnh."""
     queues = []
     for g in groups:
         fresh, spare = [], []
@@ -181,9 +183,15 @@ def pick(groups, most, when, gap=1.0):
             (spare if any(abs(when(it) - when(o)) < gap for o in fresh) else fresh).append(it)
         queues.append(fresh + spare)
     chosen, turn = [], 0
+    if not most:
+        return [i for q in queues for i in q[:each]] + list(free) if each else []
     while len(chosen) < most and any(turn < len(q) for q in queues):
+        if each and turn == each:
+            chosen += list(free)[:most - len(chosen)]
         for q in queues:
             if turn < len(q) and len(chosen) < most:
                 chosen.append(q[turn])
         turn += 1
+    if len(chosen) < most and (not each or turn <= each):
+        chosen += [i for i in free if i not in chosen][:most - len(chosen)]
     return chosen

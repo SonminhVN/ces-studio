@@ -265,6 +265,9 @@ SKILLS = [
           "Tôi là trợ lý nhỏ của CES Studio, chạy ngay trên máy, không gửi câu hỏi hay ảnh đi đâu. Tôi trả lời về tính năng, chỉ đúng nút cần bấm, và làm thay được: lọc ảnh, FULL AUTO, kéo thanh, áp preset, xuất ảnh... "
           "Lệnh chỉnh ảnh nào cũng có nút Hoàn tác. Ngoài app thì tôi chịu."),
     Skill("thanks", "Cảm ơn", ("cảm ơn {bạn|nhiều|}", "{ok|được rồi|tốt lắm|hay quá|giỏi}", "ngon"), "Không có gì. Cần gì cứ hỏi tiếp nhé."),
+    Skill("dumb", "Trợ lý hiểu sai", ("trả lời sai rồi", "không đúng ý tôi", "bạn hiểu sai rồi", "ngu quá"),
+          "Xin lỗi, tôi hiểu chưa đúng. Tôi chỉ là một mạng nhỏ chạy trên máy bạn, rành việc trong app thôi. Bạn thử nói <b>muốn ảnh ra sao</b>, ví dụ \"mặt tối quá\", \"cỏ vàng quá\", "
+          "hoặc cả yêu cầu, ví dụ \"lọc 100 tấm đẹp nhất, mỗi người 2 tấm, da trắng\"."),
     Skill("other", "Ngoài phạm vi", ("thời tiết {hôm nay|ngày mai}", "kể chuyện {cười|}", "{ai|đội nào} vô địch", "giá {vàng|xăng|máy ảnh}", "mấy giờ rồi", "viết {thơ|văn|email}", "bạn {bao nhiêu tuổi|có người yêu chưa}",
                                      "nấu {phở|cơm}", "tin tức", "dịch {câu này|sang tiếng anh}", "hát {một bài|đi}", "tính giúp # nhân #", "nên mua {máy ảnh|ống kính} nào"), ""),
 ]
