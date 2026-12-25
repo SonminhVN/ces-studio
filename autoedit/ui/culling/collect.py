@@ -8,7 +8,7 @@ from collections import Counter
 from PySide6.QtCore import QItemSelection, QItemSelectionModel
 from PySide6.QtWidgets import QInputDialog, QLineEdit, QMessageBox
 
-from autoedit.library import exporter
+from autoedit.library import exporter, moments
 from autoedit.ui.common.widgets import ItemRole
 
 FIXED = "quick"            # mục cuối cùng có sẵn trong ô "Hiện"; sau nó là các bộ sưu tập
@@ -96,18 +96,25 @@ class CollectMixin:
         self.c_show.setCurrentIndex(max(0, self.c_show.findData(key)))
         self._reselect(self.current_item())
 
+    def show_moment(self, key):
+        """Chỉ hiện ảnh thuộc một loại khoảnh khắc trên lưới; bấm lần nữa thì hiện lại tất cả."""
+        self.fill_collections()
+        self._show_only("all" if self.c_show.currentData() == "mm:" + key else "mm:" + key)
+
     def fill_collections(self):
-        """Các bộ sưu tập của thư mục đang mở nằm cuối ô "Hiện" của lưới."""
+        """Các loại khoảnh khắc AI đã nhận ra và các bộ sưu tập của thư mục đang mở nằm cuối ô "Hiện" của lưới."""
         c, now = self.c_show, self.c_show.currentData()
         first = c.findData(FIXED) + 1
-        old, new = [c.itemData(i) for i in range(first, c.count())], self.collections()
-        if old == ["col:" + n for n in new]:
+        seen = moments.counts(i.analysis for i in (self.model.items if self.catalog else ()))
+        old, new = [c.itemData(i) for i in range(first, c.count())], [(f"Khoảnh khắc: {moments.NAMES[k].lower()}", "mm:" + k) for k in moments.KEYS if seen[k]]
+        new += [(f"Bộ sưu tập: {n}", "col:" + n) for n in self.collections()]
+        if old == [key for _text, key in new]:
             return
         c.blockSignals(True)
         while c.count() > first:
             c.removeItem(first)
-        for n in new:
-            c.addItem(f"Bộ sưu tập: {n}", "col:" + n)
+        for text, key in new:
+            c.addItem(text, key)
         i = c.findData(now)
         c.setCurrentIndex(max(0, i))
         c.blockSignals(False)

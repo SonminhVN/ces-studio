@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from autoedit.ai.helper import plain
 from autoedit.engine import develop as dv
+from autoedit.library import moments
 from autoedit.library.catalog import COLOR_NAMES
 from autoedit.ui.common.widgets import ItemRole
 
@@ -177,10 +178,39 @@ def players(j):
         raise Sorry("Máy này thiếu mô hình AI nhận dạng cầu thủ.")
     p.k_players.setChecked(True)
     n = int(j.said.num or 0)
-    p._set_most(n)
+    p.set_pick(n, p.c_each.currentData() or 0, p.k_moment.isChecked())
     p._changed()
     p.run()
     return Done("Đang nhận dạng cầu thủ" + (f" và chọn <b>{n} ảnh</b> đẹp nhất, chia đều cho mọi người" if n else "") + ". Tiến độ ở góc trái trên.", lambda: not p.b_run.isEnabled())
+
+
+MOMENT_WORDS = (("duel", ("tranh bong", "tranh chap", "va cham", "xoac bong")), ("keeper", ("thu mon", "bat bong", "can pha")), ("joy", ("an mung", "cam xuc", "vui mung")),
+                ("ritual", ("doi hinh", "nghi thuc", "bat tay", "chao san")), ("crowd", ("khan gia", "toan canh", "co dong vien")), ("side", ("ben le", "huan luyen vien", "hlv", "trong tai")),
+                ("ball", ("co bong", "dan bong", "sut bong", "chuyen bong", "di bong")))
+
+
+def moment(j):
+    """Lọc theo khoảnh khắc. Có số thì chỉ lấy bấy nhiêu ảnh; nhắc tới một loại cảnh thì xong hiện riêng loại đó."""
+    m = j.m
+    j.items()
+    m.show_cull_panel()
+    p = m.cull_panel
+    if not p.k_moment.isEnabled():
+        raise Sorry("Máy này thiếu mô hình AI nhận khoảnh khắc.")
+    if j.said.off:
+        p.k_moment.setChecked(False)
+        return "Đã tắt <b>Ưu tiên khoảnh khắc đẹp</b>."
+    p.k_moment.setChecked(True)
+    key, n = next((k for k, words in MOMENT_WORDS if any(w in j.said.flat for w in words)), ""), int(j.said.num or 0)
+    p.set_moments(0 if key else n)
+    p.run()
+
+    def after():
+        found = sum(moments.kind(i.analysis) == key for i in m.model.items)
+        if found and m.c_show.currentData() != "mm:" + key:
+            m.show_moment(key)
+        return f"Có <b>{found} ảnh</b> {moments.NAMES[key].lower()}" + (", lưới đang chỉ hiện các ảnh này." if found else ".")
+    return Done("Đang xem từng ảnh là khoảnh khắc gì" + (f", rồi chọn <b>{n} ảnh</b> đủ cảnh nhất" if n and not key else "") + ". Tiến độ ở góc trái trên.", lambda: not p.b_run.isEnabled(), note=after if key else None)
 
 
 def cull_clear(j):

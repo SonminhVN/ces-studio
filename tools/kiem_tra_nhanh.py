@@ -256,11 +256,11 @@ def _version():
 
 @step("Mô hình AI (people / segment / faceai)")
 def _models():
-    from autoedit.ai import faceai, people, players, pose, segment, skin
+    from autoedit.ai import moment, faceai, people, players, pose, segment, skin
     from autoedit.engine import cropai, highlight, smartdn
     st = {"people": people.available(), "segment": segment.available(), "face": faceai.available(),
           "eyes": faceai.eyes_available(), "pose": os.path.isfile(pose.MODEL), "skin": os.path.isfile(skin.MODEL),
-          "smart denoise": smartdn.available(), "crop": cropai.available(), "vùng cháy": highlight.available(), "cầu thủ": players.available() and os.path.isfile(players.FACE)}
+          "smart denoise": smartdn.available(), "crop": cropai.available(), "vùng cháy": highlight.available(), "cầu thủ": players.available() and os.path.isfile(players.FACE), "khoảnh khắc": moment.available()}
     missing = [k for k, v in st.items() if not v]
     if missing:
         raise RuntimeError("thiếu mô hình: " + ", ".join(missing) + " (xem autoedit/models/README.txt)")
@@ -429,6 +429,21 @@ def _players():
     if len(players.pick([[1, 2, 3], [4, 5]], 3, float)) != 3:
         raise RuntimeError("chọn sai số ảnh")
     return f"{who}"
+
+
+@step("Khoảnh khắc (nhận loại cảnh, chọn ảnh)")
+def _moments():
+    from types import SimpleNamespace as Shot
+    from autoedit.ai import moment
+    from autoedit.library import moments
+    got = moment.read(sample_image())
+    if got["kind"] not in moment.NAMES or not 0 <= got["worth"] <= 1:
+        raise RuntimeError(f"kết quả lạ: {got}")
+    its = [Shot(analysis={"moment": {"v": moment.VERSION, "kind": moments.KEYS[i % 8], "worth": .5}}, capture=i * 10.0, score=i) for i in range(80)]
+    kept = moments.counts(i.analysis for i in moments.pick(its, 40, lambda i: i.score, lambda i: i.capture))
+    if sum(kept.values()) != 40 or len(kept) != 8 or kept["ball"] <= kept["wait"]:
+        raise RuntimeError(f"chọn ảnh sai tỉ lệ: {dict(kept)}")
+    return f"{got['kind']}; chọn 40 ảnh: {dict(kept)}"
 
 
 @step("Thiết kế nhiều lớp + ghi / đọc PSD")

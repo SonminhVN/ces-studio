@@ -20,7 +20,7 @@ from autoedit.engine import (accel, ai_style, ai_tone, automask, bodyshape, colo
 from autoedit.engine import icc as icc_lib
 from autoedit.engine import raw as rawlib
 from autoedit.library import cull, exporter, iptc
-from autoedit.ai import faceai, ort, people, players, skin
+from autoedit.ai import faceai, moment, ort, people, players, skin
 
 ANALYZE_SIDE = 1500
 ANALYZE_MB = 350               # RAM một lượt phân tích cần thêm lúc cao nhất
@@ -114,9 +114,18 @@ def eyes_job(path, cfg):
     src = _Source(path)
     try:
         rgb = src(ANALYZE_SIDE)
-        return {"eyes": cull.eyes_part(faceai.analyze(rgb, _look_faces(rgb)[1], src.sharp))}
+        return {"more": cull.eyes_part(faceai.analyze(rgb, _look_faces(rgb)[1], src.sharp))}
     except Exception:  # noqa: BLE001  (lỗi mô hình mặt -> lọc như không có mặt nào chấm được)
-        return {"eyes": {"ai": faceai.AI_VERSION, "eyes_open": None, "smile": None, "faces_ai": []}}
+        return {"more": {"ai": faceai.AI_VERSION, "eyes_open": None, "smile": None, "faces_ai": []}}
+
+
+def moment_job(path, cfg):
+    """Nhận loại khoảnh khắc của một ảnh đã phân tích -> phần thêm vào kết quả phân tích."""
+    _use_gpu(cfg)
+    try:
+        return {"more": {"moment": moment.read(_Source(path)(ANALYZE_SIDE))}}
+    except Exception:  # noqa: BLE001  (lỗi mô hình -> coi như ảnh không rõ loại, lọc vẫn chạy)
+        return {"more": {"moment": {"v": moment.VERSION, "kind": "other", "sure": 0, "worth": 0.4}}}
 
 
 def flicker_job(paths, sens):

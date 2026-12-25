@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
 
 from autoedit.engine import develop as dv
 from autoedit.engine import raw
-from autoedit.library import cull
+from autoedit.library import cull, moments
 from autoedit.library.catalog import COLORS, COLOR_NAMES
 from autoedit.ui.develop.widgets import HistogramWidget
 from autoedit.ui.culling.quick_develop import QuickDevelop
@@ -460,6 +460,8 @@ class BigPreview(QWidget):
                              + (" · đang biểu cảm" if a.get("emotion") else "")))
             if a.get("smile") is not None:
                 rows.append(("Cười (AI)", f"{a['smile'] * 100:.0f}%"))
+            if moments.label(a):
+                rows.append(("Khoảnh khắc", moments.label(a)))
             if a.get("people"):
                 rows.append(("Người", str(len(a["people"]))))
         if it.extra.get("group_n"):

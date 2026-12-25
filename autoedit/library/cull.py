@@ -155,11 +155,12 @@ def sharpness(a):
     return 0.55 * subj + 0.45 * (face if face is not None else subj * 0.8)
 
 
-def group_rank(items, cfg=None):
+def group_rank(items, cfg=None, plus=None):
     """Xếp hạng ảnh trong một nhóm lặp / loạt chụp (tốt -> kém).
     Độ nét luôn ưu tiên cao nhất: chỉ trong các tấm nét ngang nhau (>= SHARP_TIE x tấm nét nhất) thì tấm chớp
     mắt (AI, so với tấm mở mắt nhất nhóm) mới bị xếp sau. Tấm nhắm mắt nhưng nét vẫn hơn tấm mở mắt mà mờ.
     Tắt xét mắt (cfg eyes_check = False) -> chỉ theo điểm thường.
+    plus(phân tích) -> điểm cộng thêm, vd cho khoảnh khắc đẹp; chỉ đổi thứ tự các tấm nét ngang nhau.
     items có .analysis và .score. Trả về [(item, điểm hiệu chỉnh, True nếu chớp mắt so với nhóm)]."""
     sh = [sharpness(it.analysis) for it in items]
     top = max(sh, default=0.0)
@@ -167,7 +168,7 @@ def group_rank(items, cfg=None):
     ref = max((v for v in eo if v is not None), default=None)
     out = []
     for it, v, sv in zip(items, eo, sh):
-        s = float(it.score or 0)
+        s = float(it.score or 0) + (plus(it.analysis) if plus else 0)
         tier = 0 if (sv >= SHARP_TIE * top or top - sv <= 4) else 1
         blink = False
         if ref is not None and v is not None and ref >= 25 and v < BLINK_REL * ref:
@@ -402,10 +403,10 @@ def eyes_part(fa):
 
 def eyes_needed(items, cfg, squads=()):
     """Những ảnh phải biết mắt mở hay nhắm mới lọc được. Đo mắt tốn hơn cả phần còn lại nên chỉ đo khi dùng tới: mọi ảnh nếu loại theo
-    ngưỡng mắt, không thì chỉ ảnh nằm trong một nhóm (để chọn tấm đẹp nhất). squads: nhóm có sẵn, vd ảnh của từng cầu thủ."""
+    ngưỡng mắt hoặc đang chấm khoảnh khắc (cần biết ai đang cười, hét), không thì chỉ ảnh nằm trong một nhóm (để chọn tấm đẹp nhất). squads: nhóm có sẵn, vd ảnh của từng cầu thủ."""
     if not eyes_check(cfg):
         return []
-    if cfg.get("eyes_on"):
+    if cfg.get("eyes_on") or cfg.get("moments"):
         return list(items)
     groups = group_items([i for i in items if not i.extra.get("nostack")], cfg) if group_mode(cfg) != "off" else []
     return list({id(i): i for g in (*groups, *squads) if len(g) > 1 for i in g}.values())
@@ -481,4 +482,5 @@ def describe(a):
         t += f" · mắt mở {a['eyes_open']:.0f}"
         if a.get("emotion"):
             t += " (đang biểu cảm)"
-    return t
+    from autoedit.library import moments
+    return t + (f" · {moments.label(a)}" if moments.label(a) else "")
