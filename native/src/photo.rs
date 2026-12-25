@@ -135,7 +135,7 @@ impl Edit {
         if let Some(&[amt, look, light, pink, sat]) = rest.get(at..at + 5) {
             e.skin = Skin { amt, look: look as u8, light, pink, sat };
         }
-        if let Some(r) = rest.get(at + 5..at + 5 + Retouch::LEN).and_then(Retouch::unpack) {
+        if let Some(r) = rest.get(at + 5..).and_then(Retouch::unpack) {
             e.retouch = r;
         }
         Some(e)

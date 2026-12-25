@@ -122,7 +122,7 @@ fn show(b: &mut Base, w: &Want, size: usize) {
         if r.on() && !w.before && b.smooth[size].as_ref().is_none_or(|s| s.0 != *r) {
             b.smooth[size] = Some((*r, c.apply(p, r)));
         }
-        *FOUND.lock().unwrap() = Some((b.id, c.faces(), if r.heal > 0.0 { c.healed() } else { 0 }));
+        *FOUND.lock().unwrap() = Some((b.id, c.faces(), if r.live().heal > 0.0 { c.healed() } else { 0 }));
     }
     let p = b.smooth[size].as_ref().filter(|s| r.on() && !w.before && s.0 == *r).map_or(p, |s| &s.1);
     let mut done = if w.before { None } else { Some(Plane::new(p.w, p.h, 3, white::develop(&p.v, p.w, p.h, &w.edit, b.cover.as_ref().map(|c| &c[size])))) };

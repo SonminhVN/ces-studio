@@ -149,15 +149,53 @@ pub fn apply(ids: Vec<u32>, name: &str, f: impl Fn(&Edit) -> Edit) {
         let e = f(&p.edit);
         p.step(name, e);
     });
+    batch(&ids);
     if ids.len() > 1 {
         *NOTE.write() = format!("{name}: {} ảnh", ids.len());
     }
     spawn_forever(crew::refresh(ids));
 }
 
+/// Các lần chỉnh gần nhất ở lưới, mỗi lần gồm nhiều ảnh: (ảnh, bước trong History sau lần đó).
+pub static BATCHES: GlobalSignal<Vec<Vec<(u32, usize)>>> = Signal::global(Vec::new);
+
+fn batch(ids: &[u32]) {
+    if !desk() || *PAGE.peek() != Page::Grid {
+        return;
+    }
+    let made: Vec<(u32, usize)> = PHOTOS.peek().iter().filter(|p| ids.contains(&p.id) && p.at > 0).map(|p| (p.id, p.at)).collect();
+    if !made.is_empty() {
+        let mut b = BATCHES.write();
+        b.push(made);
+        let extra = b.len().saturating_sub(20);
+        b.drain(..extra);
+    }
+}
+
+/// Lùi lần chỉnh gần nhất cho mọi ảnh của lần đó. Ảnh đã chỉnh thêm từ lúc ấy thì để yên.
+pub fn unbatch() {
+    let Some(last) = BATCHES.write().pop() else { return };
+    let mut back = vec![];
+    for (id, at) in last {
+        change(&[id], |p| {
+            if p.at == at && at > 0 {
+                p.at -= 1;
+                p.edit = p.past[p.at].1.clone();
+            }
+        });
+        back.push(id);
+    }
+    *NOTE.write() = format!("Đã hoàn tác {} ảnh", back.len());
+    spawn_forever(crew::refresh(back));
+}
+
 /// how: 1 AI Auto Tone, 2 Auto màu, 3 FULL AUTO. Mỗi ảnh được đo riêng.
 pub fn auto(how: u8) {
-    let (ids, name) = (targets(), ["", "AI Auto Tone", "Auto màu", "FULL AUTO"][how as usize]);
+    auto_for(targets(), how);
+}
+
+pub fn auto_for(ids: Vec<u32>, how: u8) {
+    let name = ["", "AI Auto Tone", "Auto màu", "FULL AUTO"][how as usize];
     if ids.is_empty() || BUSY.peek().is_some() {
         return;
     }
@@ -186,6 +224,7 @@ pub fn auto(how: u8) {
         })
         .await;
         settle(shots.into_inner()).await;
+        batch(&ids);
         find_skin();
         *NOTE.write() = if bad.get() > 0 { format!("{name}: {} ảnh, {} ảnh không làm được", done - bad.get(), bad.get()) } else { format!("{name}: {done} ảnh") };
     });

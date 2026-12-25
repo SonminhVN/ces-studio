@@ -23,29 +23,40 @@ pub struct Retouch {
     pub high: f32,
     pub low: f32,
     pub body: bool, // gồm cả tai và cổ
+    pub off: u8,    // công cụ đang tắt: 1 Heal, 2 Dodge & Burn, 4 Portrait Volumes
 }
 
 impl Default for Retouch {
     fn default() -> Self {
-        Retouch { heal: 0.0, sens: 50.0, size: 50.0, mole: true, even: 0.0, patch: 50.0, tint: 0.0, form: 0.0, high: 50.0, low: 50.0, body: false }
+        Retouch { heal: 0.0, sens: 50.0, size: 50.0, mole: true, even: 0.0, patch: 50.0, tint: 0.0, form: 0.0, high: 50.0, low: 50.0, body: false, off: 0 }
     }
 }
 
 impl Retouch {
-    pub const LEN: usize = 11;
+    pub const LEN: usize = 12;
+
+    /// Thiết lập thật sự chạy: công cụ đang tắt thì mức về 0, các thanh của nó vẫn được nhớ.
+    pub fn live(mut self) -> Retouch {
+        if self.off & 1 > 0 { self.heal = 0.0 }
+        if self.off & 2 > 0 { (self.even, self.tint) = (0.0, 0.0) }
+        if self.off & 4 > 0 { self.form = 0.0 }
+        self
+    }
 
     /// Có thanh cường độ nào khác 0 không.
     pub fn on(&self) -> bool {
-        self.heal > 0.0 || self.even > 0.0 || self.tint > 0.0 || self.form > 0.0
+        let r = self.live();
+        r.heal > 0.0 || r.even > 0.0 || r.tint > 0.0 || r.form > 0.0
     }
 
     pub fn pack(&self) -> [f32; Self::LEN] {
-        [self.heal, self.sens, self.size, self.mole as u8 as f32, self.even, self.patch, self.tint, self.form, self.high, self.low, self.body as u8 as f32]
+        [self.heal, self.sens, self.size, self.mole as u8 as f32, self.even, self.patch, self.tint, self.form, self.high, self.low, self.body as u8 as f32, self.off as f32]
     }
 
+    /// Dãy 11 số là của bản chưa có ô bật tắt từng công cụ.
     pub fn unpack(v: &[f32]) -> Option<Retouch> {
-        let &[heal, sens, size, mole, even, patch, tint, form, high, low, body] = v else { return None };
-        Some(Retouch { heal, sens, size, mole: mole > 0.0, even, patch, tint, form, high, low, body: body > 0.0 })
+        let &[heal, sens, size, mole, even, patch, tint, form, high, low, body, ref more @ ..] = v else { return None };
+        Some(Retouch { heal, sens, size, mole: mole > 0.0, even, patch, tint, form, high, low, body: body > 0.0, off: more.first().map_or(0, |o| *o as u8 & 7) })
     }
 }
 
@@ -553,6 +564,7 @@ impl Canvas {
         if !r.on() {
             return out;
         }
+        let r = &r.live();
         for p in &mut self.0 {
             p.paint(rgb, &mut out, r);
         }

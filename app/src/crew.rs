@@ -184,8 +184,8 @@ fn fits(retouch: bool, w: usize, h: usize, want: usize) -> usize {
     want.min(long).min((most as usize).max(2048))
 }
 
-/// Dựng một ảnh để xuất. side 0: cỡ gốc. -> file JPG, cạnh dài
-pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
+/// Dựng một ảnh để xuất, cạnh dài không quá `side` (0: cỡ gốc). -> ảnh số thực, chưa ghi thành file
+pub fn built(p: &Photo, side: usize) -> Res<Plane> {
     if p.lacks_skin() && shelf::area(p.id).is_none() {
         let _ = find_skin(p); // xuất khi phần tìm da ở nền chưa tới ảnh này: tìm luôn, ảnh ra phải đủ
     }
@@ -196,11 +196,19 @@ pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
     let to = fits(p.edit.retouch.on(), pic.w, pic.h, if side == 0 { usize::MAX } else { side });
     let plane = if to < pic.w.max(pic.h) { pic.small(&[to]).pop().unwrap().plane() } else { pic.plane() };
     drop(pic);
-    let done = Pic::from(&develop(&plane, p.id, &p.edit));
-    drop(plane);
+    Ok(develop(&plane, p.id, &p.edit))
+}
+
+/// Khối EXIF của file gốc.
+pub fn exif(p: &Photo) -> Option<Vec<u8>> {
     let f = shelf::original(p);
-    let head = if p.raw { pics::raw_jpg(&f).ok() } else { fs::read(f).ok() }.and_then(|d| pics::carry(&d));
-    Ok((pics::encode(&done, quality, head.as_deref())?, done.w.max(done.h)))
+    if p.raw { pics::raw_jpg(&f).ok() } else { fs::read(f).ok() }.and_then(|d| pics::carry(&d))
+}
+
+/// Dựng một ảnh thành file JPG. side 0: cỡ gốc. -> file, cạnh dài
+pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
+    let done = Pic::from(&built(p, side)?);
+    Ok((pics::encode(&done, quality, exif(p).as_deref())?, done.w.max(done.h)))
 }
 
 // ------------------------------------------------------------ điều phối, gọi từ giao diện

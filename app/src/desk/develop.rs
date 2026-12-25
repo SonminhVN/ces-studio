@@ -1,5 +1,5 @@
-//! Tab Develop. Trái: preset, History. Giữa: ảnh. Phải: biểu đồ sáng, các nút Auto, các thanh.
-use super::cull::Film;
+//! Tab Develop. Trái: Navigator, Presets, Snapshots, History (left.rs). Giữa: ảnh, phân loại, dải ảnh. Phải: biểu đồ sáng, các nút Auto, các thanh.
+use super::{cull::{Bar, Film}, left::Left};
 use crate::{acts, dials::*, look, model::*, serve::url, taste};
 use ces_core::photo::{HUE, LUM, SAT};
 use dioxus::prelude::*;
@@ -71,41 +71,57 @@ pub fn Stage() -> Element {
     }
 }
 
+/// Ba kiểu trắng da.
+#[component]
+pub fn Looks() -> Element {
+    let look = seen().skin.look as usize;
+    rsx! {
+        div { class: "tabs3",
+            for (i, n) in ["Tự nhiên", "Beauty", "Trắng sáng"].into_iter().enumerate() {
+                button { key: "{n}", class: if look == i { "on" }, onclick: move |_| acts::apply(targets(), n, move |old| { let mut e = old.clone(); e.skin.look = i as u8; e }), "{n}" }
+            }
+        }
+    }
+}
+
+/// Tốc độ, khẩu độ, ISO, tiêu cự dưới biểu đồ sáng.
+#[component]
+pub fn Taken() -> Element {
+    let Some(p) = current() else { return rsx! {} };
+    let i = &p.info;
+    let v: Vec<&String> = [&i.iso, &i.focal, &i.aperture, &i.shutter].into_iter().filter(|s| !s.is_empty()).collect();
+    rsx! { p { class: "shot mid", for s in v { span { "{s}" } } } }
+}
+
+/// Nút xem ảnh gốc, trên thanh dưới ảnh.
+#[component]
+pub fn Before(name: &'static str) -> Element {
+    let on = *BEFORE.read();
+    rsx! { button { class: if on { "on" }, title: "Bấm để so trước và sau (\\)", onclick: move |_| *BEFORE.write() = !on, "{name}" kbd { "\\" } } }
+}
+
 #[component]
 pub fn Develop() -> Element {
     let mut part = use_signal(|| 0usize);
     let Some(p) = current() else { return rsx! {} };
-    let (before, at, busy) = (*BEFORE.read(), p.at, BUSY.read().is_some());
+    let busy = BUSY.read().is_some();
     let now = seen();
     rsx! {
         div { class: "dev",
-            aside { class: "rail",
-                h2 { "Preset" }
-                for (name, e) in presets() {
-                    button { key: "{name}", class: "line", onclick: move |_| apply_preset(name, e.clone()), span { "{name}" } }
-                }
-                h2 { "History" }
-                for (i, (name, _)) in p.past.iter().enumerate().rev().take(60) {
-                    button { key: "{i}", class: if i == at { "line on" } else { "line" }, onclick: move |_| acts::undo(i as isize - at as isize), span { "{name}" } }
-                }
-                if p.past.is_empty() {
-                    p { class: "hint", "Mỗi lần chỉnh là một bước ở đây, bấm để quay lại." }
-                }
-            }
+            Left {}
             main {
                 Stage {}
+                Bar { Before { name: "Ảnh gốc" } }
                 Film {}
             }
             aside { class: "side",
                 Histogram {}
-                div { class: "pair",
-                    button { class: "main", disabled: busy, title: "AI Auto Tone, Auto màu, trắng da nhẹ (Ctrl+Shift+U)", onclick: |_| acts::auto(3), "FULL AUTO" }
-                    button { disabled: busy, title: "AI nhận cảnh, đo sáng theo da (Ctrl+U)", onclick: |_| acts::auto(1), "Auto Tone" }
-                }
+                Taken {}
+                button { class: "main full", disabled: busy, title: "AI Auto Tone, Auto màu, trắng da nhẹ (Ctrl+Shift+U)", onclick: |_| acts::auto(3), "FULL AUTO" }
                 button { class: "line", title: "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto", onclick: |_| *SHEET.write() = Some(Sheet::Habits), span { "Thói quen AI đã học" } em { "{taste::MEMORY.read().samples.len()} ảnh" } }
                 div { class: "pair",
-                    button { class: if before { "on" }, title: "Trước / sau (\\)", onclick: move |_| *BEFORE.write() = !before, "Ảnh gốc" }
-                    button { disabled: p.edit.is_plain(), title: "Bỏ mọi chỉnh sửa (Ctrl+Shift+R)", onclick: |_| acts::reset(), "Bỏ chỉnh" }
+                    button { disabled: busy, title: "AI nhận cảnh, đo sáng theo da (Ctrl+U)", onclick: |_| acts::auto(1), "AI Auto Tone" }
+                    button { disabled: p.edit.is_plain(), title: "Bỏ mọi chỉnh sửa (Ctrl+Shift+R)", onclick: |_| acts::reset(), "Reset" }
                 }
                 h2 { "Cân bằng trắng" }
                 Row { i: 0, name: "Temp", groove: TEMP }
@@ -121,11 +137,7 @@ pub fn Develop() -> Element {
                 h2 { "Trắng da" }
                 Row { i: SKIN, name: "Mức" }
                 if now.skin.amt > 0.0 {
-                    div { class: "tabs3",
-                        for (i, n) in ["Tự nhiên", "Beauty", "Trắng sáng"].into_iter().enumerate() {
-                            button { key: "{n}", class: if now.skin.look as usize == i { "on" }, onclick: move |_| acts::apply(targets(), n, move |old| { let mut e = old.clone(); e.skin.look = i as u8; e }), "{n}" }
-                        }
-                    }
+                    Looks {}
                     Row { i: 37, name: "Sáng" }
                     Row { i: 38, name: "Hồng" }
                     Row { i: 39, name: "Đậm" }

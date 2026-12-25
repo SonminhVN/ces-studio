@@ -1,14 +1,14 @@
 // Giao diện máy tính: phím tắt, lưới, phóng to bằng chuột.
 // ------------------------------------------------------------ phím tắt. Việc nằm ở desk/mod.rs, ở đây chỉ chọn phím nào app nhận
 const KEYS = new Set("t x g d o 0 1 2 3 4 5 6 7 8 9 \\ Enter Escape Home End ArrowLeft ArrowRight ArrowUp ArrowDown".split(" ").concat(" "));
-const CTRL_KEYS = new Set("a z y c v r u e o".split(" "));
+const CTRL_KEYS = new Set("a z y c v r u e o n i".split(" "));
 let slid = 0;
 addEventListener("keydown", e => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, ctrl = e.ctrlKey || e.metaKey, on = document.activeElement;
   if (on?.matches("input[type=text], input[type=search]")) { if (k === "Escape" || k === "Enter") on.blur(); return; }
   if (on?.matches("input[type=range]") && !ctrl && /^(Arrow|Page|Home|End)/.test(k)) { slid = performance.now(); return; }   // đang chọn một thanh: mũi tên chỉnh thanh đó
   if (on?.tagName === "SELECT" && !ctrl && k !== "Escape") return;
-  if (ctrl && e.altKey && /^Digit[123]$/.test(e.code)) { e.preventDefault(); return tell({ t: "tab", n: +e.code[5] }); }      // Culling, Develop, Retouch
+  if (ctrl && e.altKey && /^Digit[1234]$/.test(e.code)) { e.preventDefault(); return tell({ t: "tab", n: +e.code[5] }); }      // Culling, Develop, Retouch, Export
   if (e.altKey || !(ctrl ? CTRL_KEYS : KEYS).has(k)) return;
   if ((k === "Enter" || k === " ") && on?.closest?.(".dialog")) return;
   e.preventDefault();
@@ -80,5 +80,42 @@ document.addEventListener("wheel", e => {
   const [x, y] = spot(el, e.clientX, e.clientY), s = Math.min(MOST, Math.max(1, zoom.s * Math.exp(-e.deltaY * .0022)));
   place(el, s, x - (x - zoom.x) / zoom.s * s, y - (y - zoom.y) / zoom.s * s);
 }, { passive: false });
+// ------------------------------------------------------------ Navigator: khung vùng đang xem, bấm hoặc kéo để dời, các mức FIT, FILL, 1:1, 2:1
+const viewed = () => $(".stagebox .zoom");
+const level = (el, k) => { const b = el.parentElement; return { fit: 1, fill: Math.max(b.clientWidth / el.clientWidth, b.clientHeight / el.clientHeight), one: real(el), two: 2 * real(el) }[k]; };
+function cesNav() {
+  const f = $("#navframe"), el = viewed();
+  if (!el) return;
+  const on = zoom.el === el && zoom.s > 1, s = on ? zoom.s : 1, b = el.parentElement, w = el.clientWidth * s, h = el.clientHeight * s, x = el.offsetLeft + (on ? zoom.x : 0), y = el.offsetTop + (on ? zoom.y : 0);
+  if (f) {
+    const l = Math.max(0, -x / w), t = Math.max(0, -y / h), r = Math.min(1, (b.clientWidth - x) / w), d = Math.min(1, (b.clientHeight - y) / h);
+    f.style.cssText = on ? `display:block;left:${l * 100}%;top:${t * 100}%;width:${(r - l) * 100}%;height:${(d - t) * 100}%` : "display:none";
+  }
+  const best = ["fit", "fill", "one", "two"].find(k => Math.abs(level(el, k) - s) < .02);
+  for (const z of document.querySelectorAll(".zooms button")) z.classList.toggle("on", z.dataset.z === best);
+}
+function cesZoom(k) {
+  const el = viewed();
+  if (!el) return;
+  const s = Math.max(1, level(el, k)), w = el.clientWidth, h = el.clientHeight;
+  place(el, s, (w - w * s) / 2, (h - h * s) / 2, true);
+}
+let navDrag = false;
+function navTo(e) {
+  const r = $("#nav").getBoundingClientRect(), el = viewed();
+  if (!el) return;
+  const s = zoom.el === el && zoom.s > 1 ? zoom.s : real(el), w = el.clientWidth, h = el.clientHeight;
+  place(el, s, w / 2 - (e.clientX - r.left) / r.width * w * s, h / 2 - (e.clientY - r.top) / r.height * h * s);
+}
+document.addEventListener("pointerdown", e => { if (e.button === 0 && e.target.closest?.("#nav")) { navDrag = true; e.preventDefault(); navTo(e); } });
+addEventListener("pointermove", e => { if (navDrag) navTo(e); });
+addEventListener("pointerup", () => { navDrag = false; });
+addEventListener("resize", () => cesNav());
+
+function cesBeep() {
+  const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+  o.frequency.value = 880; g.gain.value = .12; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .18);
+}
+
 // đang phóng to mà ảnh vừa được chỉnh: xin lại bản đủ cỡ
 new MutationObserver(() => { const el = zoom.el; if (zoom.s > 1.4 && el?.isConnected && el.dataset.id) tell({ t: "zoom", n: +el.dataset.id }); }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-ver"] });

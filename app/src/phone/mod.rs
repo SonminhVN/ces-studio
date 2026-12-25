@@ -115,7 +115,7 @@ pub fn App() -> Element {
         });
     });
     use_effect(|| {
-        let deep = match *PAGE.read() { Page::Grid => *CHOOSING.read() as u8, Page::View => 1, Page::Develop | Page::Retouch => 2 } + SHEET.read().is_some() as u8;
+        let deep = match *PAGE.read() { Page::Grid => *CHOOSING.read() as u8, Page::View => 1, Page::Develop | Page::Retouch | Page::Export => 2 } + SHEET.read().is_some() as u8;
         js(format!("cesDepth({deep})"));
     });
     use_effect(|| crate::taste::moved(NOW.read().filter(|_| *PAGE.read() != Page::Grid)));
@@ -136,7 +136,7 @@ pub fn App() -> Element {
                 Page::Grid if empty() => rsx! { Welcome {} },
                 Page::Grid => rsx! { grid::Grid {} },
                 Page::View => rsx! { view::View {} },
-                Page::Develop | Page::Retouch => rsx! { develop::Develop {} },
+                Page::Develop | Page::Retouch | Page::Export => rsx! { develop::Develop {} },
             }
             Job {}
             sheets::Sheets {}

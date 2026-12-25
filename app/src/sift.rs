@@ -24,6 +24,11 @@ pub fn short((why, text): &(Why, String)) -> &'static str {
     }
 }
 
+/// Tên tiêu chí, cho nút lọc trên lưới.
+pub fn label(why: Why) -> &'static str {
+    match why { Why::Light => "sáng, tối", w => short(&(w, String::new())) }
+}
+
 pub fn stop() {
     STOP.store(true, Relaxed);
 }

@@ -21,6 +21,16 @@ fn quick(_: u32) -> Option<Vec<u8>> {
     None
 }
 
+/// Logo cho hình xem trước ở tab Export.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn logo() -> Vec<u8> {
+    crate::desk::export::LOGO_PNG.lock().unwrap().clone()
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn logo() -> Vec<u8> {
+    vec![]
+}
+
 pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
     let path = q.uri().path().to_string();
     let go = move || {
@@ -35,6 +45,7 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
             "ms" => ("text/plain", Some(stage::SPENT.load(std::sync::atomic::Ordering::Relaxed).to_string().into_bytes())),
             "s" => ("application/octet-stream", Some(stage::frame())),
             "o" => match part.get(1).copied() {
+                Some("logo") => ("image/png", Some(logo())),
                 Some("soi.png") => ("image/png", Some(include_bytes!("../../web/assets/soi.png").to_vec())),
                 _ => ("text/plain", None),
             },

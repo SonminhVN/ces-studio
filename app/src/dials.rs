@@ -85,7 +85,7 @@ pub fn groove(part: usize, i: usize) -> String {
 }
 
 /// Preset có sẵn của bản 1.x dùng được với các thanh đã có ở đây.
-pub fn presets() -> [(&'static str, Edit); 8] {
+pub fn presets() -> [(&'static str, Edit); 11] {
     let z = Edit::default;
     [
         ("Tươi sáng", Edit { vibrance: 25.0, clarity: 10.0, contrast: 10.0, ..z() }),
@@ -98,11 +98,24 @@ pub fn presets() -> [(&'static str, Edit); 8] {
             hue: [0.0, -6.0, 14.0, -32.0, 4.0, 10.0, 0.0, 0.0], sat: [0.0, 0.0, 8.0, 28.0, 0.0, 6.0, 0.0, 0.0], lum: [0.0, 0.0, 0.0, 4.0, -4.0, -4.0, 0.0, 0.0], ..z()
         }),
         ("Đen trắng", Edit { bw: true, contrast: 14.0, ..z() }),
+        ("Đen trắng, tương phản", Edit { bw: true, contrast: 40.0, clarity: 20.0, blacks: -15.0, ..z() }),
+        ("Đen trắng, mềm", Edit { bw: true, contrast: -10.0, highlights: -20.0, shadows: 15.0, ..z() }),
+        ("Sạch tự nhiên", Edit { exposure: 0.1, highlights: -20.0, shadows: 20.0, whites: 8.0, texture: 10.0, vibrance: 12.0, ..z() }),
     ]
 }
 
+/// Nhóm của các preset có sẵn, như cây Presets của bản 1.x: (tên nhóm, số thứ tự trong presets()).
+pub const GROUPS: [(&str, &[usize]); 4] = [("Màu", &[0, 1, 2, 3]), ("Đen trắng", &[7, 8, 9]), ("Chân dung", &[4, 5]), ("Thể thao / sự kiện", &[6, 10])];
+
+/// Preset có sẵn rồi tới preset của tôi.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn all_presets() -> Vec<(String, Edit)> {
+    let mine = crate::settings::SETTINGS.read().presets.iter().filter_map(|(n, e)| Some((n.clone(), Edit::unpack(e)?))).collect::<Vec<_>>();
+    presets().into_iter().map(|(n, e)| (n.to_string(), e)).chain(mine).collect()
+}
+
 const fn level(heal: f32, sens: f32, even: f32, tint: f32, form: f32) -> Retouch {
-    Retouch { heal, sens, size: 50.0, mole: true, even, patch: 50.0, tint, form, high: 50.0, low: 50.0, body: false }
+    Retouch { heal, sens, size: 50.0, mole: true, even, patch: 50.0, tint, form, high: 50.0, low: 50.0, body: false, off: 0 }
 }
 
 /// Bốn mức gợi ý của Retouch, như bản 1.x.
@@ -119,8 +132,12 @@ pub fn level_targets() -> Vec<u32> {
     if desk() && p.len() > 1 && NOW.read().is_some_and(|n| p.contains(&n)) { p.iter().copied().collect() } else { targets() }
 }
 
+/// Công cụ người dùng đã bỏ tick thì vẫn tắt.
 pub fn apply_level(name: &'static str, r: Retouch) {
-    crate::acts::apply(level_targets(), if r.on() { "Retouch: ".to_string() + name } else { name.into() }.as_str(), move |old| Edit { retouch: Retouch { body: old.retouch.body && r.on(), ..r }, ..old.clone() });
+    crate::acts::apply(level_targets(), if r.on() { "Retouch: ".to_string() + name } else { name.into() }.as_str(), move |old| {
+        let on = r.on();
+        Edit { retouch: Retouch { body: old.retouch.body && on, off: if on { old.retouch.off } else { 0 }, ..r }, ..old.clone() }
+    });
 }
 
 /// Đổi một ô bật tắt của Retouch.
@@ -135,7 +152,7 @@ pub fn tick(name: &str, f: fn(&mut Retouch, bool), on: bool) {
 /// Retouch thấy bao nhiêu khuôn mặt trong ảnh đang xem.
 #[component]
 pub fn Faces() -> Element {
-    let on = seen().retouch.heal > 0.0;
+    let on = seen().retouch.live().heal > 0.0;
     let found = FOUND.read().filter(|f| Some(f.0) == *NOW.read());
     rsx! {
         p { class: "faces", role: "status",
@@ -149,8 +166,12 @@ pub fn Faces() -> Element {
 }
 
 /// Áp một preset; trắng da và retouch đang có được giữ.
-pub fn apply_preset(name: &'static str, e: Edit) {
-    crate::acts::apply(targets(), name, move |old| Edit { skin: old.skin, retouch: old.retouch, ..e.clone() });
+pub fn apply_preset(name: &str, e: Edit) {
+    preset_for(targets(), name, e);
+}
+
+pub fn preset_for(ids: Vec<u32>, name: &str, e: Edit) {
+    crate::acts::apply(ids, name, move |old| Edit { skin: old.skin, retouch: old.retouch, ..e.clone() });
 }
 
 /// Theo ảnh đang xem mà yêu cầu dựng lại khung hình. Chỉ khi thứ nhìn thấy được thật sự đổi.

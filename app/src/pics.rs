@@ -280,16 +280,25 @@ pub fn shot(d: &[u8]) -> (Info, u16, f64) {
         Some(Value::Short(v)) => v.first().copied().unwrap_or(1),
         _ => 1,
     };
+    // có phần mềm ghi phân số thành hai số nguyên: "28, 10" là 2,8
+    let ratio = |t: Tag| {
+        let s = text(t);
+        match s.split_once(", ").and_then(|(a, b)| Some((a.parse::<f64>().ok()?, b.parse::<f64>().ok().filter(|b| *b > 0.0)?))) {
+            Some((a, b)) if a < b => format!("1/{}", (b / a).round()),
+            Some((a, b)) => format!("{}", (a / b * 10.0).round() / 10.0),
+            None => s,
+        }
+    };
     let unit = |s: String, a: &str, b: &str| if s.is_empty() { s } else { format!("{a}{s}{b}") };
     let clean = |s: String| s.split('"').next().unwrap_or("").trim().to_string();
     let i = Info {
         taken: text(Tag::DateTimeOriginal),
         camera: clean(text(Tag::Model)),
         lens: clean(text(Tag::LensModel)),
-        shutter: shutter(&text(Tag::ExposureTime)),
-        aperture: unit(text(Tag::FNumber), "f/", ""),
+        shutter: shutter(&ratio(Tag::ExposureTime)),
+        aperture: unit(ratio(Tag::FNumber), "f/", ""),
         iso: unit(text(Tag::PhotographicSensitivity), "ISO ", ""),
-        focal: unit(text(Tag::FocalLength), "", " mm"),
+        focal: unit(ratio(Tag::FocalLength), "", " mm"),
     };
     let n: Vec<f64> = i.taken.split(|c: char| !c.is_ascii_digit()).filter_map(|s| s.parse().ok()).collect();
     let part: f64 = format!("0.{}", text(Tag::SubSecTimeOriginal).trim()).parse().unwrap_or(0.0);

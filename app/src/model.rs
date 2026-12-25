@@ -55,6 +55,8 @@ pub struct Photo {
     pub skin: Skin,
     pub past: Vec<(String, Edit)>, // History: mỗi bước là (tên, thiết lập sau bước đó)
     pub at: usize,
+    pub snaps: Vec<(String, Edit)>, // Snapshots: các bản chỉnh đã đặt tên
+    pub sent: u64,                  // dấu của thiết lập lúc xuất gần nhất, 0: chưa xuất
     pub ver: u32,                    // tăng mỗi khi ảnh nhỏ được dựng lại
     pub report: Option<Arc<Report>>, // AI chấm, None: chưa xem
     pub unread: bool,                // AI không mở được ảnh này
@@ -72,6 +74,11 @@ impl Photo {
     /// Đang bị loại, do người dùng hay do lọc tự động.
     pub fn out(&self) -> bool {
         self.flag == Flag::Reject || self.flag == Flag::None && self.auto.is_some()
+    }
+
+    /// Dấu của thiết lập hiện tại, để biết ảnh có đổi từ lần xuất trước không.
+    pub fn mark(&self) -> u64 {
+        self.edit.pack().iter().fold(0xcbf2_9ce4_8422_2325, |h: u64, v| (h ^ v.to_bits() as u64).wrapping_mul(0x100_0000_01b3)).max(1)
     }
 
     /// Giờ chụp, không có thì giờ ghi file.
@@ -104,6 +111,7 @@ pub enum Page {
     View,
     Develop,
     Retouch, // chỉ giao diện máy tính; trên điện thoại là một nhóm trong Develop
+    Export,  // chỉ giao diện máy tính
 }
 
 /// Tấm trượt lên từ cạnh dưới.
@@ -114,6 +122,11 @@ pub enum Sheet {
     More,
     About,
     Habits,
+    Take,  // nhập ảnh
+    Menu,
+    Live,  // Live Ingest
+    Clash, // xuất trùng tên file có sẵn
+    Mark,  // logo, chữ bản quyền
 }
 
 /// Bộ lọc trên cùng của lưới.
@@ -167,6 +180,9 @@ pub static PHOTOS: GlobalSignal<Vec<Photo>> = Signal::global(Vec::new);
 pub static PAGE: GlobalSignal<Page> = Signal::global(|| Page::Grid);
 pub static SHEET: GlobalSignal<Option<Sheet>> = Signal::global(|| None);
 pub static SHOW: GlobalSignal<Show> = Signal::global(|| Show::All);
+/// Bản máy tính: ngoài SHOW còn lọc thêm theo số sao ít nhất và nhãn màu, 0 là không lọc.
+pub static LEAST: GlobalSignal<u8> = Signal::global(|| 0);
+pub static HUE: GlobalSignal<u8> = Signal::global(|| 0);
 /// Đang ở chế độ chọn nhiều ảnh trên lưới.
 pub static CHOOSING: GlobalSignal<bool> = Signal::global(|| false);
 pub static PICKED: GlobalSignal<BTreeSet<u32>> = Signal::global(BTreeSet::new);
@@ -181,7 +197,8 @@ pub static BEFORE: GlobalSignal<bool> = Signal::global(|| false);
 /// Các ảnh đang hiện, đúng thứ tự trên lưới.
 pub fn shown() -> Vec<u32> {
     let (all, show, find) = (PHOTOS.read(), *SHOW.read(), FIND.read().to_lowercase());
-    let mut v: Vec<&Photo> = all.iter().filter(|p| show.takes(p) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
+    let (least, tint) = (*LEAST.read(), *HUE.read());
+    let mut v: Vec<&Photo> = all.iter().filter(|p| show.takes(p) && p.stars >= least && (tint == 0 || p.label == tint) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
     let score = |p: &Photo| p.report.as_ref().map_or(-1e9, |r| r.score());
     match *SORT.read() {
         Sort::Taken => v.sort_by(|a, b| (a.date(), &a.name, a.id).cmp(&(b.date(), &b.name, b.id))),

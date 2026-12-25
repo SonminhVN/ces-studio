@@ -16,6 +16,7 @@ pub fn Sheets() -> Element {
                 Sheet::Export => rsx! { Export {} },
                 Sheet::More => rsx! { More {} },
                 Sheet::About => rsx! { About {} },
+                Sheet::Take | Sheet::Live | Sheet::Menu | Sheet::Clash | Sheet::Mark => rsx! {},
                 Sheet::Habits => rsx! { h2 { "Thói quen AI đã học" } crate::taste::Habits {} },
             }
         }
