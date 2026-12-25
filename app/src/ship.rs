@@ -62,6 +62,7 @@ pub struct Out {
     pub retouch_on: bool,
     pub retouch_level: usize,
     pub retouch_off: u8,
+    pub retouch_teeth: bool, // làm trắng răng khi xuất, kể cả khi mức đang chọn không có
     pub retouch_keep: bool,
     pub mark_on: bool,
     pub mark: Mark,
@@ -83,7 +84,7 @@ impl Default for Out {
             place: s("default"), folder: s(""), sub_on: false, sub: s(""), existing: s("ask"), rename_on: false, rename: s("filename"), custom: s(""), template: s("{ngay}_{chu}_{so}"), start: 1,
             upper: false, format: s("jpg"), quality: 95, chroma: s("auto"), progressive: false, bits: 8, zip: true, space: s("srgb"), limit_on: false, limit_kb: 1000, resize_on: false, resize: s("long"),
             wide: 2048, high: 2048, mp: 12.0, pct: 50.0, no_enlarge: true, ppi: 300, sharpen_on: false, sharpen_for: s("screen"), sharpen: s("standard"), edit: true, retouch_on: false, retouch_level: 0,
-            retouch_off: 0, retouch_keep: true, mark_on: true, mark: Mark::default(), metadata: s("all"), strip_person: false, strip_gps: false, strip_caption: false, artist: s(""), copyright: s(""),
+            retouch_off: 0, retouch_teeth: false, retouch_keep: true, mark_on: true, mark: Mark::default(), metadata: s("all"), strip_person: false, strip_gps: false, strip_caption: false, artist: s(""), copyright: s(""),
             after: s("nothing"), app: s(""), beep: false,
         }
     }
@@ -95,7 +96,7 @@ pub fn builtin(now: &Out) -> [(&'static str, Out); 4] {
     let keep = |o: Out| Out {
         place: now.place.clone(), folder: now.folder.clone(), sub_on: now.sub_on, sub: now.sub.clone(), existing: now.existing.clone(), rename_on: now.rename_on, rename: now.rename.clone(), custom: now.custom.clone(),
         template: now.template.clone(), start: now.start, upper: now.upper, after: now.after.clone(), app: now.app.clone(), beep: now.beep, mark_on: now.mark_on, mark: now.mark.clone(), retouch_on: now.retouch_on,
-        retouch_level: now.retouch_level, retouch_off: now.retouch_off, retouch_keep: now.retouch_keep, edit: now.edit, artist: now.artist.clone(), copyright: now.copyright.clone(), ..o
+        retouch_level: now.retouch_level, retouch_off: now.retouch_off, retouch_teeth: now.retouch_teeth, retouch_keep: now.retouch_keep, edit: now.edit, artist: now.artist.clone(), copyright: now.copyright.clone(), ..o
     };
     [
         ("JPG chất lượng cao (cỡ gốc)", keep(d.clone())),
@@ -515,6 +516,7 @@ pub fn make(p: &Photo, o: &Out) -> Res<(Vec<u8>, usize, usize)> {
     if o.retouch_on && !(o.retouch_keep && p.edit.retouch.on()) {
         p.edit.retouch = LEVELS[o.retouch_level.min(3)].1;
         p.edit.retouch.off = o.retouch_off;
+        p.edit.retouch.teeth = if o.retouch_teeth { p.edit.retouch.teeth.max(50.0) } else { 0.0 };
     }
     let (w, h) = size(o, p.w as usize, p.h as usize);
     let long = w.max(h);

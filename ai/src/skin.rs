@@ -260,7 +260,7 @@ impl Finder {
             let [x, y, fw, fh] = f.at;
             Ok((sure >= 0.5).then(|| retouch::Face { at: [x / w, y / h, fw / w, fh / h], wide: retouch::width(&points, fw) / w, points: points.iter().map(|p| [p[0] / w, p[1] / h]).collect() }))
         };
-        Ok(found[..found.len().min(12)].par_iter().map(one).collect::<Res<Vec<_>>>()?.into_iter().flatten().collect())
+        Ok(found[..found.len().min(40)].par_iter().map(one).collect::<Res<Vec<_>>>()?.into_iter().flatten().collect())
     }
 
     /// Vùng da và môi của ảnh. rgb: cạnh dài SIDE, chưa chỉnh.

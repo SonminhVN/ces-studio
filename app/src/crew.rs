@@ -24,6 +24,12 @@ macro_rules! model {
 
 type Kit<T> = OnceLock<Res<T>>;
 
+/// AI đang chạy bằng gì, cho bài tự thử.
+#[cfg(feature = "tu_thu")]
+pub fn engine() -> &'static str {
+    ces_ai::engine()
+}
+
 fn eyes() -> Res<&'static Eyes> {
     static K: Kit<Eyes> = OnceLock::new();
     K.get_or_init(|| Eyes::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/pose_mediapipe.onnx"))).as_ref().map_err(String::clone)

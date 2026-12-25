@@ -11,8 +11,8 @@ pub static HIST: GlobalSignal<Vec<u32>> = Signal::global(Vec::new);
 pub static FACING: GlobalSignal<bool> = Signal::global(|| false);
 /// Phủ đỏ lên vùng da mà Retouch đang làm.
 pub static VEIL: GlobalSignal<bool> = Signal::global(|| false);
-/// Retouch thấy gì trong một ảnh: (ảnh, số khuôn mặt, số đốm đã xoá).
-pub static FOUND: GlobalSignal<Option<(u32, usize, usize)>> = Signal::global(|| None);
+/// Retouch thấy gì trong một ảnh: (ảnh, số khuôn mặt, số đốm đã xoá, số người thấy răng khi đang làm trắng răng).
+pub static FOUND: GlobalSignal<Option<(u32, usize, usize, Option<usize>)>> = Signal::global(|| None);
 
 pub fn seen() -> Edit {
     DRAFT.read().clone().or_else(|| current().map(|p| p.edit)).unwrap_or_default()
@@ -22,9 +22,9 @@ pub fn seen() -> Edit {
 pub const SKIN: usize = 36;
 
 /// Thanh Retouch thứ i - 40: Heal (Cường độ, Độ nhạy, Cỡ đốm), Dodge & Burn (Cường độ, Cỡ mảng, Đều màu da), Portrait Volumes (Cường độ,
-/// Vùng sáng, Vùng tối).
+/// Vùng sáng, Vùng tối), Làm trắng răng (Cường độ, Độ sáng).
 fn touch(r: &mut Retouch, i: usize) -> &mut f32 {
-    match i - 40 { 0 => &mut r.heal, 1 => &mut r.sens, 2 => &mut r.size, 3 => &mut r.even, 4 => &mut r.patch, 5 => &mut r.tint, 6 => &mut r.form, 7 => &mut r.high, _ => &mut r.low }
+    match i - 40 { 0 => &mut r.heal, 1 => &mut r.sens, 2 => &mut r.size, 3 => &mut r.even, 4 => &mut r.patch, 5 => &mut r.tint, 6 => &mut r.form, 7 => &mut r.high, 8 => &mut r.low, 9 => &mut r.teeth, _ => &mut r.shine }
 }
 
 /// Mức nghỉ của một thanh: nhấp đúp là về đây.
@@ -114,16 +114,16 @@ pub fn all_presets() -> Vec<(String, Edit)> {
     presets().into_iter().map(|(n, e)| (n.to_string(), e)).chain(mine).collect()
 }
 
-const fn level(heal: f32, sens: f32, even: f32, tint: f32, form: f32) -> Retouch {
-    Retouch { heal, sens, size: 50.0, mole: true, even, patch: 50.0, tint, form, high: 50.0, low: 50.0, body: false, off: 0 }
+const fn level(heal: f32, sens: f32, even: f32, tint: f32, form: f32, teeth: f32) -> Retouch {
+    Retouch { heal, sens, size: 50.0, mole: true, even, patch: 50.0, tint, form, high: 50.0, low: 50.0, body: false, off: 0, teeth, shine: 50.0 }
 }
 
 /// Bốn mức gợi ý của Retouch, như bản 1.x.
 pub const LEVELS: [(&str, Retouch); 4] = [
-    ("Tự nhiên", level(80.0, 50.0, 30.0, 20.0, 15.0)),
-    ("Chân dung", level(100.0, 50.0, 50.0, 40.0, 35.0)),
-    ("Kỹ (beauty)", level(100.0, 70.0, 75.0, 60.0, 50.0)),
-    ("Ảnh thể thao", level(60.0, 35.0, 35.0, 30.0, 25.0)),
+    ("Tự nhiên", level(80.0, 50.0, 30.0, 20.0, 15.0, 0.0)),
+    ("Chân dung", level(100.0, 50.0, 50.0, 40.0, 35.0, 40.0)),
+    ("Kỹ (beauty)", level(100.0, 70.0, 75.0, 60.0, 50.0, 60.0)),
+    ("Ảnh thể thao", level(60.0, 35.0, 35.0, 30.0, 25.0, 0.0)),
 ];
 
 /// Các ảnh nhận một mức Retouch: đang chọn nhiều ảnh, có ảnh đang xem trong đó, thì là tất cả.
@@ -158,8 +158,8 @@ pub fn Faces() -> Element {
         p { class: "faces", role: "status",
             match found {
                 None => rsx! { "Đang tìm khuôn mặt..." },
-                Some((_, 0, _)) => rsx! { "Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." },
-                Some((_, n, s)) => rsx! { "{n} khuôn mặt" if on { ", xoá {s} đốm" } },
+                Some((_, 0, ..)) => rsx! { "Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." },
+                Some((_, n, s, t)) => rsx! { "{n} khuôn mặt" if on { ", xoá {s} đốm" } if let Some(t) = t { ", {t} người thấy răng" } },
             }
         }
     }

@@ -14,6 +14,7 @@ pub async fn run() {
         (_, "phim") => concat!(include_str!("../assets/trial_base.js"), include_str!("../assets/trial_keys.js")).into(),
         (_, file) => include_str!("../assets/trial_base.js").to_string() + &std::fs::read_to_string(file).unwrap_or_default(),
     };
+    println!("     AI chạy bằng {}", crate::crew::engine());
     let mut e = document::eval(&lesson);
     let path = host::home().join("ket_qua.txt");
     while let Ok(line) = e.recv::<String>().await {

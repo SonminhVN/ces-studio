@@ -1,4 +1,4 @@
-//! Tab Retouch, cùng bố cục với bản 1.x: cột trái như Develop; bên phải là bốn mức gợi ý, rồi Heal, Dodge & Burn, Portrait Volumes, mỗi mục có ô bật
+//! Tab Retouch, cùng bố cục với bản 1.x: cột trái như Develop; bên phải là bốn mức gợi ý, rồi Heal, Dodge & Burn, Portrait Volumes, Làm trắng răng, mỗi mục có ô bật
 //! tắt riêng. Phép tính ở ces_core::retouch.
 use super::{cull::{Bar, Film}, develop::{Before, Row, Stage, Taken}, left::Left, Panel};
 use crate::{dials::*, model::*};
@@ -62,8 +62,12 @@ pub fn Retouch() -> Element {
                     Row { i: 47, name: "Vùng sáng" }
                     Row { i: 48, name: "Vùng tối" }
                 }
+                Tool { id: "teeth", title: "Làm trắng răng", bit: 8, hint: "AI tìm răng của từng người, chỉ răng: bớt ngả vàng và sáng lên, môi và lợi giữ nguyên.",
+                    Row { i: 49, name: "Cường độ" }
+                    Row { i: 50, name: "Độ sáng" }
+                }
                 Panel { id: "skin", title: "Vùng da",
-                    Tick { name: "Hiện vùng da được chỉnh (O)", on: *VEIL.read(), set: |on| *VEIL.write() = on }
+                    Tick { name: "Hiện vùng được chỉnh (O)", on: *VEIL.read(), set: |on| *VEIL.write() = on }
                     Tick { name: "Gồm cả tai và cổ", on: r.body, set: |on| tick("Gồm cả tai và cổ", |r, on| r.body = on, on) }
                 }
                 button { class: "wide", disabled: r == Default::default(), title: "Chỉnh màu giữ nguyên (Ctrl+Shift+R)", onclick: |_| apply_level("Bỏ retouch", Default::default()), "Reset retouch" }

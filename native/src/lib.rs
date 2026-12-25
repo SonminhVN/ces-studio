@@ -19,6 +19,7 @@ pub mod photo;
 pub mod plane;
 pub mod retouch;
 pub mod settle;
+pub mod teeth;
 mod nr;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code, unused_variables))] // thân hàm chỉ có cho x86
 mod restore;

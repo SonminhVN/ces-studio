@@ -48,7 +48,7 @@ struct Base {
 /// Khung nhanh gần nhất dựng mất bao nhiêu mili giây.
 pub static SPENT: AtomicU32 = AtomicU32::new(0);
 /// Ảnh nào, bao nhiêu khuôn mặt, bao nhiêu đốm đã xoá, ở khung hình mới nhất.
-pub static FOUND: Mutex<Option<(u32, usize, usize)>> = Mutex::new(None);
+pub static FOUND: Mutex<Option<(u32, usize, usize, Option<usize>)>> = Mutex::new(None);
 /// Khung hình mới nhất: số thứ tự, và 8 byte cỡ (rộng, cao) rồi tới RGBA.
 static FRAME: Mutex<(u32, Vec<u8>)> = Mutex::new((0, Vec::new()));
 static WANT: Mutex<Option<Want>> = Mutex::new(None);
@@ -209,13 +209,13 @@ fn show(b: &mut Base, w: &Want, size: usize) {
         if r.on() && !w.before && b.smooth[size].as_ref().is_none_or(|s| s.0 != *r) {
             b.smooth[size] = Some((*r, c.apply(p, r)));
         }
-        *FOUND.lock().unwrap() = Some((b.id, c.faces(), if r.live().heal > 0.0 { c.healed() } else { 0 }));
+        *FOUND.lock().unwrap() = Some((b.id, c.faces(), if r.live().heal > 0.0 { c.healed() } else { 0 }, (r.live().teeth > 0.0).then(|| c.smiles())));
     }
     let p = b.smooth[size].as_ref().filter(|s| r.on() && !w.before && s.0 == *r).map_or(p, |s| &s.1);
     let mut done = if w.before { None } else { Some(Plane::new(p.w, p.h, 3, white::develop(&p.v, p.w, p.h, &w.edit, b.cover.as_ref().map(|c| &c[size])))) };
     if let (Some(true), Some(c)) = (w.face, &mut b.canvas[size]) {
         let out = done.get_or_insert_with(|| p.clone());
-        for (q, m) in out.v.chunks_exact_mut(3).zip(c.skin(p.w, p.h, r.body)) {
+        for (q, m) in out.v.chunks_exact_mut(3).zip(c.area(p.w, p.h, r)) {
             q.iter_mut().zip([1.0, 0.16, 0.16]).for_each(|(v, red)| *v += (red - *v) * m * 0.47);
         }
     }

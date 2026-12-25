@@ -169,7 +169,7 @@ fn Panel(tool: usize) -> Element {
                     button { key: "{name}", class: if seen().retouch == level { "on" }, onclick: move |_| apply_level(name, level), "{name}" }
                 }
             }
-            for (i, name) in [(40, "Xoá mụn"), (41, "Độ nhạy"), (42, "Cỡ đốm"), (43, "San loang lổ"), (44, "Cỡ mảng"), (45, "Đều màu da"), (46, "Tạo khối"), (47, "Vùng sáng"), (48, "Vùng tối")] {
+            for (i, name) in [(40, "Xoá mụn"), (41, "Độ nhạy"), (42, "Cỡ đốm"), (43, "San loang lổ"), (44, "Cỡ mảng"), (45, "Đều màu da"), (46, "Tạo khối"), (47, "Vùng sáng"), (48, "Vùng tối"), (49, "Trắng răng"), (50, "Răng sáng")] {
                 Knob { key: "{i}", i, name }
             }
             div { class: "seg",

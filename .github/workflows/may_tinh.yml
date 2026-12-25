@@ -36,6 +36,7 @@ jobs:
           cargo build --release --features tu_thu
           mkdir -p "$RUNNER_TEMP/app" && cp target/release/ces_app.exe "$RUNNER_TEMP/app/"
           cp "$(ls -t target/release/build/webview2-com-sys-*/out/x64/WebView2Loader.dll | head -1)" "$RUNNER_TEMP/app/"
+          bash thu_vien_windows.sh "$RUNNER_TEMP/kem" && cp "$RUNNER_TEMP"/kem/*.dll "$RUNNER_TEMP/app/"
       - name: Chạy thử
         run: |
           mkdir -p anh kho
@@ -55,11 +56,11 @@ jobs:
           command -v makensis > /dev/null || export PATH="$PATH:/c/Program Files (x86)/NSIS"
           command -v makensis > /dev/null || choco install nsis -y --no-progress > /dev/null
           cd app
-          MSYS_NO_PATHCONV=1 makensis -V2 -INPUTCHARSET UTF8 -DVERSION=thu "-DBIN=$(cygpath -w "$RUNNER_TEMP/app/ces_app.exe")" "-DLOADER=$(cygpath -w "$RUNNER_TEMP/app/WebView2Loader.dll")" "-DOUT=$(cygpath -w "$RUNNER_TEMP/cai.exe")" cai_windows.nsi
+          MSYS_NO_PATHCONV=1 makensis -V2 -INPUTCHARSET UTF8 -DVERSION=thu "-DBIN=$(cygpath -w "$RUNNER_TEMP/app/ces_app.exe")" "-DLOADER=$(cygpath -w "$RUNNER_TEMP/app/WebView2Loader.dll")" "-DLIBS=$(cygpath -m "$RUNNER_TEMP/kem")" "-DOUT=$(cygpath -w "$RUNNER_TEMP/cai.exe")" cai_windows.nsi
           cd ..
           D="$(cygpath "$LOCALAPPDATA")/Programs/CES Studio 2"; M="$(cygpath "$APPDATA")/Microsoft/Windows/Start Menu/Programs/CES Studio 2.lnk"
           MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/cai.exe" /S
-          ls -la "$D"; test -f "$D/CES Studio 2.exe" && test -f "$D/WebView2Loader.dll" && test -f "$M" && echo "OK   cài xong, có lối tắt"
+          ls -la "$D"; test -f "$D/CES Studio 2.exe" && test -f "$D/WebView2Loader.dll" && test -f "$D/onnxruntime.dll" && test -f "$M" && echo "OK   cài xong, có lối tắt"
           reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CES Studio 2' | grep -a Display
           rm -rf kho2; mkdir kho2; export CES_KHO="$(cygpath -w "$PWD/kho2")" CES_CO=1366x768
           "$D/CES Studio 2.exe" "$(cygpath -w "$PWD/anh")" > cai.txt 2> cai.loi.txt &

@@ -56,7 +56,9 @@ pub fn run() {
     STOP.store(false, Relaxed);
     *LOOKING.write() = true;
     spawn_forever(async move {
-        crew::each(&ids, "AI đang xem ảnh", || !STOP.load(Relaxed), |id| async move {
+        // có ONNX Runtime thì mỗi nhân ôm một ảnh, nhanh hơn chia một ảnh cho mọi nhân
+        let n = if desk() && ces_ai::crowd(true) { std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8) } else { crew::hands() };
+        crew::each_by(n, &ids, "AI đang xem ảnh", || !STOP.load(Relaxed), |id| async move {
             let Some(p) = photo(id) else { return };
             let (new, wants) = (p.report.is_none(), moments && p.moment.is_none());
             let got = crew::run(move || crew::look(&p, new, wants)).await.and_then(Result::ok);
@@ -72,6 +74,7 @@ pub fn run() {
             });
         })
         .await;
+        ces_ai::crowd(false);
         judge();
         *LOOKING.write() = false;
         let all = PHOTOS.read();

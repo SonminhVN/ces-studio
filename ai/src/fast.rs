@@ -2,7 +2,10 @@
 //! hoặc nạp hỏng, thì lib.rs dùng rten.
 use crate::Res;
 use ort::{environment::Environment, session::{builder::GraphOptimizationLevel, Session}, value::TensorRef};
-use std::{path::PathBuf, sync::{Mutex, OnceLock}};
+use std::{path::PathBuf, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Mutex, OnceLock}};
+
+/// Đang chấm nhiều ảnh cùng lúc: mỗi ảnh một nhân, như `many`.
+pub static CROWD: AtomicBool = AtomicBool::new(false);
 
 const NAME: &str = if cfg!(windows) { "onnxruntime.dll" } else if cfg!(target_os = "macos") { "libonnxruntime.dylib" } else { "libonnxruntime.so" };
 
@@ -54,7 +57,7 @@ impl Fast {
 
     /// many: đang có nhiều lần chạy cùng lúc.
     pub fn run(&self, shape: [usize; 4], data: &[f32], names: &[&str], many: bool) -> Res<Vec<Vec<f32>>> {
-        let thin: &[Mutex<Session>] = if many { self.thin.get_or_init(|| (0..cores()).filter_map(|_| open(&self.data, 1).ok()).map(Mutex::new).collect()) } else { &[] };
+        let thin: &[Mutex<Session>] = if many || CROWD.load(Relaxed) { self.thin.get_or_init(|| (0..cores()).filter_map(|_| open(&self.data, 1).ok()).map(Mutex::new).collect()) } else { &[] };
         let mut s = match thin.iter().find_map(|s| s.try_lock().ok()) {
             Some(s) => s,
             None => thin.first().unwrap_or(&self.wide).lock().unwrap_or_else(|e| e.into_inner()),

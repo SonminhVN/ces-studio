@@ -381,8 +381,8 @@ fn Form() -> Element {
         Panel { id: "x-what", title: "Nội dung ảnh: áp những chỉnh sửa nào", Field { name: "Áp vào ảnh", Check { on: o.edit, text: "Chỉnh màu, trắng da, retouch", set: |v| put(|o| o.edit = v) } } }
         Panel { id: "x-face", title: "Retouch: da mặt",
             Field { name: "", Check { on: o.retouch_on, text: "Retouch tất cả ảnh khi xuất", set: |v| put(|o| o.retouch_on = v) } Pick { value: o.retouch_level.to_string(), options: vec![("0", LEVELS[0].0), ("1", LEVELS[1].0), ("2", LEVELS[2].0), ("3", LEVELS[3].0)], off: !o.retouch_on, set: |v: String| put(|o| o.retouch_level = v.parse().unwrap_or(0)), label: "Mức retouch" } }
-            Field { name: "Công cụ", for (bit, t) in [(1u8, "Heal"), (2, "Dodge & Burn"), (4, "Portrait Volumes")] { Check { key: "{t}", on: o.retouch_off & bit == 0, text: t, off: !o.retouch_on, set: move |v| put(|o| if v { o.retouch_off &= !bit } else { o.retouch_off |= bit }) } } }
-            Field { name: "Mức đang đặt", b { "Heal {level.heal:.0} · Dodge & Burn {level.even:.0} · Portrait Volumes {level.form:.0}" } }
+            Field { name: "Công cụ", for (bit, t) in [(1u8, "Heal"), (2, "Dodge & Burn"), (4, "Portrait Volumes")] { Check { key: "{t}", on: o.retouch_off & bit == 0, text: t, off: !o.retouch_on, set: move |v| put(|o| if v { o.retouch_off &= !bit } else { o.retouch_off |= bit }) } } Check { on: o.retouch_teeth, text: "Làm trắng răng", off: !o.retouch_on, set: |v| put(|o| o.retouch_teeth = v) } }
+            Field { name: "Mức đang đặt", b { "Heal {level.heal:.0} · Dodge & Burn {level.even:.0} · Portrait Volumes {level.form:.0}" if o.retouch_teeth { " · Làm trắng răng {level.teeth.max(50.0):.0}" } } }
             Field { name: "", Check { on: o.retouch_keep, text: "Ảnh đã retouch riêng thì giữ thiết lập của ảnh đó", off: !o.retouch_on, set: |v| put(|o| o.retouch_keep = v) } }
         }
         Panel { id: "x-mark", title: "Watermarking: logo, chữ bản quyền",

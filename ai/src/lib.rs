@@ -86,6 +86,17 @@ pub fn engine() -> &'static str {
     "rten"
 }
 
+/// Báo trước là sắp chấm nhiều ảnh cùng lúc trên các luồng khác nhau (true), hoặc đã xong (false). Chỉ đổi cách chia việc, không đổi kết quả.
+/// -> mỗi ảnh có nên ôm riêng một nhân không.
+pub fn crowd(#[cfg_attr(not(feature = "fast"), allow(unused_variables))] on: bool) -> bool {
+    #[cfg(feature = "fast")]
+    if fast::ready() {
+        fast::CROWD.store(on, std::sync::atomic::Ordering::Relaxed);
+        return true;
+    }
+    false
+}
+
 /// Bộ mô hình để phân tích ảnh.
 pub struct Eyes {
     people: Net,
