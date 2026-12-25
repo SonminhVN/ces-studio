@@ -78,6 +78,7 @@ pub async fn pause(ms: u64) {
 #[component]
 pub fn App() -> Element {
     use_hook(|| {
+        crate::host::settle_window();
         shelf::open();
         spawn_forever(listen());
         let mut frames = stage::start();
@@ -154,6 +155,8 @@ fn Job() -> Element {
             }
         } else if !note.is_empty() {
             div { class: "job note", role: "status", span { "{note}" } }
+        } else if let Some((done, all)) = *HUNT.read() {
+            div { class: "job soft", role: "status", "Đang tìm da {done} / {all}" }
         }
     }
 }

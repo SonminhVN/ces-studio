@@ -18,6 +18,7 @@ g = gen / "app/build.gradle.kts"; s = g.read_text()
 n = [int(x) for x in re.findall(r"\d+", version)] + [0] * 4                    # 2.0.0-dev.5 -> 2000005, bản chính thức 2.0.0 -> 2000999
 code = n[0] * 10**6 + n[1] * 10**4 + n[2] * 1000 + (n[3] if "-" in version else 999)
 s = re.sub(r"versionCode = \d+", f"versionCode = {code}", s); s = re.sub(r'versionName = ".*?"', f'versionName = "{version}"', s)
+s = s.replace("isMinifyEnabled = true", "isMinifyEnabled = false")               # Rust gọi các lớp Java theo tên, rút gọn mã là gãy mà máy ảo không bắt được
 g.write_text(s)
 m = gen / "app/src/main/AndroidManifest.xml"; s = m.read_text()                 # đổi chế độ tối, cỡ chữ, gập máy: app tự co giãn, không mở lại từ đầu
 s = re.sub(r'android:configChanges="[^"]*"', 'android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|fontScale|density|locale|layoutDirection"', s)

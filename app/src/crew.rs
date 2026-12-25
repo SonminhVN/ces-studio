@@ -64,19 +64,14 @@ pub fn look(p: &Photo) -> Res<Report> {
     eyes()?.look(&rgb, big.as_ref())
 }
 
-/// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, kèm tìm da và trắng da nhẹ). -> thiết lập mới, số đo để thống nhất cả loạt
+/// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, và trắng da nhẹ; vùng da tìm sau, ở nền). -> thiết lập mới, số đo để thống nhất cả loạt
 pub fn tune(p: &Photo, how: u8) -> Res<(Edit, Option<Seen>)> {
     let pic = whole(p)?;
-    let hunt = how == 3 && p.skin != Skin::Found;
-    let mut shots = pic.small(if hunt { &[TUNE, SKIN] } else { &[TUNE] }).into_iter();
+    let rgb = pic.small(&[TUNE]).pop().unwrap().plane();
     drop(pic);
-    let rgb = shots.next().unwrap().plane();
     let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tone_seen(&rgb, &p.edit, how == 3).map(|(e, s)| (e, Some(s)))? };
     if how == 3 {
         new.skin = photo::Skin { amt: 30.0, ..Default::default() };
-    }
-    if let Some(s) = shots.next() {
-        shelf::put_area(p.id, &finder()?.find(&s.plane())?).map_err(|e| e.to_string())?;
     }
     Ok((new, seen))
 }
@@ -126,6 +121,9 @@ fn fits(w: usize, h: usize, want: usize) -> usize {
 
 /// Dựng một ảnh để xuất. side 0: cỡ gốc. -> file JPG, cạnh dài
 pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
+    if p.lacks_skin() && shelf::area(p.id).is_none() {
+        let _ = find_skin(p); // xuất khi phần tìm da ở nền chưa tới ảnh này: tìm luôn, ảnh ra phải đủ
+    }
     let pic = whole(p)?;
     let to = fits(pic.w, pic.h, if side == 0 { usize::MAX } else { side });
     let plane = if to < pic.w.max(pic.h) { pic.small(&[to]).pop().unwrap().plane() } else { pic.plane() };
@@ -185,8 +183,9 @@ mod tests {
         assert!(p.w == 1414 && p.h == 940 && p.ext == "jpg" && shelf::original(&p).exists());
         assert!(!look(&p).unwrap().pack().is_empty());
         p.edit = tune(&p, 3).unwrap().0;
-        assert!(p.edit.skin.amt == 30.0 && shelf::area(id).is_some());
+        assert!(p.edit.skin.amt == 30.0 && p.lacks_skin());
         let (b, long) = finish(&p, 1000, 92).unwrap();
+        assert!(shelf::area(id).is_some());
         let out = pics::decode(&b, 1).unwrap();
         assert!(long == 1000 && out.w == 1000 && out.h == 665, "{long} {}x{}", out.w, out.h);
         shelf::drop_files(&[id]);
@@ -236,5 +235,22 @@ mod tests {
             println!("cạnh {long}: {} ms, {:.1} MB, đỉnh {:.0} MB (trước đó {:.0}), {:.0} byte mỗi điểm", t.elapsed().as_millis(), b.len() as f64 / 1e6, peak() / 1e6, base / 1e6, peak() / (p.w as f64 * p.h as f64 * k * k));
         }
         shelf::drop_files(&[id]);
+    }
+
+    /// Đo từng phần của FULL AUTO: CES_DO=anh.jpg cargo test --release do_tung_phan -- --nocapture
+    #[test]
+    fn do_tung_phan() {
+        let Ok(f) = std::env::var("CES_DO") else { return };
+        let mut t = std::time::Instant::now();
+        let mut lap = |n: &str| { println!("{n}: {} ms", t.elapsed().as_millis()); t = std::time::Instant::now(); };
+        tuner().unwrap(); lap("mở mô hình chỉnh sáng");
+        finder().unwrap(); lap("mở mô hình tìm da");
+        eyes().unwrap(); lap("mở mô hình chấm ảnh");
+        for f in f.split_whitespace() {
+            let pic = pics::decode(&fs::read(f).unwrap(), 1).unwrap(); lap(&format!("giải mã {} x {}", pic.w, pic.h));
+            let mut s = pic.small(&[TUNE, SKIN]).into_iter(); let (a, b) = (s.next().unwrap().plane(), s.next().unwrap().plane()); lap("thu nhỏ");
+            tuner().unwrap().tone(&a, &Edit::default(), true).unwrap(); lap("chỉnh sáng, màu");
+            finder().unwrap().find(&b).unwrap(); lap("tìm da");
+        }
     }
 }

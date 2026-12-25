@@ -25,7 +25,7 @@ const pull = async (name, part, steps = 12) => {          // kéo một thanh b�
 
 try {
   say("MÁY " + navigator.userAgent);
-  { const b = await until(() => $(".top, .brand")?.getBoundingClientRect()); say(`     khung web ${innerWidth} x ${innerHeight}, màn hình ${screen.width} x ${screen.height}, x${devicePixelRatio}, chừa trên ${getComputedStyle($(".app")).paddingTop}, thanh đầu ở ${Math.round(b.top)}`); }
+  { const b = await until(() => $(".top, .brand")?.getBoundingClientRect()); say(`     khung web ${innerWidth} x ${innerHeight}, màn hình ${screen.width} x ${screen.height}, x${devicePixelRatio}, chừa trên ${getComputedStyle($(".app")).paddingTop}, thanh đầu ở ${Math.round(b.top)}, đáy app ở ${Math.round($(".app").getBoundingClientRect().bottom)}, 100vh ${(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;height:100vh"; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; })()}`); }
   if (all(".cell").length) {                               // lần mở thứ hai: công việc cũ phải còn
     await wait(1200);
     ok(all(".cell").length === 7 && all(".edited").length === 7 && all(".mark").length >= 1 && all(".stars").length >= 1, `mở lại app: còn ${all(".cell").length} ảnh, ${all(".edited").length} đã chỉnh, Tag và sao còn`);
@@ -44,7 +44,7 @@ try {
     ok(all(".cell").every(e => { const i = e.querySelector("img"), b = e.getBoundingClientRect(); return Math.abs(b.width / b.height - i.naturalWidth / i.naturalHeight) < .12 * i.naturalWidth / i.naturalHeight; }), "lưới giữ đúng tỉ lệ từng ảnh");
     ok(document.documentElement.scrollWidth <= innerWidth, "không tràn ngang");
 
-    t = performance.now(); $(".bar .auto").click(); await until(() => /^FULL AUTO: \d/.test(note()), 400000); ok(all(".edited").length === 7, `FULL AUTO: ${Math.round((performance.now() - t) / 7)} ms mỗi ảnh. ${note()}`); await shot("full_auto");
+    t = performance.now(); $(".bar .auto").click(); await until(() => /^FULL AUTO: \d/.test(note()), 400000); ok(all(".edited").length === 7, `FULL AUTO: ${Math.round((performance.now() - t) / 7)} ms mỗi ảnh. ${note()}`); await wait(700); await until(() => !$(".job.soft") && !$(".job.note"), 300000); ok(!$(".job.soft"), `tìm da ở nền xong cho cả 7 ảnh sau ${Math.round((performance.now() - t) / 7)} ms mỗi ảnh`); await shot("full_auto");
     t = performance.now(); $(".bar .auto").click(); await wait(300); await until(() => /^FULL AUTO: \d/.test(note()), 400000); say(`     bấm lại: ${Math.round((performance.now() - t) / 7)} ms mỗi ảnh`);
     await press("Lọc"); ok($(".sheet"), "tấm Lọc mở"); await shot("loc"); t = performance.now(); await press("Lọc 7 ảnh"); await until(() => /^Đã lọc 7/.test(note()), 400000); ok(/^Đã lọc 7/.test(note()), `lọc: ${Math.round((performance.now() - t) / 7)} ms mỗi ảnh. ${note()}`);
 
@@ -62,7 +62,7 @@ try {
     await press("Preset"); m = mean(); await press("Tươi sáng"); await still(); ok(Math.abs(mean() - m) > .3, "áp preset"); await press("Da"); ok(+all(".dial input")[0].value > 50, "preset giữ nguyên trắng da");
     ok(cesBack(), "nút lùi được nhận"); await until(() => $("#reel"), 4000); ok($("#reel"), "nút lùi: về xem ảnh"); await wait(300); cesBack(); await until(() => $(".wall"), 4000); await wait(500); ok($(".wall") && !cesBack(), "nút lùi: về lưới, lùi nữa thì ra khỏi app");
 
-    all(".cell")[1].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); await wait(300); all(".cell")[2].click(); await wait(300); ok(all(".picked").length === 2, "giữ để chọn nhiều ảnh"); await shot("chon");
+    all(".cell")[1].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); await wait(300); all(".cell")[2].click(); await wait(300); ok(all(".picked").length === 2, "giữ để chọn nhiều ảnh"); await shot("chon"); await press("Thêm"); await press("Về app"); ok($(".legal")?.textContent.includes("Apache License"), "mục giấy phép"); await shot("giay_phep"); $(".veil").click(); await wait(300);
     await press("Xuất"); await shot("xuat"); t = performance.now(); await press("Lưu vào thư viện"); await until(() => /^Đã lưu/.test(note()), 200000); ok(/^Đã lưu 2 \/ 2/.test(note()), `xuất: ${Math.round((performance.now() - t) / 2)} ms mỗi ảnh. ${note()}`); await press("Xong");
     const at = all(".cell").findIndex(e => Math.abs(e.style.getPropertyValue("--r") - 1.5) < .001); all(".cell")[at < 0 ? 0 : at].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); await wait(300); await press("Xuất"); await press("Cỡ gốc"); t = performance.now(); await press("Lưu vào thư viện"); await until(() => /^Đã lưu/.test(note()), 200000); ok(/^Đã lưu 1 \/ 1/.test(note()), `xuất cỡ gốc: ${Math.round(performance.now() - t)} ms. ${note()}`); await wait(1500);
     if (/Android|iPhone/.test(navigator.userAgent)) { await press("Xuất"); await press("Lưu rồi chia sẻ"); await until(() => /^Đã lưu/.test(note()), 60000); await wait(1200); ok(/^Đã lưu 1 \/ 1/.test(note()), "lưu rồi chia sẻ: " + note()); await shot("chia_se"); }

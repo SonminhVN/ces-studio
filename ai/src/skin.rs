@@ -1,5 +1,6 @@
 //! Vùng da của mọi người trong ảnh (MediaPipe Selfie Multiclass, nhìn từng người một). Cùng cách làm với autoedit/ai/skin.py và _people trong
 //! autoedit/engine/automask.py.
+use rayon::prelude::*;
 use crate::{face, lips, people, warp, Net, Res};
 use ces_core::cull::Box4;
 use ces_core::plane::{percentile, Plane};
@@ -218,8 +219,20 @@ impl Finder {
         Ok(Finder { people: Net::load(people)?, face: Net::load(face::any_size(face_net))?, skin: Net::load(skin)?, points: Net::load(points)? })
     }
 
-    /// Nhìn một ô rồi ghép vào whole.
-    fn paste(&self, rgb: &Plane, l: &Look, whole: &mut [f32]) -> Res<()> {
+    /// Nhìn các ô (song song, vì mô hình một mình không dùng hết các nhân) rồi ghép vào whole.
+    fn paste(&self, rgb: &Plane, looks: &[Look], whole: &mut [f32]) -> Res<()> {
+        for (x0, y0, back) in looks.par_iter().map(|l| self.look(rgb, l)).collect::<Res<Vec<_>>>()? {
+            for (y, line) in back.v.chunks_exact(back.w).enumerate() {
+                for (o, v) in whole[(y0 + y) * rgb.w + x0..].iter_mut().zip(line) {
+                    *o = o.max(*v);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Nhìn một ô. -> góc trên trái của ô trong ảnh, độ chắc là da của từng điểm
+    fn look(&self, rgb: &Plane, l: &Look) -> Res<(usize, usize, Plane)> {
         let t = tile(rgb, l);
         let mid = percentile(&mut (40..216).flat_map(|y| (64..192).map(move |x| y * SIZE + x)).map(|i| luma(&t.v[i * 3..])).collect::<Vec<_>>(), 70.0);
         let gamma = (0.55f32.ln() / mid.clamp(0.02, 0.95).ln()).clamp(0.45, 1.0); // người trong tối: làm sáng cho mô hình dễ nhìn
@@ -228,13 +241,7 @@ impl Finder {
         let (x0, y0) = ((l.x - l.r).max(0.0) as usize, (l.y - l.r).max(0.0) as usize);
         let (x1, y1) = (((l.x + l.r) as usize + 2).min(rgb.w), ((l.y + l.r) as usize + 2).min(rgb.h));
         let k = SIZE as f32 / (2.0 * l.r);
-        let back = warp(&m, [k, 0.0, (x0 as f32 - (l.x - l.r)) * k, 0.0, k, (y0 as f32 - (l.y - l.r)) * k], x1 - x0, y1 - y0);
-        for (y, line) in back.v.chunks_exact(back.w).enumerate() {
-            for (o, v) in whole[(y0 + y) * rgb.w + x0..].iter_mut().zip(line) {
-                *o = o.max(*v);
-            }
-        }
-        Ok(())
+        Ok((x0, y0, warp(&m, [k, 0.0, (x0 as f32 - (l.x - l.r)) * k, 0.0, k, (y0 as f32 - (l.y - l.r)) * k], x1 - x0, y1 - y0)))
     }
 
     /// Vùng da và môi của ảnh. rgb: cạnh dài SIDE, chưa chỉnh.
@@ -247,9 +254,7 @@ impl Finder {
         if jobs.is_empty() && faces.is_empty() {
             jobs.push(Look { x: w / 2.0, y: h / 2.0, r: w.max(h) / 2.0, who: vec![] }); // chân dung cận mặt có khi không lọt khung người nào
         }
-        for l in &jobs {
-            self.paste(rgb, l, &mut m)?;
-        }
+        self.paste(rgb, &jobs, &mut m)?;
         // mặt nào chưa được nhận là da thì nhìn riêng: ảnh tập thể hay sót người đứng khuất
         let missed: Vec<Look> = faces
             .iter()
@@ -263,9 +268,7 @@ impl Finder {
             })
             .take(MOST)
             .collect();
-        for l in &missed {
-            self.paste(rgb, l, &mut m)?;
-        }
+        self.paste(rgb, &missed, &mut m)?;
         let skin = edge(rgb, &m).iter().zip(&mouth).map(|(m, k)| byte(m * (1.0 - k))).collect();
         Ok(Area { w: rgb.w, h: rgb.h, skin, lips: lips.into_iter().map(byte).collect() })
     }
