@@ -27,6 +27,19 @@ pub fn link(id: u32, path: &str, bytes: u64, changed: u64) {
     KEYS.write().unwrap().insert(id, format!("{h:016x}"));
 }
 
+/// File ảnh vừa đổi chỗ: các bản nhỏ đã làm được đổi tên theo.
+pub fn moved(id: u32, path: &std::path::Path, bytes: u64) {
+    const PARTS: [&str; 5] = ["_s.jpg", "_e.jpg", "_m.jpg", "_a.bin", "_g.bin"];
+    let old = PARTS.map(|p| file(id, p));
+    let changed = fs::metadata(path).ok().and_then(|m| m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    link(id, &path.to_string_lossy(), bytes, changed);
+    for (o, p) in old.iter().zip(PARTS).filter(|(o, _)| o.exists()) {
+        let new = file(id, p);
+        let _ = fs::create_dir_all(new.parent().unwrap());
+        let _ = fs::rename(o, new);
+    }
+}
+
 pub fn unlink_all() {
     KEYS.write().unwrap().clear();
 }
@@ -184,6 +197,18 @@ pub struct Line {
     sent: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     ai: Option<crate::taste::Put>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    quick: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    head: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    cols: Vec<String>,
+    #[serde(skip_serializing_if = "nil")]
+    pile: u32,
+}
+
+fn nil(v: &u32) -> bool {
+    *v == 0
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -206,6 +231,7 @@ pub fn line(p: &Photo) -> Line {
         ai: p.ai.clone(),
         snaps: p.snaps.iter().map(|(n, e)| (n.clone(), e.pack())).collect(),
         sent: p.sent,
+        quick: p.quick, head: p.head, cols: p.cols.clone(), pile: p.pile,
     }
 }
 
@@ -236,6 +262,7 @@ pub fn recall(p: &mut Photo, l: &Line) {
     p.ai = l.ai.clone();
     p.snaps = l.snaps.iter().filter_map(|(n, e)| Some((n.clone(), Edit::unpack(e)?))).collect();
     p.sent = l.sent;
+    (p.quick, p.head, p.cols, p.pile) = (l.quick, l.head, l.cols.clone(), l.pile);
     let edit = Edit::unpack(&l.edit).unwrap_or_default();
     if !edit.is_plain() {
         p.step("Lần trước", edit);

@@ -177,6 +177,7 @@ pub fn Left() -> Element {
             }
             footer {
                 button { title: "Chép thiết lập của ảnh này (Ctrl+Shift+C)", onclick: |_| acts::copy(), "Copy" }
+                button { class: "dots3", title: "Chọn mục để chép, đồng bộ (Ctrl+Shift+S)", "aria-label": "Chọn mục để chép", onclick: |_| { let many = PICKED.peek().len() > 1; *SHEET.write() = Some(Sheet::Sync(many)) }, "..." }
                 button { disabled: CLIP.read().is_none(), title: "Dán cho ảnh này (Ctrl+Shift+V)", onclick: |_| acts::paste(), "Paste" }
             }
         }

@@ -1,4 +1,5 @@
 //! Giao diện máy tính: bốn tab Culling, Develop, Retouch, Export, làm bằng chuột và phím tắt như bản 1.x.
+mod boxes;
 mod cull;
 mod develop;
 pub mod export;
@@ -117,6 +118,15 @@ pub fn App() -> Element {
     crate::both::use_both(|| { folder::save(); }, 8000);
     use_neighbours();
     tools::use_tools();
+    // nhớ ảnh vừa xem trước ảnh này, cho lệnh dán thiết lập của ảnh trước
+    let mut last = use_signal(|| None::<u32>);
+    use_effect(move || {
+        let now = *NOW.read();
+        if now.is_some() && *last.peek() != now {
+            *acts::BEFORE_THIS.write() = *last.peek();
+            last.set(now);
+        }
+    });
     // đóng cửa sổ ngay sau khi đánh dấu: ghi sổ xong mới thoát
     crate::shell::use_wry_event_handler(|e, _| {
         use crate::shell::tao::event::{Event, WindowEvent};
@@ -156,6 +166,12 @@ pub fn App() -> Element {
                 Some(Sheet::Take) => rsx! { ingest::Ingest {} },
                 Some(Sheet::Clash) => rsx! { export::Clash {} },
                 Some(Sheet::Mark) => rsx! { export::MarkBox {} },
+                Some(Sheet::Sync(all)) => rsx! { boxes::SyncBox { all } },
+                Some(Sheet::Rename) => rsx! { boxes::RenameBox {} },
+                Some(Sheet::Send(away)) => rsx! { boxes::SendBox { away } },
+                Some(Sheet::Trash(out)) => rsx! { boxes::TrashBox { out } },
+                Some(Sheet::Caption) => rsx! { boxes::CaptionBox {} },
+                Some(Sheet::Gather) => rsx! { boxes::GatherBox {} },
                 Some(_) => rsx! { export::Habits {} },
             }
         }

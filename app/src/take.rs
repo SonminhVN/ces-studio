@@ -171,6 +171,11 @@ fn note(f: &One) -> String {
     format!("{}|{}|{}", f.path.file_name().unwrap_or_default().to_string_lossy().to_lowercase(), f.bytes, f.time)
 }
 
+/// Đuôi file đi cùng một tấm ảnh.
+pub fn is_photo(ext: &str) -> bool {
+    pics::is_raw(ext) || matches!(ext, "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "xmp")
+}
+
 /// Mọi tấm trong các nguồn, theo thứ tự thư mục rồi tên.
 fn scan(tops: &[PathBuf], p: &Plan) -> Vec<Shot> {
     fn walk(top: &Path, dir: &Path, deep: usize, all: &mut BTreeMap<(PathBuf, String), Shot>) {
@@ -184,7 +189,7 @@ fn scan(tops: &[PathBuf], p: &Plan) -> Vec<Shot> {
                 continue;
             }
             let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if m.len() == 0 || !(pics::is_raw(&ext) || matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "xmp")) {
+            if m.len() == 0 || !is_photo(&ext) {
                 continue;
             }
             let time = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
@@ -253,7 +258,7 @@ fn sub(s: &Shot, p: &Plan) -> PathBuf {
 }
 
 /// Tên mới, không đuôi, của tấm thứ i (từ 0).
-fn stem(s: &Shot, p: &Plan, i: usize, total: usize) -> String {
+pub fn stem(s: &Shot, p: &Plan, i: usize, total: usize) -> String {
     if !p.rename_on || p.rename.trim().is_empty() {
         return s.stem.clone();
     }
@@ -280,7 +285,7 @@ pub fn example() -> Option<(PathBuf, String)> {
 
 // ------------------------------------------------------------ chép
 /// Tên không đụng file có sẵn cho cả nhóm file của một tấm. -> (tên, đã có đủ file y hệt ở đích)
-fn free(dir: &Path, want: &str, files: &[One], used: &mut HashSet<PathBuf>) -> (String, bool) {
+pub fn free(dir: &Path, want: &str, files: &[One], used: &mut HashSet<PathBuf>) -> (String, bool) {
     for k in 0.. {
         let name = if k == 0 { want.to_string() } else { format!("{want}_{k}") };
         let outs: Vec<PathBuf> = files.iter().map(|f| dir.join(format!("{name}.{}", f.path.extension().unwrap_or_default().to_string_lossy()))).collect();
@@ -301,7 +306,7 @@ fn free(dir: &Path, want: &str, files: &[One], used: &mut HashSet<PathBuf>) -> (
 }
 
 /// Chép một file: ghi ra tên tạm, đủ dung lượng mới đổi tên.
-fn copy(f: &One, out: &Path) -> std::io::Result<()> {
+pub fn copy(f: &One, out: &Path) -> std::io::Result<()> {
     if fs::metadata(out).is_ok_and(|m| m.len() == f.bytes) {
         return Ok(());
     }

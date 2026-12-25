@@ -1,6 +1,6 @@
 //! Tab Culling. Trái: Thao tác nhanh, Quick Develop, Lọc tự động. Trên lưới: chọn nhóm ảnh nào được hiện. Giữa: lưới hoặc ảnh lớn. Dưới: phân
 //! loại các ảnh đang chọn (Tag, Loại, sao, nhãn màu). Phải: ảnh đang xem.
-use super::{cell, develop::{Looks, Row}, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
+use super::{boxes::Capt, cell, develop::{Looks, Row}, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
 use crate::{acts, crew, dials::*, folder, look, model::*, pics::Pic, serve::url, settings::{tweak, SETTINGS}, sift, stage, take::{self, CARDS}};
 use ces_core::{cull::Why, moment::{KINDS, OTHER}};
 use dioxus::prelude::*;
@@ -276,6 +276,12 @@ fn Filters() -> Element {
             div { class: "dots", for (i, (name, hex)) in LABELS.iter().enumerate().skip(1) {
                 button { key: "{i}", class: if hue as usize == i { "on" }, "aria-label": "Nhãn {name}", title: "Nhãn {name}: {count(Show::Label(i as u8))} ảnh", onclick: move |_| toggle(i as u8, &HUE), i { class: "dot", style: "background:{hex}" } }
             } }
+            for (name, n) in acts::collections() {
+                { let here = show == Show::Col(mark_of(&name)); rsx! {
+                    button { key: "{name}", class: if here { "col on" } else { "col" }, title: "Bộ sưu tập {name}", onclick: { let m = mark_of(&name); move |_| *SHOW.write() = if here { Show::All } else { Show::Col(m) } }, "{name}" em { "{n}" } }
+                    if here { button { class: "tiny", title: "Bỏ bộ sưu tập này, ảnh giữ nguyên", onclick: { let n = name.clone(); move |_| acts::scatter(&n) }, "Xoá bộ này" } }
+                } }
+            }
             if let Show::Kind(k) = show {
                 button { class: "on", title: "Bấm để hiện lại tất cả", onclick: |_| *SHOW.write() = Show::All, "{KINDS[k as usize].0} ×" }
             } else if let Show::Why(w) = show {
@@ -353,6 +359,9 @@ struct CellProps {
     unread: bool,
     picked: bool,
     now: bool,
+    pile: usize, // số ảnh trong stack mà tấm này đứng đầu
+    inpile: bool,
+    quick: bool,
     x: f32,
     y: f32,
 }
@@ -370,6 +379,8 @@ fn click(id: u32, e: MouseEvent) {
             PICKED.write().remove(&id);
         }
         *NOW.write() = Some(id);
+    } else if *PAGE.peek() != Page::Grid && PICKED.peek().len() > 1 && PICKED.peek().contains(&id) {
+        *NOW.write() = Some(id); // đang chọn nhiều ảnh: chỉ đổi ảnh đang xem, như Lightroom
     } else {
         pick(id);
     }
@@ -379,7 +390,8 @@ fn click(id: u32, e: MouseEvent) {
 fn Cell(p: CellProps) -> Element {
     let id = p.id;
     let class = format!(
-        "cell{}{}{}",
+        "cell{}{}{}{}",
+        if p.inpile { " inpile" } else { "" },
         if p.picked { " picked" } else { "" },
         if p.now { " now" } else { "" },
         match p.flag { Flag::Tag => " tag", Flag::Reject => " reject", Flag::None if p.why.is_some() => " reject", Flag::None => "" }
@@ -398,6 +410,8 @@ fn Cell(p: CellProps) -> Element {
             } else {
                 img { src: url("t", id, p.ver), alt: "", draggable: "false" }
             }
+            if p.pile > 0 { span { class: "pile", title: "Stack {p.pile} ảnh, bấm S để mở hoặc gộp", "{p.pile}" } }
+            if p.quick { i { class: "qc", title: "Trong Quick Collection (B)" } }
             div { class: "foot",
                 if p.label > 0 {
                     i { class: "dot", style: "background:{LABELS[p.label as usize].1}" }
@@ -441,9 +455,11 @@ fn Grid() -> Element {
         js(format!("cesReveal({y},{})", y + h));
     });
     let by: std::collections::HashMap<u32, &Photo> = all.iter().map(|p| (p.id, p)).collect();
+    let mut sizes: std::collections::HashMap<u32, usize> = Default::default();
+    all.iter().filter(|p| p.pile > 0).for_each(|p| *sizes.entry(p.pile).or_default() += 1);
     let cells: Vec<CellProps> = spots.iter().enumerate().filter_map(|(k, i)| Some((from + k, *by.get(i)?))).map(|(k, p)| CellProps {
         id: p.id, ver: p.ver, name: p.name.clone(), flag: p.flag, why: p.auto.as_ref().filter(|_| p.flag == Flag::None).map(sift::short), stars: p.stars, label: p.label, edited: !p.edit.is_plain(), raw: p.raw, unread: p.unread,
-        picked: picked.contains(&p.id), now: now == Some(p.id), x: EDGE + (k % n) as f32 * (w + GAP), y: EDGE + (k / n) as f32 * row,
+        picked: picked.contains(&p.id), now: now == Some(p.id), pile: if p.head { sizes.get(&p.pile).copied().unwrap_or(0) } else { 0 }, inpile: p.pile > 0, quick: p.quick, x: EDGE + (k % n) as f32 * (w + GAP), y: EDGE + (k / n) as f32 * row,
     }).collect();
     let none = ids_.is_empty();
     let full = EDGE * 2.0 + ids_.len().div_ceil(n) as f32 * row;
@@ -483,7 +499,7 @@ pub fn Film() -> Element {
                     class: match (now == Some(p.id), p.out()) { (true, _) => "now", (_, true) => "reject", _ => "" },
                     title: "{p.name}",
                     style: "--r:{p.ratio()}",
-                    onclick: { let id = p.id; move |_| pick(id) },
+                    onclick: { let id = p.id; move |e| click(id, e) },
                     img { src: url("t", p.id, p.ver), alt: "{p.name}", draggable: "false" }
                     if p.flag == Flag::Tag {
                         i { class: "tagged" }
@@ -612,6 +628,7 @@ fn Side() -> Element {
                     }
                 }
             }
+            Capt { id: p.id }
             if let Some((_, w)) = p.auto.as_ref().filter(|_| p.flag == Flag::None) {
                 p { class: "why", "Bị loại: {w}." button { onclick: |_| acts::flag(Flag::Reject), "Giữ lại" kbd { "X" } } }
             }

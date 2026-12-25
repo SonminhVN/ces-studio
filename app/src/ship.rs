@@ -1,5 +1,5 @@
 //! Xuất ảnh: đặt tên, cỡ ảnh, làm nét, hệ màu, logo, metadata, ghi file. Cùng công thức với autoedit/library/exporter.py của bản 1.x.
-use crate::{crew, dials::LEVELS, model::*, pics::Res};
+use crate::{caption::{self, Words}, crew, dials::LEVELS, model::*, pics::Res};
 use ces_core::plane::Plane;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -411,7 +411,35 @@ impl<const KIND: u16> tiff::encoder::TiffValue for Raw<KIND> {
     }
 }
 
-fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>) -> Res<Vec<u8>> {
+/// Các mục caption được ghi vào file xuất, theo mục Metadata.
+fn words_for(o: &Out, mut w: Words) -> Words {
+    if o.strip_person { w.remove("creator"); }
+    for (k, v) in [("creator", &o.artist), ("copyright", &o.copyright)] {
+        if !v.trim().is_empty() { w.insert(k.into(), v.trim().into()); }
+    }
+    if o.metadata == "none" { w.clear() }
+    if o.metadata == "copyright" || o.strip_caption { w.retain(|k, _| k == "creator" || k == "copyright") }
+    w
+}
+
+/// Gắn hồ sơ màu, EXIF, caption vào file WebP: các khối RIFF quanh phần ảnh đã nén.
+fn webp_with(d: Vec<u8>, w: usize, h: usize, icc: Option<&[u8]>, exif: Option<&[u8]>, xmp: Option<&str>) -> Vec<u8> {
+    if icc.is_none() && exif.is_none() && xmp.is_none() || d.len() < 12 {
+        return d;
+    }
+    let chunk = |id: &[u8; 4], b: &[u8]| [&id[..], &(b.len() as u32).to_le_bytes(), b, &[0u8; 1][..b.len() % 2]].concat();
+    let size = |n: usize| ((n - 1) as u32).to_le_bytes()[..3].to_vec();
+    let flags = (icc.is_some() as u8) << 5 | (exif.is_some() as u8) << 3 | (xmp.is_some() as u8) << 2;
+    let mut body = chunk(b"VP8X", &[vec![flags, 0, 0, 0], size(w), size(h)].concat());
+    icc.into_iter().for_each(|i| body.extend(chunk(b"ICCP", i)));
+    body.extend(&d[12..]);
+    exif.into_iter().for_each(|x| body.extend(chunk(b"EXIF", &x[6..])));
+    xmp.into_iter().for_each(|x| body.extend(chunk(b"XMP ", x.as_bytes())));
+    [b"RIFF".to_vec(), (body.len() as u32 + 4).to_le_bytes().to_vec(), b"WEBP".to_vec(), body].concat()
+}
+
+fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>, words: &Words) -> Res<Vec<u8>> {
+    let xmp = (!words.is_empty()).then(|| caption::packet(words));
     let (w, h) = (p.w as u32, p.h as u32);
     match o.format.as_str() {
         "png" => {
@@ -426,6 +454,7 @@ fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>) -> Re
             let bad = |e: png::EncodingError| e.to_string();
             let mut e = png::Encoder::with_info(&mut out, info).map_err(bad)?;
             e.set_compression(png::Compression::Fast);
+            if let Some(x) = &xmp { e.add_itxt_chunk("XML:com.adobe.xmp".into(), x.clone()).map_err(bad)?; }
             let mut to = e.write_header().map_err(bad)?;
             if o.bits == 16 { to.write_image_data(&sixteen(p).iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>()) } else { to.write_image_data(&eight(p)) }.map_err(bad)?;
             to.finish().map_err(bad)?;
@@ -449,14 +478,15 @@ fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>) -> Re
                     i.resolution(ResolutionUnit::Inch, Rational { n: o.ppi, d: 1 });
                     for (n, s) in &words { i.encoder().write_tag(Tag::from_u16_exhaustive(*n), Raw::<2>([s.as_bytes(), &[0]].concat())).map_err(bad)?; }
                     if let Some(c) = &icc { i.encoder().write_tag(Tag::IccProfile, Raw::<7>(c.clone())).map_err(bad)?; }
+                    if let Some(x) = &xmp { i.encoder().write_tag(Tag::from_u16_exhaustive(700), Raw::<7>(x.clone().into_bytes())).map_err(bad)?; }
                     i.write_data(&$data).map_err(bad)?;
                 }};
             }
             if o.bits == 16 { put!(RGB16, sixteen(p)) } else { put!(RGB8, eight(p)) }
             Ok(b.into_inner())
         }
-        "webp" => { let rgb = eight(p); under(o, |q| Ok(webp(&rgb, p.w, p.h, q))) }
-        _ => { let rgb = eight(p); under(o, |q| jpg(&rgb, p.w, p.h, q, o, exif.as_deref(), icc.as_deref())) }
+        "webp" => { let rgb = eight(p); under(o, |q| Ok(webp_with(webp(&rgb, p.w, p.h, q), p.w, p.h, icc.as_deref(), exif.as_deref(), xmp.as_deref()))) }
+        _ => { let rgb = eight(p); under(o, |q| caption::embed(&jpg(&rgb, p.w, p.h, q, o, exif.as_deref(), icc.as_deref())?, words)) }
     }
 }
 
@@ -485,7 +515,8 @@ pub fn make(p: &Photo, o: &Out) -> Res<(Vec<u8>, usize, usize)> {
         mark(&mut a, &o.mark);
     }
     let icc = convert(&mut a, &o.space);
-    let b = encode(&a, o, exif_for(o, crew::exif(&p)), icc)?;
+    let words = words_for(o, caption::read(Path::new(&p.path), p.raw));
+    let b = encode(&a, o, exif_for(o, crew::exif(&p)), icc, &words)?;
     Ok((b, a.w, a.h))
 }
 
@@ -523,7 +554,7 @@ mod tests {
     fn so_voi_ban_1x() {
         let (Ok(f), Ok(to)) = (std::env::var("CES_SO"), std::env::var("CES_RA")) else { return };
         let pic = crate::pics::decode(&fs::read(f).unwrap(), 1).unwrap().plane();
-        let save = |p: &Plane, n: &str| fs::write(Path::new(&to).join(n), encode(p, &Out { format: "png".into(), bits: 16, ..Default::default() }, None, None).unwrap()).unwrap();
+        let save = |p: &Plane, n: &str| fs::write(Path::new(&to).join(n), encode(p, &Out { format: "png".into(), bits: 16, ..Default::default() }, None, None, &Words::new()).unwrap()).unwrap();
         for (kind, much) in [("screen", "standard"), ("glossy", "high")] {
             let mut p = pic.clone();
             sharpen(&mut p, &Out { sharpen_for: kind.into(), sharpen: much.into(), ..Default::default() });
@@ -546,11 +577,12 @@ mod tests {
             let o = Out { format: f.into(), bits, space: space.into(), copyright: "© CES".into(), ..Default::default() };
             let mut q = p.clone();
             let icc = convert(&mut q, space);
-            let b = encode(&q, &o, exif_for(&o, None), icc).unwrap();
+            let b = encode(&q, &o, exif_for(&o, None), icc, &Words::from([("caption".to_string(), "Đội vô địch".to_string())])).unwrap();
             let i = if f == "jpg" { crate::pics::decode(&b, 1).unwrap() } else { crate::host::other(&b).unwrap() };
             assert_eq!((i.w, i.h), (300, 200), "{f} {bits}");
+            assert!(b.windows(14).any(|w| w == "Đội vô địch".as_bytes()[..14].as_ref()), "{f}: có caption");
         }
         let big = Out { limit_on: true, limit_kb: 6, ..Default::default() };
-        assert!(encode(&p, &big, None, None).unwrap().len() <= 6 * 1024);
+        assert!(encode(&p, &big, None, None, &Words::new()).unwrap().len() <= 6 * 1024);
     }
 }

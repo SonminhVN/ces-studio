@@ -1,6 +1,6 @@
 //! Công cụ trên ảnh ở Develop: Crop, ống hút cân bằng trắng, kẻ đường cho Upright, kéo màu trên ảnh. desk.js gửi chỗ chuột theo tỉ lệ của ảnh (0..1,
 //! ra ngoài ảnh thì vượt khoảng đó) kèm tên phần vừa nắm.
-use super::{develop::Row, js};
+use super::{develop::Row, js, panels::{LINE, MIX}};
 use crate::{acts, crew, dials::*, model::*, stage};
 use ces_core::{lens::{self, Up}, measure, more::{at, Dial::*}, photo::Edit, plane::Plane};
 use dioxus::{core::spawn_forever, prelude::*};
@@ -91,6 +91,11 @@ pub fn hold(t: Tool) {
     if t == Tool::Crop {
         open_crop();
         super::keys::sides();
+    }
+    if let Tool::Pull(part) = t {
+        // mở đúng mục để thấy số đang đổi
+        if part < 3 { *MIX.write() = part as usize } else { *LINE.write() = 4 }
+        super::keys::unfold(if part < 3 { "mixer" } else { "curve" });
     }
     LINES.write().clear();
     *TOOL.write() = t;
@@ -369,13 +374,13 @@ pub fn Over() -> Element {
     let pc = |v: f32| v * 100.0;
     rsx! {
         if let (Tool::Crop, Some((_, [x, y, w, h], _))) = (t, *CUT.read()) {
-            div { class: "tool round" }
-            div { class: "tool cut", "data-h": "move", style: "left:{pc(x)}%;top:{pc(y)}%;width:{pc(w)}%;height:{pc(h)}%",
+            div { class: "grip round" }
+            div { class: "grip cut", "data-h": "move", style: "left:{pc(x)}%;top:{pc(y)}%;width:{pc(w)}%;height:{pc(h)}%",
                 for k in 0..4 { i { key: "{k}", class: "third t{k}" } }
                 for h in ["t", "b", "l", "r", "tl", "tr", "bl", "br"] { b { key: "{h}", class: "h {h}", "data-h": h } }
             }
         } else {
-            div { class: "tool",
+            div { class: "grip",
                 if t == Tool::Lines {
                     svg { view_box: "0 0 100 100", preserve_aspect_ratio: "none",
                         for (i, l) in LINES.read().iter().enumerate() { line { key: "{i}", x1: "{pc(l[0])}", y1: "{pc(l[1])}", x2: "{pc(l[2])}", y2: "{pc(l[3])}" } }

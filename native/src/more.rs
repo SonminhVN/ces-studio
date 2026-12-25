@@ -183,6 +183,44 @@ pub const SWITCHES: [(&str, &[Span]); 8] = [
     ("curve", &CURVES), ("mixer", &MIXER), ("grading", &GRADING), ("detail", &DETAIL), ("lens", &LENS), ("transform", &TRANSFORM), ("effects", &EFFECTS), ("calibration", &CALIBRATION),
 ];
 
+/// Các mục trong hộp Copy / Sync, như bản 1.x: (nhóm, tên, gồm những gì).
+pub const PARTS: [(&str, &str, &[Span]); 32] = [
+    ("Xử lý", "Đen trắng, Profile", &[(BW, BW), (at(Dial::Profile), at(Dial::ProfileAmount))]),
+    ("Basic", "Cân bằng trắng", &[(0, 1)]),
+    ("Basic", "Exposure", &[(2, 2)]),
+    ("Basic", "Contrast", &[(3, 3)]),
+    ("Basic", "Highlights", &[(4, 4)]),
+    ("Basic", "Shadows", &[(5, 5)]),
+    ("Basic", "Whites", &[(6, 6)]),
+    ("Basic", "Blacks", &[(7, 7)]),
+    ("Basic", "Texture", &[(8, 8)]),
+    ("Basic", "Clarity", &[(9, 9)]),
+    ("Basic", "Dehaze", &[(at(Dial::Dehaze), at(Dial::Dehaze))]),
+    ("Basic", "Vibrance", &[(10, 10)]),
+    ("Basic", "Saturation", &[(11, 11)]),
+    ("Màu", "Tone Curve", &CURVES),
+    ("Màu", "Color Mixer, B&W Mix", &MIXER),
+    ("Màu", "Color Grading", &GRADING),
+    ("Màu", "Calibration", &CALIBRATION),
+    ("Màu", "Trắng da", &[(SKIN, SKIN + 3), (LOOK, LOOK)]),
+    ("Chi tiết", "Sharpening", &[(at(Dial::Sharp), at(Dial::SharpMask))]),
+    ("Chi tiết", "Noise Reduction", &[(at(Dial::NrLight), at(Dial::NrColourSmooth))]),
+    ("Hiệu ứng", "Tối góc", &[(at(Dial::VigStyle), at(Dial::VigKeep))]),
+    ("Hiệu ứng", "Hạt phim", &[(at(Dial::Grain), at(Dial::GrainRough))]),
+    ("Ống kính", "Sắc sai, viền màu", &[(at(Dial::FixCa), at(Dial::FringeGreen))]),
+    ("Ống kính", "Tối góc ống kính", &[(at(Dial::LensVig), at(Dial::LensVigMid))]),
+    ("Ống kính", "Méo ống kính", &[(at(Dial::Distort), at(Dial::Distort))]),
+    ("Hình học", "Upright, Transform, xoay", &TRANSFORM),
+    ("Hình học", "Crop", &CROP),
+    ("Retouch", "Heal", &[(TOUCH, TOUCH + 2), (MOLE, MOLE)]),
+    ("Retouch", "Dodge & Burn", &[(TOUCH + 3, TOUCH + 5)]),
+    ("Retouch", "Portrait Volumes", &[(TOUCH + 6, TOUCH + 8)]),
+    ("Retouch", "Làm trắng răng", &[(TOUCH + 9, TOUCH + 10)]),
+    ("Retouch", "Vùng da, công cụ đang bật", &[(BODY, HALT)]),
+];
+/// Những mục gắn với riêng từng tấm: mặc định không chép.
+pub const OWN: [&str; 2] = ["Upright, Transform, xoay", "Crop"];
+
 /// Bốn đường cong: chung, đỏ, lục, lam. Mỗi điểm (vào, ra) 0..255; rỗng là đường thẳng.
 pub type Curves = [Vec<[f32; 2]>; 4];
 

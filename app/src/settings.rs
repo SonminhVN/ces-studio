@@ -19,6 +19,13 @@ pub struct Settings {
     pub no_side: bool,        // Culling: ẩn cột ảnh bên phải (phím P)
     pub all_steps: bool,      // Quick Develop hiện đủ các thanh
     pub presets: Vec<(String, Vec<f32>)>, // preset của tôi
+    pub skip_parts: Vec<String>, // các mục bỏ tick trong hộp Copy / Sync
+    pub no_next: bool,        // đánh dấu xong không tự sang ảnh kế
+    pub editor: String,       // ứng dụng để mở ảnh (Ctrl+E)
+    pub copy_to: Vec<String>, // các nơi vừa chép, chuyển ảnh tới
+    pub copy_how: String,     // trùng tên: both | skip | over
+    pub name_as: String,      // mẫu tên của lần đổi tên trước
+    pub captions: Vec<(String, crate::caption::Words)>, // mẫu caption
     // tab Export
     pub out: Out,
     pub out_mine: Vec<(String, Out)>,
@@ -34,7 +41,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], out: Out::default(), out_mine: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
+            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], skip_parts: ces_core::more::OWN.iter().map(|s| s.to_string()).collect(), no_next: false, editor: String::new(), copy_to: vec![], copy_how: "both".into(), name_as: "{ngay}_{so}".into(), captions: vec![], out: Out::default(), out_mine: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
             take: Plan::default(), take_sets: vec![],
         }
     }

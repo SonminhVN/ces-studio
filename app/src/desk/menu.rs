@@ -1,6 +1,6 @@
 //! Menu chứa mọi việc nhập, xuất, kể cả những việc ít dùng. Bấm ngôi sao thì việc đó hiện ra ở Thao tác nhanh.
 use super::{export, go, home, Ico, CARD, FLAG, FOLDER, OUT};
-use crate::{acts, folder, model::*, settings::{tweak, SETTINGS}, take};
+use crate::{acts, files, folder, model::*, settings::{tweak, SETTINGS}, take};
 use dioxus::prelude::*;
 
 const LIVE: &str = "M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M6.3 17.7a8 8 0 0 1 0-11.4M17.7 6.3a8 8 0 0 1 0 11.4";
@@ -23,7 +23,7 @@ const fn act(key: &'static str, name: &'static str, icon: &'static str, hint: &'
 }
 
 /// Các nhóm trong menu. Việc có hint "đang làm" thì hiện mờ: bản 1.x có, bản này chưa.
-const GROUPS: [(&str, &[Act]); 3] = [
+const GROUPS: [(&str, &[Act]); 5] = [
     ("Nhập ảnh", &[
         act("open", "Mở thư mục...", FOLDER, "Ctrl+O", "Mở thư mục ảnh có sẵn trong máy"),
         act("take", "Nhập ảnh từ thẻ nhớ (Ingest)...", CARD, "Ctrl+G", "Chép ảnh từ thẻ nhớ hoặc thư mục khác vào máy"),
@@ -37,6 +37,27 @@ const GROUPS: [(&str, &[Act]); 3] = [
         act("export_tag", "Xuất tất cả ảnh đã Tag", FLAG, "", "Xuất theo thiết lập đang có ở tab Export (Ctrl+Alt+Shift+X)"),
         act("last", "Mở thư mục vừa xuất", FOLDER, "", "Mở thư mục của lần xuất gần nhất"),
         act("ftp_up", "Gửi ảnh lên máy chủ FTP...", CLOUD, "đang làm", "Bản 2.0 chưa có"),
+    ]),
+    ("File ảnh", &[
+        act("rename", "Đổi tên ảnh...", FOLDER, "Ctrl+M", "Đặt tên theo mẫu: ngày chụp, số thứ tự... RAW, JPG, .xmp đổi theo nhau"),
+        act("copy", "Chép ảnh sang thư mục khác...", FOLDER, "Ctrl+Y", "Chép file gốc của ảnh đang chọn, ảnh đạt, ảnh đã Tag..."),
+        act("move", "Chuyển ảnh sang thư mục khác...", FOLDER, "", "Sao, cờ, chỉnh sửa đi theo ảnh"),
+        act("undo_file", "Hoàn tác đổi tên / chuyển ảnh", FOLDER, "", "Đưa mọi file của lần gần nhất về tên và chỗ cũ"),
+        act("outside", "Mở bằng app khác...", OUT, "Ctrl+E", "Mở file gốc bằng Photoshop hay app bạn chọn. Bấm ở đây để chọn lại app"),
+        act("trash", "Xoá ảnh đang chọn...", FOLDER, "Ctrl+Delete", "Bỏ vào Thùng rác của máy, hỏi trước khi làm"),
+        act("trash_out", "Xoá các ảnh bị loại...", FOLDER, "Delete", "Bỏ vào Thùng rác của máy, hỏi trước khi làm"),
+    ]),
+    ("Sắp xếp, đồng bộ", &[
+        act("caption", "Caption và thông tin ảnh...", KEYS, "I", "Caption, từ khoá, người chụp, bản quyền; ghi vào file để app khác đọc được"),
+        act("sync", "Sync thiết lập...", MIND, "Ctrl+Shift+S", "Các ảnh đang chọn theo ảnh đang xem, chọn được từng mục"),
+        act("together", "Auto Sync: chỉnh một ảnh, cả nhóm đang chọn đổi theo", MIND, "", "Bật thì mọi thanh kéo ở Develop áp cho tất cả ảnh đang chọn"),
+        act("light", "Cân sáng theo ảnh đang xem", MIND, "", "Match Total Exposures: tính từ tốc độ, khẩu độ, ISO của từng ảnh (Ctrl+Alt+Shift+M)"),
+        act("pile", "Gộp ảnh đang chọn thành stack", FOLDER, "Ctrl+K", "S để mở, gộp; Ctrl+Shift+K để tách"),
+        act("piles", "Mở tất cả stack", FOLDER, "", "Bấm lần nữa để gộp lại"),
+        act("quick", "Quick Collection", FLAG, "Ctrl+B", "B: đưa ảnh vào, bỏ ra. Ctrl+Alt+B: lưu thành bộ sưu tập"),
+        act("invert", "Đảo vùng chọn", FLAG, "", "Chọn những ảnh chưa chọn, bỏ những ảnh đang chọn"),
+        act("tagged", "Chọn các ảnh đã Tag", FLAG, "", ""),
+        act("next", "Tự sang ảnh kế sau khi đánh dấu", FLAG, "", "Khi đang xem lớn: Tag, loại, chấm sao xong thì sang ảnh kế"),
     ]),
     ("Khác", &[act("habits", "Thói quen AI đã học...", MIND, "", "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto"), act("keys", "Phím tắt...", KEYS, "Ctrl+/", "Bảng phím tắt")]),
 ];
@@ -53,6 +74,23 @@ fn run(key: &str) {
         "last" => export::open_last(),
         "keys" => *SHEET.write() = Some(Sheet::Keys),
         "habits" => *SHEET.write() = Some(Sheet::Habits),
+        "rename" => *SHEET.write() = Some(Sheet::Rename),
+        "copy" => *SHEET.write() = Some(Sheet::Send(false)),
+        "move" => *SHEET.write() = Some(Sheet::Send(true)),
+        "undo_file" => files::undo(),
+        "outside" => files::outside(targets(), true),
+        "trash" => *SHEET.write() = Some(Sheet::Trash(false)),
+        "trash_out" => *SHEET.write() = Some(Sheet::Trash(true)),
+        "caption" => *SHEET.write() = Some(Sheet::Caption),
+        "sync" => *SHEET.write() = Some(Sheet::Sync(true)),
+        "together" => { let on = *TOGETHER.peek(); *TOGETHER.write() = !on; *NOTE.write() = if on { "Đã tắt Auto Sync" } else { "Auto Sync đang bật: chỉnh ở Develop áp cho mọi ảnh đang chọn" }.into() }
+        "light" => acts::match_light(),
+        "pile" => acts::pile(),
+        "piles" => { let on = *ALL_PILES.peek(); *ALL_PILES.write() = !on; PILES.write().clear() }
+        "quick" => acts::show_quick(),
+        "invert" => { let had = PICKED.peek().clone(); acts::select(|p| !had.contains(&p.id)) }
+        "tagged" => acts::select(|p| p.flag == Flag::Tag),
+        "next" => tweak(|s| s.no_next = !s.no_next),
         _ => {}
     }
 }
@@ -67,6 +105,16 @@ fn state(a: &Act) -> (bool, bool, String) {
         "now" => (!targets().is_empty() && !busy, false, a.hint.into()),
         "last" => (!acts::LAST.read().is_empty(), false, String::new()),
         "take" => (!busy, false, a.hint.into()),
+        "rename" | "copy" | "move" | "invert" => (!none && !busy, false, a.hint.into()),
+        "undo_file" => (files::can_undo() && !busy, false, String::new()),
+        "outside" | "trash" | "caption" => (!targets().is_empty(), false, a.hint.into()),
+        "trash_out" => { let n = PHOTOS.read().iter().filter(|p| p.out()).count(); (n > 0 && !busy, false, n.to_string()) }
+        "sync" | "light" | "pile" => (PICKED.read().len() > 1, false, a.hint.into()),
+        "together" => { let on = *TOGETHER.read(); (true, on, if on { "đang bật".into() } else { String::new() }) }
+        "piles" => (PHOTOS.read().iter().any(|p| p.pile > 0), *ALL_PILES.read(), String::new()),
+        "quick" => { let n = PHOTOS.read().iter().filter(|p| p.quick).count(); (n > 0, *SHOW.read() == Show::Quick, if n > 0 { n.to_string() } else { a.hint.into() }) }
+        "tagged" => (!none, false, String::new()),
+        "next" => { let on = !SETTINGS.read().no_next; (true, on, if on { "đang bật".into() } else { String::new() }) }
         _ => (a.hint != "đang làm", false, a.hint.into()),
     }
 }

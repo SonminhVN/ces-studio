@@ -15,8 +15,9 @@ function combo(e) {
 addEventListener("keydown", e => {
   if (/^(Control|Shift|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(e.key)) return;
   const k = combo(e), on = document.activeElement, ctrl = e.ctrlKey || e.metaKey, plain = !ctrl && !e.altKey && !/^F\d+$/.test(e.key);
-  if (on?.matches("input[type=text], input[type=search]")) {
-    if (k === "Esc" || k === "Enter") return on.blur();
+  if (on?.matches("input[type=text], input[type=search], input[type=password], textarea")) {
+    if (k === "Esc") { on.value = on.dataset.old ?? on.value; return on.blur(); }
+    if (k === "Enter" || k === "Ctrl+Enter") { e.preventDefault(); return on.blur(); }
     if (plain || EDIT.test(k)) return;
   }
   if (e.altKey && !ctrl && !/(Left|Right|Y)$/.test(k)) return;          // Alt+F4 và các phím của hệ điều hành
@@ -35,7 +36,7 @@ addEventListener("keydown", e => {
   e.preventDefault();                                                   // kể cả phím không dùng: F5, Ctrl+R, Ctrl++ của khung web sẽ tải lại hay phóng cả giao diện
   if (e.repeat && !HOLD.has(k)) return;
   if (!/^(Shift\+)?[=-]$/.test(k)) settle();
-  if (on?.matches("button, input[type=text], input[type=search]")) on.blur();       // Space, Enter không bấm lại nút vừa bấm; rời ô gõ thì hộp vừa mở nhận được Esc
+  if (on?.matches("button, input[type=text], input[type=search], textarea")) on.blur();       // Space, Enter không bấm lại nút vừa bấm; rời ô gõ thì hộp vừa mở nhận được Esc
   tell({ t: "key", k });
 });
 // ------------------------------------------------------------ chỉnh thanh bằng phím: hình đổi ngay, ngừng tay mới ghi một bước vào History
@@ -65,6 +66,8 @@ async function cesNudge(i, d) {
   for (let n = 0; !e && n < 30; n++) { await wait(16); e = find(); }
   if (e) nudge(e, d);
 }
+// Esc trong ô chữ: về như lúc mới bấm vào
+document.addEventListener("focusin", e => { if (e.target.matches("input[type=text], textarea")) e.target.dataset.old = e.target.value; });
 // chọn xong bằng chuột ở một ô xổ xuống thì trả bàn phím về cho phím tắt
 let chose = null;
 document.addEventListener("pointerdown", e => { chose = e.target.closest?.("select"); });
@@ -95,7 +98,7 @@ document.addEventListener("wheel", e => { const f = e.target.closest?.(".film");
 // ------------------------------------------------------------ công cụ trên ảnh (crop, ống hút, kẻ đường...) và các ô kéo ở cột phải (đường cong, vòng màu)
 // gửi chỗ chuột theo tỉ lệ của ảnh hay của ô, kèm phần vừa nắm (data-h). Kéo thì mỗi 14 ms gửi một lần
 let held = null;
-const pad = e => e.target.closest?.(".tool, [data-pad]");
+const pad = e => e.target.closest?.(".grip, [data-pad]");
 function handTell(k, e, el, h) {
   const r = (el.dataset.pad ? el : el.closest(".zoom")).getBoundingClientRect();
   tell({ t: "hand", s: el.dataset.pad || "", k, h, a: (e.clientX - r.left) / r.width, b: (e.clientY - r.top) / r.height, c: r.height });

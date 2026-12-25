@@ -74,3 +74,47 @@ pub fn reveal(dir: &Path) {
     let tool = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     let _ = std::process::Command::new(tool).arg(dir).spawn();
 }
+
+/// Bỏ các file vào Thùng rác của hệ điều hành. Không bao giờ xoá hẳn mà không hỏi.
+#[cfg(windows)]
+pub fn trash(files: &[PathBuf]) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    #[repr(C)]
+    struct Op {
+        window: isize,
+        what: u32,
+        from: *const u16,
+        to: *const u16,
+        flags: u16,
+        stopped: i32,
+        names: isize,
+        title: *const u16,
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHFileOperationW(op: *mut Op) -> i32;
+    }
+    let list: Vec<u16> = files.iter().flat_map(|f| f.as_os_str().encode_wide().map(|c| if c == b'/' as u16 { b'\\' as u16 } else { c }).chain([0])).chain([0]).collect();
+    // 3: xoá; 0x40 vào Thùng rác, 0x4 | 0x10 | 0x400 không hiện hộp, 0x4000 chỗ không có Thùng rác thì vẫn hỏi trước khi xoá hẳn
+    let mut op = Op { window: 0, what: 3, from: list.as_ptr(), to: std::ptr::null(), flags: 0x40 | 0x4 | 0x10 | 0x400 | 0x4000, stopped: 0, names: 0, title: std::ptr::null() };
+    // SAFETY: op đúng dạng SHFILEOPSTRUCTW của Windows 64 bit, list kết thúc bằng hai số 0 và sống tới hết lời gọi
+    match unsafe { SHFileOperationW(&mut op) } {
+        0 if op.stopped == 0 => Ok(()),
+        0 => Err("đã dừng".into()),
+        e => Err(format!("Windows báo lỗi {e:#x}")),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn trash(files: &[PathBuf]) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        let bin = PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".Trash");
+        return files.iter().try_for_each(|f| {
+            let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let to = (0..).map(|k| bin.join(if k == 0 { name.clone() } else { format!("{k} {name}") })).find(|t| !t.exists()).unwrap();
+            fs::rename(f, to).map_err(|e| e.to_string())
+        });
+    }
+    let r = std::process::Command::new("gio").arg("trash").args(files).output().map_err(|e| e.to_string())?;
+    if r.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&r.stderr).trim().into()) }
+}

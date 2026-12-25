@@ -113,7 +113,7 @@ pub fn keep() {
 /// Ghi sổ ở luồng phụ. Ghi ra file tạm rồi đổi tên: mất điện giữa chừng thì sổ cũ vẫn còn.
 pub fn save() -> Option<std::thread::JoinHandle<()>> {
     let dir = FOLDER.peek().clone()?;
-    let lines: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0).map(shelf::line).collect();
+    let lines: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0 || p.quick || p.pile > 0 || !p.cols.is_empty()).map(shelf::line).collect();
     let book_ = Book { dir: dir.to_string_lossy().into(), photos: lines };
     static LAST: Mutex<()> = Mutex::new(());
     Some(std::thread::spawn(move || {
@@ -125,6 +125,23 @@ pub fn save() -> Option<std::thread::JoinHandle<()>> {
             let _ = fs::rename(tmp, real);
         }
     }))
+}
+
+/// Ảnh vừa được chuyển sang thư mục khác: ghi sao, cờ, chỉnh sửa của nó vào sổ của thư mục đó.
+pub fn hand_over(list: &[Photo]) {
+    let mut by: HashMap<PathBuf, Vec<shelf::Line>> = HashMap::new();
+    for p in list {
+        by.entry(Path::new(&p.path).parent().unwrap_or(Path::new("")).to_path_buf()).or_default().push(shelf::line(p));
+    }
+    for (dir, lines) in by {
+        let to = book(&dir);
+        let mut b: Book = fs::read(&to).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        b.dir = dir.to_string_lossy().into();
+        b.photos.retain(|o| !lines.iter().any(|l| l.name == o.name));
+        b.photos.extend(lines);
+        let _ = fs::create_dir_all(to.parent().unwrap());
+        let _ = serde_json::to_vec(&b).map(|b| fs::write(to, b));
+    }
 }
 
 // ------------------------------------------------------------ mở thư mục

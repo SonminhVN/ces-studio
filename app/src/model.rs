@@ -64,6 +64,10 @@ pub struct Photo {
     pub auto: Option<(Why, String)>, // lọc tự động loại vì sao
     pub ai: Option<crate::taste::Put>, // Auto đã đặt số nào, để học khi người dùng kéo lại
     pub spare: bool,                 // người dùng lấy lại: lọc tự động không đụng tới nữa
+    pub pile: u32,                   // stack số mấy, 0: không nằm trong stack nào
+    pub head: bool,                  // tấm đứng đầu stack, hiện ra khi stack đang gộp
+    pub quick: bool,                 // nằm trong Quick Collection
+    pub cols: Vec<String>,           // các bộ sưu tập có ảnh này
 }
 
 impl Photo {
@@ -138,6 +142,12 @@ pub enum Sheet {
     Keys,  // bảng phím tắt
     Clash, // xuất trùng tên file có sẵn
     Mark,  // logo, chữ bản quyền
+    Sync(bool), // chọn mục để chép (false) hay đồng bộ (true)
+    Rename,
+    Send(bool), // chép (false) hay chuyển (true) sang thư mục khác
+    Trash(bool), // bỏ vào Thùng rác: ảnh đang chọn (false), ảnh bị loại (true)
+    Caption,
+    Gather, // lưu Quick Collection thành bộ sưu tập
 }
 
 /// Bộ lọc trên cùng của lưới.
@@ -152,6 +162,8 @@ pub enum Show {
     Label(u8),
     Why(Why),
     Kind(u8), // một loại khoảnh khắc
+    Quick,
+    Col(u64), // một bộ sưu tập, theo dấu của tên (mark_of)
 }
 
 impl Show {
@@ -164,10 +176,17 @@ impl Show {
             Show::Edited => !p.edit.is_plain(),
             Show::Stars(n) => p.stars >= n,
             Show::Label(n) => p.label == n,
+            Show::Quick => p.quick,
+            Show::Col(c) => p.cols.iter().any(|n| mark_of(n) == c),
             Show::Kind(k) => p.moment.is_some_and(|m| m.kind == k),
             Show::Why(w) => p.flag == Flag::None && p.auto.as_ref().is_some_and(|a| a.0 == w),
         }
     }
+}
+
+/// Dấu của một cái tên, để Show vẫn là kiểu chép được.
+pub fn mark_of(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h: u64, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -186,6 +205,12 @@ pub static DESK: AtomicBool = AtomicBool::new(false);
 pub fn desk() -> bool {
     DESK.load(Relaxed)
 }
+
+/// Stack đang mở ra; ALL_PILES: mở tất cả.
+pub static PILES: GlobalSignal<BTreeSet<u32>> = Signal::global(BTreeSet::new);
+pub static ALL_PILES: GlobalSignal<bool> = Signal::global(|| false);
+/// Auto Sync: chỉnh một ảnh thì mọi ảnh đang chọn cùng đổi.
+pub static TOGETHER: GlobalSignal<bool> = Signal::global(|| false);
 
 /// Lọc theo khoảnh khắc: có bật không, loại nào không lấy, chỉ lấy mấy ảnh (0: tất cả).
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -239,7 +264,8 @@ pub static TOOL: GlobalSignal<Tool> = Signal::global(|| Tool::None);
 pub fn shown() -> Vec<u32> {
     let (all, show, find) = (PHOTOS.read(), *SHOW.read(), FIND.read().to_lowercase());
     let (least, tint) = (*LEAST.read(), *HUE.read());
-    let mut v: Vec<&Photo> = all.iter().filter(|p| show.takes(p) && p.stars >= least && (tint == 0 || p.label == tint) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
+    let (open, every) = (PILES.read(), *ALL_PILES.read());
+    let mut v: Vec<&Photo> = all.iter().filter(|p| (p.pile == 0 || p.head || every || open.contains(&p.pile)) && show.takes(p) && p.stars >= least && (tint == 0 || p.label == tint) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
     let (moments, plain) = (WANT.read().on, *PLAIN.read());
     let score = |p: &Photo| p.report.as_ref().map_or(-1e9, |r| r.score() + if moments { bonus(p.moment.filter(|_| !plain)) } else { 0.0 });
     match *SORT.read() {
@@ -261,10 +287,11 @@ pub fn current() -> Option<Photo> {
 
 /// Các ảnh mà một lệnh áp vào. Đang xem một ảnh: ảnh đó. Ngoài lưới: các ảnh đã chọn; không chọn gì thì trên điện thoại là mọi ảnh đang hiện.
 pub fn targets() -> Vec<u32> {
-    if *PAGE.read() != Page::Grid {
-        return NOW.read().iter().copied().collect();
-    }
     let p = PICKED.read();
+    if *PAGE.read() != Page::Grid {
+        let now = *NOW.read();
+        return if *TOGETHER.read() && p.len() > 1 && now.is_some_and(|n| p.contains(&n)) { p.iter().copied().collect() } else { now.into_iter().collect() };
+    }
     if p.is_empty() { if desk() { vec![] } else { shown() } } else { shown().into_iter().filter(|i| p.contains(i)).collect() }
 }
 

@@ -90,7 +90,7 @@ pub fn Balance() -> Element {
 
 // ------------------------------------------------------------ Tone Curve
 /// Đang chỉnh đường nào: 0..3 chung, đỏ, lục, lam; 4 đường tham số.
-static LINE: GlobalSignal<usize> = Signal::global(|| 4);
+pub static LINE: GlobalSignal<usize> = Signal::global(|| 4);
 /// Điểm đang kéo.
 static POINT: GlobalSignal<Option<usize>> = Signal::global(|| None);
 
@@ -184,11 +184,12 @@ pub fn Curve() -> Element {
 }
 
 // ------------------------------------------------------------ Color Mixer
+/// Đang mở Hue, Saturation hay Luminance.
+pub static MIX: GlobalSignal<usize> = Signal::global(|| 0);
+
 #[component]
 pub fn Mixer(busy: bool) -> Element {
-    let mut part = use_signal(|| 0usize);
-    let grey = seen().grey();
-    let which = part();
+    let (grey, which) = (seen().grey(), *MIX.read());
     let name = if grey { "B&W Mix" } else { "Color Mixer" };
     rsx! {
         Part { id: "mixer", title: name, extra: rsx! {
@@ -200,7 +201,7 @@ pub fn Mixer(busy: bool) -> Element {
             } else {
                 div { class: "tabs3",
                     for (i, n) in ["Hue", "Saturation", "Luminance"].into_iter().enumerate() {
-                        button { key: "{n}", class: if which == i { "on" }, onclick: move |_| { part.set(i); if matches!(*TOOL.peek(), Tool::Pull(0..=2)) { hold(Tool::Pull(i as u8)) } }, "{n}" }
+                        button { key: "{n}", class: if which == i { "on" }, onclick: move |_| { *MIX.write() = i; if matches!(*TOOL.peek(), Tool::Pull(0..=2)) { hold(Tool::Pull(i as u8)) } }, "{n}" }
                     }
                 }
                 for (i, (name, _)) in COLOURS.into_iter().enumerate() {

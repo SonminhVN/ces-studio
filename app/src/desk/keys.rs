@@ -2,7 +2,7 @@
 //! Phím của 1.x mà việc của nó chưa có ở đây (crop, masking, stack, caption, gửi FTP...) thì để trống, không gán cho việc khác.
 //! desk.js đọc phím ra tên như "Ctrl+Shift+E" rồi gửi sang.
 use super::{cull, export, go, home, js, left, tools};
-use crate::{acts, dials::{apply_level, seen, VEIL}, folder, host, model::*, settings::{is_open, set_open, tweak, SETTINGS}, take};
+use crate::{acts, dials::{apply_level, seen, VEIL}, files, folder, host, model::*, settings::{is_open, set_open, tweak, SETTINGS}, take};
 use dioxus::prelude::*;
 use std::path::Path;
 
@@ -33,7 +33,7 @@ const fn many(on: &'static str, show: &'static str, at: u8, name: &'static str, 
     Key { on, show, at, name, run }
 }
 
-const KEYS: [(&str, &[Key]); 8] = [
+const KEYS: [(&str, &[Key]); 9] = [
     ("Mở, nhập, xuất", &[
         key("Ctrl+O", ALL | FREE, "Mở thư mục", |_| home::ask()),
         key("Ctrl+G", ALL | FREE, "Ingest: nhập ảnh từ thẻ nhớ", |_| if BUSY.peek().is_none() { take::ask() }),
@@ -128,6 +128,10 @@ const KEYS: [(&str, &[Key]); 8] = [
             acts::apply(targets(), if on { "Đen trắng" } else { "Bỏ đen trắng" }, move |old| ces_core::photo::Edit { bw: on, ..old.clone() });
         }),
         many("Ctrl+Shift+C Ctrl+Shift+V", "Ctrl+Shift+C / V", WORK, "Chép, dán thiết lập", |k| if k.ends_with('C') { acts::copy() } else { acts::paste() }),
+        key("Ctrl+Shift+S", WORK, "Sync: chọn mục rồi đồng bộ các ảnh đang chọn", |_| *SHEET.write() = Some(Sheet::Sync(true))),
+        key("Ctrl+Alt+S", WORK, "Quick Sync: đồng bộ ngay theo ảnh đang xem", |_| acts::sync()),
+        key("Ctrl+Alt+V", WORK, "Dán thiết lập của ảnh xem trước đó", |_| acts::paste_previous()),
+        key("Ctrl+Alt+Shift+M", WORK, "Cân sáng các ảnh đang chọn theo ảnh đang xem", |_| acts::match_light()),
         key("Ctrl+Shift+R", CULL | D, "Reset (ở Retouch: chỉ bỏ retouch)", |_| acts::reset()),
         key("Ctrl+Shift+R", R, "", |_| apply_level("Bỏ retouch", Default::default())),
         key("Ctrl+Z", G, "", |_| acts::unbatch()),
@@ -164,6 +168,19 @@ const KEYS: [(&str, &[Key]); 8] = [
             sides();
             flip(["nav", "presets", "snaps", "history"][(k.as_bytes()[k.len() - 1] - b'0') as usize]);
         }),
+    ]),
+    ("File, stack, bộ sưu tập", &[
+        key("Ctrl+M", CULL, "Đổi tên ảnh", |_| if BUSY.peek().is_none() { *SHEET.write() = Some(Sheet::Rename) }),
+        key("Ctrl+Y", CULL, "Chép ảnh sang thư mục khác", |_| *SHEET.write() = Some(Sheet::Send(false))),
+        many("Ctrl+Delete", "Ctrl+Delete", WORK, "Bỏ ảnh đang chọn vào Thùng rác", |_| if !targets().is_empty() { *SHEET.write() = Some(Sheet::Trash(false)) }),
+        many("Delete Ctrl+Backspace", "Delete", CULL, "Bỏ các ảnh bị loại vào Thùng rác", |_| *SHEET.write() = Some(Sheet::Trash(true))),
+        key("Ctrl+E", WORK, "Mở ảnh bằng app khác (Photoshop...)", |_| files::outside(targets(), false)),
+        key("I", CULL, "Caption và thông tin ảnh", |_| if !targets().is_empty() { *SHEET.write() = Some(Sheet::Caption) }),
+        key("Ctrl+I", CULL, "Sửa nhanh caption ở cột phải", |_| js("$('.capt')?.focus()".into())),
+        key("S", WORK, "Mở / gộp stack", |_| acts::flip_pile()),
+        many("Ctrl+K Ctrl+Shift+K", "Ctrl+K / Ctrl+Shift+K", CULL, "Gộp ảnh đang chọn thành stack, tách stack", |k| if k == "Ctrl+K" { acts::pile() } else { acts::unpile() }),
+        key("B", WORK, "Đưa vào / bỏ khỏi Quick Collection", |_| acts::quick()),
+        many("Ctrl+B Ctrl+Alt+B Ctrl+Shift+B", "Ctrl+B", WORK, "Chỉ hiện Quick Collection (Alt: lưu lại, Shift: bỏ hết ảnh)", |k| match k { "Ctrl+B" => acts::show_quick(), "Ctrl+Alt+B" => *SHEET.write() = Some(Sheet::Gather), _ => acts::clear_quick() }),
     ]),
     ("Trợ giúp", &[key("Ctrl+/", ALL | FREE, "Bảng phím tắt này", |_| *SHEET.write() = Some(Sheet::Keys))]),
 ];
@@ -358,10 +375,10 @@ mod tests {
     /// Các phím này của 1.x làm việc mà bản này chưa có: phải để trống.
     #[test]
     fn keys_of_missing_tools_stay_empty() {
-        for k in ["Ctrl+E", "Ctrl+Alt+E", "Ctrl+I", "I", "B", "Ctrl+B", "S", "Ctrl+K", "Ctrl+Shift+K", "C", "E", "Ctrl+M", "Ctrl+H", "Ctrl+S", "Ctrl+P", "Delete", "Ctrl+Delete", "Ctrl+Backspace", "Q", "M", "K", "H", "Ctrl+T", "Ctrl+Shift+S", "Ctrl+Alt+S", "Ctrl+Alt+V", "Ctrl+Alt+M", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
+        for k in ["Ctrl+Alt+E", "C", "E", "Ctrl+H", "Ctrl+S", "Ctrl+P", "Q", "M", "K", "H", "Ctrl+T", "Ctrl+Alt+M", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
             assert!([G, V, D, R, X, FREE].iter().all(|at| find(k, *at).is_none()), "{k}");
         }
-        assert!(find("Ctrl+U", G).is_none() && find("Ctrl+Y", G).is_none()); // ở Culling: gửi FTP, chép ảnh sang thư mục khác
+        assert!(find("Ctrl+U", G).is_none()); // ở Culling: gửi FTP
         assert!(find("Ctrl+R", D).is_some_and(|k| k.name == "Mở thư mục chứa ảnh"));
     }
 }
