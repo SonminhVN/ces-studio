@@ -2,6 +2,34 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 1.15.0 (25/12/2026)
+
+### Tính năng mới
+
+- **Làm trắng răng** (tab Retouch): AI tìm răng của từng người đang cười, bớt ngả vàng và làm sáng, có hai thanh *Cường độ* và *Độ sáng*. Môi, lợi, lưỡi, kẽ răng giữ nguyên. Ảnh ám vàng thì răng trắng theo ánh đèn, không hoá xanh.
+  - Áp cho cả loạt bằng Sync, hoặc tích *Làm trắng răng* ở tab Export, mục Retouch.
+  - Mức có sẵn *Chân dung* và *Kỹ (beauty)* nay làm trắng răng luôn; *Tự nhiên* và *Ảnh thể thao* thì không.
+- **Tab Retouch làm tới 40 khuôn mặt trong một ảnh** (trước đây chỉ 12 mặt lớn nhất), nên ảnh tập thể không còn người được làm, người không.
+- **Masking có thêm vùng *Răng***, cạnh Chủ thể, Nền, Da.
+- **Trợ lý** hiểu "làm trắng răng", "răng vàng quá", "tạo mask răng", và nhận ý này trong yêu cầu trọn gói.
+- Đo trên 229 miệng đang hé trong ảnh của ban: app nhận 145 miệng thấy răng. Các miệng còn lại phần lớn là môi khép hoặc mặt nhoè; vài miệng răng quá nhỏ hay khuất bóng bị bỏ sót, vì app thà bỏ sót còn hơn quét trắng lên môi.
+
+## 1.14.0 (25/12/2026)
+
+### Tính năng mới
+
+- **Culling → Lọc hỗ trợ có mục *Khoảnh khắc*** (bóng đá, futsal; mặc định tắt). AI học từ hai album futsal của giải để nhận mỗi ảnh là tranh bóng, xử lý bóng, thủ môn, ăn mừng, đội hình, bên lề, khán giả hay không có bóng.
+  - Trong các tấm nét ngang nhau (ảnh trùng, ảnh của một cầu thủ), tấm có khoảnh khắc đẹp hơn được xếp trước. Bản trước chỉ xét người đang cười, hét.
+  - **Chỉ lấy N ảnh**: app chọn một bộ đủ cảnh theo tỉ lệ của album mẫu, mỗi pha một tấm trước.
+  - Bấm số ảnh cạnh mỗi loại để chỉ xem loại đó trên lưới; bỏ tích loại không cần để Chạy lọc loại ra.
+  - Bộ ảnh không phải bóng đá thì app tự nhận ra và chỉ xét biểu cảm.
+- **Trợ lý** hiểu "lọc khoảnh khắc đẹp", "chọn 50 pha bóng", "cho xem ảnh thủ môn", "ảnh nào ăn mừng".
+
+### Độ chính xác
+
+- Thử bằng cách để riêng cả một trận ra ngoài lúc dạy, ở bốn trận: tách pha hành động với ảnh đứng yên đạt AUC 0,98, 0,97, 1,00 và 0,81 (trận cuối là ảnh gốc sân đêm, nhiều pha ở xa). Gọi đúng tên từng loại trong tám loại: 58 %, 69 %, 60 % và 43 %.
+- Ô *Ưu tiên khoảnh khắc* trong mục Cầu thủ chuyển sang mục này; ai đang tích thì vẫn được tích.
+
 ## 1.13.0 (25/12/2026)
 
 ### Tính năng mới
@@ -11,6 +39,9 @@ Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối
   - Chưa đúng ý thì nói thêm: "50 tấm thôi", "mỗi người 2 tấm", "không cần trắng da". Chỉ ý đó đổi, phần còn lại giữ.
   - Xong thì lưới hiện đúng những ảnh đã chọn, có nút Hoàn tác, Gắn Tag, Xuất. Xuất vẫn phải bấm xác nhận.
   - Câu dài mà không thành kế hoạch được thì trợ lý đưa ra các việc nó bắt được cho bạn chọn, không trích sách bừa nữa.
+- **Trợ lý hiểu cách nói đời thường**: "mặt tối thui", "cỏ như cỏ khô", "chụp liên thanh trùng quá trời", "ảnh xuất ra mờ". Dạy thêm hơn 330 mẫu câu than phiền, nói vòng, nói lóng.
+  - Đo trên 52 câu chưa từng thấy: đúng ngay từ 22 lên 36 câu, ý đúng nằm trong ba gợi ý đầu từ 28 lên 47 câu, không có câu nào chắc mà sai. Các câu trượt đã được dạy thêm sau khi đo.
+  - Không đủ chắc thì trợ lý đưa ba việc gần nhất cho bạn chọn; chọn rồi thì lần sau nó nhớ.
 - **Culling → Lọc ảnh cầu thủ có thêm *Mỗi người*** (tối đa mấy tấm) và ***Ưu tiên khoảnh khắc*** (tấm đang cười, hét, ăn mừng được xếp trước trong các tấm nét ngang nhau).
 - **Soi cháy sáng sau khi chỉnh** (qua trợ lý): tấm nào sau khi chỉnh cháy thêm so với ảnh gốc thì hạ Highlights, Whites, sau cùng mới tới Exposure, vừa đủ để hết.
 
@@ -18,10 +49,6 @@ Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối
 
 - Tab Retouch, ô *Gồm cả tai và cổ*: hai người đứng sát nhau không còn vệt mờ trên má, cổ.
 - Khung trợ lý luôn cuộn tới lời nhắn mới nhất.
-
-### Đang làm
-
-- CES Studio 2.0 (thư mục `app/`, chưa nằm trong bộ cài): có giao diện máy tính với Culling, Develop, Retouch và xuất ảnh.
 
 ## 1.12.2 (25/12/2026)
 

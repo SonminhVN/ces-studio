@@ -1,4 +1,4 @@
-//! Retouch chân dung: Heal, Dodge & Burn, Portrait Volumes. Cùng cách làm với autoedit/engine/retouch.py, sửa một bên thì sửa cả bên kia.
+//! Retouch chân dung: Heal, Dodge & Burn, Portrait Volumes, làm trắng răng (teeth.rs). Cùng cách làm với autoedit/engine/retouch.py, sửa một bên thì sửa cả bên kia.
 //!
 //! Mỗi khuôn mặt: 478 mốc mặt và màu da của chính người đó cho ra mặt nạ da (trừ mắt, lông mày, môi, râu, tóc).
 //!   Heal              tìm đốm nhỏ tối hoặc đỏ nổi trên nền da, vá bằng nền nội suy và vân da lấy ngay cạnh
@@ -6,7 +6,7 @@
 //!   Portrait Volumes  tăng sáng, tối theo khối có sẵn của mặt và theo mốc mặt
 //! Chạy trên ảnh gốc, trước mọi chỉnh màu. Kích thước tính theo bề ngang khuôn mặt nên bản xem và bản xuất cho cùng kết quả. Các bản đồ
 //! nằm lại trong Canvas, kéo thanh cường độ chỉ là nhân hệ số.
-use crate::plane::{even, percentile, Plane};
+use crate::{plane::{even, percentile, Plane}, teeth::{self, Teeth}};
 use rayon::prelude::*;
 
 /// Các thanh của tab Retouch, 0..100.
@@ -23,29 +23,48 @@ pub struct Retouch {
     pub high: f32,
     pub low: f32,
     pub body: bool, // gồm cả tai và cổ
+    pub off: u8,    // công cụ đang tắt: 1 Heal, 2 Dodge & Burn, 4 Portrait Volumes, 8 Làm trắng răng
+    pub teeth: f32, // Làm trắng răng: bớt vàng
+    pub shine: f32, // răng sáng thêm bao nhiêu
 }
 
 impl Default for Retouch {
     fn default() -> Self {
-        Retouch { heal: 0.0, sens: 50.0, size: 50.0, mole: true, even: 0.0, patch: 50.0, tint: 0.0, form: 0.0, high: 50.0, low: 50.0, body: false }
+        Retouch { heal: 0.0, sens: 50.0, size: 50.0, mole: true, even: 0.0, patch: 50.0, tint: 0.0, form: 0.0, high: 50.0, low: 50.0, body: false, off: 0, teeth: 0.0, shine: 50.0 }
     }
 }
 
 impl Retouch {
-    pub const LEN: usize = 11;
+    pub const LEN: usize = 14;
+
+    /// Thiết lập thật sự chạy: công cụ đang tắt thì mức về 0, các thanh của nó vẫn được nhớ.
+    pub fn live(mut self) -> Retouch {
+        if self.off & 1 > 0 { self.heal = 0.0 }
+        if self.off & 2 > 0 { (self.even, self.tint) = (0.0, 0.0) }
+        if self.off & 4 > 0 { self.form = 0.0 }
+        if self.off & 8 > 0 { self.teeth = 0.0 }
+        self
+    }
 
     /// Có thanh cường độ nào khác 0 không.
     pub fn on(&self) -> bool {
+        let r = self.live();
+        r.teeth > 0.0 || r.on_skin()
+    }
+
+    /// Có công cụ nào làm trên da không: khi đó mới phải tính vùng da.
+    fn on_skin(&self) -> bool {
         self.heal > 0.0 || self.even > 0.0 || self.tint > 0.0 || self.form > 0.0
     }
 
     pub fn pack(&self) -> [f32; Self::LEN] {
-        [self.heal, self.sens, self.size, self.mole as u8 as f32, self.even, self.patch, self.tint, self.form, self.high, self.low, self.body as u8 as f32]
+        [self.heal, self.sens, self.size, self.mole as u8 as f32, self.even, self.patch, self.tint, self.form, self.high, self.low, self.body as u8 as f32, self.off as f32, self.teeth, self.shine]
     }
 
+    /// Dãy 11 số là của bản chưa có ô bật tắt từng công cụ, 12 số là của bản chưa làm trắng răng.
     pub fn unpack(v: &[f32]) -> Option<Retouch> {
-        let &[heal, sens, size, mole, even, patch, tint, form, high, low, body] = v else { return None };
-        Some(Retouch { heal, sens, size, mole: mole > 0.0, even, patch, tint, form, high, low, body: body > 0.0 })
+        let &[heal, sens, size, mole, even, patch, tint, form, high, low, body, ref more @ ..] = v else { return None };
+        Some(Retouch { heal, sens, size, mole: mole > 0.0, even, patch, tint, form, high, low, body: body > 0.0, off: more.first().map_or(0, |o| *o as u8 & 15), teeth: more.get(1).copied().unwrap_or(0.0), shine: more.get(2).copied().unwrap_or(50.0) })
     }
 }
 
@@ -79,7 +98,7 @@ pub fn width(points: &[Spot], frame: f32) -> f32 {
     (b - a) * 0.5 + frame * 0.5
 }
 
-fn step(a: f32, b: f32, x: f32) -> f32 {
+pub(crate) fn step(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -507,6 +526,7 @@ struct Part {
     heal: Option<([f32; 3], bool, Vec<Patch>)>, // (độ nhạy, cỡ, giữ nốt ruồi), body
     dodge: Option<(f32, bool, (Plane, Plane))>,
     form: Option<(bool, Plane)>,
+    teeth: Option<Option<Teeth>>, // đã tìm chưa, có thấy không
 }
 
 /// Khuôn mặt của một ảnh ở một cỡ, và mọi bản đồ đã tính cho nó.
@@ -533,7 +553,7 @@ impl Canvas {
             let here = |f: &Face| -> Vec<Spot> { f.points.iter().map(|p| [(p[0] * iw - x0 as f32) * k, (p[1] * ih - y0 as f32) * k]).collect() };
             let others = faces.iter().filter(|o| *o != f).map(|o| (center(&here(o)), o.wide * iw * k)).collect();
             let (pts, open) = (here(f), [x0 > 0, y0 > 0, x1 < rgb.w, y1 < rgb.h]);
-            Some(Part { at: [x0, y0, x1, y1], wide, pts, small, k, others, open, skin: [None, None], heal: None, dodge: None, form: None })
+            Some(Part { at: [x0, y0, x1, y1], wide, pts, small, k, others, open, skin: [None, None], heal: None, dodge: None, form: None, teeth: None })
         }).collect())
     }
 
@@ -547,12 +567,18 @@ impl Canvas {
         self.0.iter().filter_map(|p| p.heal.as_ref()).map(|h| h.2.len()).sum()
     }
 
+    /// Số người thấy răng ở lần làm trắng răng gần nhất.
+    pub fn smiles(&self) -> usize {
+        self.0.iter().filter(|p| matches!(p.teeth, Some(Some(_)))).count()
+    }
+
     /// Ảnh đã retouch, cùng cỡ. rgb phải là ảnh đã đưa vào lúc new.
     pub fn apply(&mut self, rgb: &Plane, r: &Retouch) -> Plane {
         let mut out = rgb.clone();
         if !r.on() {
             return out;
         }
+        let r = &r.live();
         for p in &mut self.0 {
             p.paint(rgb, &mut out, r);
         }
@@ -560,14 +586,19 @@ impl Canvas {
         out
     }
 
-    /// Mặt nạ da của cả ảnh, 0..1.
-    pub fn skin(&mut self, w: usize, h: usize, body: bool) -> Vec<f32> {
+    /// Vùng được chỉnh của cả ảnh, 0..1: da, thêm răng khi đang làm trắng răng.
+    pub fn area(&mut self, w: usize, h: usize, r: &Retouch) -> Vec<f32> {
         let mut out = vec![0f32; w * h];
         for p in &mut self.0 {
             let [x0, y0, x1, y1] = p.at;
-            let m = p.mask(body).linear(x1 - x0, y1 - y0);
+            let m = p.mask(r.body).linear(x1 - x0, y1 - y0);
             for (row, y) in m.v.chunks_exact(m.w).zip(y0..) {
                 out[y * w + x0..][..m.w].iter_mut().zip(row).for_each(|(o, v)| *o = o.max(*v));
+            }
+            if let (Some(Some(t)), true) = (&p.teeth, r.live().teeth > 0.0) {
+                for (row, y) in t.area.v.chunks_exact(t.area.w).zip(y0 + t.y..) {
+                    out[y * w + x0 + t.x..][..t.area.w].iter_mut().zip(row).for_each(|(o, v)| *o = o.max(*v));
+                }
             }
         }
         out
@@ -581,7 +612,18 @@ impl Part {
     }
 
     fn paint(&mut self, rgb: &Plane, out: &mut Plane, r: &Retouch) {
-        let ([x0, y0, x1, y1], m) = (self.at, self.mask(r.body));
+        let [x0, y0, x1, y1] = self.at;
+        if r.teeth > 0.0 {
+            let (k, pts) = (self.k, &self.pts);
+            let seen = self.teeth.get_or_insert_with(|| teeth::look(&rgb.cut(x0, y0, x1, y1), &pts.iter().map(|p| p.map(|v| v / k)).collect::<Vec<_>>()));
+            if let Some(t) = seen {
+                t.whiten(out, x0, y0, (r.teeth / 100.0).min(1.0), r.shine / 100.0);
+            }
+        }
+        if !r.on_skin() {
+            return;
+        }
+        let m = self.mask(r.body);
         let (w, h, wide) = (x1 - x0, y1 - y0, self.wide * self.k);
         if r.heal > 0.0 && self.wide >= LEAST_HEAL {
             let key = [r.sens, r.size, r.mole as u8 as f32];
@@ -660,5 +702,9 @@ mod tests {
         let r = Retouch { heal: 80.0, mole: false, body: true, ..Default::default() };
         assert_eq!(Retouch::unpack(&r.pack()), Some(r));
         assert!(!Retouch::default().on() && r.on());
+        let old = Retouch::unpack(&r.pack()[..12]).unwrap();
+        assert_eq!((old.teeth, old.shine, old.heal), (0.0, 50.0, 80.0), "thiết lập của bản chưa làm trắng răng");
+        let t = Retouch { teeth: 40.0, ..Default::default() };
+        assert!(t.on() && !Retouch { off: 8, ..t }.on());
     }
 }

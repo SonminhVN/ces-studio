@@ -1,6 +1,6 @@
 //! Đọc và ghi ảnh: JPG, JPG nhúng trong RAW, thông số chụp, hồ sơ màu. Ảnh đọc ra luôn đứng thẳng và ở hệ màu sRGB.
 use crate::model::Info;
-use ces_core::plane::{Plane, Shrink};
+use ces_core::plane::{shrink8, Plane};
 use rayon::prelude::*;
 use std::{fs::File, io::{Cursor, Read, Seek, SeekFrom}, path::Path};
 
@@ -28,17 +28,9 @@ impl Pic {
         Plane::new(self.w, self.h, 3, self.rgb.par_iter().map(|v| *v as f32 / 255.0).collect())
     }
 
-    /// Các bản nhỏ, mỗi bản một cạnh dài tối đa.
-    pub fn small(&self, sides: &[usize]) -> Vec<Shrink> {
-        sides.par_iter().map(|side| {
-            let mut s = Shrink::new(self.w, self.h, *side);
-            let mut line = vec![255u8; self.w * 4];
-            for row in self.rgb.chunks_exact(self.w * 3) {
-                line.chunks_exact_mut(4).zip(row.chunks_exact(3)).for_each(|(o, p)| o[..3].copy_from_slice(p));
-                s.push(&line);
-            }
-            s
-        }).collect()
+    /// Bản nhỏ, cạnh dài tối đa `side`.
+    pub fn small(&self, side: usize) -> Plane {
+        shrink8(&self.rgb, self.w, self.h, side)
     }
 
     /// Dựng thẳng theo mã xoay EXIF.
@@ -86,11 +78,22 @@ fn to_srgb(rgb: Vec<u8>, icc: &[u8]) -> Vec<u8> {
 }
 
 pub fn decode(jpg: &[u8], turn: u16) -> Res<Pic> {
-    use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+    decode_for(jpg, turn, 0)
+}
+
+/// Giải mã ở 1/2, 1/4 hay 1/8 cỡ khi chừng đó vẫn đủ cho cạnh dài `side` (0: đủ cỡ): nhanh hơn, đỡ bộ nhớ. Cùng cách chọn với bản 1.x.
+pub fn decode_for(jpg: &[u8], turn: u16, side: usize) -> Res<Pic> {
+    use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::{DecoderOptions, JpegScale}};
     let o = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB).set_max_width(1 << 16).set_max_height(1 << 16);
     let mut d = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(jpg), o);
+    d.decode_headers().map_err(|e| format!("{e:?}"))?;
+    let full = d.dimensions().ok_or("ảnh rỗng")?;
+    let k = [(8, JpegScale::Eighth), (4, JpegScale::Quarter), (2, JpegScale::Half)].into_iter().find(|k| side > 0 && full.0.max(full.1) / k.0 >= side && d.scaled_dimensions(k.1).is_some());
+    let (w, h) = k.and_then(|k| d.scaled_dimensions(k.1)).unwrap_or(full);
+    if let Some((_, scale)) = k {
+        d.set_options(o.jpeg_set_scale(scale));
+    }
     let rgb = d.decode().map_err(|e| format!("{e:?}"))?;
-    let (w, h) = d.dimensions().ok_or("ảnh rỗng")?;
     if w * h == 0 || rgb.len() != w * h * 3 {
         return Err("ảnh hỏng".into());
     }
@@ -280,16 +283,25 @@ pub fn shot(d: &[u8]) -> (Info, u16, f64) {
         Some(Value::Short(v)) => v.first().copied().unwrap_or(1),
         _ => 1,
     };
+    // có phần mềm ghi phân số thành hai số nguyên: "28, 10" là 2,8
+    let ratio = |t: Tag| {
+        let s = text(t);
+        match s.split_once(", ").and_then(|(a, b)| Some((a.parse::<f64>().ok()?, b.parse::<f64>().ok().filter(|b| *b > 0.0)?))) {
+            Some((a, b)) if a < b => format!("1/{}", (b / a).round()),
+            Some((a, b)) => format!("{}", (a / b * 10.0).round() / 10.0),
+            None => s,
+        }
+    };
     let unit = |s: String, a: &str, b: &str| if s.is_empty() { s } else { format!("{a}{s}{b}") };
     let clean = |s: String| s.split('"').next().unwrap_or("").trim().to_string();
     let i = Info {
         taken: text(Tag::DateTimeOriginal),
         camera: clean(text(Tag::Model)),
         lens: clean(text(Tag::LensModel)),
-        shutter: shutter(&text(Tag::ExposureTime)),
-        aperture: unit(text(Tag::FNumber), "f/", ""),
+        shutter: shutter(&ratio(Tag::ExposureTime)),
+        aperture: unit(ratio(Tag::FNumber), "f/", ""),
         iso: unit(text(Tag::PhotographicSensitivity), "ISO ", ""),
-        focal: unit(text(Tag::FocalLength), "", " mm"),
+        focal: unit(ratio(Tag::FocalLength), "", " mm"),
     };
     let n: Vec<f64> = i.taken.split(|c: char| !c.is_ascii_digit()).filter_map(|s| s.parse().ok()).collect();
     let part: f64 = format!("0.{}", text(Tag::SubSecTimeOriginal).trim()).parse().unwrap_or(0.0);

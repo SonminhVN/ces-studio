@@ -1,0 +1,116 @@
+//! Menu chứa mọi việc nhập, xuất, kể cả những việc ít dùng. Bấm ngôi sao thì việc đó hiện ra ở Thao tác nhanh.
+use super::{export, go, home, Ico, CARD, FLAG, FOLDER, OUT};
+use crate::{acts, folder, model::*, settings::{tweak, SETTINGS}, take};
+use dioxus::prelude::*;
+
+const LIVE: &str = "M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M6.3 17.7a8 8 0 0 1 0-11.4M17.7 6.3a8 8 0 0 1 0 11.4";
+const WIFI: &str = "M4 9.5a12 12 0 0 1 16 0M7 13a7.5 7.5 0 0 1 10 0M10 16.5a3 3 0 0 1 4 0";
+const CLOUD: &str = "M7 18.5a4 4 0 0 1-.5-8 6 6 0 0 1 11.4 1.4 3.4 3.4 0 0 1-.4 6.6zM12 10.5v5M9.8 13.5l2.2 2.2 2.2-2.2";
+const MIND: &str = "M12 4.5v15M5.5 8h13M5.5 16h13M8 4.5h8M8 19.5h8";
+
+const KEYS: &str = "M3.5 7h17v10.5h-17zM7 10.5h.01M10.3 10.5h.01M13.7 10.5h.01M17 10.5h.01M8 14h8";
+
+struct Act {
+    key: &'static str,
+    name: &'static str,
+    icon: &'static str,
+    hint: &'static str,
+    tip: &'static str,
+}
+
+const fn act(key: &'static str, name: &'static str, icon: &'static str, hint: &'static str, tip: &'static str) -> Act {
+    Act { key, name, icon, hint, tip }
+}
+
+/// Các nhóm trong menu. Việc có hint "đang làm" thì hiện mờ: bản 1.x có, bản này chưa.
+const GROUPS: [(&str, &[Act]); 3] = [
+    ("Nhập ảnh", &[
+        act("open", "Mở thư mục...", FOLDER, "Ctrl+O", "Mở thư mục ảnh có sẵn trong máy"),
+        act("take", "Nhập ảnh từ thẻ nhớ (Ingest)...", CARD, "Ctrl+G", "Chép ảnh từ thẻ nhớ hoặc thư mục khác vào máy"),
+        act("live", "Live Ingest...", LIVE, "Ctrl+Alt+G", "Theo dõi một thư mục: ảnh mới nằm vào đó thì tự vào app. Ctrl+Alt+G: bật, tắt ngay theo thiết lập lần trước"),
+        act("ftp_get", "Nhận ảnh từ máy chủ FTP...", CLOUD, "đang làm", "Bản 2.0 chưa có"),
+        act("ftp_cam", "Máy ảnh gửi ảnh qua Wi-Fi (FTP)...", WIFI, "đang làm", "Bản 2.0 chưa có"),
+    ]),
+    ("Xuất ảnh", &[
+        act("export", "Xuất... (tab Export)", OUT, "Ctrl+Alt+X", "Mở tab Export"),
+        act("now", "Xuất ngay ảnh đang chọn", OUT, "Ctrl+Shift+E", "Xuất theo thiết lập đang có ở tab Export"),
+        act("export_tag", "Xuất tất cả ảnh đã Tag", FLAG, "", "Xuất theo thiết lập đang có ở tab Export (Ctrl+Alt+Shift+X)"),
+        act("last", "Mở thư mục vừa xuất", FOLDER, "", "Mở thư mục của lần xuất gần nhất"),
+        act("ftp_up", "Gửi ảnh lên máy chủ FTP...", CLOUD, "đang làm", "Bản 2.0 chưa có"),
+    ]),
+    ("Khác", &[act("habits", "Thói quen AI đã học...", MIND, "", "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto"), act("keys", "Phím tắt...", KEYS, "Ctrl+/", "Bảng phím tắt")]),
+];
+
+fn run(key: &str) {
+    *SHEET.write() = None;
+    match key {
+        "open" => home::ask(),
+        "take" => take::ask(),
+        "live" => *SHEET.write() = Some(Sheet::Live),
+        "export" => go(Page::Export),
+        "now" => export::run(),
+        "export_tag" => export::tagged(),
+        "last" => export::open_last(),
+        "keys" => *SHEET.write() = Some(Sheet::Keys),
+        "habits" => *SHEET.write() = Some(Sheet::Habits),
+        _ => {}
+    }
+}
+
+/// (bấm được, đang bật, chữ ở cuối dòng)
+fn state(a: &Act) -> (bool, bool, String) {
+    let (none, busy) = (PHOTOS.read().is_empty(), BUSY.read().is_some());
+    match a.key {
+        "live" => { let on = *folder::LIVE.read(); (true, on, if on { format!("đang chạy · {} ảnh", folder::LIVED.read()) } else { a.hint.into() }) }
+        "export_tag" => { let n = PHOTOS.read().iter().filter(|p| p.flag == Flag::Tag).count(); (n > 0 && !busy, false, n.to_string()) }
+        "export" => (!none, false, a.hint.into()),
+        "now" => (!targets().is_empty() && !busy, false, a.hint.into()),
+        "last" => (!acts::LAST.read().is_empty(), false, String::new()),
+        "take" => (!busy, false, a.hint.into()),
+        _ => (a.hint != "đang làm", false, a.hint.into()),
+    }
+}
+
+/// Ngôi sao: ghim ra Thao tác nhanh, hoặc bỏ ghim.
+#[component]
+fn Star(id: &'static str) -> Element {
+    let on = SETTINGS.read().pinned.iter().any(|p| p == id);
+    rsx! {
+        button { class: if on { "star on" } else { "star" }, "aria-pressed": on, title: if on { "Bỏ khỏi Thao tác nhanh" } else { "Đưa ra Thao tác nhanh" }, "aria-label": if on { "Bỏ ghim" } else { "Ghim ra Thao tác nhanh" },
+            onclick: move |_| tweak(|s| if on { s.pinned.retain(|p| p != id) } else { s.pinned.push(id.into()) }), if on { "★" } else { "☆" } }
+    }
+}
+
+#[component]
+pub fn Menu() -> Element {
+    rsx! {
+        div { class: "veil clear", onclick: |_| *SHEET.write() = None }
+        div { class: "menu", role: "menu", "aria-label": "Menu",
+            for (name, list) in GROUPS {
+                h2 { key: "{name}", "{name}" }
+                for a in list.iter() {
+                    { let (able, on, tail) = state(a); rsx! {
+                        div { key: "{a.key}", class: "item",
+                            button { class: if on { "line on" } else { "line" }, role: "menuitem", disabled: !able, title: "{a.tip}", onclick: move |_| run(a.key), Ico { d: a.icon } span { "{a.name}" } kbd { "{tail}" } }
+                            if a.hint != "đang làm" && !matches!(a.key, "open" | "take") { Star { id: a.key } }
+                        }
+                    } }
+                }
+            }
+            p { class: "hint", "Bấm ☆ để đưa một việc ra Thao tác nhanh." }
+        }
+    }
+}
+
+/// Các việc đã ghim, nằm trong Thao tác nhanh.
+#[component]
+pub fn Pinned() -> Element {
+    let pinned = SETTINGS.read().pinned.clone();
+    rsx! {
+        for a in GROUPS.iter().flat_map(|g| g.1).filter(|a| pinned.iter().any(|p| p == a.key)) {
+            { let (able, on, tail) = state(a); rsx! {
+                button { key: "{a.key}", class: if on { "line on" } else { "line" }, disabled: !able, title: "{a.tip}", onclick: move |_| run(a.key), Ico { d: a.icon } span { "{a.name}" } kbd { "{tail}" } }
+            } }
+        }
+    }
+}

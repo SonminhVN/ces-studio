@@ -1,29 +1,74 @@
 // Giao diện máy tính: phím tắt, lưới, phóng to bằng chuột.
-// ------------------------------------------------------------ phím tắt. Việc nằm ở desk/mod.rs, ở đây chỉ chọn phím nào app nhận
-const KEYS = new Set("t x g d o 0 1 2 3 4 5 6 7 8 9 \\ Enter Escape Home End ArrowLeft ArrowRight ArrowUp ArrowDown".split(" ").concat(" "));
-const CTRL_KEYS = new Set("a z y c v r u e o".split(" "));
-let slid = 0;
+// ------------------------------------------------------------ phím tắt. Phím nào làm việc gì nằm ở desk/keys.rs, ở đây chỉ đọc ra tên phím
+const NAMES = { " ": "Space", Escape: "Esc", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", "+": "=", _: "-", "~": "`", "|": "\\", "<": ",", ">": ".", "?": "/" };
+const MARKS = { Backquote: "`", Minus: "-", Equal: "=", Comma: ",", Period: ".", Slash: "/", Backslash: "\\" };
+const HOLD = new Set("Left Right Up Down = - Shift+= Shift+- , . Ctrl+Z Ctrl+Shift+Z Ctrl+Y Ctrl+= Ctrl+-".split(" "));     // giữ phím thì chạy liên tục
+const EDIT = /^Ctrl\+(Shift\+)?([ACVXYZ]|Left|Right|Up|Down|Home|End|Backspace|Delete)$/;      // phím sửa chữ, để ô gõ dùng
+const SLIDE = /^(Shift\+)?(Left|Right|Up|Down|PageUp|PageDown|Home|End)$/;
+/// Tên phím như "Ctrl+Shift+E". Shift, Alt và bộ gõ tiếng Việt làm đổi ký tự nhận được: khi đó lấy theo vị trí phím.
+function combo(e) {
+  let k = NAMES[e.key] || e.key;
+  if (!/^[a-z0-9]$/i.test(k) && /^(Key.|Digit\d)$/.test(e.code)) k = e.code.slice(-1);
+  else if (/^(Process|Dead|Unidentified)$/.test(k)) k = MARKS[e.code] || k;
+  return (e.ctrlKey || e.metaKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + (k.length === 1 ? k.toUpperCase() : k);
+}
 addEventListener("keydown", e => {
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, ctrl = e.ctrlKey || e.metaKey, on = document.activeElement;
-  if (on?.matches("input[type=text], input[type=search]")) { if (k === "Escape" || k === "Enter") on.blur(); return; }
-  if (on?.matches("input[type=range]") && !ctrl && /^(Arrow|Page|Home|End)/.test(k)) { slid = performance.now(); return; }   // đang chọn một thanh: mũi tên chỉnh thanh đó
-  if (on?.tagName === "SELECT" && !ctrl && k !== "Escape") return;
-  if (ctrl && e.altKey && /^Digit[123]$/.test(e.code)) { e.preventDefault(); return tell({ t: "tab", n: +e.code[5] }); }      // Culling, Develop, Retouch
-  if (e.altKey || !(ctrl ? CTRL_KEYS : KEYS).has(k)) return;
-  if ((k === "Enter" || k === " ") && on?.closest?.(".dialog")) return;
-  e.preventDefault();
-  if (on?.tagName === "BUTTON") on.blur();                              // Space, Enter không bấm lại nút vừa bấm
-  tell({ t: "key", k, n: (ctrl ? 1 : 0) + (e.shiftKey ? 2 : 0) });
-});
-// chỉnh thanh bằng phím: mỗi lần nhấn là một "change"; gom lại, ngừng tay mới ghi một bước vào History
-let slideTimer = 0;
-document.addEventListener("change", e => {
-  if (e.isTrusted && e.target.type === "range" && performance.now() - slid < 120) {
-    e.stopPropagation();
-    clearTimeout(slideTimer);
-    slideTimer = setTimeout(() => e.target.dispatchEvent(new Event("change", { bubbles: true })), 450);
+  if (/^(Control|Shift|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(e.key)) return;
+  const k = combo(e), on = document.activeElement, ctrl = e.ctrlKey || e.metaKey, plain = !ctrl && !e.altKey && !/^F\d+$/.test(e.key);
+  if (on?.matches("input[type=text], input[type=search]")) {
+    if (k === "Esc" || k === "Enter") return on.blur();
+    if (plain || EDIT.test(k)) return;
   }
-}, true);
+  if (e.altKey && !ctrl && !/(Left|Right)$/.test(k)) return;            // Alt+F4 và các phím của hệ điều hành
+  if ($(".dialog, .menu")) {                                            // đang mở một hộp: bàn phím thuộc về hộp đó
+    if (plain && k !== "Esc") return;
+    e.preventDefault();
+    return k === "Esc" ? tell({ t: "key", k }) : undefined;
+  }
+  if (plain && k !== "Esc" && on?.tagName === "SELECT") return;
+  if (plain && on?.matches("input[type=range]") && SLIDE.test(k)) {     // đã bấm vào một thanh: mũi tên chỉnh thanh đó
+    e.preventDefault();
+    const up = /(Right|Up|End)$/.test(k) ? 1 : -1, one = +(on.dataset.n || on.step || 1);
+    return nudge(on, /(Home|End)$/.test(k) ? up * 1e9 : up * one * (/Shift|Page/.test(k) ? 10 : 1));
+  }
+  if (/Tab$/.test(k) && !$(".dev")) return;
+  e.preventDefault();                                                   // kể cả phím không dùng: F5, Ctrl+R, Ctrl++ của khung web sẽ tải lại hay phóng cả giao diện
+  if (e.repeat && !HOLD.has(k)) return;
+  if (!/^(Shift\+)?[=-]$/.test(k)) settle();
+  if (on?.matches("button, input[type=text], input[type=search]")) on.blur();       // Space, Enter không bấm lại nút vừa bấm; rời ô gõ thì hộp vừa mở nhận được Esc
+  tell({ t: "key", k });
+});
+// ------------------------------------------------------------ chỉnh thanh bằng phím: hình đổi ngay, ngừng tay mới ghi một bước vào History
+let late = null;
+function nudge(i, d) {
+  if (late && late.i !== i) settle();
+  const v = (late ? late.v : +i.value) + d;
+  i.value = v;                                                          // khung web tự giữ trong khoảng của thanh
+  i.dispatchEvent(new Event("input", { bubbles: true }));
+  clearTimeout(late?.timer);
+  late = { i, v: Math.min(+i.max, Math.max(+i.min, v)), timer: setTimeout(settle, 450) };
+}
+/// Chốt số đang chỉnh dở. Gọi trước mọi phím khác và mọi lần bấm chuột, để số đó không rơi sang ảnh khác.
+function settle() {
+  if (!late) return;
+  const { i, v, timer } = late;
+  late = null;
+  clearTimeout(timer);
+  i.value = v;
+  i.dispatchEvent(new Event("change", { bubbles: true }));
+}
+document.addEventListener("pointerdown", settle, true);
+/// + và - : thanh thứ i ở cột phải của Develop. Mục Basic vừa được mở ra thì chờ nó hiện.
+async function cesNudge(i, d) {
+  const find = () => $(`.side .row[data-i="${i}"] input[type=range]`);
+  let e = find();
+  for (let n = 0; !e && n < 30; n++) { await wait(16); e = find(); }
+  if (e) nudge(e, d);
+}
+// chọn xong bằng chuột ở một ô xổ xuống thì trả bàn phím về cho phím tắt
+let chose = null;
+document.addEventListener("pointerdown", e => { chose = e.target.closest?.("select"); });
+document.addEventListener("change", e => { if (e.target === chose && !chose.closest(".dialog")) setTimeout(() => e.target.blur(), 0); });
 // kéo thanh xong thì trả bàn phím về cho phím tắt; muốn chỉnh bằng mũi tên thì bấm vào thanh mà không kéo
 document.addEventListener("pointerup", e => { const i = e.target; if (i.type === "range" && i.value !== i.dataset.from) setTimeout(() => i.blur(), 0); });
 document.addEventListener("pointerdown", e => { if (e.target.type === "range") e.target.dataset.from = e.target.value; });
@@ -80,5 +125,60 @@ document.addEventListener("wheel", e => {
   const [x, y] = spot(el, e.clientX, e.clientY), s = Math.min(MOST, Math.max(1, zoom.s * Math.exp(-e.deltaY * .0022)));
   place(el, s, x - (x - zoom.x) / zoom.s * s, y - (y - zoom.y) / zoom.s * s);
 }, { passive: false });
+// ------------------------------------------------------------ Navigator: khung vùng đang xem, bấm hoặc kéo để dời, các mức FIT, FILL, 1:1, 2:1
+const viewed = () => $(".stagebox .zoom, .loupe .zoom");
+const level = (el, k) => { const b = el.parentElement; return { fit: 1, fill: Math.max(b.clientWidth / el.clientWidth, b.clientHeight / el.clientHeight), one: real(el), two: 2 * real(el) }[k]; };
+function cesNav() {
+  const f = $("#navframe"), el = viewed();
+  if (!el) return;
+  const on = zoom.el === el && zoom.s > 1, s = on ? zoom.s : 1, b = el.parentElement, w = el.clientWidth * s, h = el.clientHeight * s, x = el.offsetLeft + (on ? zoom.x : 0), y = el.offsetTop + (on ? zoom.y : 0);
+  if (f) {
+    const l = Math.max(0, -x / w), t = Math.max(0, -y / h), r = Math.min(1, (b.clientWidth - x) / w), d = Math.min(1, (b.clientHeight - y) / h);
+    f.style.cssText = on ? `display:block;left:${l * 100}%;top:${t * 100}%;width:${(r - l) * 100}%;height:${(d - t) * 100}%` : "display:none";
+  }
+  const best = ["fit", "fill", "one", "two"].find(k => Math.abs(level(el, k) - s) < .02);
+  for (const z of document.querySelectorAll(".zooms button")) z.classList.toggle("on", z.dataset.z === best);
+}
+function cesZoom(k) {
+  const el = viewed();
+  if (!el) return;
+  const s = Math.max(1, level(el, k)), w = el.clientWidth, h = el.clientHeight;
+  place(el, s, (w - w * s) / 2, (h - h * s) / 2, true);
+}
+/// Z, Space: vừa khung <-> 100 %, neo ở giữa ảnh. fresh: ảnh lớn vừa được mở, chờ nó hiện rồi mới phóng.
+async function cesOne(fresh) {
+  for (let n = 0; fresh && !viewed()?.clientWidth && n < 60; n++) await wait(16);
+  if (fresh) await wait(80);
+  const el = viewed();
+  if (el) cesZoom(!fresh && zoom.el === el && zoom.s > 1 ? "fit" : "one");
+}
+/// Ctrl + / Ctrl - : một nấc, giữ nguyên chỗ đang ở giữa khung.
+function cesStep(d) {
+  const el = viewed();
+  if (!el) return;
+  const on = zoom.el === el, s = on ? zoom.s : 1, one = real(el), w = el.clientWidth / 2, h = el.clientHeight / 2;
+  const all = [1, level(el, "fill"), one / 4, one / 2, one, 2 * one, 3 * one, 4 * one].filter(v => v >= 1).map(v => Math.min(MOST, v)).sort((a, b) => d * (a - b));
+  const to = all.find(v => d * (v - s) > s * .01) ?? s;
+  place(el, to, w - (w - (on ? zoom.x : 0)) / s * to, h - (h - (on ? zoom.y : 0)) / s * to, true);
+}
+/// Khung quanh ảnh vừa rộng ra hay hẹp lại.
+function cesFit() { requestAnimationFrame(() => { if (zoom.el?.isConnected && zoom.s > 1) place(zoom.el, zoom.s, zoom.x, zoom.y); cesNav(); const b = $(".stagebox"); if (b) tell({ t: "stage", n: Math.round(Math.max(b.clientWidth, b.clientHeight) * devicePixelRatio) }); }); }
+let navDrag = false;
+function navTo(e) {
+  const r = $("#nav").getBoundingClientRect(), el = viewed();
+  if (!el) return;
+  const s = zoom.el === el && zoom.s > 1 ? zoom.s : real(el), w = el.clientWidth, h = el.clientHeight;
+  place(el, s, w / 2 - (e.clientX - r.left) / r.width * w * s, h / 2 - (e.clientY - r.top) / r.height * h * s);
+}
+document.addEventListener("pointerdown", e => { if (e.button === 0 && e.target.closest?.("#nav")) { navDrag = true; e.preventDefault(); navTo(e); } });
+addEventListener("pointermove", e => { if (navDrag) navTo(e); });
+addEventListener("pointerup", () => { navDrag = false; });
+addEventListener("resize", () => cesFit());
+
+function cesBeep() {
+  const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+  o.frequency.value = 880; g.gain.value = .12; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .18);
+}
+
 // đang phóng to mà ảnh vừa được chỉnh: xin lại bản đủ cỡ
 new MutationObserver(() => { const el = zoom.el; if (zoom.s > 1.4 && el?.isConnected && el.dataset.id) tell({ t: "zoom", n: +el.dataset.id }); }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-ver"] });

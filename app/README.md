@@ -4,13 +4,16 @@ Bản viết lại hoàn toàn bằng Rust: một app cho máy tính (Windows, s
 
 ## Trên máy tính
 
-- Mở thư mục (hoặc kéo thả vào cửa sổ): lưới hiện ngay bằng ảnh nhỏ máy ảnh nhúng sẵn, bản nét làm ở nền. Ảnh gốc nằm nguyên chỗ cũ; Tag, sao, nhãn, chỉnh sửa ghi trong sổ của app.
-- **Culling**: phím như bản 1.x (T, X, 0–5, 6–9, G, D, Space, mũi tên), lọc tự động, bấm vào ảnh để xem 100 % đúng chỗ bấm, Ctrl + lăn chuột để phóng.
-- **Develop**: FULL AUTO, AI Auto Tone, 40 thanh, trắng da, Color Mixer, preset, History. AI học theo cách bạn kéo lại thanh; đọc được file thói quen của bản 1.x.
-- **Retouch** (Ctrl+Alt+3): Heal, Dodge & Burn, Portrait Volumes, bốn mức gợi ý, như bản 1.x.
-- Xuất JPG ra thư mục con hoặc thư mục khác (Ctrl+E; Ctrl+Shift+E xuất ngay). App chỉ xuất khi bạn bấm.
+- **Nhập ảnh** (Ctrl+G): cắm thẻ nhớ thì cửa sổ Ingest tự bật, chọn sẵn thẻ. Bố cục như bản 1.x: nguồn, nơi lưu và bản sao, thư mục theo ngày và tên, lọc ảnh khoá, RAW / JPG, đổi tên, việc làm tiếp, bộ thiết lập lưu sẵn. Ảnh đã nhập lần trước được bỏ qua; ảnh khoá trên máy ảnh vào app được Tag sẵn. Thẻ chỉ được đọc, không bị ghi hay xoá.
+- **Menu** (góc trái trên): mọi việc nhập, xuất. Bấm ngôi sao để đưa một việc ra Thao tác nhanh. Live Ingest theo dõi thư mục đang mở, ảnh mới tự hiện lên lưới.
+- **Culling**: cột trái có Thao tác nhanh, Quick Develop (FULL AUTO kèm thanh trắng da, preset, White Balance, các nút « ‹ › »), Lọc tự động. Trên lưới chọn nhóm ảnh được hiện, dưới lưới là Tag, Loại, sao, nhãn màu.
+- **Develop**: cột trái như bản 1.x: Navigator (FIT, FILL, 1:1, 2:1), Presets (nhập được .xmp của Lightroom, rê chuột để xem thử), Snapshots (Ctrl+N), History, Copy, Paste. Bên phải 40 thanh, trắng da, Color Mixer. AI học theo cách bạn kéo lại thanh; đọc được file thói quen của bản 1.x.
+- **Phím tắt**: cùng phím với bản 1.x, bảng đầy đủ trong app ở Ctrl+/ (`src/desk/keys.rs`). Phím của tính năng chưa có (crop, masking, stack, caption, gửi FTP, xoá ảnh...) để trống, sẽ gắn khi tính năng đó có. Phím mới: Ctrl+Alt+U là FULL AUTO.
+- **Retouch**: bốn mức gợi ý, rồi Heal, Dodge & Burn, Portrait Volumes, mỗi mục có ô tick riêng.
+- **Export**: cùng các mục với bản 1.x: nơi lưu, đặt tên, định dạng (JPEG, WebP, PNG, TIFF, 8 hoặc 16 bit), cỡ ảnh, làm nét, logo hoặc chữ, metadata, preset, xuất một lượt nhiều bản. App chỉ xuất khi bạn bấm.
+- Ảnh gốc nằm nguyên chỗ cũ; Tag, sao, nhãn, chỉnh sửa ghi trong sổ của app.
 
-Chưa có so với bản 1.x: crop, logo, FTP, giải mã RAW thật (đang dùng JPG nhúng), Smart Denoise, Masking, nắn dáng, nhận dạng cầu thủ, trợ lý, đăng nhập mã thành viên.
+Chưa có so với bản 1.x: crop, FTP, giải mã RAW thật (đang dùng JPG nhúng), Smart Denoise, Masking, nắn dáng, nhận dạng cầu thủ, trợ lý, đăng nhập mã thành viên, Color Grading, Curve, vignette, hạt phim, AVIF.
 
 ## Trên điện thoại
 

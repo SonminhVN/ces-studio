@@ -3,6 +3,7 @@
 //!   people.rs   dò người (YOLOX-Nano), tìm mặt ở vùng đầu
 //!   face.rs     dò mặt (YuNet)
 //!   pose.rs     người có thấy đủ bàn chân không (MediaPipe Pose)
+//!   moment.rs   ảnh bóng đá này là khoảnh khắc gì: tranh bóng, thủ môn, ăn mừng...
 //!   salient.rs  vùng nổi bật của ảnh không có người
 //!   taste.rs    gu chỉnh sáng: đoán độ sáng đích theo cảnh
 //!   tune.rs     AI Auto Tone, Auto màu
@@ -11,7 +12,10 @@
 //!
 //! Mô hình là chính các file .onnx trong autoedit/models, chạy bằng rten (Rust thuần) nên dùng được cả trên máy tính lẫn trong trình duyệt.
 mod face;
+#[cfg(feature = "fast")]
+mod fast;
 mod lips;
+mod moment;
 mod people;
 mod pose;
 mod salient;
@@ -19,7 +23,7 @@ mod skin;
 mod taste;
 mod tune;
 
-pub use ces_core::cull::Report;
+pub use ces_core::{cull::Report, moment::Moment};
 pub use skin::{Finder, FACES, SIDE as SKIN};
 pub use tune::{colour, Tuner, SIDE as TUNE};
 use ces_core::{cull, plane::{Bytes, Plane}};
@@ -32,22 +36,65 @@ pub const BIG: usize = 3000; // bản lớn, để đo mặt nhỏ
 pub type Res<T> = Result<T, String>;
 
 /// Một mô hình: vào một khối số, ra một hoặc nhiều khối.
-struct Net(Model);
+enum Net {
+    Slow(Model),
+    #[cfg(feature = "fast")]
+    Fast(fast::Fast),
+}
 
 impl Net {
-    fn load(data: Vec<u8>) -> Res<Net> {
+    #[cfg_attr(not(feature = "fast"), allow(unused_mut))]
+    fn load(mut data: Vec<u8>) -> Res<Net> {
+        #[cfg(feature = "fast")]
+        if fast::ready() {
+            match fast::Fast::load(data) {
+                Ok(f) => return Ok(Net::Fast(f)),
+                Err(back) => data = back,
+            }
+        }
         // chỉ mang theo các phép tính mà mô hình của app dùng: gói tải về của bản web nhẹ đi hơn nửa
         let ops = op_registry!(Add, Cast, Clip, Concat, Conv, ConvTranspose, GlobalAveragePool, Flatten, MaxPool, Mul, Pad, PRelu, ReduceSum, Relu, Reshape, Resize, Sigmoid, Slice, Softmax, Transpose);
-        ModelOptions::with_ops(ops).load(data).map(Net).map_err(|e| e.to_string())
+        ModelOptions::with_ops(ops).load(data).map(Net::Slow).map_err(|e| e.to_string())
     }
 
     /// -> các đầu ra mang tên `names`, mỗi cái một dãy số.
     fn run(&self, shape: [usize; 4], data: Vec<f32>, names: &[&str]) -> Res<Vec<Vec<f32>>> {
+        self.go(shape, data, names, false)
+    }
+
+    /// many: có nhiều lần chạy cùng lúc trên các luồng khác nhau.
+    #[cfg_attr(not(feature = "fast"), allow(unused_variables))]
+    fn go(&self, shape: [usize; 4], data: Vec<f32>, names: &[&str], many: bool) -> Res<Vec<Vec<f32>>> {
+        let m = match self {
+            Net::Slow(m) => m,
+            #[cfg(feature = "fast")]
+            Net::Fast(f) => return f.run(shape, &data, names, many),
+        };
         let x = NdTensor::from_data(shape, data);
-        let ids = names.iter().map(|n| self.0.node_id(n)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
-        let out = self.0.run(vec![(self.0.input_ids()[0], ValueOrView::from(x.view()))], &ids, None).map_err(|e| e.to_string())?;
+        let ids = names.iter().map(|n| m.node_id(n)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+        let out = m.run(vec![(m.input_ids()[0], ValueOrView::from(x.view()))], &ids, None).map_err(|e| e.to_string())?;
         out.into_iter().map(|v| Ok(v.into_tensor::<f32>().ok_or("đầu ra không phải số thực")?.to_vec())).collect()
     }
+}
+
+/// Bộ chạy mô hình đang dùng, để ghi trong phần giới thiệu và khi đo tốc độ.
+pub fn engine() -> &'static str {
+    #[cfg(feature = "fast")]
+    if fast::ready() {
+        return "ONNX Runtime";
+    }
+    "rten"
+}
+
+/// Báo trước là sắp chấm nhiều ảnh cùng lúc trên các luồng khác nhau (true), hoặc đã xong (false). Chỉ đổi cách chia việc, không đổi kết quả.
+/// -> mỗi ảnh có nên ôm riêng một nhân không.
+pub fn crowd(#[cfg_attr(not(feature = "fast"), allow(unused_variables))] on: bool) -> bool {
+    #[cfg(feature = "fast")]
+    if fast::ready() {
+        fast::CROWD.store(on, std::sync::atomic::Ordering::Relaxed);
+        return true;
+    }
+    false
 }
 
 /// Bộ mô hình để phân tích ảnh.
@@ -57,10 +104,33 @@ pub struct Eyes {
     pose: Net,
 }
 
+/// Bộ nhận khoảnh khắc; dùng chung ba mô hình của Eyes.
+pub struct Judge {
+    scene: Net,
+    table: moment::Judge,
+}
+
+impl Judge {
+    /// Nội dung các file scene_lite0.onnx, moment.bin.
+    pub fn new(scene: Vec<u8>, table: &[u8]) -> Res<Judge> {
+        Ok(Judge { scene: Net::load(scene)?, table: moment::Judge::new(table)? })
+    }
+}
+
 impl Eyes {
     /// Nội dung các file yolox_nano.onnx, face_detection_yunet.onnx, pose_mediapipe.onnx.
     pub fn new(people: Vec<u8>, face: Vec<u8>, pose: Vec<u8>) -> Res<Eyes> {
         Ok(Eyes { people: Net::load(people)?, face: Net::load(face::any_size(face))?, pose: Net::load(pose)? })
+    }
+
+    /// Ảnh này là khoảnh khắc gì. rgb: cạnh dài SIDE.
+    pub fn moment(&self, judge: &Judge, rgb: &Plane) -> Res<Moment> {
+        moment::read(&judge.table, &judge.scene, [&self.people, &self.face, &self.pose], rgb)
+    }
+
+    /// Các số đo của `moment`, để so với bản Python.
+    pub fn moment_parts(&self, judge: &Judge, rgb: &Plane) -> Res<(Vec<f32>, Vec<f32>)> {
+        Ok((moment::look(&judge.scene, rgb)?, moment::measure([&self.people, &self.face, &self.pose], rgb)?.to_vec()))
     }
 
     /// Phân tích một ảnh. rgb: cạnh dài SIDE; big: cạnh dài BIG (None nếu ảnh gốc không lớn tới đó).

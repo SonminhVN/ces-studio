@@ -18,13 +18,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from autoedit.ai import helper  # noqa: E402
 from autoedit.ui.helper.skills import SKILLS  # noqa: E402
+from tools.cau_doi_thuong import SAY, WRAP  # noqa: E402
 
 DO = ("{}", "{}", "{}", "{} đi", "{} giúp tôi", "hãy {}", "giúp mình {}", "{} cho ảnh này", "{} cho tất cả ảnh", "tôi muốn {}", "{} nhé", "{} dùm", "làm ơn {}", "{} ảnh đang chọn",
       "{} các ảnh đã tag", "cần {}", "bạn {} hộ mình")
 HOW = ("làm sao để {}", "cách {}", "{} như thế nào", "{} kiểu gì", "muốn {} thì làm sao", "có {} được không", "{} thế nào", "làm thế nào để {}", "app có {} không", "{} sao vậy", "hướng dẫn {}")
 WHERE = ("{} ở đâu", "nút {} ở đâu", "chỉ tôi chỗ {}", "{} nằm ở đâu", "tìm {} ở đâu", "vào đâu để {}", "chỗ nào để {}", "dẫn tôi tới {}")
 WHAT = ("{} là gì", "{} để làm gì", "{} dùng làm gì", "tính năng {}", "{} có tác dụng gì", "khi nào dùng {}")
-TALK = ("hello", "who", "thanks", "other")
+TALK = ("hello", "who", "thanks", "dumb", "other")
 SLANG = {"không": "ko", "được": "đc", "gì": "j", "vậy": "z", "nhiều": "nhìu", "làm": "lm", "với": "vs", "cũng": "cx", "mình": "mik", "rồi": "r", "bao nhiêu": "bn"}
 
 
@@ -68,6 +69,12 @@ def samples(per):
             if k.key not in TALK:
                 s = random.choice(random.choices((DO, HOW, WHERE, WHAT), (5, 3, 2, 1))[0]).format(s)
             out.append((dirty(s), i))
+        # câu đời thường: mỗi mẫu một phần bằng nhau, để mẫu ghép được ít câu không bị mẫu nhiều câu lấn mất
+        for p in SAY.get(k.key, ()):
+            many = spread(p)
+            for _ in range(per // len(SAY[k.key]) + 1):
+                s = random.choice(many)
+                out.append((dirty(s if k.key in TALK else random.choice(WRAP).format(s)), i))
     vocab = sorted({w for k in SKILLS if k.key == "other" for p in k.ask for s in spread(p) for w in s.split()})
     odd = "trời mưa bóng đá hôm qua con mèo ăn cơm đi chơi biển nhà bạn gái xe máy trường học bài toán lịch sử phim hay nhạc sách tiền điện thoại quán cà phê mua bán đường phố".split()
     out += [(dirty(" ".join(random.choices(vocab + odd, k=random.randint(2, 7)))), len(SKILLS) - 1) for _ in range(per * 2)]

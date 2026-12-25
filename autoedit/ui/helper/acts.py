@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 from autoedit.ai.helper import plain
 from autoedit.engine import develop as dv
+from autoedit.engine import retouch
+from autoedit.library import moments
 from autoedit.library.catalog import COLOR_NAMES
 from autoedit.ui.common.widgets import ItemRole
 
@@ -177,10 +179,39 @@ def players(j):
         raise Sorry("Máy này thiếu mô hình AI nhận dạng cầu thủ.")
     p.k_players.setChecked(True)
     n = int(j.said.num or 0)
-    p._set_most(n)
+    p.set_pick(n, p.c_each.currentData() or 0, p.k_moment.isChecked())
     p._changed()
     p.run()
     return Done("Đang nhận dạng cầu thủ" + (f" và chọn <b>{n} ảnh</b> đẹp nhất, chia đều cho mọi người" if n else "") + ". Tiến độ ở góc trái trên.", lambda: not p.b_run.isEnabled())
+
+
+MOMENT_WORDS = (("duel", ("tranh bong", "tranh chap", "va cham", "xoac bong")), ("keeper", ("thu mon", "bat bong", "can pha")), ("joy", ("an mung", "cam xuc", "vui mung")),
+                ("ritual", ("doi hinh", "nghi thuc", "bat tay", "chao san")), ("crowd", ("khan gia", "toan canh", "co dong vien")), ("side", ("ben le", "huan luyen vien", "hlv", "trong tai")),
+                ("ball", ("co bong", "dan bong", "sut bong", "chuyen bong", "di bong")))
+
+
+def moment(j):
+    """Lọc theo khoảnh khắc. Có số thì chỉ lấy bấy nhiêu ảnh; nhắc tới một loại cảnh thì xong hiện riêng loại đó."""
+    m = j.m
+    j.items()
+    m.show_cull_panel()
+    p = m.cull_panel
+    if not p.k_moment.isEnabled():
+        raise Sorry("Máy này thiếu mô hình AI nhận khoảnh khắc.")
+    if j.said.off:
+        p.k_moment.setChecked(False)
+        return "Đã tắt <b>Ưu tiên khoảnh khắc đẹp</b>."
+    p.k_moment.setChecked(True)
+    key, n = next((k for k, words in MOMENT_WORDS if any(w in j.said.flat for w in words)), ""), int(j.said.num or 0)
+    p.set_moments(0 if key else n)
+    p.run()
+
+    def after():
+        found = sum(moments.kind(i.analysis) == key for i in m.model.items)
+        if found and m.c_show.currentData() != "mm:" + key:
+            m.show_moment(key)
+        return f"Có <b>{found} ảnh</b> {moments.NAMES[key].lower()}" + (", lưới đang chỉ hiện các ảnh này." if found else ".")
+    return Done("Đang xem từng ảnh là khoảnh khắc gì" + (f", rồi chọn <b>{n} ảnh</b> đủ cảnh nhất" if n and not key else "") + ". Tiến độ ở góc trái trên.", lambda: not p.b_run.isEnabled(), note=after if key else None)
 
 
 def cull_clear(j):
@@ -335,6 +366,20 @@ def skin(j):
         return {"skin_amt": float(amt), **({"skin_look": look} if look else {})}
     _write(j, its, "Trắng da", change)
     return Done(f"Đã làm trắng da cho {count(its)}, mức <b>{dv.get(its[0].edit, 'skin_amt'):.0f}</b>. Các thanh Mức, Sáng, Hồng, Đậm nằm ở khối Da người.", None, True)
+
+
+def teeth(j):
+    its, s = j.items(), j.said
+    if s.off:
+        _write(j, its, "Tắt làm trắng răng", lambda e: {"rt_teeth": 0.0})
+        return Done(f"Đã tắt làm trắng răng cho {count(its)}.", None, True)
+
+    def change(e):
+        now = dv.get(e, "rt_teeth")
+        amt = min(max(abs(s.num), 0), 100) if s.num is not None else min(100.0, now + 25 * s.much) if now > 0 else retouch.START["rt_teeth"]
+        return {"rt_teeth": float(amt)}
+    _write(j, its, "Làm trắng răng", change)
+    return Done(f"Đã làm trắng răng cho {count(its)}, mức <b>{dv.get(its[0].edit, 'rt_teeth'):.0f}</b>. Người ngậm miệng thì không đổi gì. Chỉnh thêm ở tab Retouch, mục Làm trắng răng.", None, True)
 
 
 def denoise(j):
@@ -506,7 +551,7 @@ def tool(name):
 def mask(j):
     j.items()
     m, t = j.m, j.said.flat
-    kind = next((k for k, p in (("background", r"\bnen\b|hau canh|phong nen"), ("sky", r"\btroi\b"), ("skin", r"\bda\b"), ("person", r"\bnguoi\b"), ("subject", r"chu the")) if re.search(p, t)), None)
+    kind = next((k for k, p in (("background", r"\bnen\b|hau canh|phong nen"), ("sky", r"\btroi\b"), ("skin", r"\bda\b"), ("teeth", r"\brang\b"), ("person", r"\bnguoi\b"), ("subject", r"chu the")) if re.search(p, t)), None)
     m.go("develop")
 
     def run():
@@ -514,8 +559,8 @@ def mask(j):
         if kind:
             m.develop_tab.new_mask(kind)
     later(m, run)
-    names = {"background": "nền", "sky": "bầu trời", "skin": "da", "person": "người", "subject": "chủ thể"}
-    return f"Đang tạo mask <b>{names[kind]}</b>. AI tìm vùng xong thì kéo các thanh trong ngăn Masking." if kind else "Đã mở Masking. Chọn Chủ thể, Nền, Da, Bầu trời hoặc tự tô."
+    names = {"background": "nền", "sky": "bầu trời", "skin": "da", "teeth": "răng", "person": "người", "subject": "chủ thể"}
+    return f"Đang tạo mask <b>{names[kind]}</b>. AI tìm vùng xong thì kéo các thanh trong ngăn Masking." if kind else "Đã mở Masking. Chọn Chủ thể, Nền, Da, Răng, Bầu trời hoặc tự tô."
 
 
 def merge(j):

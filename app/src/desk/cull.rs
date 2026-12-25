@@ -1,8 +1,8 @@
-//! Tab Culling. Trái: phễu lọc, mỗi dòng vừa là bộ lọc vừa cho biết đã lọc tới đâu. Giữa: lưới hoặc ảnh lớn. Phải: ảnh đang xem.
-//! Dưới: các lệnh cho ảnh đang chọn, luôn nằm một chỗ.
-use super::{cell, js, PORT};
-use crate::{acts, crew, dials::{Histogram, HIST}, folder, look, model::*, pics::Pic, serve::url, settings::tweak, sift, stage};
-use ces_core::cull::Why;
+//! Tab Culling. Trái: Thao tác nhanh, Quick Develop, Lọc tự động. Trên lưới: chọn nhóm ảnh nào được hiện. Giữa: lưới hoặc ảnh lớn. Dưới: phân
+//! loại các ảnh đang chọn (Tag, Loại, sao, nhãn màu). Phải: ảnh đang xem.
+use super::{cell, develop::{Looks, Row}, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
+use crate::{acts, crew, dials::*, folder, look, model::*, pics::Pic, serve::url, settings::{tweak, SETTINGS}, sift, stage, take::{self, CARDS}};
+use ces_core::{cull::Why, moment::{KINDS, OTHER}};
 use dioxus::prelude::*;
 
 const GAP: f32 = 6.0;
@@ -24,65 +24,127 @@ pub fn columns() -> usize {
 #[component]
 pub fn Culling() -> Element {
     let big = *PAGE.read() == Page::View;
+    let (empty, bare) = (PHOTOS.read().is_empty(), SETTINGS.read().no_side);
     rsx! {
-        div { class: "cull",
+        div { class: if bare { "cull nopane" } else { "cull" },
             Rail {}
             main {
-                if big {
-                    Loupe {}
+                if empty {
+                    home::Welcome {}
                 } else {
-                    Tools {}
-                    Grid {}
+                    if !big {
+                        Tools {}
+                    }
+                    Filters {}
+                    if big {
+                        Loupe {}
+                    } else {
+                        Grid {}
+                    }
+                    Bar {}
                 }
-                Bar {}
             }
-            Side {}
+            if !bare { Side {} }
         }
     }
 }
 
-// ------------------------------------------------------------ cột trái
-#[component]
-fn Line(name: String, show: Show, #[props(default)] dot: String) -> Element {
-    let all = PHOTOS.read();
-    let n = all.iter().filter(|p| show.takes(p)).count();
-    let part = n as f32 / all.len().max(1) as f32;
-    rsx! {
-        button {
-            class: if *SHOW.read() == show { "line on" } else { "line" },
-            onclick: move |_| {
-                let now = *SHOW.peek();
-                *SHOW.write() = if now == show { Show::All } else { show };
-            },
-            if !dot.is_empty() {
-                i { class: "dot", style: "background:{dot}" }
-            }
-            span { "{name}" }
-            em { "{n}" }
-            u { style: "--p:{part}" }
-        }
-    }
-}
-
+// ------------------------------------------------------------ cột trái: Thao tác nhanh, Quick Develop, Lọc tự động
 #[component]
 fn Rail() -> Element {
     rsx! {
-        aside { class: "rail",
-            h2 { "Ảnh" }
-            Line { name: "Tất cả", show: Show::All }
-            Line { name: "Đã Tag", show: Show::Tagged }
-            Line { name: "Chưa xem", show: Show::Fresh }
-            Line { name: "Bị loại", show: Show::Rejected }
-            Line { name: "Đã chỉnh", show: Show::Edited }
-            Sift {}
-            h2 { "Sao" }
-            for n in (1..=5u8).rev() {
-                Line { key: "{n}", name: if n == 5 { "★★★★★".to_string() } else { format!("{} trở lên", "★".repeat(n as usize)) }, show: Show::Stars(n) }
+        aside { class: "rail quick",
+            Panel { id: "quick", title: "Thao tác nhanh", extra: rsx! { button { class: "tiny", title: "Mọi việc nhập, xuất; ghim việc hay dùng ra đây", onclick: |_| *SHEET.write() = Some(Sheet::Menu), "Thêm..." } }, Actions {} }
+            Panel { id: "qd", title: "Quick Develop", Quick {} }
+            Panel { id: "sift", title: "Lọc tự động", Sift {} }
+        }
+    }
+}
+
+/// Nhập và xuất, mỗi việc một nút.
+#[component]
+fn Actions() -> Element {
+    let (busy, here) = (BUSY.read().is_some(), folder::FOLDER.read().clone());
+    let old: Vec<(String, String)> = SETTINGS.read().recent.iter().filter(|r| here.as_ref().is_none_or(|h| h.to_string_lossy() != r.as_str())).take(8).map(|r| (r.clone(), std::path::Path::new(r).file_name().map_or(r.clone(), |n| n.to_string_lossy().into()))).collect();
+    rsx! {
+        div { class: "pair",
+            button { title: "Mở thư mục ảnh có sẵn trong máy (Ctrl+O)", onclick: |_| home::ask(), Ico { d: FOLDER } "Mở thư mục" }
+            button { title: "Chép ảnh từ thẻ nhớ vào máy rồi mở (Ctrl+G)", disabled: busy, onclick: |_| take::ask(), Ico { d: CARD } "Nhập ảnh" }
+        }
+        for (d, name) in CARDS.read().iter() {
+            button { key: "{d.display()}", class: "card", disabled: busy, onclick: { let d = d.clone(); move |_| take::ask_card(&d) }, Ico { d: CARD } span { "Thẻ nhớ {name}" } em { "Chép vào máy" } }
+        }
+        if !old.is_empty() {
+            select { class: "wide", "aria-label": "Thư mục vừa mở", onchange: |e| if !e.value().is_empty() { folder::open(e.value().into()) },
+                option { value: "", selected: true, "Thư mục vừa mở" }
+                for (full, name) in old { option { key: "{full}", value: "{full}", title: "{full}", "{name}" } }
             }
-            h2 { "Nhãn màu" }
-            for (i, (name, hex)) in LABELS.iter().enumerate().skip(1) {
-                Line { key: "{i}", name: name.to_string(), show: Show::Label(i as u8), dot: hex.to_string() }
+        }
+        Pinned {}
+    }
+}
+
+/// Bước nhỏ, bước lớn của một thanh trong Quick Develop.
+fn step(i: usize) -> (f32, f32) {
+    if i == 2 { (1.0 / 3.0, 1.0) } else { (5.0, 20.0) }
+}
+
+/// Cân bằng trắng cho ảnh JPG: (tên, temp, tint) so với lúc chụp.
+const LIGHTS: [(&str, f32, f32); 6] = [("Như lúc chụp", 0.0, 0.0), ("Trời mây", 10.0, 2.0), ("Bóng râm", 18.0, 4.0), ("Đèn sợi đốt", -35.0, 0.0), ("Đèn huỳnh quang", -22.0, 12.0), ("Flash", 6.0, 0.0)];
+
+/// Chỉnh nhanh cho các ảnh đang chọn, không cần sang Develop.
+#[component]
+fn Quick() -> Element {
+    let ids = targets();
+    let (off, busy, all) = (ids.is_empty(), BUSY.read().is_some(), SETTINGS.read().all_steps);
+    let e = seen();
+    let light = LIGHTS.iter().position(|l| (l.1, l.2) == (e.temp, e.tint)).map_or(-1, |i| i as i32);
+    let steps: &[(usize, &'static str)] = if all { &[(2, "Exposure"), (3, "Contrast"), (4, "Highlights"), (5, "Shadows"), (6, "Whites"), (7, "Blacks"), (9, "Clarity"), (10, "Vibrance")] } else { &[(2, "Exposure"), (9, "Clarity"), (10, "Vibrance")] };
+    let nudge = |i: usize, name: &'static str, d: f32| acts::pull(targets(), name, move |old| {
+        let (mut e, (min, max, _)) = (old.clone(), span(i));
+        set(&mut e, i, (get(old, i) + d).clamp(min, max));
+        e
+    });
+    rsx! {
+        button { class: "main full", disabled: off || busy, title: "Một nút làm hết: AI Auto Tone, Auto màu, trắng da nhẹ, riêng từng ảnh (Ctrl+Alt+U). Không tự xuất.", onclick: |_| acts::auto(3), "FULL AUTO" }
+        div { class: if off { "skin off" } else { "skin" },
+            Row { i: SKIN, name: "Trắng da" }
+            if e.skin.amt > 0.0 {
+                Looks {}
+                Row { i: 37, name: "Sáng" }
+                Row { i: 38, name: "Hồng" }
+                Row { i: 39, name: "Đậm" }
             }
+        }
+        div { class: "opt", span { "Preset" }
+            select { disabled: off, "aria-label": "Áp preset", onchange: |ev| { let v = ev.value(); if let Some((n, e)) = all_presets().into_iter().find(|p| p.0 == v) { apply_preset(&n, e) } js("document.activeElement?.blur?.(); document.querySelectorAll('.opt select')[0].value = ''".into()) },
+                option { value: "", selected: true, "Chọn preset" }
+                for (n, _) in all_presets() { option { key: "{n}", value: "{n}", "{n}" } }
+            }
+        }
+        div { class: "opt", span { "White Balance" }
+            select { disabled: off, "aria-label": "White Balance", onchange: |ev| if let Some(l) = ev.value().parse::<usize>().ok().and_then(|i| LIGHTS.get(i)) { let (t, n) = (l.1, l.2); acts::pull(targets(), "White Balance", move |old| ces_core::photo::Edit { temp: t, tint: n, ..old.clone() }) },
+                if light < 0 { option { value: "x", selected: true, "Tự chỉnh" } }
+                for (i, l) in LIGHTS.iter().enumerate() { option { key: "{i}", value: "{i}", selected: light == i as i32, "{l.0}" } }
+            }
+        }
+        div { class: "opt", span { "Tone Control" } button { disabled: off || busy, title: "AI nhận cảnh, đo sáng theo da rồi tự kéo các thanh, riêng từng ảnh", onclick: |_| acts::auto(1), "AI Auto" } }
+        div { class: "opt", span { "Color Mixer" } button { disabled: off || busy, title: "Tự cân các màu ở Color Mixer, riêng từng ảnh", onclick: |_| acts::auto(2), "Auto" } }
+        for (i, name) in steps.iter().copied() {
+            div { key: "{i}", class: "opt steps", span { "{name}" }
+                div { for (t, k) in [("«", -1.0f32), ("‹", -0.5), ("›", 0.5), ("»", 1.0)] {
+                    button { key: "{t}", disabled: off, "aria-label": "{name} {t}", onclick: move |_| { let (s, b) = step(i); nudge(i, name, if k.abs() < 1.0 { s * k.signum() } else { b * k }) }, "{t}" }
+                } }
+            }
+        }
+        button { class: "tiny more", onclick: move |_| tweak(|s| s.all_steps = !all), if all { "Thu gọn" } else { "Thêm thanh" } }
+        div { class: "pair",
+            button { disabled: off, title: "Chép thiết lập của ảnh đang xem (Ctrl+Shift+C)", onclick: |_| acts::copy(), "Chép" }
+            button { disabled: off || CLIP.read().is_none(), title: "Dán cho các ảnh đang chọn (Ctrl+Shift+V)", onclick: |_| acts::paste(), "Dán" }
+        }
+        div { class: "pair",
+            button { disabled: acts::BATCHES.read().is_empty(), title: "Lùi lần chỉnh gần nhất cho mọi ảnh của lần đó (Ctrl+Z)", onclick: |_| acts::unbatch(), "Hoàn tác" }
+            button { disabled: off, title: "Bỏ mọi chỉnh sửa (Ctrl+Shift+R)", onclick: |_| acts::reset(), "Reset All" }
         }
     }
 }
@@ -119,9 +181,8 @@ fn Least(value: f32, set: EventHandler<f32>) -> Element {
 #[component]
 fn Sift() -> Element {
     let r = sift::RULES.read().clone();
-    let left = PHOTOS.read().iter().filter(|p| p.report.is_none() && !p.unread).count();
+    let left = sift::left();
     rsx! {
-        h2 { "Lọc tự động" }
         Rule { name: "Cắt đầu, cắt chân", why: Why::Cut, on: r.whole, set: |v| sift::rule(|r| r.whole = v), tip: "Loại ảnh mà chủ thể bị mép khung cắt. Chụp chân dung nửa người thì bỏ tick." }
         Rule { name: "Chủ thể mờ", why: Why::Subject, on: r.subject.is_some(), set: |v: bool| sift::rule(|r| r.subject = v.then_some(30.0)), tip: "Đo độ nét trên người chính, không tính nền." }
         if let Some(v) = r.subject {
@@ -134,12 +195,124 @@ fn Sift() -> Element {
         Rule { name: "Không có mặt người", why: Why::NoFace, on: r.need_face, set: |v| sift::rule(|r| r.need_face = v) }
         Rule { name: "Cháy sáng, quá tối", why: Why::Light, on: r.light, set: |v| sift::rule(|r| r.light = v) }
         Rule { name: "Trùng, giữ tấm đẹp", why: Why::Twin, on: r.best, set: |v| sift::rule(|r| r.best = v), tip: "Các ảnh chụp liền nhau, giống nhau: chỉ giữ tấm nét và đủ người nhất." }
+        Moments {}
         if *sift::LOOKING.read() {
             button { class: "wide", onclick: |_| sift::stop(), "Dừng" }
         } else {
-            button { class: "wide main", disabled: left == 0 || BUSY.read().is_some(), onclick: |_| sift::run(), if left > 0 { "Lọc {left} ảnh" } else { "Đã lọc xong" } }
+            button { class: "wide main", disabled: left == 0 || BUSY.read().is_some(), onclick: |_| sift::run(), if left > 0 { "Lọc {left} ảnh" } else if PHOTOS.read().is_empty() { "Lọc ảnh" } else { "Đã lọc xong" } }
         }
     }
+}
+
+/// Lọc theo khoảnh khắc (bóng đá, futsal): loại cảnh nào được lấy, chỉ lấy mấy ảnh.
+#[component]
+fn Moments() -> Element {
+    let (want, plain, show) = (WANT.read().clone(), *PLAIN.read(), *SHOW.read());
+    let all = PHOTOS.read();
+    let (seen, extra) = (all.iter().any(|p| p.moment.is_some()), all.iter().filter(|p| Show::Why(Why::Extra).takes(p)).count());
+    rsx! {
+        div { class: "rule",
+            title: "AI xem mỗi ảnh là cảnh gì. Trong các tấm nét ngang nhau, tấm có khoảnh khắc đẹp hơn được xếp trước. AI học từ hai album futsal của giải; ảnh không phải bóng đá thì không xét.",
+            label {
+                input { r#type: "checkbox", checked: want.on, onchange: |e| sift::want(|w| w.on = e.checked()) }
+                "Ưu tiên khoảnh khắc đẹp"
+            }
+        }
+        if want.on {
+            div { class: "kinds",
+                label { class: "most", title: "Chọn một bộ đủ cảnh theo tỉ lệ của album mẫu, mỗi pha lấy một tấm trước. Ảnh đã Tag luôn được giữ. Để trống: lấy hết.",
+                    "Chỉ lấy"
+                    input { r#type: "number", min: 0, max: 99999, step: 10, placeholder: "tất cả", value: if want.most > 0 { "{want.most}" } else { "" }, "aria-label": "Chỉ lấy mấy ảnh",
+                        onchange: |e| sift::want(|w| w.most = e.value().trim().parse().unwrap_or(0)) }
+                    "ảnh"
+                    if extra > 0 {
+                        button { class: if show == Show::Why(Why::Extra) { "on" }, title: "Xem các ảnh không được chọn", onclick: move |e| { e.prevent_default(); *SHOW.write() = if show == Show::Why(Why::Extra) { Show::All } else { Show::Why(Why::Extra) } }, "{extra}" }
+                    }
+                }
+                if plain {
+                    p { class: "hint", "Bộ ảnh này không giống bóng đá, nên không xét khoảnh khắc." }
+                } else {
+                    for k in 0..8u8 {
+                        Kind { key: "{k}", k, on: !want.skip[k as usize], n: all.iter().filter(|p| Show::Kind(k).takes(p)).count(), seen }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn Kind(k: u8, on: bool, n: usize, seen: bool) -> Element {
+    let (name, here) = (KINDS[k as usize].0, *SHOW.read() == Show::Kind(k));
+    rsx! {
+        div { class: "rule", title: "Bỏ tích: ảnh loại này bị loại. Bấm số ảnh để chỉ xem loại này.",
+            label {
+                input { r#type: "checkbox", checked: on, onchange: move |e| sift::want(|w| w.skip[k as usize] = !e.checked()) }
+                "{name}"
+            }
+            if seen {
+                button { class: if here { "see on" } else { "see" }, disabled: n == 0, "aria-label": "Xem {n} ảnh {name}", onclick: move |_| *SHOW.write() = if here { Show::All } else { Show::Kind(k) }, "{n}" }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------ trên lưới: đang hiện nhóm nào
+/// Nhóm theo trạng thái chọn một; số sao và nhãn màu lọc thêm bên trong nhóm đó.
+#[component]
+fn Filters() -> Element {
+    let all = PHOTOS.read();
+    let (show, least, hue) = (*SHOW.read(), *LEAST.read(), *HUE.read());
+    let count = |s: Show| all.iter().filter(|p| s.takes(p)).count();
+    let toggle = |v: u8, sig: &GlobalSignal<u8>| { let now = *sig.peek(); *sig.write() = if now == v { 0 } else { v } };
+    rsx! {
+        div { class: "filters", role: "toolbar", "aria-label": "Chọn ảnh nào được hiện",
+            div { class: "seg", for (name, s) in [("Tất cả", Show::All), ("Đã Tag", Show::Tagged), ("Chưa xem", Show::Fresh), ("Bị loại", Show::Rejected), ("Đã chỉnh", Show::Edited)] {
+                button { key: "{name}", class: if show == s { "on" }, onclick: move |_| *SHOW.write() = s, "{name}" em { "{count(s)}" } }
+            } }
+            div { class: "stars", title: "Chỉ hiện ảnh từ bấy nhiêu sao trở lên",
+                for n in 1..=5u8 { button { key: "{n}", class: if n <= least { "on" }, "aria-label": "Từ {n} sao, {count(Show::Stars(n))} ảnh", title: "Từ {n} sao: {count(Show::Stars(n))} ảnh", onclick: move |_| toggle(n, &LEAST), "★" } }
+            }
+            div { class: "dots", for (i, (name, hex)) in LABELS.iter().enumerate().skip(1) {
+                button { key: "{i}", class: if hue as usize == i { "on" }, "aria-label": "Nhãn {name}", title: "Nhãn {name}: {count(Show::Label(i as u8))} ảnh", onclick: move |_| toggle(i as u8, &HUE), i { class: "dot", style: "background:{hex}" } }
+            } }
+            if let Show::Kind(k) = show {
+                button { class: "on", title: "Bấm để hiện lại tất cả", onclick: |_| *SHOW.write() = Show::All, "{KINDS[k as usize].0} ×" }
+            } else if let Show::Why(w) = show {
+                button { class: "on", title: "Bấm để hiện lại tất cả", onclick: |_| *SHOW.write() = Show::All, "Loại vì: {sift::label(w)} ×" }
+            } else if show != Show::All || least > 0 || hue > 0 {
+                button { class: "tiny", onclick: |_| all_shown(), "Bỏ lọc" }
+            }
+        }
+    }
+}
+
+/// Bộ lọc đang tạm tắt, để Ctrl+L bật lại.
+static PAUSED: GlobalSignal<Option<(Show, u8, u8, String)>> = Signal::global(|| None);
+
+/// Ctrl+L: tạm tắt mọi bộ lọc, bấm lần nữa thì bật lại như cũ.
+pub fn pause_filters() {
+    let now = (*SHOW.peek(), *LEAST.peek(), *HUE.peek(), FIND.peek().clone());
+    if now != (Show::All, 0, 0, String::new()) {
+        all_shown();
+        *PAUSED.write() = Some(now);
+        *NOTE.write() = "Đã tạm tắt bộ lọc ảnh. Ctrl+L để bật lại".into();
+        return;
+    }
+    let was = PAUSED.write().take();
+    *NOTE.write() = match was {
+        Some(was) => {
+            (*SHOW.write(), *LEAST.write(), *HUE.write(), *FIND.write()) = was;
+            "Đã bật lại bộ lọc ảnh".into()
+        }
+        None => "Chưa đặt bộ lọc nào".into(),
+    };
+}
+
+/// Bỏ mọi bộ lọc của lưới.
+fn all_shown() {
+    (*SHOW.write(), *LEAST.write(), *HUE.write()) = (Show::All, 0, 0);
+    FIND.write().clear();
 }
 
 // ------------------------------------------------------------ giữa
@@ -282,7 +455,7 @@ fn Grid() -> Element {
                 }
             }
             if none {
-                p { class: "none", "Không có ảnh nào khớp bộ lọc." button { onclick: |_| { *SHOW.write() = Show::All; FIND.write().clear() }, "Hiện tất cả" } }
+                p { class: "none", "Không có ảnh nào khớp bộ lọc." button { onclick: |_| all_shown(), "Hiện tất cả" } }
             }
         }
     }
@@ -354,36 +527,39 @@ fn Loupe() -> Element {
     }
 }
 
-// ------------------------------------------------------------ thanh lệnh
+// ------------------------------------------------------------ dưới: phân loại
+/// Tag, Loại, sao, nhãn màu cho các ảnh đang chọn. Develop và Retouch dùng chung, có thêm nút xem ảnh gốc.
 #[component]
-fn Bar() -> Element {
-    let n = targets().len();
-    let (off, busy) = (n == 0, BUSY.read().is_some());
+pub fn Bar(#[props(default)] children: Element) -> Element {
+    let ids = targets();
+    let (n, all) = (ids.len(), PHOTOS.read());
+    let off = n == 0;
+    let mut its = all.iter().filter(|p| ids.contains(&p.id));
+    let first = its.next();
+    // ảnh nào cũng như nhau thì nút sáng lên theo
+    let (mut tag, mut no, mut stars, mut label) = first.map_or((false, false, 0, 0), |p| (p.flag == Flag::Tag, p.out(), p.stars, p.label));
+    for p in its {
+        (tag, no) = (tag && p.flag == Flag::Tag, no && p.out());
+        (stars, label) = (if p.stars == stars { stars } else { 0 }, if p.label == label { label } else { 0 });
+    }
     rsx! {
         div { class: "bar",
             span { class: "count", if n == 1 { "1 ảnh" } else { "{n} ảnh đang chọn" } }
             div { class: "set",
-                button { disabled: off, title: "Tag (T)", onclick: |_| acts::flag(Flag::Tag), "Tag" kbd { "T" } }
-                button { disabled: off, title: "Loại (X)", onclick: |_| acts::flag(Flag::Reject), "Loại" kbd { "X" } }
+                button { class: if tag { "on" }, disabled: off, title: "Tag (T)", onclick: |_| acts::flag(Flag::Tag), "Tag" kbd { "T" } }
+                button { class: if no { "on no" }, disabled: off, title: "Loại (X)", onclick: |_| acts::flag(Flag::Reject), "Loại" kbd { "X" } }
             }
             div { class: "set stars", title: "Chấm sao (1 tới 5, 0 để xoá)",
                 for s in 1..=5u8 {
-                    button { key: "{s}", disabled: off, "aria-label": "{s} sao", onclick: move |_| acts::stars(s), "★" }
+                    button { key: "{s}", class: if s <= stars { "on" }, disabled: off, "aria-label": "{s} sao", onclick: move |_| acts::stars(s), "★" }
                 }
             }
             div { class: "set dots", title: "Nhãn màu (6 tới 9)",
                 for (i, (name, hex)) in LABELS.iter().enumerate().skip(1) {
-                    button { key: "{i}", disabled: off, "aria-label": "Nhãn {name}", onclick: move |_| acts::label(i as u8), i { class: "dot", style: "background:{hex}" } }
+                    button { key: "{i}", class: if label as usize == i { "on" }, disabled: off, "aria-label": "Nhãn {name}", onclick: move |_| acts::label(i as u8), i { class: "dot", style: "background:{hex}" } }
                 }
             }
-            div { class: "set",
-                button { class: "main", disabled: off || busy, title: "Một nút làm hết: AI Auto Tone, Auto màu, trắng da nhẹ, riêng từng ảnh (Ctrl+Shift+U). Không tự xuất.", onclick: |_| acts::auto(3), "FULL AUTO" }
-                button { disabled: off || busy, title: "AI nhận cảnh, đo sáng theo da rồi tự kéo các thanh, riêng từng ảnh (Ctrl+U)", onclick: |_| acts::auto(1), "Auto Tone" }
-                button { disabled: off || busy, title: "Tự cân các màu ở Color Mixer, riêng từng ảnh", onclick: |_| acts::auto(2), "Auto màu" }
-                button { disabled: off, title: "Chép thiết lập của ảnh đang xem (Ctrl+Shift+C)", onclick: |_| acts::copy(), "Chép" }
-                button { disabled: off || CLIP.read().is_none(), title: "Dán cho các ảnh đang chọn (Ctrl+Shift+V)", onclick: |_| acts::paste(), "Dán" }
-                button { disabled: off, title: "Bỏ mọi chỉnh sửa (Ctrl+Shift+R)", onclick: |_| acts::reset(), "Bỏ chỉnh" }
-            }
+            {children}
         }
     }
 }
@@ -397,7 +573,7 @@ fn Side() -> Element {
         let Some(p) = want().and_then(|w| photo(w.0)) else { return };
         spawn(async move {
             let id = p.id;
-            let h = crew::run(move || crew::small(&p).map(|s| stage::histogram(&if p.edit.is_plain() { s } else { Pic::from(&crew::develop(&s.plane(), p.id, &p.edit)) }, 1))).await;
+            let h = crew::run(move || crew::small(&p).map(|s| stage::histogram(&if p.edit.is_plain() { s } else { Pic::from(&crew::develop(s.plane(), p.id, &p.edit)) }, 1))).await;
             if let (Some(Ok(h)), true) = (h, *NOW.peek() == Some(id)) {
                 *HIST.write() = h;
             }
@@ -431,6 +607,9 @@ fn Side() -> Element {
                 dl { class: "seen",
                     dt { "Chủ thể" } dd { "{who}" }
                     dt { "Khuôn mặt" } dd { "{face}" }
+                    if let Some(m) = p.moment.filter(|m| m.kind != OTHER) {
+                        dt { "Khoảnh khắc" } dd { "{m.name()}, {m.sure * 100.0:.0} %" }
+                    }
                 }
             }
             if let Some((_, w)) = p.auto.as_ref().filter(|_| p.flag == Flag::None) {

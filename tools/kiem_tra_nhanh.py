@@ -256,11 +256,11 @@ def _version():
 
 @step("Mô hình AI (people / segment / faceai)")
 def _models():
-    from autoedit.ai import faceai, people, players, pose, segment, skin
+    from autoedit.ai import moment, faceai, people, players, pose, segment, skin
     from autoedit.engine import cropai, highlight, smartdn
     st = {"people": people.available(), "segment": segment.available(), "face": faceai.available(),
           "eyes": faceai.eyes_available(), "pose": os.path.isfile(pose.MODEL), "skin": os.path.isfile(skin.MODEL),
-          "smart denoise": smartdn.available(), "crop": cropai.available(), "vùng cháy": highlight.available(), "cầu thủ": players.available() and os.path.isfile(players.FACE)}
+          "smart denoise": smartdn.available(), "crop": cropai.available(), "vùng cháy": highlight.available(), "cầu thủ": players.available() and os.path.isfile(players.FACE), "khoảnh khắc": moment.available()}
     missing = [k for k, v in st.items() if not v]
     if missing:
         raise RuntimeError("thiếu mô hình: " + ", ".join(missing) + " (xem autoedit/models/README.txt)")
@@ -429,6 +429,41 @@ def _players():
     if len(players.pick([[1, 2, 3], [4, 5]], 3, float)) != 3:
         raise RuntimeError("chọn sai số ảnh")
     return f"{who}"
+
+
+@step("Khoảnh khắc (nhận loại cảnh, chọn ảnh)")
+def _moments():
+    from types import SimpleNamespace as Shot
+    from autoedit.ai import moment
+    from autoedit.library import moments
+    got = moment.read(sample_image())
+    if got["kind"] not in moment.NAMES or not 0 <= got["worth"] <= 1:
+        raise RuntimeError(f"kết quả lạ: {got}")
+    its = [Shot(analysis={"moment": {"v": moment.VERSION, "kind": moments.KEYS[i % 8], "worth": .5}}, capture=i * 10.0, score=i) for i in range(80)]
+    kept = moments.counts(i.analysis for i in moments.pick(its, 40, lambda i: i.score, lambda i: i.capture))
+    if sum(kept.values()) != 40 or len(kept) != 8 or kept["ball"] <= kept["wait"]:
+        raise RuntimeError(f"chọn ảnh sai tỉ lệ: {dict(kept)}")
+    return f"{got['kind']}; chọn 40 ảnh: {dict(kept)}"
+
+
+@step("Làm trắng răng (tìm răng, bớt vàng)")
+def _teeth():
+    import numpy as np
+    from autoedit.ai import teeth
+    # miệng vẽ tay: da, môi đỏ, lòng miệng có hàm răng ngả vàng và khe tối
+    im, pts, t = np.full((160, 240, 3), (.75, .56, .46), np.float32), np.zeros((478, 3), np.float32), np.linspace(0, 2 * np.pi, 21)[:-1]
+    yy, xx = np.mgrid[:160, :240]
+    oval = lambda a, b: ((xx - 120) / a) ** 2 + ((yy - 80) / b) ** 2 < 1      # noqa: E731
+    im[oval(80, 40)], im[oval(60, 22)], im[oval(56, 18) & (yy < 86)] = (.72, .3, .3), (.15, .06, .06), (.85, .78, .58)
+    for ring, a, b in ((teeth.OUTER, 80, 40), (teeth.INNER, 60, 22)):
+        pts[list(ring), 0], pts[list(ring), 1] = 120 - a * np.cos(t), 80 + b * np.sin(t)
+    seen, was = teeth.look(im, pts), im.copy()
+    if seen is None:
+        raise RuntimeError("không thấy răng ở miệng vẽ mẫu")
+    teeth.whiten(im, seen, 1.0)
+    if im[78, 120, 2] < was[78, 120, 2] + .08 or np.abs(im[115, 120] - was[115, 120]).max() > .01 or np.abs(im[96, 120] - was[96, 120]).max() > .03:
+        raise RuntimeError(f"răng {was[78, 120]} -> {im[78, 120]}, môi {was[115, 120]} -> {im[115, 120]}")
+    return f"răng {np.round(was[78, 120], 2)} -> {np.round(im[78, 120], 2)}, môi giữ nguyên"
 
 
 @step("Thiết kế nhiều lớp + ghi / đọc PSD")

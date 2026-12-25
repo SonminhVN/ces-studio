@@ -83,8 +83,8 @@ fn tile(rgb: &Plane, l: &Look) -> Plane {
 }
 
 /// Xác suất từng lớp của mỗi điểm: SIZE x SIZE x 6.
-fn classes(net: &Net, t: &Plane) -> Res<Vec<f32>> {
-    let mut out = net.run([1, SIZE, SIZE, 3], t.v.clone(), &["Identity"])?.remove(0);
+fn classes(net: &Net, t: &Plane, many: bool) -> Res<Vec<f32>> {
+    let mut out = net.go([1, SIZE, SIZE, 3], t.v.clone(), &["Identity"], many)?.remove(0);
     for p in out.chunks_exact_mut(6) {
         let top = p.iter().copied().fold(f32::MIN, f32::max);
         p.iter_mut().for_each(|v| *v = (*v - top).exp());
@@ -226,7 +226,7 @@ impl Finder {
 
     /// Nhìn các ô (song song, vì mô hình một mình không dùng hết các nhân) rồi ghép vào whole.
     fn paste(&self, rgb: &Plane, looks: &[Look], whole: &mut [f32]) -> Res<()> {
-        for (x0, y0, back) in looks.par_iter().map(|l| self.look(rgb, l)).collect::<Res<Vec<_>>>()? {
+        for (x0, y0, back) in looks.par_iter().map(|l| self.look(rgb, l, looks.len() > 2)).collect::<Res<Vec<_>>>()? {
             for (y, line) in back.v.chunks_exact(back.w).enumerate() {
                 for (o, v) in whole[(y0 + y) * rgb.w + x0..].iter_mut().zip(line) {
                     *o = o.max(*v);
@@ -237,11 +237,11 @@ impl Finder {
     }
 
     /// Nhìn một ô. -> góc trên trái của ô trong ảnh, độ chắc là da của từng điểm
-    fn look(&self, rgb: &Plane, l: &Look) -> Res<(usize, usize, Plane)> {
+    fn look(&self, rgb: &Plane, l: &Look, many: bool) -> Res<(usize, usize, Plane)> {
         let t = tile(rgb, l);
         let mid = percentile(&mut (40..216).flat_map(|y| (64..192).map(move |x| y * SIZE + x)).map(|i| luma(&t.v[i * 3..])).collect::<Vec<_>>(), 70.0);
         let gamma = (0.55f32.ln() / mid.clamp(0.02, 0.95).ln()).clamp(0.45, 1.0); // người trong tối: làm sáng cho mô hình dễ nhìn
-        let prob = classes(&self.skin, &Plane { v: t.v.iter().map(|v| v.powf(gamma)).collect(), ..t })?;
+        let prob = classes(&self.skin, &Plane { v: t.v.iter().map(|v| v.powf(gamma)).collect(), ..t }, many)?;
         let m = Plane::new(SIZE, SIZE, 1, legs(&t, &prob, l));
         let (x0, y0) = ((l.x - l.r).max(0.0) as usize, (l.y - l.r).max(0.0) as usize);
         let (x1, y1) = (((l.x + l.r) as usize + 2).min(rgb.w), ((l.y + l.r) as usize + 2).min(rgb.h));
@@ -256,11 +256,11 @@ impl Finder {
         let k = rgb.w as f32 / small.w as f32;
         let found: Vec<_> = face::find(&self.face, &small, 0.6)?.iter().map(|f| face::Face { at: f.at.map(|v| v * k), points: f.points.map(|p| p.map(|v| v * k)) }).collect();
         let one = |f: &face::Face| -> Res<Option<retouch::Face>> {
-            let (points, sure) = lips::points(&self.points, rgb, f)?;
+            let (points, sure) = lips::points(&self.points, rgb, f, found.len() > 2)?;
             let [x, y, fw, fh] = f.at;
             Ok((sure >= 0.5).then(|| retouch::Face { at: [x / w, y / h, fw / w, fh / h], wide: retouch::width(&points, fw) / w, points: points.iter().map(|p| [p[0] / w, p[1] / h]).collect() }))
         };
-        Ok(found[..found.len().min(12)].par_iter().map(one).collect::<Res<Vec<_>>>()?.into_iter().flatten().collect())
+        Ok(found[..found.len().min(40)].par_iter().map(one).collect::<Res<Vec<_>>>()?.into_iter().flatten().collect())
     }
 
     /// Vùng da và môi của ảnh. rgb: cạnh dài SIDE, chưa chỉnh.

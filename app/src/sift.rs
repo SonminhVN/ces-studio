@@ -1,6 +1,6 @@
 //! Lọc tự động: AI chấm từng ảnh, rồi áp các tiêu chí. Đổi tiêu chí thì áp lại ngay, không phải chấm lại.
 use crate::{crew, model::*};
-use ces_core::cull::{groups, Report, Rules, Why};
+use ces_core::{cull::{groups, Report, Rules, Why}, moment::{self, bonus, foreign, KINDS, OTHER}};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc};
 
@@ -9,6 +9,7 @@ pub static RULES: GlobalSignal<Rules> = Signal::global(Rules::default);
 pub static LOOKING: GlobalSignal<bool> = Signal::global(|| false);
 static STOP: AtomicBool = AtomicBool::new(false);
 
+const TIE: f32 = 0.85; // nét từ bấy nhiêu lần tấm nét nhất trở lên là nét ngang nhau, khi đó mới xét khoảnh khắc
 const WINDOW: f64 = 5.0; // hai ảnh trùng chụp cách nhau tối đa bấy nhiêu giây
 
 /// Tên ngắn của lý do, hiện trên ô ảnh.
@@ -21,29 +22,59 @@ pub fn short((why, text): &(Why, String)) -> &'static str {
         Why::Light if text.starts_with("cháy") => "cháy sáng",
         Why::Light => "quá tối",
         Why::Twin => "trùng",
+        Why::Kind => "loại cảnh",
+        Why::Extra => "ngoài số lấy",
     }
+}
+
+/// Tên tiêu chí, cho nút lọc trên lưới.
+pub fn label(why: Why) -> &'static str {
+    match why { Why::Light => "sáng, tối", w => short(&(w, String::new())) }
 }
 
 pub fn stop() {
     STOP.store(true, Relaxed);
 }
 
+fn waits(p: &Photo, moments: bool) -> bool {
+    !p.unread && (p.report.is_none() || moments && p.moment.is_none())
+}
+
+/// Còn mấy ảnh AI chưa xem đủ những gì các tiêu chí đang bật cần.
+pub fn left() -> usize {
+    let moments = WANT.read().on;
+    PHOTOS.read().iter().filter(|p| waits(p, moments)).count()
+}
+
 /// Chấm các ảnh chưa chấm rồi áp tiêu chí.
 pub fn run() {
-    let ids: Vec<u32> = PHOTOS.read().iter().filter(|p| p.report.is_none() && !p.unread).map(|p| p.id).collect();
+    let moments = WANT.peek().on;
+    let ids: Vec<u32> = PHOTOS.read().iter().filter(|p| waits(p, moments)).map(|p| p.id).collect();
     if *LOOKING.peek() {
         return;
     }
     STOP.store(false, Relaxed);
     *LOOKING.write() = true;
     spawn_forever(async move {
-        crew::each(&ids, "AI đang xem ảnh", || !STOP.load(Relaxed), |id| async move {
+        // có ONNX Runtime thì mỗi nhân ôm một ảnh, nhanh hơn chia một ảnh cho mọi nhân
+        let n = if desk() && ces_ai::crowd(true) { std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8) } else { crew::hands() };
+        crew::each_by(n, &ids, "AI đang xem ảnh", || !STOP.load(Relaxed), |id| async move {
             let Some(p) = photo(id) else { return };
-            let r = crew::run(move || crew::look(&p)).await.and_then(Result::ok).map(Arc::new);
+            let (new, wants) = (p.report.is_none(), moments && p.moment.is_none());
+            let got = crew::run(move || crew::look(&p, new, wants)).await.and_then(Result::ok);
+            let (r, m) = got.map(|(r, m)| (r.map(Arc::new), m)).unwrap_or_default();
             let why = r.as_ref().and_then(|r| r.fails(&RULES.peek()));
-            change(&[id], |p| (p.report, p.unread, p.auto) = (r.clone(), r.is_none(), why.clone()));
+            change(&[id], |p| {
+                if new {
+                    (p.report, p.unread, p.auto) = (r.clone(), r.is_none(), why.clone());
+                }
+                if wants {
+                    p.moment = m.or(Some(moment::Moment { kind: OTHER, sure: 0.0, worth: KINDS[OTHER as usize].1 })); // không nhận được: coi như không rõ loại
+                }
+            });
         })
         .await;
+        ces_ai::crowd(false);
         judge();
         *LOOKING.write() = false;
         let all = PHOTOS.read();
@@ -60,16 +91,54 @@ pub fn judge() {
     for p in all.iter_mut() {
         p.auto = p.report.as_ref().filter(|_| !p.spare).and_then(|r| r.fails(&rules));
     }
-    if !rules.best {
-        return;
+    let want = WANT.peek().clone();
+    let plain = want.on && foreign(all.iter().filter_map(|p| p.moment));
+    if *PLAIN.peek() != plain {
+        *PLAIN.write() = plain;
     }
+    if want.on && !plain {
+        for p in all.iter_mut().filter(|p| p.auto.is_none() && !p.spare && p.report.is_some()) {
+            p.auto = p.moment.filter(|m| want.skip.get(m.kind as usize) == Some(&true)).map(|m| (Why::Kind, format!("không lấy loại “{}”", m.name().to_lowercase())));
+        }
+    }
+    let plus = |p: &Photo| if want.on { bonus(p.moment.filter(|_| !plain)) } else { 0.0 };
+    if rules.best {
+        twins(&mut all, &plus, want.on);
+    }
+    if want.on && want.most > 0 {
+        few(&mut all, &plus, want.most);
+    }
+}
+
+/// Chỉ giữ `most` ảnh, đủ các loại khoảnh khắc. Ảnh người dùng đã Tag hoặc đã lấy lại luôn được giữ, tính vào số đó.
+fn few(all: &mut [Photo], plus: &dyn Fn(&Photo) -> f32, most: usize) {
+    let kind = |p: &Photo| p.moment.map_or(OTHER, |m| m.kind);
+    let mut have = [0; 9];
+    let held = |p: &Photo| p.flag == Flag::Tag || p.flag == Flag::None && p.spare;
+    all.iter().filter(|p| held(p)).for_each(|p| have[kind(p) as usize] += 1);
+    let open: Vec<usize> = (0..all.len()).filter(|i| all[*i].flag == Flag::None && !all[*i].spare && all[*i].auto.is_none() && all[*i].report.is_some()).collect();
+    let shots: Vec<_> = open.iter().map(|i| moment::Pick { kind: kind(&all[*i]), score: all[*i].report.as_ref().unwrap().score() + plus(&all[*i]), when: all[*i].when }).collect();
+    let mut out = vec![true; open.len()];
+    moment::pick(&shots, most.saturating_sub(have.iter().sum()), have).into_iter().for_each(|k| out[k] = false);
+    for (i, _) in open.iter().zip(out).filter(|t| t.1) {
+        all[*i].auto = Some((Why::Extra, format!("ngoài {most} ảnh muốn lấy")));
+    }
+}
+
+/// Ảnh trùng: mỗi nhóm giữ tấm đẹp nhất. Đang ưu tiên khoảnh khắc thì trong các tấm nét ngang nhau, tấm có khoảnh khắc đẹp hơn được giữ.
+fn twins(all: &mut [Photo], plus: &dyn Fn(&Photo) -> f32, tie: bool) {
     let live: Vec<usize> = (0..all.len()).filter(|i| all[*i].report.is_some() && all[*i].when > 0.0 && all[*i].flag != Flag::Reject).collect();
     let reports: Vec<Arc<Report>> = live.iter().map(|i| all[*i].report.clone().unwrap()).collect();
     let teams = groups(&live.iter().zip(&reports).map(|(i, r)| (all[*i].when, all[*i].info.camera.as_str(), &r.sign)).collect::<Vec<_>>(), WINDOW);
     for team in teams.into_iter().filter(|t| t.len() > 1) {
         let fit: Vec<usize> = team.into_iter().filter(|k| all[live[*k]].auto.is_none()).collect();
-        // người dùng đã Tag tấm nào thì tấm đó được giữ
-        let Some(best) = fit.iter().copied().max_by(|a, b| (all[live[*a]].flag == Flag::Tag, reports[*a].score()).partial_cmp(&(all[live[*b]].flag == Flag::Tag, reports[*b].score())).unwrap()) else { continue };
+        let top = fit.iter().map(|k| reports[*k].sharp()).fold(0.0, f32::max);
+        let rank = |k: usize| {
+            let (p, sharp) = (&all[live[k]], reports[k].sharp());
+            // người dùng đã Tag tấm nào thì tấm đó được giữ
+            (p.flag == Flag::Tag, !tie || sharp >= TIE * top || top - sharp <= 4.0, reports[k].score() + plus(p))
+        };
+        let Some(best) = fit.iter().copied().max_by(|a, b| rank(*a).partial_cmp(&rank(*b)).unwrap()) else { continue };
         let name = all[live[best]].name.clone();
         for k in fit.into_iter().filter(|k| *k != best) {
             let p = &mut all[live[k]];
@@ -83,5 +152,11 @@ pub fn judge() {
 /// Đổi một tiêu chí.
 pub fn rule(f: impl FnOnce(&mut Rules)) {
     f(&mut RULES.write());
+    judge();
+}
+
+/// Đổi cách lọc theo khoảnh khắc.
+pub fn want(f: impl FnOnce(&mut Want)) {
+    f(&mut WANT.write());
     judge();
 }

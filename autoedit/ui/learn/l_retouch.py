@@ -28,7 +28,7 @@ def chapters(m):
              "text": "App tự tìm khuôn mặt, chỉ xử lý vùng da, chừa mắt, môi, tóc và quần áo. Hợp với chân dung và ảnh có mặt đủ lớn. "
                      "Mặt quá nhỏ hoặc quay ngang hẳn có thể không được nhận."},
             {"title": "Chọn nhanh", "target": lambda: tab().pre_btns[0].parentWidget(), "also": pv, "prepare": face("Heal"),
-             "text": "Bốn mức đặt sẵn cho cả ba công cụ. Chọn nhiều ảnh rồi bấm thì áp cho tất cả.", "items": [
+             "text": "Bốn mức đặt sẵn cho các công cụ. Chọn nhiều ảnh rồi bấm thì áp cho tất cả.", "items": [
                  ("Tự nhiên", "Nhẹ tay, dùng cho hầu hết ảnh.", lambda: tab().pre_btns[0], level(0)),
                  ("Chân dung", "Da đều hơn, mặt có khối hơn.", lambda: tab().pre_btns[1], level(1)),
                  ("Kỹ (beauty)", "Mạnh nhất, cho ảnh thẻ, ảnh thời trang.", lambda: tab().pre_btns[2], level(2)),
@@ -56,6 +56,12 @@ def chapters(m):
              "items": sliders(tab, [("Cường độ", "Độ mạnh chung. 15 đến 35 là tự nhiên.", "rt_vol", 100, 0)]) + [
                  ("Vùng sáng, Vùng tối", "Tăng giảm riêng phần làm sáng và phần làm tối.",
                   lambda: [tab().rows["rt_vol_hi"], tab().rows["rt_vol_sh"]])]},
+        ]},
+        {"title": "Làm trắng răng", "steps": [
+            {"title": "Làm trắng răng", "target": lambda: panel(tab().panels, "Làm trắng"), "also": pv, "prepare": face("Làm trắng răng"),
+             "text": "AI tìm răng của từng người đang cười. Chỉ răng đổi màu, môi và lợi giữ nguyên. Miệng khép thì không có gì để làm.", "learn": "Tab Retouch",
+             "items": sliders(tab, [("Cường độ", "Bớt màu vàng. 30 đến 60 là tự nhiên.", "rt_teeth", 100, 0)]) + [
+                 ("Độ sáng", "Răng sáng thêm bao nhiêu khi làm trắng. 0 là chỉ bớt vàng.", lambda: tab().rows["rt_teeth_light"])]},
         ]},
         {"title": "Vùng da, so sánh, áp hàng loạt", "steps": [
             {"title": "Vùng da", "target": lambda: panel(tab().panels, "Vùng da"), "also": pv, "prepare": face("Vùng da"), "items": [

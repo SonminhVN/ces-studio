@@ -2,7 +2,7 @@
 //!   <id>.<đuôi>  file gốc     <id>_m.jpg  bản vừa để xem và chỉnh     <id>_s.jpg  ảnh nhỏ chưa chỉnh     <id>_e.jpg  ảnh nhỏ đã chỉnh
 //!   <id>_a.bin   vùng da, môi     <id>_f.bin  khuôn mặt (Retouch)     so.json  sổ
 use crate::model::*;
-use ces_core::{cull::Report, photo::Edit, retouch::Face, white::Area};
+use ces_core::{cull::Report, moment::Moment, photo::Edit, retouch::Face, white::Area};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::PathBuf, sync::{Arc, OnceLock, RwLock}};
@@ -164,6 +164,12 @@ pub struct Line {
     ver: u32,
     edit: Vec<f32>,
     report: Vec<f32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    moment: Vec<f32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    snaps: Vec<(String, Vec<f32>)>,
+    #[serde(skip_serializing_if = "none")]
+    sent: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     ai: Option<crate::taste::Put>,
 }
@@ -184,8 +190,15 @@ pub fn line(p: &Photo) -> Line {
         flag: p.flag as u8, stars: p.stars, label: p.label, spare: p.spare, ver: p.ver,
         edit: if p.edit.is_plain() { vec![] } else { p.edit.pack() },
         report: p.report.as_ref().map(|r| r.pack()).unwrap_or_default(),
+        moment: p.moment.map(|m| m.pack().to_vec()).unwrap_or_default(),
         ai: p.ai.clone(),
+        snaps: p.snaps.iter().map(|(n, e)| (n.clone(), e.pack())).collect(),
+        sent: p.sent,
     }
+}
+
+fn none(v: &u64) -> bool {
+    *v == 0
 }
 
 /// Ghi sổ ở luồng phụ. Ghi ra file tạm rồi đổi tên: mất điện giữa chừng thì sổ cũ vẫn còn.
@@ -207,7 +220,10 @@ pub fn recall(p: &mut Photo, l: &Line) {
     (p.stars, p.label, p.spare) = (l.stars.min(5), l.label.min(5), l.spare);
     p.skin = if file(p.id, "_a.bin").exists() { Skin::Found } else { Skin::Unknown };
     p.report = Report::unpack(&l.report).map(Arc::new);
+    p.moment = Moment::unpack(&l.moment);
     p.ai = l.ai.clone();
+    p.snaps = l.snaps.iter().filter_map(|(n, e)| Some((n.clone(), Edit::unpack(e)?))).collect();
+    p.sent = l.sent;
     let edit = Edit::unpack(&l.edit).unwrap_or_default();
     if !edit.is_plain() {
         p.step("Lần trước", edit);

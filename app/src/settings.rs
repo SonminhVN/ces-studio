@@ -1,5 +1,5 @@
 //! Cài đặt của bản máy tính, nhớ giữa các lần mở app: home()/cai_dat.json.
-use crate::host;
+use crate::{host, ship::Out, take::Plan};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf};
@@ -7,18 +7,36 @@ use std::{fs, path::PathBuf};
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub recent: Vec<String>, // các thư mục vừa mở, mới nhất trước
-    pub cell: u32,           // cỡ ô trên lưới
-    pub out_dir: String,     // rỗng: thư mục con cạnh ảnh gốc
-    pub out_sub: String,
-    pub out_side: usize, // cạnh dài, 0: cỡ gốc
-    pub out_quality: u8,
-    pub out_suffix: String,
+    pub recent: Vec<String>,  // các thư mục vừa mở, mới nhất trước
+    pub cell: u32,            // cỡ ô trên lưới
+    pub closed: Vec<String>,  // các mục đang gập ở hai cột
+    pub pinned: Vec<String>,  // việc trong menu được ghim ra Thao tác nhanh
+    // Live Ingest
+    pub live_dir: String,     // thư mục theo dõi, rỗng: chính thư mục đang mở
+    pub live_copy: bool,      // chép ảnh mới từ đó vào thư mục đang mở; tắt: mở thẳng thư mục theo dõi
+    pub live_old: bool,       // lấy cả ảnh nằm sẵn trong đó
+    pub live_then: String,    // việc tự làm cho ảnh mới, rỗng: để nguyên
+    pub no_side: bool,        // Culling: ẩn cột ảnh bên phải (phím P)
+    pub all_steps: bool,      // Quick Develop hiện đủ các thanh
+    pub presets: Vec<(String, Vec<f32>)>, // preset của tôi
+    // tab Export
+    pub out: Out,
+    pub out_mine: Vec<(String, Out)>,
+    pub out_ticked: Vec<String>,
+    pub out_each: bool,       // mỗi preset một thư mục con
+    pub scope: String,        // sel | tag | shown | good | todo
+    pub skip_out: bool,
+    // nhập ảnh
+    pub take: Plan,
+    pub take_sets: Vec<(String, Plan)>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { recent: vec![], cell: 200, out_dir: String::new(), out_sub: "Xuat".into(), out_side: 2048, out_quality: 92, out_suffix: "_CES".into() }
+        Settings {
+            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], out: Out::default(), out_mine: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
+            take: Plan::default(), take_sets: vec![],
+        }
     }
 }
 

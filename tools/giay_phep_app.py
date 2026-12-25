@@ -1,4 +1,4 @@
-"""Ghi app/giay_phep.txt: mọi thành phần nằm trong app điện thoại, kèm toàn văn các giấy phép. Chạy lại mỗi khi đổi thư viện.
+"""Ghi app/giay_phep.txt: mọi thành phần nằm trong app điện thoại và app Windows, kèm toàn văn các giấy phép. Chạy lại mỗi khi đổi thư viện.
 
     python tools/giay_phep_app.py"""
 import glob
@@ -24,6 +24,9 @@ HÌNH
 WINDOWS = """
 WINDOWS
 WebView2Loader.dll, Microsoft Corporation: giấy phép của Microsoft Edge WebView2 SDK (kiểu BSD-3-Clause). https://www.nuget.org/packages/Microsoft.Web.WebView2
+libwebp (ghi ảnh WebP), Google: BSD-3-Clause. https://chromium.googlesource.com/webm/libwebp
+onnxruntime.dll (chạy các mô hình AI), Microsoft Corporation: MIT; các phần nó dùng ghi trong GIAY_PHEP_ONNX.txt. https://github.com/microsoft/onnxruntime
+msvcp140.dll, msvcp140_1.dll, vcruntime140.dll, vcruntime140_1.dll, Microsoft Corporation: phần được phép phân phối kèm của Visual C++ Redistributable.
 """
 ANDROID = "\nANDROID\nAndroidX, Material Components, Google: Apache-2.0. Kotlin, JetBrains: Apache-2.0\n"
 
@@ -31,15 +34,17 @@ ANDROID = "\nANDROID\nAndroidX, Material Components, Google: Apache-2.0. Kotlin,
 def crates():
     """Thư viện Rust nằm trong app, không kể thứ chỉ dùng lúc dựng."""
     seen, info = set(), {}
-    for target in ("aarch64-linux-android", "aarch64-apple-ios"):
-        m = json.loads(subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-default-features", "--features", "mobile", "--filter-platform", target], cwd=APP, capture_output=True, check=True).stdout)
+    phone = ["--no-default-features", "--features", "mobile"]
+    for target, how in (("aarch64-linux-android", phone), ("aarch64-apple-ios", phone), ("x86_64-pc-windows-gnu", [])):
+        m = json.loads(subprocess.run(["cargo", "metadata", "--format-version", "1", *how, "--filter-platform", target], cwd=APP, capture_output=True, check=True).stdout)
         info |= {p["id"]: p for p in m["packages"]}
-        nodes, todo = {n["id"]: n for n in m["resolve"]["nodes"]}, [m["resolve"]["root"]]
+        nodes, todo, here = {n["id"]: n for n in m["resolve"]["nodes"]}, [m["resolve"]["root"]], set()      # mỗi hệ điều hành đi lại từ gốc
         while todo:
             i = todo.pop()
-            if i not in seen:
-                seen.add(i)
+            if i not in here:
+                here.add(i)
                 todo += [d["pkg"] for d in nodes[i]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+        seen |= here
     return sorted((info[i] for i in seen if info[i]["source"]), key=lambda p: (p["name"], p["version"]))
 
 

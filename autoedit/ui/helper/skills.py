@@ -111,6 +111,11 @@ SKILLS = [
                                                "mỗi cầu thủ một stack", "{chỉ lấy|giữ} # ảnh"),
           "Tích <b>Nhận dạng cầu thủ</b> rồi <b>Chạy lọc</b>: ảnh của mỗi người gom thành một stack. Ở <b>Chỉ lấy</b>, đặt số ảnh muốn giữ, app chọn ảnh đẹp nhất chia đều cho mọi người.",
           _cull(lambda c: c.k_players), acts.players, "Nhận dạng cầu thủ"),
+    Skill("moments", "Lọc theo khoảnh khắc", ("{lọc|chọn|tìm|lấy|xem} {khoảnh khắc|khoảnh khắc đẹp|pha bóng đẹp|pha bóng}", "{ưu tiên|lọc theo} khoảnh khắc", "{chọn|lấy|lọc} # {khoảnh khắc|pha bóng} {đẹp|}",
+                                               "{lọc|tìm|xem|chỉ hiện|cho xem} ảnh {tranh bóng|thủ môn|ăn mừng|khán giả|đội hình|có bóng|sút bóng|bên lề}", "ảnh nào {ăn mừng|tranh bóng|là thủ môn}",
+                                               "chọn # ảnh đủ cảnh {cho album|làm album|}", "{phân loại|chia loại} {cảnh|khoảnh khắc}", "AI nhận khoảnh khắc {thế nào|}", "bỏ ảnh {khán giả|không có bóng}"),
+          "Tích <b>Ưu tiên khoảnh khắc đẹp</b> ở mục Khoảnh khắc rồi <b>Chạy lọc</b>: AI nhận từng ảnh là tranh bóng, xử lý bóng, thủ môn, ăn mừng, nghi thức, bên lề hay khán giả. Bấm số ảnh bên phải mỗi loại để chỉ xem loại đó, bỏ tích loại không cần, đặt <b>Chỉ lấy</b> để app chọn giúp một bộ đủ cảnh.",
+          _cull(lambda c: c.k_moment), acts.moment, "Khoảnh khắc"),
     Skill("cull_clear", "Bỏ dấu loại", ("bỏ {dấu|đánh dấu} loại", "{lấy lại|khôi phục} ảnh bị loại", "xoá kết quả lọc", "lọc lại từ đầu"),
           "Bấm <b>Bỏ dấu</b> cạnh nút Chạy lọc: mọi dấu loại tự động được xoá. Dấu loại bạn tự bấm (X) vẫn giữ.", _cull(lambda c: c.b_clear), acts.cull_clear, CULL),
     Skill("tag", "Tag ảnh", ("tag ảnh {này|}", "{gắn|đánh} {tag|cờ} {cho ảnh|}", "bỏ tag", "đánh dấu ảnh {giữ lại|chọn}"),
@@ -155,6 +160,9 @@ SKILLS = [
     Skill("skin", "Trắng da", ("{làm|} trắng da", "{chỉnh|làm} da {trắng|sáng|hồng|đẹp}", "da {đen|vàng|tối|xỉn} quá", "auto trắng da", "tắt trắng da", "màu da"),
           "FULL AUTO đã làm trắng da nhẹ (mức 30, Tự nhiên). Muốn chỉnh thêm: khối <b>Da người</b> ngay dưới nút FULL AUTO ở Culling, hoặc trong Color Mixer ở Develop. Có thanh Mức, Sáng, Hồng, Đậm.",
           _dev("Color Mixer", lambda t: t.b_skin), acts.skin, "Auto trắng da", order=True),
+    Skill("teeth", "Làm trắng răng", ("{làm|} trắng răng", "{làm|chỉnh} răng {trắng|sáng|đẹp|hết vàng}", "răng {vàng|ố|xỉn|sậm|vàng khè} quá", "tẩy trắng răng", "tắt trắng răng", "răng trắng {hơn|tự nhiên|}"),
+          "Tab <b>Retouch</b>, mục <b>Làm trắng răng</b>: AI tìm răng của từng người đang cười, bớt ngả vàng và làm sáng. Mức 30 đến 60 là tự nhiên. Muốn chỉnh màu răng theo ý riêng thì vào Develop → Masking, chọn <b>Răng</b>.",
+          ("retouch", None, lambda m: m.header), acts.teeth, "Tab Retouch", order=True),
     Skill("denoise", "Khử nhiễu", ("{khử|giảm|xử lý} {nhiễu|noise|hạt}", "smart denoise", "ảnh {bị|} {nhiễu|noise|hạt} {quá|}", "iso cao", "ảnh {tối|đêm} bị hạt"),
           "<b>Smart Denoise</b>: AI khử nhiễu và bù nét, chạy nền từng ảnh. Có ở Quick Develop và Develop → Detail. Ảnh sạch thì app tự bỏ qua.",
           _dev("Detail"), acts.denoise, "Smart Denoise", order=True),
@@ -195,8 +203,8 @@ SKILLS = [
     # ------------------------------------------------------------ công cụ Develop
     Skill("crop", "Crop, xoay ảnh", ("{crop|cắt|xén} ảnh", "{xoay|chỉnh nghiêng|cân thẳng} ảnh", "crop {tỉ lệ|} {3:2|4:5|1:1|16:9|vuông}", "ảnh bị nghiêng", "xoá crop"),
           "Phím <b>R</b> ở Develop, <b>C</b> ở Culling. Kéo góc để đổi cỡ, kéo ngoài khung để xoay, chọn tỉ lệ 3:2, 4:5, 1:1... Enter để áp dụng.", _tool("crop"), acts.tool("crop"), "Crop thủ công", order=True),
-    Skill("mask", "Masking", ("{mask|masking|tạo mask}", "{chỉnh|làm sáng} riêng {người|chủ thể|nền|bầu trời|một vùng}", "{tách|chọn} {chủ thể|người|nền}", "làm {tối|mờ} nền", "chọn vùng để chỉnh"),
-          "<b>Masking</b> (<b>Shift+W</b>): chọn Chủ thể, Nền, Da, Bầu trời, hoặc tô bằng Brush, Gradient, rồi kéo các thanh cho riêng vùng đó.", _tool("mask"), acts.mask, "Công cụ (dải ngay dưới histogram)", order=True),
+    Skill("mask", "Masking", ("{mask|masking|tạo mask}", "{chỉnh|làm sáng} riêng {người|chủ thể|nền|bầu trời|một vùng}", "{tách|chọn} {chủ thể|người|nền}", "làm {tối|mờ} nền", "chọn vùng để chỉnh", "{mask|tạo mask|chọn vùng} răng"),
+          "<b>Masking</b> (<b>Shift+W</b>): chọn Chủ thể, Nền, Da, Răng, Bầu trời, hoặc tô bằng Brush, Gradient, rồi kéo các thanh cho riêng vùng đó.", _tool("mask"), acts.mask, "Công cụ (dải ngay dưới histogram)", order=True),
     Skill("spot", "Xoá vết, xoá vật thừa", ("xoá {mụn|vết|vật thừa|người thừa|bụi}", "{spot removal|healing|heal}", "sửa mắt đỏ"),
           "<b>Spot Removal</b> (<b>Q</b>): nhấp vào vết, kéo để tô vết dài. Mắt đỏ có công cụ riêng cạnh đó. Da mặt nhiều mụn thì dùng tab <b>Retouch</b>.", _tool("spot"), acts.tool("spot"),
           "Công cụ (dải ngay dưới histogram)"),
@@ -216,7 +224,7 @@ SKILLS = [
           "Trên cùng cột phải Develop. Phím <b>J</b> tô vùng cháy, vùng bệt đen. Vectorscope có đường skin tone để kiểm tra màu da.", ("develop", None, lambda m: m.develop_tab.hist), None, "Histogram"),
     Skill("merge", "Ghép HDR, Panorama", ("ghép {hdr|panorama|ảnh toàn cảnh}", "photo merge", "gộp ảnh {sáng tối|nhiều mức sáng}"),
           "Chọn các ảnh rồi menu <b>Image → Photo Merge</b>: HDR (<b>Ctrl+H</b>), Panorama, HDR Panorama.", None, acts.merge, "Tab Develop: chỉnh màu kiểu Lightroom Classic"),
-    Skill("retouch", "Làm da mặt (Retouch)", ("retouch {mặt|da|}", "{làm|} mịn da", "làm {đẹp|mịn} mặt", "xoá {mụn|nếp nhăn} trên mặt", "{trắng răng|sáng mắt}"),
+    Skill("retouch", "Làm da mặt (Retouch)", ("retouch {mặt|da|}", "{làm|} mịn da", "làm {đẹp|mịn} mặt", "xoá {mụn|nếp nhăn} trên mặt", "sáng mắt"),
           "Tab <b>Retouch</b>: chọn ảnh, chọn công cụ, AI làm từng khuôn mặt. Muốn áp cho cả loạt thì tích Retouch ở tab Export.", ("retouch", None, lambda m: m.header), acts.go("retouch"), "Tab Retouch"),
     # ------------------------------------------------------------ xuất
     Skill("export", "Xuất ảnh", ("xuất {ảnh|ảnh này|các ảnh đang chọn|}", "export", "lưu ảnh {ra file|đã chỉnh|}", "xuất hết ảnh"),
@@ -265,6 +273,9 @@ SKILLS = [
           "Tôi là trợ lý nhỏ của CES Studio, chạy ngay trên máy, không gửi câu hỏi hay ảnh đi đâu. Tôi trả lời về tính năng, chỉ đúng nút cần bấm, và làm thay được: lọc ảnh, FULL AUTO, kéo thanh, áp preset, xuất ảnh... "
           "Lệnh chỉnh ảnh nào cũng có nút Hoàn tác. Ngoài app thì tôi chịu."),
     Skill("thanks", "Cảm ơn", ("cảm ơn {bạn|nhiều|}", "{ok|được rồi|tốt lắm|hay quá|giỏi}", "ngon"), "Không có gì. Cần gì cứ hỏi tiếp nhé."),
+    Skill("dumb", "Trợ lý hiểu sai", ("trả lời sai rồi", "không đúng ý tôi", "bạn hiểu sai rồi", "ngu quá"),
+          "Xin lỗi, tôi hiểu chưa đúng. Tôi chỉ là một mạng nhỏ chạy trên máy bạn, rành việc trong app thôi. Bạn thử nói <b>muốn ảnh ra sao</b>, ví dụ \"mặt tối quá\", \"cỏ vàng quá\", "
+          "hoặc cả yêu cầu, ví dụ \"lọc 100 tấm đẹp nhất, mỗi người 2 tấm, da trắng\"."),
     Skill("other", "Ngoài phạm vi", ("thời tiết {hôm nay|ngày mai}", "kể chuyện {cười|}", "{ai|đội nào} vô địch", "giá {vàng|xăng|máy ảnh}", "mấy giờ rồi", "viết {thơ|văn|email}", "bạn {bao nhiêu tuổi|có người yêu chưa}",
                                      "nấu {phở|cơm}", "tin tức", "dịch {câu này|sang tiếng anh}", "hát {một bài|đi}", "tính giúp # nhân #", "nên mua {máy ảnh|ống kính} nào"), ""),
 ]

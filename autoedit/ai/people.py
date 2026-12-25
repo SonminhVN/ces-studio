@@ -40,32 +40,40 @@ def _grid():
 _G, _S = _grid()
 
 
-def detect(rgb, conf=0.35):
-    """Người trong ảnh -> [(x, y, w, h, điểm)] toạ độ chuẩn hoá 0..1."""
-    if not available():
-        return None
+def forward(rgb):
+    """Chạy mô hình một lượt. -> (đầu ra thô, tỉ lệ thu nhỏ) cho boxes()."""
     h, w = rgb.shape[:2]
     r = min(INPUT / h, INPUT / w)
     img = np.full((INPUT, INPUT, 3), 114, np.float32)
     rs = cv2.resize(rgb, (max(1, int(w * r)), max(1, int(h * r))), interpolation=cv2.INTER_AREA)
     img[:rs.shape[0], :rs.shape[1]] = rs[..., ::-1] * 255.0          # mô hình nhận BGR 0..255
-    out = NET(np.ascontiguousarray(img.transpose(2, 0, 1)[None]))[0]
-    sc = out[:, 4] * out[:, 5]                                      # điểm "người" (lớp 0 COCO)
+    return NET(np.ascontiguousarray(img.transpose(2, 0, 1)[None]))[0], r
+
+
+def boxes(out, r, cls=0, conf=0.35):
+    """Khung (x, y, w, h) theo điểm ảnh và điểm của các vật thuộc lớp cls (COCO, 0 là người), đã bỏ khung trùng."""
+    sc = out[:, 4] * out[:, 5 + cls]
     k = sc > conf
     if not k.any():
-        return []
+        return np.zeros((0, 4)), np.zeros(0)
     xy = (out[k, :2] + _G[k]) * _S[k]
     wh = np.exp(np.clip(out[k, 2:4], -10, 10)) * _S[k]
-    boxes = np.concatenate([xy - wh / 2, wh], 1) / r
-    idx = cv2.dnn.NMSBoxes(boxes.tolist(), sc[k].tolist(), conf, 0.45)
+    b, sc = np.concatenate([xy - wh / 2, wh], 1) / r, sc[k]
+    i = np.array(cv2.dnn.NMSBoxes(b.tolist(), sc.tolist(), conf, 0.45)).ravel().astype(int)
+    return b[i], sc[i]
+
+
+def detect(rgb, conf=0.35):
+    """Người trong ảnh -> [(x, y, w, h, điểm)] toạ độ chuẩn hoá 0..1."""
+    if not available():
+        return None
+    h, w = rgb.shape[:2]
     res = []
-    for i in np.array(idx).ravel():
-        x, y, bw, bh = boxes[i]
+    for (x, y, bw, bh), c in zip(*boxes(*forward(rgb), conf=conf)):
         x0, y0 = max(0.0, x / w), max(0.0, y / h)
         x1, y1 = min(1.0, (x + bw) / w), min(1.0, (y + bh) / h)
         if x1 > x0 and y1 > y0:
-            res.append((round(float(x0), 4), round(float(y0), 4), round(float(x1 - x0), 4), round(float(y1 - y0), 4),
-                        round(float(sc[k][i]), 3)))
+            res.append((round(float(x0), 4), round(float(y0), 4), round(float(x1 - x0), 4), round(float(y1 - y0), 4), round(float(c), 3)))
     return res
 
 

@@ -195,7 +195,9 @@ def retouch(m):
             {"target": lambda: t.panels[1], "title": "Dodge & Burn", "text": "San mảng sáng tối loang lổ và màu da không đều, "
              "vân da vẫn nguyên.", "learn": "Tab Retouch"},
             {"target": lambda: t.panels[2], "title": "Portrait Volumes", "text": "Tăng khối sáng tối để khuôn mặt nổi hơn. "
-             "Phím <b>\\</b> xem ảnh trước khi retouch, <b>O</b> hiện vùng da.", "learn": "Tab Retouch"}]
+             "Phím <b>\\</b> xem ảnh trước khi retouch, <b>O</b> hiện vùng da.", "learn": "Tab Retouch"},
+            {"target": lambda: t.panels[3], "title": "Làm trắng răng", "text": "AI tìm răng của từng người đang cười, bớt ngả vàng và làm sáng. "
+             "Mức 30 đến 60 là tự nhiên.", "learn": "Tab Retouch"}]
 
 
 def export(m):

@@ -328,7 +328,9 @@ jobs:
 
   release:
     needs: [windows, macos, linux]
-    if: github.ref_name == 'main' || github.event_name == 'workflow_dispatch'
+    # GitHub hay thiếu máy Mac, chờ 15 phút không có thì tự huỷ. Đủ Windows và Linux là đăng; bản Mac thiếu thì chạy lại riêng phần đó, file được
+    # tải lên bổ sung vào cùng bản phát hành
+    if: always() && needs.windows.result == 'success' && needs.linux.result == 'success' && (github.ref_name == 'main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -346,7 +348,8 @@ jobs:
           ver=$(python3 tools/installer/version.py)
           python3 tools/ghi_chu_ban.py "$ver" notes.md
           ls -la ra
-          [ "$(ls ra | wc -l)" -eq 6 ] || { echo "Thiếu file"; exit 1; }
+          for f in "ra/CES_Studio_Setup_$ver.exe" "ra/CES_Studio_Lite_${ver}_Portable.zip" ra/*.deb ra/*.tar.xz; do [ -s "$f" ] || { echo "Thiếu $f"; exit 1; }; done
+          [ "$(ls ra | wc -l)" -eq 6 ] || echo "::warning::Chưa đủ 6 file, thiếu bản Mac"
           if gh release view "v$ver" > /dev/null 2>&1; then
             gh release upload "v$ver" ra/* --clobber
             gh release edit "v$ver" --notes-file notes.md

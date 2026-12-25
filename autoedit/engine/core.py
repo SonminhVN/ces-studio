@@ -62,7 +62,9 @@ DEFAULT_CONFIG = {
              "dup_enabled": True, "dup_sensitivity": "medium", "dup_window": 0.7, "dup_keep": 1,
              "group_off": True, "stack": True,
              # nhận dạng cầu thủ: mỗi người một stack; mức tách; chỉ lấy bấy nhiêu ảnh đẹp nhất (0 = tất cả)
-             "players": False, "players_tight": "medium", "players_most": 0, "players_each": 0, "players_moment": False},
+             "players": False, "players_tight": "medium", "players_most": 0, "players_each": 0,
+             # khoảnh khắc: AI nhận loại cảnh của từng ảnh; các loại không lấy; chỉ lấy bấy nhiêu ảnh (0 = tất cả; đang nhận dạng cầu thủ thì theo players_most)
+             "moments": False, "moments_skip": [], "moments_most": 0},
     "app": {"incoming": "", "output": "", "ref": "", "preset": "",
             "auto_logo": True, "export_on_tag": False, "reexport": False,       # reexport: tự xuất lại ảnh đã xuất rồi sửa
             "auto_ftp": False, "analyze_open": False, "workers": 0, "ram_limit": 0, "cache_dir": "", "cache_gb": 10, "thumb_size": 180,

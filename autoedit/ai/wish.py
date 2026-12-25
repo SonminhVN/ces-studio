@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, fields, replace
 from autoedit.ai.helper import plain
 
 DIGIT = {"khong": 0, "mot": 1, "hai": 2, "ba": 3, "bon": 4, "tu": 4, "nam": 5, "lam": 5, "sau": 6, "bay": 7, "chin": 9, "muoi": 10}
-WHO = r"(?:nguoi|nhan vat|cau thu|ban|em|be|vdv|van dong vien|thanh vien|chu the|guong mat|khuon mat|mat|dua|ong|co|chu|khach|sinh vien|hoc sinh|doi vien)"
+WHO = r"(?:nguoi|nhan vat|cau thu|ban|em|be|vdv|van dong vien|thanh vien|chu the|guong mat|khuon mat|mat|dua|thang|ong|co|chu|khach|sinh vien|hoc sinh|doi vien)"
 PIC = r"(?:anh|tam|hinh|pic|pics|pix|photo|photos|buc|kieu|file|shot)"
 N = r"(\d+)"
 SPAN = rf"{N}(?:\s*(?:,|-|/|~|den|toi|hoac|hay|\s)\s*{N}(?!\d))?"
@@ -58,6 +58,7 @@ class Wish:
     unburnt: bool | None = None                     # chỉnh xong không được cháy sáng
     skin: int | None = None                         # mức trắng da, 0: không làm
     smooth: bool | None = None                      # mịn da (Retouch)
+    teeth: bool | None = None                       # làm trắng răng
     clean: bool | None = None                       # khử nhiễu
     tag: bool | None = None
     out: bool | None = None
@@ -65,7 +66,7 @@ class Wish:
 
     def ideas(self):
         """Số ý bắt được."""
-        return sum(v is not None and v != set() for v in (self.count or self.share, self.per, self.need or None, self.moment, self.edit, self.unburnt, self.skin, self.smooth, self.clean, self.tag, self.out))
+        return sum(v is not None and v != set() for v in (self.count or self.share, self.per, self.need or None, self.moment, self.edit, self.unburnt, self.skin, self.smooth, self.teeth, self.clean, self.tag, self.out))
 
     def picks(self):
         return bool(self.count or self.share or self.per or self.need or self.best)
@@ -128,11 +129,11 @@ def read(text) -> Wish:
     faults = " ".join(re.findall(rf"\b(?:bo|loai|loc bo|xoa|vut|tru|{NOT})\b(.{{0,80}}?)(?=\b(?:roi|xong|sau do|chinh|hau k[iy]|full|giu|lay|chon|edit|nhung)\b|\.|$)", rest))
     if _has(rf"net|ro net|sac net|{NOT} (?:bi |anh |co |lay |chon |dinh |con |tam |hinh )*(?:mo|nhoe|nhoa|rung|out net|mat net)|(?:bo|loai|loc|xoa|vut)(?: \w+){{0,4}}? (?:mo|nhoe|nhoa|rung|out net|mat net)", rest) and not _has("bu net|lam net|tang net", rest) or _has("(?:anh |bi )(?:mo|nhoe|rung|out net)", faults) or _has("anh nao(?: \\w+){0,2} (?:mo|nhoe|rung|out net)", rest):
         w.need.add("sharp")
-    if _has(rf"tron (?:nguoi|khung|ven|than|chu the)|toan ven|du (?:nguoi|dau|chan|tay chan|than)|{NOT} (?:bi |de |co )*(?:cat|cut|mat|lem|lep)(?: \w+){{0,3}}? ?(?:dau|chan|tay|nguoi|chu the)|(?:bo|loai|loc)(?: \w+){{0,4}}? (?:cat|cut) (?:dau|chan|nguoi)", rest) or _has("(?:cat|cut|mat) (?:dau|chan|nguoi|tay)", faults):
+    if _has(rf"tron (?:nguoi|khung|ven|than|chu the)|toan ven|du (?:nguoi|dau|chan|tay chan|than)|{NOT} (?:bi |de |co |lay |chon |tam |anh |hinh |nao |cai )*(?:cat|cut|mat|lem|lep)(?: \w+){{0,3}}? ?(?:dau|chan|tay|nguoi|chu the)|(?:bo|loai|loc)(?: \w+){{0,4}}? (?:cat|cut) (?:dau|chan|nguoi)", rest) or _has("(?:cat|cut|mat) (?:dau|chan|nguoi|tay)", faults):
         w.need.add("whole")
     if _has(rf"mo mat|mat mo(?! {PIC})|(?:{NOT}|bo|loai|loc)(?: \w+){{0,5}}? (?:nham mat|chop mat|lim dim|nham nghien)", rest) or _has("nham mat|chop mat|lim dim", faults):
         w.need.add("eyes")
-    if _has(rf"{NOT} (?:bi |anh |co )*(?:trung|lap|giong nhau)|(?:bo|loai|gom|gop)(?: \w+){{0,3}}? (?:trung|lap|giong nhau)", rest) and w.per is None or _has("(?:anh |bi )(?:trung|lap|giong nhau)", faults):
+    if _has(rf"{NOT} (?:bi |anh |co )*(?:trung|lap|giong nhau)|(?:bo|loai|gom|gop|loc)(?: \w+){{0,3}}? (?:trung|lap|giong nhau)", rest) and w.per is None or _has("(?:anh |bi )(?:trung|lap|giong nhau)", faults):
         w.need.add("dup")
     if _has(r"(?:thay|ro|co) (?:ro )?mat|mat(?: \w+){0,2} ro", rest):
         w.need.add("face")
@@ -152,6 +153,8 @@ def read(text) -> Wish:
         w.skin = 30 if _has(r"tu nhien|nhe|vua|chut|that da", rest) else 60 if _has(r"that trang|trang bat|trang sang|trang tinh|rat trang|cuc trang|trang nhieu|trang hon", rest) else 45
     if _has(r"min da|da(?: \w+)? min|min mang|xoa mun|lam da mat|muot da|lang min", rest) and not _off(r"min da|lam min", rest):
         w.smooth = True
+    if _has(r"(?:trang|sang|tay trang) (?:cai |ham )?rang|(?<!ro )rang (?:phai |cho |cung |thi |that )?(?:trang|sang|dep)|(?<!ro )rang(?: \w+)? (?:vang|o|xin)|(?:het|bot|khong) (?:o |vang )+rang", rest) and not _off(r"(?:trang|lam|sua) rang", rest):
+        w.teeth = True
     if _has(r"(?:khu|giam|bot|het|loc|sach|xoa|khong|dung)(?: \w+)? (?:nhieu(?! anh| tam| hinh| nguoi)|noise|hat)|denoise", rest) and not _off(r"khu (?:nhieu|noise)", rest):
         w.clean = True
     # ---------------- xong thì sao
@@ -162,7 +165,7 @@ def read(text) -> Wish:
     elif _has(r"xuat(?! sac)|export|luu ra|ra file|giao khach|gui khach", rest):
         w.out = True
     # da trắng, mịn, không cháy, khử nhiễu đều là chỉnh ảnh, trừ khi họ bảo đừng chỉnh
-    if w.edit is None and (w.skin or w.smooth or w.clean):
+    if w.edit is None and (w.skin or w.smooth or w.teeth or w.clean):
         w.edit = True
     if w.edit is None and w.unburnt:
         w.edit = True if w.count or w.per or w.moment else None

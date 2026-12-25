@@ -35,10 +35,10 @@ def show(m, w):
         if n or w.per:
             who = m.cull_panel.k_players.isEnabled()
             out.append((f"Chọn <b>{n} ảnh</b> đẹp nhất" if n else "Chọn ảnh đẹp nhất của từng người") + (f", mỗi người tối đa <b>{w.per} tấm</b>" if w.per and who else ", chia đều cho mọi người" if who else "")
-                       + (", ưu tiên tấm có biểu cảm" if w.moment else "") + ".")
+                       + (", ưu tiên khoảnh khắc đẹp (tranh bóng, ăn mừng, biểu cảm)" if w.moment else "") + ".")
     if w.edit:
         skin = "" if w.skin == 0 else f", trắng da mức {w.skin or int(skintone.AUTO['skin_amt'])}"
-        out.append("FULL AUTO riêng từng ảnh: sáng theo da, cân màu" + skin + (", mịn da" if w.smooth else "") + (", khử nhiễu ảnh nào bị nhiễu" if w.clean else "") + ".")
+        out.append("FULL AUTO riêng từng ảnh: sáng theo da, cân màu" + skin + (", mịn da" if w.smooth else "") + (", làm trắng răng" if w.teeth else "") + (", khử nhiễu ảnh nào bị nhiễu" if w.clean else "") + ".")
         if w.unburnt:
             out.append("Soi lại từng ảnh: tấm nào cháy sáng thì hạ vùng sáng xuống tới khi hết.")
     if w.tag:
@@ -104,12 +104,14 @@ def _edit(m, w):
 
 
 def _finish(m, w):
-    """Phần FULL AUTO không làm theo ý riêng: mức trắng da, mịn da."""
+    """Phần FULL AUTO không làm theo ý riêng: mức trắng da, mịn da, răng."""
     change = {}
     if w.skin is not None:
         change["skin_amt"] = float(w.skin)
     if w.smooth:
-        change.update(retouch.START)
+        change.update({k: v for k, v in retouch.START.items() if k != "rt_teeth"})
+    if w.teeth:
+        change["rt_teeth"] = retouch.START["rt_teeth"]
     its = [i for i in kept(m, w) if change and any(dv.get(i.edit, k) != v for k, v in change.items())]
     for it in its:
         it.edit = dv.clean({**(it.edit or {}), **change})
@@ -136,6 +138,7 @@ def _end(m, w):
         m.go("culling")
         m.c_show.setCurrentIndex(m.c_show.findData("good"))
         m.set_all_stacks(True)                       # ảnh cùng người nằm chồng một ô: trải ra cho thấy đủ
+        m.view.setCurrentIndex(m.proxy.index(0, 0))         # khung xem chuyển sang ảnh đã chọn, không đứng lại ở một tấm bị loại
         m.select_items(its)
     if w.tag:
         for i in its:

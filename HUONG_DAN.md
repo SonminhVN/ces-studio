@@ -1,4 +1,4 @@
-# CES Studio 1.13.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
+# CES Studio 1.15.0: lọc, chỉnh, crop, gắn logo, xuất và upload ảnh sự kiện
 
 > **Cài nhanh:** giải nén zip, nhấp đúp **`Cai_Dat.bat`**. **Gỡ:** nhấp đúp **`Go_Cai_Dat.bat`** hoặc Settings → Apps. Xem mục *Cài đặt (Windows): 1 click*. Máy Mac, Linux: xem mục *Cài đặt trên macOS và Linux*.
 
@@ -9,6 +9,12 @@ Giao diện lai giữa Photo Mechanic và Lightroom Classic. Thanh trên cùng c
 - **Preview**: hiện ảnh preview nhúng trước (khoảng 15–50ms), rồi thay bằng bản giải mã đúng cỡ màn hình (khoảng 60–150ms). Ảnh kế tiếp, ảnh trước và ảnh sau nữa được nạp sẵn, nên bấm → gần như không phải chờ.
 
 ## Có gì mới trong bản này
+
+**1.15.0**
+- **Làm trắng răng**: tab Retouch có mục mới, AI tìm răng của từng người rồi bớt ngả vàng, làm sáng. Masking (Develop) có thêm vùng **Răng** để tự chỉnh (xem mục *Tab Retouch*).
+
+**1.14.0**
+- **Lọc theo khoảnh khắc**: AI nhận từng ảnh là tranh bóng, xử lý bóng, thủ môn, ăn mừng, nghi thức, bên lề hay khán giả; xếp tấm có khoảnh khắc đẹp lên trước và chọn giúp một bộ ảnh đủ cảnh (xem mục *Khoảnh khắc*).
 
 **1.13.0**
 - **Trợ lý hiểu yêu cầu trọn gói**: nói một câu nhiều ý ("lọc 100 tấm đẹp nhất, mỗi người 2, 3 tấm, hậu kỳ đẹp, da trắng, không cháy sáng"), xem kế hoạch rồi bấm **Làm luôn** (xem mục *Trợ lý*).
@@ -412,7 +418,7 @@ Bấm nút **Trợ lý** (hình sói) cạnh dấu ? trên cùng, hoặc phím *
   - "Không cháy sáng": chỉnh xong, app soi lại từng ảnh, tấm nào cháy thêm so với ảnh gốc thì hạ vùng sáng vừa đủ. Chỗ ảnh gốc đã trắng xoá thì cần *Vùng cháy (AI)*.
   - Thiếu người để giữ đúng "mỗi người 2 tấm" thì trợ lý lấy thêm cho đủ số và nói rõ.
 - **An toàn**: lệnh chỉnh ảnh có nút Hoàn tác ngay dưới câu trả lời. Xuất, xoá, bỏ hết chỉnh sửa thì trợ lý hỏi và chờ bạn bấm nút.
-- Trợ lý không chắc thì hỏi lại; bạn chọn đúng ý nào, lần sau nó nhớ câu đó.
+- Nói như nhắn tin cũng được: "mặt tối thui", "cỏ vàng quá", "logo to quá", "app đơ". Trợ lý không chắc thì hỏi lại; bạn chọn đúng ý nào, lần sau nó nhớ câu đó.
 - Mọi thứ chạy trên máy, không gửi câu hỏi hay ảnh đi đâu. Trợ lý chỉ rành việc trong app.
 
 ## Chế độ Learn
@@ -703,7 +709,7 @@ Nút trong **Color Mixer → Da người**. Chỉ da người thay đổi; quầ
 - **Tự nhiên / Beauty:** Tự nhiên giữ độ đậm của da thật, riêng ảnh sân cỏ buổi tối thì da ấm hơn và sáng vừa phải cho hợp nền đen; Beauty sáng hơn và nhạt màu hơn. App nhớ kiểu bạn dùng lần trước.
 - **Mức** chỉnh mạnh nhẹ cả hiệu ứng. **Sáng**, **Hồng**, **Đậm** chỉnh thêm theo ý bạn. Nhấp đúp tên thanh để về 0. Bấm nút lần nữa để tắt.
 - **Cả loạt:** chọn nhiều ảnh trên filmstrip rồi bấm, mỗi ảnh được đo riêng. Copy / Sync có mục **Auto trắng da**.
-- **Mask "Da":** Masking có thêm nút **Da** để tự chỉnh sáng, màu, độ mịn riêng cho vùng da.
+- **Mask "Da":** Masking có thêm nút **Da** để tự chỉnh sáng, màu, độ mịn riêng cho vùng da. Nút **Răng** bên cạnh cũng vậy, cho răng của mọi người đang cười.
 - Lần đầu mỗi ảnh mất khoảng một giây để tìm da, sau đó kéo thanh là thấy ngay. Người quá nhỏ hoặc quay lưng xa có thể không nhận ra. Da vốn tối được nâng nhẹ, không ép thành trắng. Ảnh đen trắng thì nút không có tác dụng.
 
 ### Vùng cháy (AI)
@@ -876,7 +882,8 @@ Tab thứ 4 (**Ctrl+Alt+4**), dành cho ảnh chân dung và ảnh có khuôn m�
 - **Heal**: xoá mụn, vết thâm, đốm nhỏ. **Độ nhạy** tăng thì bắt cả vết mờ; **Cỡ đốm** là đốm to nhất được xoá. Tích **Giữ nốt ruồi** để không xoá nốt ruồi.
 - **Dodge & Burn**: làm đều sáng tối trên da mà giữ vân da, khác với làm mịn kiểu nhoè. **Đều màu da** giảm vệt đỏ, vàng.
 - **Portrait Volumes**: tăng khối khuôn mặt bằng cách nâng vùng sáng và hạ vùng tối có sẵn, chỉnh riêng hai phần.
-- **Vùng da**: tích **Hiện vùng da được chỉnh** (phím **O**) để xem app đang tác động ở đâu; tích **Gồm cả tai và cổ** để xử lý thêm da ngoài khuôn mặt.
+- **Làm trắng răng**: AI tìm răng của từng người đang cười, chỉ răng đổi màu, môi và lợi giữ nguyên. **Cường độ** bớt ngả vàng (30 đến 60 là tự nhiên), **Độ sáng** là răng sáng thêm bao nhiêu. Ảnh ám vàng vì ánh đèn thì răng cũng chỉ trắng tương đối theo ánh đèn, không bị hoá xanh. Miệng khép, răng quá nhỏ hoặc bị khuất thì app để nguyên. Muốn tự chỉnh màu răng: Develop → Masking → **Răng**. Áp cho cả loạt: chọn nhiều ảnh rồi Sync, hoặc tích **Làm trắng răng** ở tab Export, mục Retouch.
+- **Vùng da**: tích **Hiện vùng được chỉnh** (phím **O**) để xem app đang tác động ở đâu; tích **Gồm cả tai và cổ** để xử lý thêm da ngoài khuôn mặt.
 
 **So sánh** trước / sau bằng phím **\** hoặc các nút chia đôi màn hình. "Trước" ở tab này là ảnh đã chỉnh màu nhưng chưa retouch. **Reset** chỉ bỏ phần retouch, giữ chỉnh màu.
 
@@ -931,11 +938,23 @@ Dành cho ảnh bóng đá, nằm ở mục **Cầu thủ** của panel Lọc h�
 3. **Chỉ lấy**: chọn 50, 100, 200, 300, 500 ảnh hoặc gõ số khác. App lần lượt lấy mỗi cầu thủ một tấm đẹp nhất, hết lượt thì quay lại từ đầu, và mỗi pha bóng chỉ lấy một tấm trước khi lấy tấm tương tự. Ảnh ngoài số đó được đánh dấu loại, không bị xoá; bấm **Bỏ dấu** để lấy lại. Ảnh bạn đã Tag luôn được giữ và tính vào số ảnh.
 4. **Mỗi người**: mỗi cầu thủ không quá bấy nhiêu tấm. Đặt cả *Chỉ lấy* mà không đủ người thì app dùng tới ảnh không rõ ai, rồi mới cho mỗi người thêm tấm.
 5. **Mức tách**: thấy hai người bị gom chung thì chọn *Tách kỹ*; thấy một người bị tách thành nhiều stack thì chọn *Gộp mạnh*.
-6. **Ưu tiên khoảnh khắc**: trong các tấm nét ngang nhau của một người, tấm đang cười, hét, ăn mừng lên trước.
+6. Tích thêm **Ưu tiên khoảnh khắc đẹp** ở mục Khoảnh khắc ngay bên dưới thì trong ảnh của mỗi người, tấm tranh bóng, ăn mừng, đang cười, hét lên trước.
 
 Mỗi ảnh chỉ thuộc về một cầu thủ: người to, gần giữa và nét nhất. App dựa vào mặt, tóc, màu áo quần. Cầu thủ quay lưng hoặc mặt nhoè không có mặt để so nên có thể lẫn với đồng đội mặc giống nhau; chọn các ảnh đó rồi **Ctrl+Shift+K** để tách, **Ctrl+K** để gom lại theo ý bạn. App không tự gom lại những ảnh bạn đã tách hoặc gom tay.
 
 Mọi thứ chạy trên máy bạn: app không gửi ảnh đi đâu và không biết tên ai. Số đo của từng người cất trong thư mục `.autoedit` cạnh ảnh, xoá thư mục đó là mất.
+
+### Khoảnh khắc
+
+Dành cho ảnh bóng đá, futsal, nằm ở mục **Khoảnh khắc** của panel Lọc hỗ trợ. Mặc định tắt.
+
+1. Tích **Ưu tiên khoảnh khắc đẹp (AI)** rồi bấm **Chạy lọc**. AI xem mỗi ảnh thuộc loại nào: *Tranh bóng*, *Xử lý bóng*, *Thủ môn*, *Ăn mừng, cảm xúc*, *Đội hình, nghi thức*, *Bên lề*, *Khán giả, toàn cảnh*, *Không bóng*. Mỗi ảnh chỉ xem một lần.
+2. Trong ảnh trùng và trong stack của mỗi cầu thủ, các tấm **nét ngang nhau** thì tấm có khoảnh khắc đẹp hơn, đang cười hay hét, đứng trước. Tấm mờ không vì khoảnh khắc đẹp mà vượt lên tấm nét.
+3. **Số ảnh bên phải mỗi loại**: bấm vào để lưới chỉ hiện loại đó, bấm lần nữa để hiện lại hết. Ô **Hiện** trên lưới cũng có các mục *Khoảnh khắc: ...*.
+4. **Bỏ tích một loại** (ví dụ *Khán giả*, *Không bóng*) rồi Chạy lọc: ảnh loại đó bị đánh dấu loại.
+5. **Chỉ lấy**: app chọn đúng bấy nhiêu ảnh, chia theo tỉ lệ các loại cảnh của một bộ ảnh hoàn chỉnh (khoảng 60 % là pha bóng, thủ môn, ăn mừng; còn lại là đội hình, bên lề, khán giả). Loại nào thiếu ảnh thì nhường cho loại khác; mỗi pha lấy một tấm trước rồi mới tới tấm thứ hai. Ảnh đã Tag luôn được giữ và tính vào số này. Đang bật Nhận dạng cầu thủ thì số ảnh đặt ở mục Cầu thủ, app chia đều cho mọi người.
+
+AI học từ hai album futsal của giải, ảnh gốc sân đêm và một album sân cỏ. Tách pha hành động với ảnh đứng yên thì khá chắc; gọi đúng tên từng loại ở một trận mới thì khoảng 4 tới 7 ảnh trong 10, hay lẫn nhất là *Tranh bóng* với *Xử lý bóng*, *Không bóng* với *Bên lề*. Vì vậy nên lướt lại trước khi xoá ảnh bị loại theo loại cảnh. Bộ ảnh không phải bóng đá (chạy bộ, sự kiện) thì app tự nhận ra và chỉ xét biểu cảm khuôn mặt.
 
 ## Preset màu và Bù màu theo máy (đồng nhất màu nhiều máy)
 
@@ -1135,7 +1154,7 @@ Mỗi bộ nằm thành nhóm riêng trong panel Presets. Mở lại **Get more.
 ### Retouch khi xuất
 
 1. Trong tab Export, mở mục **Retouch: da mặt**, tích **Retouch tất cả ảnh khi xuất**.
-2. Tích công cụ muốn dùng: **Heal**, **Dodge & Burn**, **Portrait Volumes**. Chưa chỉnh gì thì dùng mức Tự nhiên.
+2. Tích công cụ muốn dùng: **Heal**, **Dodge & Burn**, **Portrait Volumes**, **Làm trắng răng**. Chưa chỉnh gì thì dùng mức Tự nhiên.
 3. Bấm **Cài đặt...**: app sang tab Retouch với ảnh đầu tiên trong nhóm sắp xuất. Kéo thanh để xem kết quả; bấm ảnh khác ở dải ảnh bên dưới để thử cùng mức đó. Lúc này bạn chỉ đang đặt thử, thiết lập của từng ảnh không bị đổi.
 4. Bấm nút xác nhận để về tab Export (hoặc **Huỷ** để giữ mức cũ), rồi bấm **Xuất**.
 

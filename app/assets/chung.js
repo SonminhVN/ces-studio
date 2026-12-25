@@ -15,6 +15,7 @@ function place(el, s, x, y, soft) {
   el.style.transition = soft ? "transform .2s" : "";
   el.style.transform = s === 1 ? "" : `translate(${x}px,${y}px) scale(${s})`;
   document.body.classList.toggle("zoomed", s > 1);
+  if (typeof cesNav === "function") cesNav();
   if (s > 1.4 && el.dataset.id) tell({ t: "zoom", n: +el.dataset.id });
 }
 function unzoom() { if (zoom.el) place(zoom.el, 1, 0, 0); }

@@ -63,6 +63,12 @@ pub fn free_memory() -> u64 {
 
 pub fn settle_window() {}
 
+/// Mở các file bằng một ứng dụng khác.
+pub fn launch(app: &str, files: &[PathBuf]) -> Result<(), String> {
+    let mut c = if cfg!(target_os = "macos") { let mut c = std::process::Command::new("open"); c.arg("-a").arg(app); c } else { std::process::Command::new(app) };
+    c.args(files).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Mở thư mục trong trình quản lý file của máy.
 pub fn reveal(dir: &Path) {
     let tool = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };

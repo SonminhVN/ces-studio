@@ -16,6 +16,7 @@ pub fn Sheets() -> Element {
                 Sheet::Export => rsx! { Export {} },
                 Sheet::More => rsx! { More {} },
                 Sheet::About => rsx! { About {} },
+                Sheet::Take | Sheet::Live | Sheet::Keys | Sheet::Menu | Sheet::Clash | Sheet::Mark => rsx! {},
                 Sheet::Habits => rsx! { h2 { "Thói quen AI đã học" } crate::taste::Habits {} },
             }
         }
@@ -28,7 +29,8 @@ type Rule = (&'static str, fn(&Rules) -> bool, fn(&mut Rules, bool));
 fn Filter() -> Element {
     let r = RULES.read().clone();
     let looking = *sift::LOOKING.read();
-    let left = PHOTOS.read().iter().filter(|p| p.report.is_none() && !p.unread).count();
+    let left = sift::left();
+    let moments = WANT.read().on;
     let rules: [Rule; 6] = [
         ("Cắt đầu, cắt chân", |r| r.whole, |r, v| r.whole = v),
         ("Chủ thể mờ", |r| r.subject.is_some(), |r, v| r.subject = v.then_some(30.0)),
@@ -49,6 +51,10 @@ fn Filter() -> Element {
                     onmove: move |v| sift::rule(|r| *(if i == 1 { &mut r.subject } else { &mut r.face }) = Some(v)),
                     ondone: move |v| sift::rule(|r| *(if i == 1 { &mut r.subject } else { &mut r.face }) = Some(v)) }
             }
+        }
+        label { class: "check",
+            span { "Ưu tiên khoảnh khắc đẹp (bóng đá)" }
+            input { r#type: "checkbox", checked: moments, onchange: |e| sift::want(|w| w.on = e.checked()) }
         }
         p { class: "hint", "Ảnh bị loại chỉ mờ đi trên lưới, không mất. Mở ảnh rồi bấm Loại lần nữa để lấy lại." }
         if looking {

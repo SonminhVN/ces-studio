@@ -1,6 +1,7 @@
 //! Dựng một ảnh từ thiết lập Develop, gọi thẳng từ Rust (giao diện 2.0, thư mục web/). Cùng công thức, cùng kết quả với apply_global và
 //! auto_tone trong autoedit/engine/develop.py; Python vẫn gọi các bước rời qua ctypes.
 use crate::dev::{ces_dev, ces_dev_lum, Params};
+use crate::each_row;
 use crate::fit::{ces_tone_fit, guided};
 use crate::retouch::Retouch;
 use crate::tone::ces_tone_stats;
@@ -135,7 +136,7 @@ impl Edit {
         if let Some(&[amt, look, light, pink, sat]) = rest.get(at..at + 5) {
             e.skin = Skin { amt, look: look as u8, light, pink, sat };
         }
-        if let Some(r) = rest.get(at + 5..at + 5 + Retouch::LEN).and_then(Retouch::unpack) {
+        if let Some(r) = rest.get(at + 5..).and_then(Retouch::unpack) {
             e.retouch = r;
         }
         Some(e)
@@ -158,9 +159,9 @@ fn shrink(src: &[f32], w: usize, h: usize, nw: usize, nh: usize) -> Vec<f32> {
     };
     let (xs, ys) = (spans(w, nw), spans(h, nh));
     let mut out = vec![0f32; nw * nh];
-    let mut line = vec![0f32; w];
-    for (row, (y, ws)) in out.chunks_exact_mut(nw).zip(&ys) {
-        line.fill(0.0);
+    each_row(&mut out, nw, w * (h / nh).max(1), |y, row| {
+        let (y, ws) = &ys[y];
+        let mut line = vec![0f32; w];
         for (j, k) in ws.iter().enumerate() {
             for (l, s) in line.iter_mut().zip(&src[(y + j) * w..]) {
                 *l += s * k;
@@ -169,7 +170,7 @@ fn shrink(src: &[f32], w: usize, h: usize, nw: usize, nh: usize) -> Vec<f32> {
         for (o, (x, ws)) in row.iter_mut().zip(&xs) {
             *o = line[*x..].iter().zip(ws).map(|(a, b)| a * b).sum();
         }
-    }
+    });
     out
 }
 
@@ -182,14 +183,14 @@ fn grow(src: &[f32], w: usize, h: usize, nw: usize, nh: usize) -> Vec<f32> {
     };
     let xs: Vec<_> = (0..nw).map(|i| at(i, w, nw)).collect();
     let mut out = vec![0f32; nw * nh];
-    for (y, row) in out.chunks_exact_mut(nw).enumerate() {
+    each_row(&mut out, nw, nw, |y, row| {
         let (a, b, f) = at(y, h, nh);
         let (p, q) = (&src[a * w..][..w], &src[b * w..][..w]);
         for (o, (i, j, g)) in row.iter_mut().zip(&xs) {
             let (u, v) = (p[*i] + (p[*j] - p[*i]) * g, q[*i] + (q[*j] - q[*i]) * g);
             *o = u + (v - u) * f;
         }
-    }
+    });
     out
 }
 
@@ -202,9 +203,11 @@ fn smooth(l: &[f32], w: usize, h: usize, r: f32) -> Vec<f32> {
     let (nw, nh) = (((w as f32 * f) as usize).max(1), ((h as f32 * f) as usize).max(1));
     let (a, b) = crate::fit::guided_parts(&shrink(l, w, h, nw, nh), nw, nh, 16, SOFT_EPS);
     let (a, mut b) = (grow(&a, nw, nh, w, h), grow(&b, nw, nh, w, h));
-    for ((b, a), l) in b.iter_mut().zip(&a).zip(l) {
-        *b += a * l;
-    }
+    each_row(&mut b, w, w, |y, row| {
+        for ((b, a), l) in row.iter_mut().zip(&a[y * w..]).zip(&l[y * w..]) {
+            *b += a * l;
+        }
+    });
     b
 }
 
@@ -222,40 +225,45 @@ fn gauss(src: &[f32], w: usize, h: usize, sigma: f32) -> Vec<f32> {
     k.iter_mut().for_each(|v| *v /= sum);
     let mirror = |i: isize, n: usize| (if i < 0 { -i } else if i >= n as isize { 2 * n as isize - 2 - i } else { i }).clamp(0, n as isize - 1) as usize;
     let mut mid = vec![0f32; w * h];
-    for (s, d) in src.chunks_exact(w).zip(mid.chunks_exact_mut(w)) {
+    each_row(&mut mid, w, w * k.len(), |y, d| {
+        let s = &src[y * w..][..w];
         for (x, o) in d.iter_mut().enumerate() {
             *o = k.iter().enumerate().map(|(i, k)| k * s[mirror(x as isize + i as isize - r, w)]).sum();
         }
-    }
+    });
     let mut out = vec![0f32; w * h];
-    for (y, d) in out.chunks_exact_mut(w).enumerate() {
+    each_row(&mut out, w, w * k.len(), |y, d| {
         for (i, k) in k.iter().enumerate() {
             for (o, s) in d.iter_mut().zip(&mid[mirror(y as isize + i as isize - r, h) * w..][..w]) {
                 *o += k * s;
             }
         }
-    }
+    });
     out
 }
 
 /// Dựng ảnh. rgb: w x h x 3 số 0..1 (thang sRGB). -> ảnh cùng cỡ.
 pub fn render(rgb: &[f32], w: usize, h: usize, e: &Edit) -> Vec<f32> {
-    assert_eq!(rgb.len(), w * h * 3);
+    render_in(rgb.to_vec(), w, h, e)
+}
+
+/// Như render, ghi đè lên chính ảnh vào: xuất ảnh lớn đỡ được một bản sao.
+pub fn render_in(mut out: Vec<f32>, w: usize, h: usize, e: &Edit) -> Vec<f32> {
+    assert_eq!(out.len(), w * h * 3);
     if e.is_plain() {
-        return rgb.to_vec();
+        return out;
     }
     let mut t = Tables(Box::new([0f32; 4 * 362]));
     let p = e.params(&mut t);
-    let mut out = vec![0f32; rgb.len()];
     let (row, line) = ((w * 12) as isize, (w * 4) as isize);
     let long = w.max(h) as f32;
     // SAFETY: mọi vùng nhớ đều đủ w x h, p và bảng của nó còn sống tới hết hàm
     unsafe {
         if e.highlights == 0.0 && e.shadows == 0.0 && e.texture == 0.0 && e.clarity == 0.0 {
-            ces_dev(rgb.as_ptr(), row, out.as_mut_ptr(), row, null(), 0, null(), 0, w, h, &p, 3);
+            ces_dev(out.as_ptr(), row, out.as_mut_ptr(), row, null(), 0, null(), 0, w, h, &p, 3);
             return out;
         }
-        ces_dev(rgb.as_ptr(), row, out.as_mut_ptr(), row, null(), 0, null(), 0, w, h, &p, 0);
+        ces_dev(out.as_ptr(), row, out.as_mut_ptr(), row, null(), 0, null(), 0, w, h, &p, 0);
         let mut l = vec![0f32; w * h];
         ces_dev_lum(out.as_ptr(), row, l.as_mut_ptr(), line, null(), 0, w, h, &p, 0, 0.0);
         let soft = (e.highlights != 0.0 || e.shadows != 0.0).then(|| smooth(&l, w, h, long * SOFT_R));

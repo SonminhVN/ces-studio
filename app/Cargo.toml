@@ -1,13 +1,13 @@
 [package]
 name = "ces_app"
-version = "2.0.0-dev.6"
+version = "2.0.0-dev.9"
 edition = "2021"
 description = "CES Studio 2 chạy thẳng trên máy: máy tính và điện thoại"
 publish = false
 
 [features]
 default = ["desktop"]
-desktop = ["dioxus/desktop"]
+desktop = ["dioxus/desktop", "ces_ai/fast"]
 mobile = ["dioxus/mobile"]
 tu_thu = [] # app tự chạy một lượt các việc chính rồi ghi kết quả, để thử trên máy ảo
 
@@ -19,7 +19,7 @@ tokio = { version = "1", features = ["rt", "sync", "time"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 rayon = "1.10"
 base64 = "0.22"
-jpeg-encoder = "0.6"
+jpeg-encoder = { version = "0.6", features = ["simd"] }
 kamadak-exif = "0.6"
 moxcms = "0.7"
 serde = { version = "1", features = ["derive"] }
@@ -43,6 +43,10 @@ objc2-ui-kit = { version = "0.3", features = ["UIActivityViewController", "UIApp
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff"] }
+png = "0.18"
+tiff = "0.11"
+webp = { version = "0.3", default-features = false }
+ab_glyph = "0.2"
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 
 [profile.release]
@@ -50,6 +54,13 @@ opt-level = 3
 lto = "thin"
 codegen-units = 4
 strip = "debuginfo"
+
+# dựng nhanh để thử: cargo build --profile thu --features tu_thu
+[profile.thu]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
 
 [profile.dev.package."*"]
 opt-level = 3

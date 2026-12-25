@@ -13,11 +13,11 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 from autoedit import host
 from autoedit.design import compose
 from autoedit import disk, paths, sysmem
-from autoedit.ai import faceai
+from autoedit.ai import faceai, moment
 from autoedit.engine import flicker, retouch, watermark
 from autoedit.ui import tabs
 from autoedit.ui.culling.photo_ops import steady
-from autoedit.library import cull, exporter, pipeline, players
+from autoedit.library import cull, exporter, moments, pipeline, players
 from autoedit.ui.common.dialogs import FtpDialog
 from autoedit.ui.common.widgets import ItemRole
 from autoedit.ui.develop.glide import glide
@@ -36,7 +36,9 @@ GROUP_KEYS = ("group", "group_n", "group_best", "stack_top", "stack_t", "stack_i
 CANCELLED = "__cancelled__"      # mã lỗi riêng: người dùng huỷ xuất (không phải lỗi)
 
 
-MOMENT = 14.0                  # điểm cộng cho tấm có biểu cảm khi "Ưu tiên khoảnh khắc" (điểm ảnh thường chạy từ 30 tới 90)
+APART = 4.0                    # đặt "Mỗi người" vài tấm thì các tấm đó nên khác nhau: chụp cách nhau dưới bấy nhiêu giây coi như một pha
+ONLY = {"eyes": pipeline.eyes_job, "moment": pipeline.moment_job}           # việc đo thêm cho ảnh đã phân tích
+ONLY_TEXT = {"": "phân tích", "eyes": "xét mắt", "moment": "nhận khoảnh khắc"}
 
 class JobsMixin:
     # ------------------------------------------------------------ phân tích
@@ -170,11 +172,11 @@ class JobsMixin:
         for it in items:
             self.submit_analysis(it, id(it) in eyes)
 
-    def submit_analysis(self, it, eyes=False, eyes_only=False):
-        """eyes: xét cả mắt nhắm. eyes_only: ảnh đã phân tích, chỉ xét thêm mắt (trạng thái của ảnh giữ nguyên)."""
-        if not eyes_only:
+    def submit_analysis(self, it, eyes=False, only=""):
+        """eyes: xét cả mắt nhắm. only: ảnh đã phân tích, chỉ đo thêm một thứ trong ONLY (trạng thái của ảnh giữ nguyên)."""
+        if not only:
             it.status = "analyzing"
-        job = (pipeline.eyes_job, it.path, self.cfg) if eyes_only else (pipeline.analyze_job, it.path, self.cfg, eyes)
+        job = (ONLY[only], it.path, self.cfg) if only else (pipeline.analyze_job, it.path, self.cfg, eyes)
         if self.n_analyzing == 0:
             self._act("an").update(total=0, done=0, err=0, cancel=0)
         self._act("an")["total"] += 1
@@ -251,8 +253,8 @@ class JobsMixin:
 
     def _store_analysis(self, it, res):
         it.extra.pop("err_sig", None)
-        if "eyes" in res:                              # chỉ đo thêm mắt
-            it.analysis = {**(it.analysis or {}), **res["eyes"]}
+        if "more" in res:                              # chỉ đo thêm mắt, khoảnh khắc
+            it.analysis = {**(it.analysis or {}), **res["more"]}
             it.score = round(cull.score(it.analysis), 2)
             return
         if res.get("truncated"):
@@ -280,6 +282,11 @@ class JobsMixin:
         for k in GROUP_KEYS:
             it.extra.pop(k, None)
 
+    def _plus(self):
+        """Điểm cộng cho khoảnh khắc khi xếp hạng trong nhóm; None khi không dùng."""
+        plain = self.__dict__.get("moment_plain", False)
+        return (lambda a: moments.bonus(a, plain)) if moments.on(self.cfg["cull"]) else None
+
     def _mark_group(self, group, ok, keep):
         """Đánh dấu nhóm + stack (ảnh tốt nhất lên đầu); trả về danh sách ảnh được giữ trong ok.
         keep = 0: không loại ảnh nào, chỉ gom thành stack."""
@@ -288,9 +295,9 @@ class JobsMixin:
             self._clear_group(it)
             if len(group) > 1:
                 it.extra["group"], it.extra["group_n"] = key, len(group)
-        ranked = cull.group_rank(ok, self.cfg["cull"])   # nét trước; nét ngang nhau thì tấm chớp mắt xếp sau
+        ranked = cull.group_rank(ok, self.cfg["cull"], self._plus())   # nét trước; nét ngang nhau thì tấm chớp mắt xếp sau
         if len(group) > 1:                                # stack: tốt nhất (trong ảnh đạt) đứng đầu
-            rest = [it for it, _s, _b in cull.group_rank([g for g in group if g not in ok], self.cfg["cull"])]
+            rest = [it for it, _s, _b in cull.group_rank([g for g in group if g not in ok], self.cfg["cull"], self._plus())]
             order = [it for it, _s, _b in ranked] + rest
             for i, it in enumerate(order):
                 it.extra["stack_i"] = i + 1
@@ -386,18 +393,18 @@ class JobsMixin:
                 self.view.scrollTo(self.proxy.index(r, 0))
                 return
 
-    def _wait_analysis(self, items, waiting, items_again, callback, eyes_only=False):
+    def _wait_analysis(self, items, waiting, items_again, callback, only=""):
         """Phân tích xong các ảnh này rồi lọc lại từ đầu. waiting: ảnh đang phân tích dở từ trước, chờ luôn."""
         self.cull_wait = {it.path for it in (*items, *waiting)}
         self.cull_after, self.cull_note = lambda: self.run_cull(items_again, callback), callback
-        if eyes_only:
+        if only:
             for it in items:
-                self.submit_analysis(it, eyes_only=True)
+                self.submit_analysis(it, only=only)
         else:
             self.submit_all(items)
-        self.log(f"Lọc ảnh: {'xét mắt' if eyes_only else 'phân tích'} {len(self.cull_wait)} ảnh trước khi lọc")
+        self.log(f"Lọc ảnh: {ONLY_TEXT[only]} {len(self.cull_wait)} ảnh trước khi lọc")
         if callback:
-            callback({"eyes" if eyes_only else "waiting": len(self.cull_wait)})
+            callback({only or "waiting": len(self.cull_wait)})
 
     def run_cull(self, items, callback=None, skip_players=False):
         """Áp các lựa chọn lọc hiện tại cho items. Ảnh loại thủ công / đã Tag không bị đổi. skip_players: vừa huỷ nhận dạng cầu thủ."""
@@ -437,9 +444,16 @@ class JobsMixin:
                     squads.setdefault(who[it.path], []).append(it)
             blind = [it for it in cull.eyes_needed(live, c, squads.values()) if it.analysis.get("ai", 0) < faceai.AI_VERSION]
             if blind:
-                self._wait_analysis(blind, (), items, callback, eyes_only=True)
+                self._wait_analysis(blind, (), items, callback, only="eyes")
                 return
-        st = {"n": len(items), "kept": 0, "rejected": 0, "quality": 0, "noface": 0, "part": 0, "faceblur": 0, "subjblur": 0, "eyes": 0, "dup": 0, "pick": 0,
+        plain = self.moment_plain = False                       # có nhận khoảnh khắc mà bộ ảnh không phải bóng đá
+        if moments.on(c) and moment.available():
+            unread = [it for it in items if it.analysis and not it.reject and not moments.known(it.analysis)]
+            if unread:
+                self._wait_analysis(unread, (), items, callback, only="moment")
+                return
+            plain = self.moment_plain = moments.foreign([it.analysis for it in items if it.analysis])
+        st = {"n": len(items), "kept": 0, "rejected": 0, "quality": 0, "noface": 0, "part": 0, "faceblur": 0, "subjblur": 0, "eyes": 0, "dup": 0, "pick": 0, "kind": 0, "plain": plain,
               "groups": 0, "skipped": 0, "players": 0}
         pool = []
         for it in items:
@@ -453,6 +467,8 @@ class JobsMixin:
             it.auto_reject = False
             it.extra.pop("cull_kind", None)
             ok, reason = cull.verdict(it.analysis, c)
+            if ok and (reason := moments.skipped(it.analysis, c, plain)):
+                ok, it.extra["cull_kind"] = False, "kind"
             it.cull_ok, it.cull_reason = ok, reason
             it.score = round(cull.score(it.analysis), 2)
             pool.append(it)
@@ -465,7 +481,7 @@ class JobsMixin:
                     ok.append(it)
                 else:
                     it.auto_reject = True
-                    it.extra["cull_kind"] = cull.kind_of(it.analysis, c) or "quality"
+                    it.extra["cull_kind"] = it.extra.get("cull_kind") or cull.kind_of(it.analysis, c) or "quality"
             if cull.group_mode(c) == "off":
                 for it in g:
                     if not it.extra.get("stack_man"):
@@ -475,7 +491,9 @@ class JobsMixin:
             if len(g) > 1:
                 st["groups"] += 1
         if who:
-            st["players"], st["groups"] = self._stack_players(pool, who), 0
+            st["players"], st["groups"] = self._stack_players(pool, who, plain), 0
+        elif moments.on(c) and c.get("moments_most"):
+            self._pick_moments(pool, int(c["moments_most"]), plain)
         for it in pool:
             if it.auto_reject:
                 st["rejected"] += 1
@@ -490,21 +508,31 @@ class JobsMixin:
                     each[who[it.path]] = each.get(who[it.path], 0) + 1
             st["people"], st["each"] = len(each), max(each.values(), default=0)
         self.cull_stats = st                    # kết quả lượt lọc gần nhất, cho trợ lý kể lại
-        most = int(c.get("players_most") or 0) if who else 0
+        most = int(c.get("players_most") or 0) if who else int(c.get("moments_most") or 0) if moments.on(c) else 0
         if st["kept"] + sum(1 for i in items if i.tag and not i.reject) < most:
             st["short"] = most
         if self.catalog:
             self.catalog.dirty = True
+        self.fill_collections()                 # ô "Hiện" có thêm các loại khoảnh khắc vừa nhận ra
         self.proxy.invalidate()
         self.update_info()
         self.log(f"Lọc ảnh: {st['n']} ảnh → giữ {st['kept']}, loại {st['rejected']} "
                  f"(không mặt {st['noface']}, người bị cắt {st['part']}, mặt mờ {st['faceblur']}, chủ thể mờ {st['subjblur']}, mắt nhắm {st['eyes']}, "
-                 f"cháy/tối {st['quality']}, lặp {st['dup']}, ngoài số ảnh muốn lấy {st['pick']}), {st['groups']} nhóm, {st['players']} cầu thủ")
+                 f"cháy/tối {st['quality']}, loại cảnh không lấy {st['kind']}, lặp {st['dup']}, ngoài số ảnh muốn lấy {st['pick']}), {st['groups']} nhóm, {st['players']} cầu thủ")
         if callback:
             callback(st)
         return st
 
-    def _stack_players(self, pool, who):
+    def _pick_moments(self, pool, most, plain):
+        """Chỉ giữ `most` ảnh, đủ các loại khoảnh khắc như bộ ảnh mẫu (ảnh đã Tag tính vào số đó)."""
+        kept = [i for i in self.model.items if i.tag and not i.reject]
+        good = [i for i in pool if not i.auto_reject]
+        got = {id(i) for i in moments.pick(good, max(0, most - len(kept)), lambda i: (i.score or 0) + moments.bonus(i.analysis, plain), lambda i: i.capture or 0, kept)}
+        for it in good:
+            if id(it) not in got:
+                it.auto_reject, it.cull_reason, it.extra["cull_kind"] = True, f"ngoài {most} ảnh muốn lấy", "pick"
+
+    def _stack_players(self, pool, who, plain=False):
         """Mỗi cầu thủ một stack, ảnh đẹp nhất lên đầu. Có đặt "Chỉ lấy" thì loại bớt, chia đều cho mọi người (ảnh đã
         Tag cũng tính vào số đó). who: {đường dẫn: cầu thủ}. -> số cầu thủ có từ hai ảnh."""
         c, squad = self.cfg["cull"], {}
@@ -520,8 +548,8 @@ class JobsMixin:
             best = {}
             for k, g in squad.items():
                 rank = cull.group_rank([i for i in g if not i.auto_reject], c)
-                if c.get("players_moment"):                  # nét ngang nhau thì tấm có biểu cảm lên trước; tấm chớp mắt vẫn đứng sau
-                    rank.sort(key=lambda t: (t[2], -(t[1] + MOMENT * max(t[0].analysis.get("smile") or 0, bool(t[0].analysis.get("emotion"))))))
+                if moments.on(c):                            # khoảnh khắc đẹp, có biểu cảm lên trước; tấm chớp mắt vẫn đứng sau
+                    rank.sort(key=lambda t: (t[2], -(t[1] + moments.bonus(t[0].analysis, plain))))
                 best[k] = [it for it, _s, _b in rank]
             least = 1 if each and each < players.REGULAR else players.REGULAR
             main = [best[k] for k in sorted(best) if len(best[k]) >= least]
@@ -530,7 +558,7 @@ class JobsMixin:
             rest = sorted((i for i in pool if not i.auto_reject and i.path not in named and not (whole and who.get(i.path) is None)), key=lambda i: -(i.score or 0))
             tagged = sum(1 for i in self.model.items if i.tag and not i.reject)
             when, left = (lambda i: i.capture or 0), max(0, most - tagged)
-            got = [] if most and not left else players.pick(main, left, when, each=each, free=rest) if each else players.pick([*main, rest], left, when)
+            got = [] if most and not left else players.pick(main, left, when, gap=APART, each=each, free=rest) if each else players.pick([*main, rest], left, when)
             chosen = {i.path for i in got}
             for it in pool:
                 if not it.auto_reject and it.path not in chosen:

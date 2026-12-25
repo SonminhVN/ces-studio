@@ -27,6 +27,12 @@ fn look(net: &Net, rgb: &Plane, (cx, cy): (f32, f32), half: f32, angle: f32) -> 
     Ok(Look { points, sure, body, turn: t })
 }
 
+/// Các khớp (x, y trên ảnh) của người ở giữa ô vuông tâm `at`, nửa cạnh `half`, và độ tin.
+pub fn joints(net: &Net, rgb: &Plane, at: (f32, f32), half: f32) -> Res<(Vec<[f32; 2]>, f32)> {
+    let got = look(net, rgb, at, half, 0.0)?;
+    Ok((got.points.iter().map(|p| [p[0], p[1]]).collect(), got.sure))
+}
+
 pub fn feet_shown(net: &Net, rgb: &Plane, b: Box4) -> Res<bool> {
     let (w, h) = (rgb.w as f32, rgb.h as f32);
     let (x, y, bw, bh) = (b[0] * w, b[1] * h, b[2] * w, b[3] * h);

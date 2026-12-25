@@ -1,6 +1,6 @@
 //! Bản máy tính: mở một thư mục ảnh. Ảnh nằm nguyên chỗ cũ; app chỉ đọc. Hiện danh sách ngay, rồi ở nền: đọc thông số chụp và ảnh nhỏ mà máy ảnh
 //! nhúng sẵn, sau đó làm bản nhỏ nét hơn, phần đang nhìn thấy đi trước. Mở thư mục khác thì việc nền của thư mục cũ tự dừng.
-use crate::{crew, host, look, model::*, pics::{self, Pic}, settings, shelf, taste};
+use crate::{crew, host, look, model::*, pics::{self, Pic}, settings, shelf, take, taste};
 use dioxus::{core::spawn_forever, prelude::*};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -26,7 +26,7 @@ pub fn quick(id: u32) -> Option<Vec<u8>> {
 }
 
 /// Giây kể từ 1970 -> "2026-12-25 08:30:00", cùng dạng với giờ chụp trong EXIF.
-fn stamp(t: u64) -> String {
+pub fn stamp(t: u64) -> String {
     let (days, s) = (t / 86400, t % 86400);
     // đổi ngày theo lịch Gregory, năm bắt đầu từ tháng 3 cho dễ tính năm nhuận
     let z = days + 719_468;
@@ -102,13 +102,21 @@ fn book(dir: &Path) -> PathBuf {
     host::home().join("so").join(format!("{h:016x}.json"))
 }
 
+/// Ghi sổ rồi mới trả lời, cho lúc sắp thoát.
+pub fn keep() {
+    taste::flush();
+    if let Some(t) = save() {
+        let _ = t.join();
+    }
+}
+
 /// Ghi sổ ở luồng phụ. Ghi ra file tạm rồi đổi tên: mất điện giữa chừng thì sổ cũ vẫn còn.
-pub fn save() {
-    let Some(dir) = FOLDER.peek().clone() else { return };
-    let lines: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain()).map(shelf::line).collect();
+pub fn save() -> Option<std::thread::JoinHandle<()>> {
+    let dir = FOLDER.peek().clone()?;
+    let lines: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0).map(shelf::line).collect();
     let book_ = Book { dir: dir.to_string_lossy().into(), photos: lines };
     static LAST: Mutex<()> = Mutex::new(());
-    std::thread::spawn(move || {
+    Some(std::thread::spawn(move || {
         let _one = LAST.lock();
         let real = book(&dir);
         let _ = fs::create_dir_all(real.parent().unwrap());
@@ -116,11 +124,12 @@ pub fn save() {
         if serde_json::to_vec(&book_).is_ok_and(|b| fs::write(&tmp, b).is_ok()) {
             let _ = fs::rename(tmp, real);
         }
-    });
+    }))
 }
 
 // ------------------------------------------------------------ mở thư mục
-pub fn open(dir: PathBuf) {
+/// Rời thư mục đang mở: ghi sổ, dừng việc nền của nó, dọn lưới. -> số thứ tự cho thư mục kế.
+fn leave() -> u32 {
     taste::flush();
     save();
     taste::new_folder();
@@ -136,6 +145,26 @@ pub fn open(dir: PathBuf) {
     *THUMBS.write() = None;
     shelf::unlink_all();
     *QUICK.lock().unwrap() = Some(HashMap::new());
+    me
+}
+
+pub fn close() {
+    let busy = BUSY.peek().clone();
+    if let Some((what, ..)) = busy {
+        *NOTE.write() = format!("{what}: xong rồi hãy đóng thư mục");
+    } else if FOLDER.peek().is_some() {
+        if *LIVE.peek() {
+            live_on(false);
+        }
+        leave();
+        *FOLDER.write() = None;
+        *PAIRS.write() = 0;
+        *NOTE.write() = "Đã đóng thư mục".into();
+    }
+}
+
+pub fn open(dir: PathBuf) {
+    let me = leave();
     *FOLDER.write() = Some(dir.clone());
     *BUSY.write() = Some(("Đang đọc thư mục".into(), 0, 0));
     settings::tweak(|s| {
@@ -191,6 +220,119 @@ pub fn open(dir: PathBuf) {
             crew::refresh(stale).await;
         }
     });
+}
+
+// ------------------------------------------------------------ Live Ingest: ảnh mới tự vào app
+pub static LIVE: GlobalSignal<bool> = Signal::global(|| false);
+/// Số ảnh Live Ingest đã đưa vào từ lúc bật.
+pub static LIVED: GlobalSignal<usize> = Signal::global(|| 0);
+/// Các tấm trong thư mục theo dõi không lấy nữa: có sẵn từ trước lúc bật, hoặc đã chép.
+static PASSED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+/// Thư mục theo dõi riêng, khi nó khác thư mục đang mở và người dùng chọn chép ảnh sang.
+fn inbox() -> Option<PathBuf> {
+    let s = settings::SETTINGS.peek();
+    let d = PathBuf::from(&s.live_dir);
+    (s.live_copy && !s.live_dir.is_empty() && FOLDER.peek().as_ref() != Some(&d)).then_some(d)
+}
+
+pub fn live_on(on: bool) {
+    let (dir, copy, old) = { let s = settings::SETTINGS.peek(); (s.live_dir.clone(), s.live_copy, s.live_old) };
+    if on && !dir.is_empty() && !Path::new(&dir).is_dir() {
+        *NOTE.write() = format!("Không thấy thư mục theo dõi: {dir}");
+        return;
+    }
+    let here = FOLDER.peek().clone();
+    if on && !dir.is_empty() && here.as_deref() != Some(Path::new(&dir)) && (!copy || here.is_none()) {
+        open(PathBuf::from(&dir)); // làm việc thẳng trong thư mục theo dõi, như bản 1.x
+    }
+    if on && here.is_none() && dir.is_empty() {
+        return;
+    }
+    *LIVED.write() = 0;
+    PASSED.lock().unwrap().clear();
+    if let Some(d) = inbox().filter(|_| on) {
+        if !old {
+            *PASSED.lock().unwrap() = take::watch_list(&d).into_iter().flat_map(|s| s.files).map(|f| f.path).collect();
+        }
+    }
+    *LIVE.write() = on;
+    *NOTE.write() = if on { "Live Ingest đang chạy: ảnh mới sẽ tự hiện lên lưới".into() } else { "Đã tắt Live Ingest".into() };
+}
+
+/// Chép các tấm mới trong thư mục theo dõi vào thư mục đang mở. Chỉ đọc thư mục theo dõi. last: dung lượng ở lần nhìn trước.
+async fn collect(from: PathBuf, to: PathBuf, last: &mut HashMap<PathBuf, u64>) {
+    let shots = tokio::task::spawn_blocking(move || take::watch_list(&from)).await.unwrap_or_default();
+    let fresh: Vec<take::Shot> = shots.into_iter().filter(|s| s.files.iter().any(|f| !PASSED.lock().unwrap().contains(&f.path))).collect();
+    let now: HashMap<PathBuf, u64> = fresh.iter().flat_map(|s| s.files.iter().map(|f| (f.path.clone(), f.bytes))).collect();
+    let ready: Vec<take::Shot> = fresh.into_iter().filter(|s| s.files.iter().all(|f| last.get(&f.path) == Some(&f.bytes))).collect();
+    *last = now;
+    for s in ready {
+        let (one, dir) = (s.clone(), to.clone());
+        match crew::run(move || take::bring(&one, &dir)).await {
+            Some(Ok(())) => PASSED.lock().unwrap().extend(s.files.into_iter().map(|f| f.path)),
+            Some(Err(e)) => *NOTE.write() = format!("Live Ingest chưa chép được {}: {e}", s.stem), // lần nhìn sau thử lại
+            None => {}
+        }
+    }
+}
+
+/// Vài giây nhìn lại thư mục một lần. Ảnh nào mà dung lượng đứng yên qua hai lần nhìn mới lấy: file đang chép dở thì chờ.
+pub async fn live() {
+    let mut last: HashMap<String, u64> = HashMap::new();
+    let mut box_last: HashMap<PathBuf, u64> = HashMap::new();
+    loop {
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        if *LIVE.peek() && BUSY.peek().is_none() {
+            let to = FOLDER.peek().clone();
+            if let (Some(from), Some(to)) = (inbox(), to) {
+                collect(from, to, &mut box_last).await;
+            }
+        }
+        let Some(dir) = FOLDER.peek().clone().filter(|_| *LIVE.peek() && BUSY.peek().is_none() && THUMBS.peek().is_none()) else { continue };
+        let me = TURN.load(Relaxed);
+        let found = tokio::task::spawn_blocking(move || scan(&dir).0).await.unwrap_or_default();
+        let have: BTreeSet<String> = PHOTOS.peek().iter().map(|p| p.path.clone()).collect();
+        let fresh: Vec<Found> = found.into_iter().filter(|f| !have.contains(&f.path)).collect();
+        let still = |f: &Found| last.get(&f.path) == Some(&f.bytes);
+        let now: HashMap<String, u64> = fresh.iter().map(|f| (f.path.clone(), f.bytes)).collect();
+        let ready: Vec<Found> = fresh.into_iter().filter(still).collect();
+        last = now;
+        if ready.is_empty() || TURN.load(Relaxed) != me {
+            continue;
+        }
+        let first = *shelf::NEXT.peek();
+        *shelf::NEXT.write() = first + ready.len() as u32;
+        let new = crew::run(move || ready.into_par_iter().enumerate().map(|(i, f)| {
+            let id = first + i as u32;
+            shelf::link(id, &f.path, f.bytes, f.changed);
+            let raw = pics::is_raw(&f.ext);
+            let mut p = Photo { id, raw, path: f.path, name: f.name, ext: f.ext, bytes: f.bytes, saved: stamp(f.changed), turn: 1, ver: 1, ..Default::default() };
+            if let Some(h) = read_head(id, &p.path, raw) {
+                (p.info, p.turn, p.when, p.w, p.h) = (h.info, h.turn, h.when, h.w, h.h);
+            }
+            p
+        }).collect::<Vec<_>>()).await.unwrap_or_default();
+        if TURN.load(Relaxed) != me {
+            continue;
+        }
+        let ids: Vec<u32> = new.iter().map(|p| p.id).collect();
+        let empty = PHOTOS.peek().is_empty();
+        PHOTOS.write().extend(new);
+        if empty {
+            pick(ids[0]);
+        }
+        crate::sift::judge();
+        thumbs(me, ids.iter().copied().collect()).await;
+        let then = settings::SETTINGS.peek().live_then.clone();
+        *LIVED.write() += ids.len();
+        *NOTE.write() = format!("Live Ingest: {} ảnh mới", ids.len());
+        if then == "full" {
+            crate::acts::auto_for(ids, 3);
+        } else if let Some((name, e)) = crate::dials::all_presets().into_iter().find(|p| p.0 == then) {
+            crate::dials::preset_for(ids, &name, e);
+        }
+    }
 }
 
 struct Head {
@@ -359,6 +501,21 @@ mod tests {
         assert_eq!(stamp(0), "1970-01-01 00:00:00");
         assert_eq!(stamp(1_709_210_096), "2024-02-29 12:34:56");
         assert_eq!(stamp(1_798_185_600), "2026-12-25 08:00:00");
+    }
+
+    /// Đo việc đọc thông số chụp của cả một thư mục: CES_DOC=thu_muc cargo test --release do_doc -- --nocapture
+    #[test]
+    fn do_doc() {
+        let Ok(d) = std::env::var("CES_DOC") else { return };
+        let t = std::time::Instant::now();
+        let all = scan(Path::new(&d)).0;
+        println!("liệt kê {} file: {} ms", all.len(), t.elapsed().as_millis());
+        *QUICK.lock().unwrap() = Some(HashMap::new());
+        for _ in 0..2 {
+            let t = std::time::Instant::now();
+            let n = all.par_iter().enumerate().filter_map(|(i, f)| read_head(i as u32, &f.path, false)).count();
+            println!("đọc thông số {n} ảnh: {} ms", t.elapsed().as_millis());
+        }
     }
 
     #[test]

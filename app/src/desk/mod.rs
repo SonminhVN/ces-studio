@@ -1,11 +1,15 @@
-//! Giao diện máy tính: tab Culling (lưới, xem lớn) và Develop, làm bằng chuột và phím tắt như bản 1.x.
+//! Giao diện máy tính: bốn tab Culling, Develop, Retouch, Export, làm bằng chuột và phím tắt như bản 1.x.
 mod cull;
 mod develop;
+pub mod export;
 mod home;
-mod out;
+mod ingest;
+mod keys;
+mod left;
+mod menu;
 mod retouch;
 
-use crate::{acts, dials::{FOUND, HIST, VEIL}, folder, look, model::*, serve, settings::SETTINGS, sift, stage};
+use crate::{acts, dials::{FOUND, HIST}, folder, look, model::*, serve, settings::{tweak, SETTINGS}, sift, stage, take};
 use dioxus::{core::spawn_forever, document, html::HasFileData, prelude::*};
 use std::time::Duration;
 
@@ -23,9 +27,6 @@ struct Word {
     c: f32,
 }
 
-const CTRL: u64 = 1;
-const SHIFT: u64 = 2;
-
 /// Nghe tin từ desk.js.
 async fn listen() {
     let mut hub = document::eval("tell = m => dioxus.send(m); await new Promise(() => {});");
@@ -38,15 +39,36 @@ async fn listen() {
                 }
             }
             "zoom" => look::whole(w.n as u32),
-            "key" => key(&w.k, w.n),
-            "tab" if !PHOTOS.peek().is_empty() && SHEET.peek().is_none() => match w.n {
-                1 => *PAGE.write() = Page::Grid,
-                2 => go(Page::Develop),
-                _ => go(Page::Retouch),
-            },
+            "stage" => stage::view(w.n as u32),
+            "key" => keys::press(&w.k),
             _ => {}
         }
     }
+}
+
+/// Một mục gập mở được. Nhớ trạng thái giữa các lần mở app.
+#[component]
+pub fn Panel(id: &'static str, title: &'static str, #[props(default = rsx! {})] extra: Element, children: Element) -> Element {
+    let open = !SETTINGS.read().closed.iter().any(|c| c == id);
+    rsx! {
+        section { class: if open { "panel open" } else { "panel" }, "data-id": id,
+            div { class: "ph",
+                button { class: "pt", "aria-expanded": open, onclick: move |_| tweak(|s| if open { s.closed.push(id.into()) } else { s.closed.retain(|c| c != id) }), "{title}" }
+                div { class: "px", {extra} }
+            }
+            if open { div { class: "pb", {children} } }
+        }
+    }
+}
+
+pub const FOLDER: &str = "M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12l-2-2.5H4.5A1.5 1.5 0 0 0 3 6.5z";
+pub const CARD: &str = "M7 3.5h8l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19V4.5a1 1 0 0 1 1-1zM9.5 4v4M12.5 4v4";
+pub const OUT: &str = "M12 15V4M7.5 8.5 12 4l4.5 4.5M5 14v5h14v-5";
+pub const FLAG: &str = "M6 21V4M6 4.5h11l-2.5 4 2.5 4H6";
+
+#[component]
+pub fn Ico(d: &'static str) -> Element {
+    rsx! { svg { class: "ico", view_box: "0 0 24 24", "aria-hidden": "true", path { d } } }
 }
 
 pub fn js(code: String) {
@@ -55,59 +77,6 @@ pub fn js(code: String) {
 
 async fn pause(ms: u64) {
     tokio::time::sleep(Duration::from_millis(ms)).await;
-}
-
-/// Phím tắt, cùng phím với bản 1.x. Danh sách phím được chặn nằm ở desk.js.
-fn key(k: &str, mods: u64) {
-    if k == "Escape" {
-        if SHEET.peek().is_some() {
-            *SHEET.write() = None;
-        } else if *PAGE.peek() != Page::Grid {
-            *PAGE.write() = Page::Grid;
-        }
-        return;
-    }
-    if (mods, k) == (CTRL, "o") {
-        return home::ask();
-    }
-    if PHOTOS.peek().is_empty() || SHEET.peek().is_some() {
-        return;
-    }
-    let page = *PAGE.peek();
-    match (mods & CTRL > 0, k) {
-        (true, "a") => *PICKED.write() = shown().into_iter().collect(),
-        (true, "z") => acts::undo(if mods & SHIFT > 0 { 1 } else { -1 }),
-        (true, "y") => acts::undo(1),
-        (true, "c") => acts::copy(),
-        (true, "v") => acts::paste(),
-        (true, "r") => acts::reset(),
-        (true, "u") => acts::auto(if mods & SHIFT > 0 { 3 } else { 1 }),
-        (true, "e") if mods & SHIFT > 0 => out::run(),
-        (true, "e") => *SHEET.write() = Some(Sheet::Export),
-        (true, _) => {}
-        (_, "ArrowRight") => walk(1),
-        (_, "ArrowLeft") => walk(-1),
-        (_, "ArrowDown") if page == Page::Grid => walk(cull::columns() as isize),
-        (_, "ArrowUp") if page == Page::Grid => walk(-(cull::columns() as isize)),
-        (_, "Home") => walk(-1_000_000),
-        (_, "End") => walk(1_000_000),
-        (_, "t") => acts::flag(Flag::Tag),
-        (_, "x") => acts::flag(Flag::Reject),
-        (_, "0" | "1" | "2" | "3" | "4" | "5") => acts::stars_to(k.parse().unwrap()),
-        (_, "6" | "7" | "8" | "9") => acts::label(k.parse::<u8>().unwrap() - 5),
-        (_, "g") => *PAGE.write() = Page::Grid,
-        (_, "d") => go(Page::Develop),
-        (_, "o") if page == Page::Retouch => {
-            let now = *VEIL.peek();
-            *VEIL.write() = !now;
-        }
-        (_, " " | "Enter") => go(if page == Page::Grid { Page::View } else { Page::Grid }),
-        (_, "\\") => {
-            let now = *BEFORE.peek();
-            *BEFORE.write() = !now;
-        }
-        _ => {}
-    }
 }
 
 /// Sang màn hình khác, chưa chọn ảnh nào thì lấy ảnh đầu.
@@ -135,6 +104,8 @@ fn use_neighbours() {
 pub fn App() -> Element {
     use_hook(|| {
         spawn_forever(listen());
+        spawn_forever(take::watch());
+        spawn_forever(folder::live());
         let mut frames = stage::start();
         spawn_forever(async move {
             while let Some(mut f) = frames.recv().await {
@@ -187,10 +158,18 @@ pub fn App() -> Element {
     });
     use_effect(|| crate::taste::moved(NOW.read().filter(|_| *PAGE.read() != Page::Grid)));
     use_neighbours();
+    // đóng cửa sổ ngay sau khi đánh dấu: ghi sổ xong mới thoát
+    crate::shell::use_wry_event_handler(|e, _| {
+        use crate::shell::tao::event::{Event, WindowEvent};
+        if matches!(e, Event::WindowEvent { event: WindowEvent::CloseRequested, .. }) {
+            folder::keep();
+        }
+    });
+    let look = keys::use_look();
     let empty = use_memo(|| PHOTOS.read().is_empty());
     rsx! {
         div {
-            class: "app",
+            class: "{look}",
             ondragover: |e| e.prevent_default(),
             ondrop: |e| {
                 e.prevent_default();
@@ -200,18 +179,25 @@ pub fn App() -> Element {
             },
             Head {}
             if empty() {
-                home::Welcome {}
+                cull::Culling {} // lưới trống, có nút nhập ảnh ở giữa
             } else if *PAGE.read() == Page::Develop {
                 develop::Develop {}
             } else if *PAGE.read() == Page::Retouch {
                 retouch::Retouch {}
+            } else if *PAGE.read() == Page::Export {
+                export::Export {}
             } else {
                 cull::Culling {}
             }
             match *SHEET.read() {
                 None => rsx! {},
-                Some(Sheet::Habits) => rsx! { out::Habits {} },
-                Some(_) => rsx! { out::Dialog {} },
+                Some(Sheet::Keys) => rsx! { keys::Help {} },
+                Some(Sheet::Live) => rsx! { ingest::Live {} },
+                Some(Sheet::Menu) => rsx! { menu::Menu {} },
+                Some(Sheet::Take) => rsx! { ingest::Ingest {} },
+                Some(Sheet::Clash) => rsx! { export::Clash {} },
+                Some(Sheet::Mark) => rsx! { export::MarkBox {} },
+                Some(_) => rsx! { export::Habits {} },
             }
         }
     }
@@ -224,12 +210,13 @@ fn Head() -> Element {
     let dir = folder::FOLDER.read().as_ref().map(|d| (d.file_name().map_or_else(|| d.to_string_lossy(), |n| n.to_string_lossy()).to_string(), d.to_string_lossy().to_string()));
     rsx! {
         header {
+            button { class: "burger", title: "Menu: nhập, xuất, Live Ingest...", "aria-label": "Menu", onclick: |_| { let open = *SHEET.peek() == Some(Sheet::Menu); *SHEET.write() = (!open).then_some(Sheet::Menu) }, Ico { d: "M4 7h16M4 12h16M4 17h16" } }
             div { class: "brand",
                 small { "Ban điều hành Thể thao Nhân văn CES" }
                 b { "CES Studio" }
             }
             button { class: "folder", title: if let Some((_, full)) = &dir { "{full}\nBấm để mở thư mục khác (Ctrl+O)" } else { "Mở thư mục ảnh (Ctrl+O)" }, onclick: |_| home::ask(),
-                svg { view_box: "0 0 24 24", "aria-hidden": "true", path { d: "M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12l-2-2.5H4.5A1.5 1.5 0 0 0 3 6.5z" } }
+                Ico { d: FOLDER }
                 if let Some((name, _)) = &dir { "{name}" } else { "Mở thư mục" }
             }
             Job {}
@@ -237,8 +224,8 @@ fn Head() -> Element {
                 button { class: if matches!(page, Page::Grid | Page::View) { "on" }, disabled: !has, title: "Culling (G)", onclick: |_| *PAGE.write() = Page::Grid, "Culling" }
                 button { class: if page == Page::Develop { "on" }, disabled: !has, title: "Develop (D)", onclick: |_| go(Page::Develop), "Develop" }
                 button { class: if page == Page::Retouch { "on" }, disabled: !has, title: "Retouch: da mặt (Ctrl+Alt+3)", onclick: |_| go(Page::Retouch), "Retouch" }
+                button { class: if page == Page::Export { "on" }, disabled: !has, title: "Export (Ctrl+Alt+X)", onclick: |_| go(Page::Export), "Export" }
             }
-            button { class: "main", disabled: targets().is_empty(), title: "Xuất các ảnh đang chọn (Ctrl+E)", onclick: |_| *SHEET.write() = Some(Sheet::Export), "Xuất" }
         }
     }
 }
@@ -259,11 +246,13 @@ fn Job() -> Element {
                 i { style: "--p:{done as f32 / all.max(1) as f32}" }
                 if *sift::LOOKING.read() {
                     button { onclick: |_| sift::stop(), "Dừng" }
+                } else if *take::COPYING.read() {
+                    button { onclick: |_| take::stop(), "Dừng" }
                 }
             } else if !note.is_empty() {
                 span { "{note}" }
                 if !acts::LAST.read().is_empty() && note.starts_with("Đã xuất") {
-                    button { onclick: |_| out::open_last(), "Mở thư mục" }
+                    button { onclick: |_| export::open_last(), "Mở thư mục" }
                 }
             }
             if let Some(q) = quiet {
