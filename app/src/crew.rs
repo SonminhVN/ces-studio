@@ -289,7 +289,7 @@ mod tests {
         fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../autoedit/assets/khoi_dong/1_cup.jpg"), shelf::file(id, "_vao")).unwrap();
         let mut p = take_in(id, "1_cup.JPG".into()).unwrap();
         assert!(p.w == 1414 && p.h == 940 && p.ext == "jpg" && shelf::original(&p).exists());
-        assert!(!look(&p).unwrap().pack().is_empty());
+        assert!(!look(&p, true, false).unwrap().0.unwrap().pack().is_empty());
         p.edit = tune(&p, 3, &[]).unwrap().0;
         assert!(p.edit.skin.amt == 30.0 && p.lacks_skin());
         let (b, long) = finish(&p, 1000, 92).unwrap();
