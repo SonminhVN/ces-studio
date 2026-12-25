@@ -8,6 +8,8 @@ const WIFI: &str = "M4 9.5a12 12 0 0 1 16 0M7 13a7.5 7.5 0 0 1 10 0M10 16.5a3 3 
 const CLOUD: &str = "M7 18.5a4 4 0 0 1-.5-8 6 6 0 0 1 11.4 1.4 3.4 3.4 0 0 1-.4 6.6zM12 10.5v5M9.8 13.5l2.2 2.2 2.2-2.2";
 const MIND: &str = "M12 4.5v15M5.5 8h13M5.5 16h13M8 4.5h8M8 19.5h8";
 
+const KEYS: &str = "M3.5 7h17v10.5h-17zM7 10.5h.01M10.3 10.5h.01M13.7 10.5h.01M17 10.5h.01M8 14h8";
+
 struct Act {
     key: &'static str,
     name: &'static str,
@@ -24,19 +26,19 @@ const fn act(key: &'static str, name: &'static str, icon: &'static str, hint: &'
 const GROUPS: [(&str, &[Act]); 3] = [
     ("Nhập ảnh", &[
         act("open", "Mở thư mục...", FOLDER, "Ctrl+O", "Mở thư mục ảnh có sẵn trong máy"),
-        act("take", "Nhập ảnh từ thẻ nhớ (Ingest)...", CARD, "Ctrl+I", "Chép ảnh từ thẻ nhớ hoặc thư mục khác vào máy"),
-        act("live", "Live Ingest...", LIVE, "", "Theo dõi một thư mục: ảnh mới nằm vào đó thì tự vào app"),
+        act("take", "Nhập ảnh từ thẻ nhớ (Ingest)...", CARD, "Ctrl+G", "Chép ảnh từ thẻ nhớ hoặc thư mục khác vào máy"),
+        act("live", "Live Ingest...", LIVE, "Ctrl+Alt+G", "Theo dõi một thư mục: ảnh mới nằm vào đó thì tự vào app. Ctrl+Alt+G: bật, tắt ngay theo thiết lập lần trước"),
         act("ftp_get", "Nhận ảnh từ máy chủ FTP...", CLOUD, "đang làm", "Bản 2.0 chưa có"),
         act("ftp_cam", "Máy ảnh gửi ảnh qua Wi-Fi (FTP)...", WIFI, "đang làm", "Bản 2.0 chưa có"),
     ]),
     ("Xuất ảnh", &[
-        act("export", "Xuất... (tab Export)", OUT, "Ctrl+E", "Mở tab Export"),
+        act("export", "Xuất... (tab Export)", OUT, "Ctrl+Alt+X", "Mở tab Export"),
         act("now", "Xuất ngay ảnh đang chọn", OUT, "Ctrl+Shift+E", "Xuất theo thiết lập đang có ở tab Export"),
-        act("export_tag", "Xuất tất cả ảnh đã Tag", FLAG, "", "Xuất theo thiết lập đang có ở tab Export"),
+        act("export_tag", "Xuất tất cả ảnh đã Tag", FLAG, "", "Xuất theo thiết lập đang có ở tab Export (Ctrl+Alt+Shift+X)"),
         act("last", "Mở thư mục vừa xuất", FOLDER, "", "Mở thư mục của lần xuất gần nhất"),
         act("ftp_up", "Gửi ảnh lên máy chủ FTP...", CLOUD, "đang làm", "Bản 2.0 chưa có"),
     ]),
-    ("Khác", &[act("habits", "Thói quen AI đã học...", MIND, "", "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto")]),
+    ("Khác", &[act("habits", "Thói quen AI đã học...", MIND, "", "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto"), act("keys", "Phím tắt...", KEYS, "Ctrl+/", "Bảng phím tắt")]),
 ];
 
 fn run(key: &str) {
@@ -49,6 +51,7 @@ fn run(key: &str) {
         "now" => export::run(),
         "export_tag" => export::tagged(),
         "last" => export::open_last(),
+        "keys" => *SHEET.write() = Some(Sheet::Keys),
         "habits" => *SHEET.write() = Some(Sheet::Habits),
         _ => {}
     }
@@ -58,7 +61,7 @@ fn run(key: &str) {
 fn state(a: &Act) -> (bool, bool, String) {
     let (none, busy) = (PHOTOS.read().is_empty(), BUSY.read().is_some());
     match a.key {
-        "live" => { let on = *folder::LIVE.read(); (true, on, if on { format!("đang chạy · {} ảnh", folder::LIVED.read()) } else { String::new() }) }
+        "live" => { let on = *folder::LIVE.read(); (true, on, if on { format!("đang chạy · {} ảnh", folder::LIVED.read()) } else { a.hint.into() }) }
         "export_tag" => { let n = PHOTOS.read().iter().filter(|p| p.flag == Flag::Tag).count(); (n > 0 && !busy, false, n.to_string()) }
         "export" => (!none, false, a.hint.into()),
         "now" => (!targets().is_empty() && !busy, false, a.hint.into()),

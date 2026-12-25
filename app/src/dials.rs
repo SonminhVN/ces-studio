@@ -56,7 +56,7 @@ pub fn set(e: &mut Edit, i: usize, v: f32) {
 
 /// (nhỏ nhất, lớn nhất, bước) của một thanh.
 pub fn span(i: usize) -> (f32, f32, f32) {
-    match i { 2 => (-5.0, 5.0, 0.05), SKIN | 40.. => (0.0, 100.0, 1.0), _ => (-100.0, 100.0, 1.0) }
+    match i { 2 => (-5.0, 5.0, 0.01), SKIN | 40.. => (0.0, 100.0, 1.0), _ => (-100.0, 100.0, 1.0) }
 }
 
 /// Số hiện cạnh thanh.

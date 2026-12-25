@@ -102,13 +102,21 @@ fn book(dir: &Path) -> PathBuf {
     host::home().join("so").join(format!("{h:016x}.json"))
 }
 
+/// Ghi sổ rồi mới trả lời, cho lúc sắp thoát.
+pub fn keep() {
+    taste::flush();
+    if let Some(t) = save() {
+        let _ = t.join();
+    }
+}
+
 /// Ghi sổ ở luồng phụ. Ghi ra file tạm rồi đổi tên: mất điện giữa chừng thì sổ cũ vẫn còn.
-pub fn save() {
-    let Some(dir) = FOLDER.peek().clone() else { return };
+pub fn save() -> Option<std::thread::JoinHandle<()>> {
+    let dir = FOLDER.peek().clone()?;
     let lines: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0).map(shelf::line).collect();
     let book_ = Book { dir: dir.to_string_lossy().into(), photos: lines };
     static LAST: Mutex<()> = Mutex::new(());
-    std::thread::spawn(move || {
+    Some(std::thread::spawn(move || {
         let _one = LAST.lock();
         let real = book(&dir);
         let _ = fs::create_dir_all(real.parent().unwrap());
@@ -116,11 +124,12 @@ pub fn save() {
         if serde_json::to_vec(&book_).is_ok_and(|b| fs::write(&tmp, b).is_ok()) {
             let _ = fs::rename(tmp, real);
         }
-    });
+    }))
 }
 
 // ------------------------------------------------------------ mở thư mục
-pub fn open(dir: PathBuf) {
+/// Rời thư mục đang mở: ghi sổ, dừng việc nền của nó, dọn lưới. -> số thứ tự cho thư mục kế.
+fn leave() -> u32 {
     taste::flush();
     save();
     taste::new_folder();
@@ -136,6 +145,26 @@ pub fn open(dir: PathBuf) {
     *THUMBS.write() = None;
     shelf::unlink_all();
     *QUICK.lock().unwrap() = Some(HashMap::new());
+    me
+}
+
+pub fn close() {
+    let busy = BUSY.peek().clone();
+    if let Some((what, ..)) = busy {
+        *NOTE.write() = format!("{what}: xong rồi hãy đóng thư mục");
+    } else if FOLDER.peek().is_some() {
+        if *LIVE.peek() {
+            live_on(false);
+        }
+        leave();
+        *FOLDER.write() = None;
+        *PAIRS.write() = 0;
+        *NOTE.write() = "Đã đóng thư mục".into();
+    }
+}
+
+pub fn open(dir: PathBuf) {
+    let me = leave();
     *FOLDER.write() = Some(dir.clone());
     *BUSY.write() = Some(("Đang đọc thư mục".into(), 0, 0));
     settings::tweak(|s| {

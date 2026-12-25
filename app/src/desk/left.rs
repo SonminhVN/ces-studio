@@ -1,5 +1,5 @@
 //! Cột trái của Develop và Retouch, như bản 1.x: Navigator, Presets, Snapshots, History, dưới cùng là Copy, Paste.
-use super::{js, Panel};
+use super::{js, keys::{sides, unfold}, Panel};
 use crate::{acts, crew, dials::*, model::*, pics, serve::url, settings::{tweak, SETTINGS}};
 use base64::Engine;
 use ces_core::photo::Edit;
@@ -143,7 +143,7 @@ pub fn Left() -> Element {
                 Panel { id: "presets", title: "Presets",
                     extra: rsx! {
                         button { class: "tiny", title: "Nhập preset Lightroom (.xmp)", onclick: |_| bring(), "Nhập" }
-                        button { class: "tiny", title: "Lưu thiết lập đang có thành preset", "aria-label": "Tạo preset", onclick: |_| *NAMING.write() = Some(true), "+" }
+                        button { class: "tiny", title: "Lưu thiết lập đang có thành preset (Ctrl+Shift+N)", "aria-label": "Tạo preset", onclick: |_| new_preset(), "+" }
                     },
                     for (g, items) in GROUPS {
                         Group { key: "{g}", name: g, mine: false, items: items.iter().map(|i| (have[*i].0.to_string(), have[*i].1.clone())).collect::<Vec<_>>() }
@@ -152,7 +152,7 @@ pub fn Left() -> Element {
                     if *NAMING.read() == Some(true) { Name { first: "Preset mới", done: keep_preset } }
                 }
                 Panel { id: "snaps", title: "Snapshots",
-                    extra: rsx! { button { class: "tiny", title: "Giữ lại bản chỉnh hiện tại (Ctrl+N)", "aria-label": "Tạo snapshot", onclick: |_| *NAMING.write() = Some(false), "+" } },
+                    extra: rsx! { button { class: "tiny", title: "Giữ lại bản chỉnh hiện tại (Ctrl+N)", "aria-label": "Tạo snapshot", onclick: |_| snapshot(), "+" } },
                     if *NAMING.read() == Some(false) {
                         Name { first: "Bản {p.snaps.len() + 1}", done: move |n: String| change(&[id], |p| { let e = p.edit.clone(); p.snaps.push((n.clone(), e)) }) }
                     }
@@ -183,9 +183,18 @@ pub fn Left() -> Element {
     }
 }
 
-/// Ctrl+N
+/// Ctrl+N. Mục đang gập thì mở ra, không thì ô gõ tên nằm khuất.
 pub fn snapshot() {
+    sides();
+    unfold("snaps");
     *NAMING.write() = Some(false);
+}
+
+/// Ctrl+Shift+N
+pub fn new_preset() {
+    sides();
+    unfold("presets");
+    *NAMING.write() = Some(true);
 }
 
 #[cfg(test)]

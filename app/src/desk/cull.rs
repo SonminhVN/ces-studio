@@ -24,9 +24,9 @@ pub fn columns() -> usize {
 #[component]
 pub fn Culling() -> Element {
     let big = *PAGE.read() == Page::View;
-    let empty = PHOTOS.read().is_empty();
+    let (empty, bare) = (PHOTOS.read().is_empty(), SETTINGS.read().no_side);
     rsx! {
-        div { class: "cull",
+        div { class: if bare { "cull nopane" } else { "cull" },
             Rail {}
             main {
                 if empty {
@@ -44,7 +44,7 @@ pub fn Culling() -> Element {
                     Bar {}
                 }
             }
-            Side {}
+            if !bare { Side {} }
         }
     }
 }
@@ -69,7 +69,7 @@ fn Actions() -> Element {
     rsx! {
         div { class: "pair",
             button { title: "Mở thư mục ảnh có sẵn trong máy (Ctrl+O)", onclick: |_| home::ask(), Ico { d: FOLDER } "Mở thư mục" }
-            button { title: "Chép ảnh từ thẻ nhớ vào máy rồi mở (Ctrl+I)", disabled: busy, onclick: |_| take::ask(), Ico { d: CARD } "Nhập ảnh" }
+            button { title: "Chép ảnh từ thẻ nhớ vào máy rồi mở (Ctrl+G)", disabled: busy, onclick: |_| take::ask(), Ico { d: CARD } "Nhập ảnh" }
         }
         for (d, name) in CARDS.read().iter() {
             button { key: "{d.display()}", class: "card", disabled: busy, onclick: { let d = d.clone(); move |_| take::ask_card(&d) }, Ico { d: CARD } span { "Thẻ nhớ {name}" } em { "Chép vào máy" } }
@@ -106,7 +106,7 @@ fn Quick() -> Element {
         e
     });
     rsx! {
-        button { class: "main full", disabled: off || busy, title: "Một nút làm hết: AI Auto Tone, Auto màu, trắng da nhẹ, riêng từng ảnh (Ctrl+Shift+U). Không tự xuất.", onclick: |_| acts::auto(3), "FULL AUTO" }
+        button { class: "main full", disabled: off || busy, title: "Một nút làm hết: AI Auto Tone, Auto màu, trắng da nhẹ, riêng từng ảnh (Ctrl+Alt+U). Không tự xuất.", onclick: |_| acts::auto(3), "FULL AUTO" }
         div { class: if off { "skin off" } else { "skin" },
             Row { i: SKIN, name: "Trắng da" }
             if e.skin.amt > 0.0 {
@@ -128,7 +128,7 @@ fn Quick() -> Element {
                 for (i, l) in LIGHTS.iter().enumerate() { option { key: "{i}", value: "{i}", selected: light == i as i32, "{l.0}" } }
             }
         }
-        div { class: "opt", span { "Tone Control" } button { disabled: off || busy, title: "AI nhận cảnh, đo sáng theo da rồi tự kéo các thanh, riêng từng ảnh (Ctrl+U)", onclick: |_| acts::auto(1), "AI Auto" } }
+        div { class: "opt", span { "Tone Control" } button { disabled: off || busy, title: "AI nhận cảnh, đo sáng theo da rồi tự kéo các thanh, riêng từng ảnh", onclick: |_| acts::auto(1), "AI Auto" } }
         div { class: "opt", span { "Color Mixer" } button { disabled: off || busy, title: "Tự cân các màu ở Color Mixer, riêng từng ảnh", onclick: |_| acts::auto(2), "Auto" } }
         for (i, name) in steps.iter().copied() {
             div { key: "{i}", class: "opt steps", span { "{name}" }
@@ -229,6 +229,28 @@ fn Filters() -> Element {
             }
         }
     }
+}
+
+/// Bộ lọc đang tạm tắt, để Ctrl+L bật lại.
+static PAUSED: GlobalSignal<Option<(Show, u8, u8, String)>> = Signal::global(|| None);
+
+/// Ctrl+L: tạm tắt mọi bộ lọc, bấm lần nữa thì bật lại như cũ.
+pub fn pause_filters() {
+    let now = (*SHOW.peek(), *LEAST.peek(), *HUE.peek(), FIND.peek().clone());
+    if now != (Show::All, 0, 0, String::new()) {
+        all_shown();
+        *PAUSED.write() = Some(now);
+        *NOTE.write() = "Đã tạm tắt bộ lọc ảnh. Ctrl+L để bật lại".into();
+        return;
+    }
+    let was = PAUSED.write().take();
+    *NOTE.write() = match was {
+        Some(was) => {
+            (*SHOW.write(), *LEAST.write(), *HUE.write(), *FIND.write()) = was;
+            "Đã bật lại bộ lọc ảnh".into()
+        }
+        None => "Chưa đặt bộ lọc nào".into(),
+    };
 }
 
 /// Bỏ mọi bộ lọc của lưới.

@@ -320,7 +320,7 @@ dependencies = [
 
 [[package]]
 name = "ces_app"
-version = "2.0.0-dev.7"
+version = "2.0.0-dev.8"
 dependencies = [
  "ab_glyph",
  "base64",

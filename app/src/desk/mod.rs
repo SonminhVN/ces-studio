@@ -4,11 +4,12 @@ mod develop;
 pub mod export;
 mod home;
 mod ingest;
+mod keys;
 mod left;
 mod menu;
 mod retouch;
 
-use crate::{acts, dials::{FOUND, HIST, VEIL}, folder, look, model::*, serve, settings::{tweak, SETTINGS}, sift, stage, take};
+use crate::{acts, dials::{FOUND, HIST}, folder, look, model::*, serve, settings::{tweak, SETTINGS}, sift, stage, take};
 use dioxus::{core::spawn_forever, document, html::HasFileData, prelude::*};
 use std::time::Duration;
 
@@ -26,9 +27,6 @@ struct Word {
     c: f32,
 }
 
-const CTRL: u64 = 1;
-const SHIFT: u64 = 2;
-
 /// Nghe tin từ desk.js.
 async fn listen() {
     let mut hub = document::eval("tell = m => dioxus.send(m); await new Promise(() => {});");
@@ -41,13 +39,7 @@ async fn listen() {
                 }
             }
             "zoom" => look::whole(w.n as u32),
-            "key" => key(&w.k, w.n),
-            "tab" if !PHOTOS.peek().is_empty() && SHEET.peek().is_none() => match w.n {
-                1 => *PAGE.write() = Page::Grid,
-                2 => go(Page::Develop),
-                3 => go(Page::Retouch),
-                _ => go(Page::Export),
-            },
+            "key" => keys::press(&w.k),
             _ => {}
         }
     }
@@ -84,65 +76,6 @@ pub fn js(code: String) {
 
 async fn pause(ms: u64) {
     tokio::time::sleep(Duration::from_millis(ms)).await;
-}
-
-/// Phím tắt, cùng phím với bản 1.x. Danh sách phím được chặn nằm ở desk.js.
-fn key(k: &str, mods: u64) {
-    if k == "Escape" {
-        if SHEET.peek().is_some() {
-            *SHEET.write() = None;
-        } else if *PAGE.peek() != Page::Grid {
-            *PAGE.write() = Page::Grid;
-        }
-        return;
-    }
-    if (mods, k) == (CTRL, "o") {
-        return home::ask();
-    }
-    if (mods, k) == (CTRL, "i") && BUSY.peek().is_none() {
-        return take::ask();
-    }
-    if PHOTOS.peek().is_empty() || SHEET.peek().is_some() {
-        return;
-    }
-    let page = *PAGE.peek();
-    match (mods & CTRL > 0, k) {
-        (true, "a") => *PICKED.write() = shown().into_iter().collect(),
-        (true, "z") if page == Page::Grid && mods & SHIFT == 0 => acts::unbatch(),
-        (true, "z") => acts::undo(if mods & SHIFT > 0 { 1 } else { -1 }),
-        (true, "n") if matches!(page, Page::Develop | Page::Retouch) => left::snapshot(),
-        (true, "y") => acts::undo(1),
-        (true, "c") => acts::copy(),
-        (true, "v") => acts::paste(),
-        (true, "r") => acts::reset(),
-        (true, "u") => acts::auto(if mods & SHIFT > 0 { 3 } else { 1 }),
-        (true, "e") if mods & SHIFT > 0 => export::run(),
-        (true, "e") => go(Page::Export),
-        (true, _) => {}
-        (_, "ArrowRight") => walk(1),
-        (_, "ArrowLeft") => walk(-1),
-        (_, "ArrowDown") if page == Page::Grid => walk(cull::columns() as isize),
-        (_, "ArrowUp") if page == Page::Grid => walk(-(cull::columns() as isize)),
-        (_, "Home") => walk(-1_000_000),
-        (_, "End") => walk(1_000_000),
-        (_, "t" | "x" | "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9") if page == Page::Export => {}
-        (_, "t") => acts::flag(Flag::Tag),
-        (_, "x") => acts::flag(Flag::Reject),
-        (_, "0" | "1" | "2" | "3" | "4" | "5") => acts::stars_to(k.parse().unwrap()),
-        (_, "6" | "7" | "8" | "9") => acts::label(k.parse::<u8>().unwrap() - 5),
-        (_, "g") => *PAGE.write() = Page::Grid,
-        (_, "d") => go(Page::Develop),
-        (_, "o") if page == Page::Retouch => {
-            let now = *VEIL.peek();
-            *VEIL.write() = !now;
-        }
-        (_, " " | "Enter") => go(if page == Page::Grid { Page::View } else { Page::Grid }),
-        (_, "\\") => {
-            let now = *BEFORE.peek();
-            *BEFORE.write() = !now;
-        }
-        _ => {}
-    }
 }
 
 /// Sang màn hình khác, chưa chọn ảnh nào thì lấy ảnh đầu.
@@ -224,10 +157,18 @@ pub fn App() -> Element {
     });
     use_effect(|| crate::taste::moved(NOW.read().filter(|_| *PAGE.read() != Page::Grid)));
     use_neighbours();
+    // đóng cửa sổ ngay sau khi đánh dấu: ghi sổ xong mới thoát
+    crate::shell::use_wry_event_handler(|e, _| {
+        use crate::shell::tao::event::{Event, WindowEvent};
+        if matches!(e, Event::WindowEvent { event: WindowEvent::CloseRequested, .. }) {
+            folder::keep();
+        }
+    });
+    let look = keys::use_look();
     let empty = use_memo(|| PHOTOS.read().is_empty());
     rsx! {
         div {
-            class: "app",
+            class: "{look}",
             ondragover: |e| e.prevent_default(),
             ondrop: |e| {
                 e.prevent_default();
@@ -249,6 +190,7 @@ pub fn App() -> Element {
             }
             match *SHEET.read() {
                 None => rsx! {},
+                Some(Sheet::Keys) => rsx! { keys::Help {} },
                 Some(Sheet::Live) => rsx! { ingest::Live {} },
                 Some(Sheet::Menu) => rsx! { menu::Menu {} },
                 Some(Sheet::Take) => rsx! { ingest::Ingest {} },
@@ -281,7 +223,7 @@ fn Head() -> Element {
                 button { class: if matches!(page, Page::Grid | Page::View) { "on" }, disabled: !has, title: "Culling (G)", onclick: |_| *PAGE.write() = Page::Grid, "Culling" }
                 button { class: if page == Page::Develop { "on" }, disabled: !has, title: "Develop (D)", onclick: |_| go(Page::Develop), "Develop" }
                 button { class: if page == Page::Retouch { "on" }, disabled: !has, title: "Retouch: da mặt (Ctrl+Alt+3)", onclick: |_| go(Page::Retouch), "Retouch" }
-                button { class: if page == Page::Export { "on" }, disabled: !has, title: "Export (Ctrl+E)", onclick: |_| go(Page::Export), "Export" }
+                button { class: if page == Page::Export { "on" }, disabled: !has, title: "Export (Ctrl+Alt+X)", onclick: |_| go(Page::Export), "Export" }
             }
         }
     }

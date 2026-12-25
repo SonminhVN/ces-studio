@@ -127,6 +127,18 @@ pub fn label(n: u8) {
     change(&targets(), |p| p.label = if p.label == n { 0 } else { n });
 }
 
+/// Phím 6 tới 9, và ` để xoá: đúng nhãn đó, bấm lại không đổi.
+pub fn label_to(n: u8) {
+    let ids = targets();
+    change(&ids, |p| p.label = n);
+    onward(&ids);
+}
+
+/// Phím P, U ở Develop: chọn hẳn hoặc bỏ đánh dấu, không lật qua lật lại như T, X. Ảnh đang bị loại thì được lấy lại.
+pub fn flag_to(f: Flag) {
+    change(&targets(), |p| (p.flag, p.auto, p.spare) = (f, None, true));
+}
+
 pub fn stars(n: u8) {
     let ids = targets();
     let same = PHOTOS.read().iter().filter(|p| ids.contains(&p.id)).all(|p| p.stars == n);

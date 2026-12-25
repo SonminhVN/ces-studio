@@ -1,23 +1,4 @@
-// Bài tự thử của giao diện máy tính, chạy trong app (trial.rs). Mở app kèm một thư mục có ít nhất 12 ảnh.
-let bad = 0;
-const say = s => { console.log("CES " + s); dioxus.send(s); };
-const ok = (c, s) => { bad += !c; say((c ? "OK   " : "FAIL ") + s); return c; };
-const shot = async n => { say("CHỤP " + n); await wait(1500); };
-const all = s => [...document.querySelectorAll(s)], button = t => all("button").find(b => b.textContent.trim().startsWith(t) && !b.disabled);
-const until = async (f, ms = 60000) => { const z = performance.now() + ms; let v; while (!(v = f()) && performance.now() < z) await wait(ms < 3000 ? 4 : 30); return v; };
-const note = () => $(".job span")?.textContent || "", quiet = () => until(() => !$(".job em") && !$(".job i"), 600000);
-const key = async (k, o = {}) => { (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o })); await wait(160); };
-const press = async t => { const b = await until(() => button(t), 8000); if (!b) { ok(false, "không thấy nút " + t); return; } b.click(); await wait(250); };
-const name = () => $(".side h3")?.firstChild?.textContent, total = () => +($(".tools .count")?.textContent.match(/(\d+) ảnh/) || [])[1];
-const mean = () => { const c = $("#stage"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 40) s += d[i] + d[i + 1] + d[i + 2]; return s / d.length * 40 / 3; };
-const frame = async (ms = 20000) => { const n = $("#stage")?.dataset.n; return until(() => $("#stage")?.dataset.n !== n, ms); };
-const still = async () => { await frame(2500); let n, i = 0; do { n = $("#stage")?.dataset.n; await wait(400); } while (n !== $("#stage")?.dataset.n && i++ < 20); };
-const row = t => all(".row").find(r => r.querySelector("span").textContent === t);
-const pull = async (t, from, to, steps = 12) => { const i = row(t).querySelector("input"), lag = []; for (let k = 1; k <= steps; k++) { const n = $("#stage").dataset.n, z = performance.now(); i.value = from + (to - from) * k / steps; i.dispatchEvent(new Event("input", { bubbles: true })); await until(() => $("#stage").dataset.n !== n, 1500); lag.push(performance.now() - z); } i.dispatchEvent(new Event("change", { bubbles: true })); lag.sort((a, b) => a - b); return Math.round(lag[lag.length >> 1]); };
-const cost = async () => (await fetch("/ces/ms/" + Math.random())).text();
-const FINDER = t => { const i = $(".tools input[type=search]"); i.value = t; i.dispatchEvent(new Event("input", { bubbles: true })); };
-const loaded = () => all(".cell img").every(i => i.complete && i.naturalWidth);
-
+// Bài tự thử chính: đi qua mọi tab và cửa sổ của giao diện máy tính.
 try {
   let t0 = performance.now();
   say("MÁY " + navigator.userAgent);
@@ -39,12 +20,12 @@ try {
     const a = name(); await key("ArrowRight"); const b = name(); await key("ArrowDown"); ok(a !== b && b !== name(), `phím mũi tên: ${a} -> ${b} -> ${name()}`); await key("Home"); ok(name() === a, "Home về ảnh đầu");
     await key("t"); ok($(".cell.now.tag"), "T: Tag"); await key("3"); await key("7"); ok($(".cell.now .foot em")?.textContent === "★★★" && $(".cell.now .dot"), "3: ba sao, 7: nhãn màu"); await key("ArrowRight"); await key("x"); ok($(".cell.now.reject"), "X: loại"); await key("x"); ok(!$(".cell.now.reject"), "X lần nữa: lấy lại");
     await key("Home"); all(".cell")[3].dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true })); await wait(200); ok(all(".cell.picked").length === 4 && /^4 ảnh/.test($(".bar .count").textContent), "Shift + bấm: chọn dải 4 ảnh");
-    let t = performance.now(); await key("U", { ctrlKey: true, shiftKey: true }); await until(() => /^FULL AUTO: 4/.test(note()), 200000); ok(all(".cell.picked .foot b").length === 4, `FULL AUTO: ${Math.round((performance.now() - t) / 4)} ms mỗi ảnh`); await wait(700); await until(() => !/tìm da/.test($(".job em")?.textContent || ""), 200000); say(`     cả tìm da: ${Math.round((performance.now() - t) / 4)} ms mỗi ảnh`); await until(loaded); await shot("full_auto");
+    let t = performance.now(); await hit("Ctrl+Alt+U"); await until(() => /^FULL AUTO: 4/.test(note()), 200000); ok(all(".cell.picked .foot b").length === 4, `FULL AUTO: ${Math.round((performance.now() - t) / 4)} ms mỗi ảnh`); await wait(700); await until(() => !/tìm da/.test($(".job em")?.textContent || ""), 200000); say(`     cả tìm da: ${Math.round((performance.now() - t) / 4)} ms mỗi ảnh`); await until(loaded); await shot("full_auto");
     // cột trái Culling: Quick Develop cho nhiều ảnh, hoàn tác cả loạt; lọc hiển thị ở trên
     ok($(".quick [data-id=quick]") && $(".quick [data-id=qd] .full") && $(".quick [data-id=sift]"), "cột trái: Thao tác nhanh, Quick Develop, Lọc tự động"); const sl = row("Trắng da").querySelector("input"); sl.value = 60; sl.dispatchEvent(new Event("input", { bubbles: true })); sl.dispatchEvent(new Event("change", { bubbles: true })); await wait(400); ok(/^Trắng da: 4 ảnh/.test(note()) && row("Trắng da").querySelector("output").textContent === "60", "kéo Trắng da cho 4 ảnh: " + note());
     $('[aria-label="Exposure »"]').click(); await wait(400); ok(/^Exposure: 4 ảnh/.test(note()), "Exposure » cho 4 ảnh"); await key("z", { ctrlKey: true }); await wait(300); await key("z", { ctrlKey: true }); await wait(400); ok(row("Trắng da").querySelector("output").textContent === "30", "Ctrl+Z hai lần: cả 4 ảnh về như trước");
     all(".filters .stars button")[2].click(); await wait(250); ok(all(".cell").length === starred() && starred() < n, `lọc từ 3 sao: ${all(".cell").length} ảnh`); chip("Đã chỉnh").click(); await wait(250); const both = all(".cell").length; await press("Bỏ lọc"); ok(total() === n && both <= 4, "lọc kèm trạng thái, rồi Bỏ lọc"); await shot("culling");
-    await key("Home"); await key("c", { ctrlKey: true }); await key("End"); await key("v", { ctrlKey: true }); await wait(500); ok($(".cell.now .foot b"), "chép, dán thiết lập");
+    await key("Home"); await hit("Ctrl+Shift+C"); await key("End"); await hit("Ctrl+Shift+V"); await wait(500); ok($(".cell.now .foot b"), "chép, dán thiết lập");
     await key("Home"); await key(" "); await until(() => all(".loupe .zoom img").length >= 2, 8000); ok(all(".loupe .zoom img").some(i => i.src.includes("/v/")), "Space: xem lớn"); await wait(400); await shot("xem");
     const el = $(".loupe .zoom"), r = el.getBoundingClientRect(), at = (k, x, y) => (k === "pointerdown" ? el : window).dispatchEvent(new PointerEvent(k, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }));
     at("pointerdown", r.left + r.width * .3, r.top + r.height * .4); at("pointerup", r.left + r.width * .3, r.top + r.height * .4); t = performance.now(); await wait(300); const z = zoom.s; await until(() => all(".loupe .zoom img").some(i => i.src.includes("/f/") && i.complete && i.naturalWidth), 30000);
@@ -62,7 +43,7 @@ try {
     await key("n", { ctrlKey: true }); await naming("Bản A"); const ex = +row("Exposure").querySelector("input").value; await pull("Exposure", ex, ex + 1, 3); await still(); await press("Bản A"); await still(); ok(+row("Exposure").querySelector("input").value === ex, "Snapshot: giữ và gọi lại"); $('[aria-label="Tạo preset"]').click(); await naming("Thử một"); ok(button("Thử một"), "tạo preset của tôi"); $('[aria-label="Xoá preset Thử một"]').click(); await wait(200); ok(!button("Thử một"), "xoá preset của tôi"); await key("g");
     await key("a", { ctrlKey: true }); ok($(".bar .count").textContent.startsWith(n + " ảnh"), "Ctrl+A: chọn hết"); await key("Home"); all(".cell")[2].dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true })); await wait(200);
     // Export
-    await key("e", { ctrlKey: true }); ok($(".ship") && all(".form .panel").length === 10, `Ctrl+E: tab Export, ${all(".form .panel").length} mục`); const field = t => $(`.form [aria-label="${t}"]`), setTo = async (e, v) => { e.value = v; e.dispatchEvent(new Event("change", { bubbles: true })); await wait(200); };
+    await hit("Ctrl+Alt+X"); ok($(".ship") && all(".form .panel").length === 10, `Ctrl+Alt+X: tab Export, ${all(".form .panel").length} mục`); const field = t => $(`.form [aria-label="${t}"]`), setTo = async (e, v) => { e.value = v; e.dispatchEvent(new Event("change", { bubbles: true })); await wait(200); };
     await until(() => $(".shot2 .logo")?.naturalWidth, 8000); ok($(".shot2 .logo")?.naturalWidth > 10, "xem trước có logo"); await press("Đăng Facebook"); ok(/2048 × \d+ px|\d+ × 2048 px/.test($(".side dl").textContent) || /px/.test($(".side dl").textContent), "nạp preset: " + $(".side dl").textContent.match(/\d+ × \d+ px/)); await press("Dựng thử"); ok(await until(() => /\d (KB|MB)/.test($(".side dl").textContent), 30000), "Dựng thử: " + $(".side dl").textContent.match(/[\d.]+ (KB|MB)/)?.[0]);
     if (!field("Mẫu tên")) { all(".form label").find(l => l.textContent === "Đổi tên theo").querySelector("input").click(); await wait(200); } await setTo(field("Cách đặt tên"), "custom_seq"); await setTo(field("Chữ tự đặt"), "Thu"); ok(/Thu-1\.jpg/.test($(".form").textContent), "đặt tên: Thu-1.jpg"); await shot("export");
     t = performance.now(); await press("Xuất 3 ảnh"); await until(() => /^Đã xuất/.test(note()), 120000); ok(/^Đã xuất 3 \/ 3/.test(note()), `xuất: ${Math.round((performance.now() - t) / 3)} ms mỗi ảnh. ${note()}`);
@@ -92,7 +73,7 @@ try {
       await shot("live"); ok(await until(() => total() === had + 1, 20000), "ảnh mới ở watch folder được chép vào và hiện lên, ảnh cũ thì không: " + note()); await wait(4000); ok(total() === had + 1 && /1 ảnh/.test(pin().textContent), pin().textContent); FINDER("LIVE_1"); await wait(300); ok($(".cell .foot b"), "preset tự áp cho ảnh mới"); FINDER(""); pin().click(); await wait(300); await press("Tắt Live Ingest"); await press("Đóng"); ok(!pin().className.includes("on"), "tắt Live Ingest");
       $(".card").click(); await until(() => /\d+ ảnh, /.test($(".will")?.textContent), 10000); ok(/\d+ ảnh, \d/.test($(".will").textContent), "cửa sổ Ingest: " + $(".will [role=status]").textContent); const ev = $('[aria-label="Tên thư mục"]'); ev.value = "Buổi thử"; ev.dispatchEvent(new Event("input", { bubbles: true })); await wait(300); ok(/\d{4}-\d\d-\d\d Buổi thử/.test($(".will").textContent), "sẽ chép tới: " + $(".will dd").textContent); await shot("ingest");
       const go = $(".ingest footer .main"), many = +go.textContent.match(/\d+/)[0]; t = performance.now(); go.click(); await until(() => /^Đã chép/.test(note()), 60000); ok(new RegExp(`^Đã chép ${many} ảnh`).test(note()), `${note()} ${Math.round((performance.now() - t) / many)} ms mỗi ảnh`); ok(/Buổi thử$/.test($(".folder").textContent) && total() >= 1 && total() <= many, `mở thư mục có nhiều ảnh nhất, ${total()} ảnh: ` + $(".folder").textContent);
-      await key("i", { ctrlKey: true }); await until(() => /đã nhập/.test($(".will")?.textContent), 8000); ok($(".ingest footer .main").disabled, "nhập lại: " + $(".will [role=status]").textContent); await key("Escape");
+      await hit("Ctrl+G"); await until(() => /đã nhập/.test($(".will")?.textContent), 8000); ok($(".ingest footer .main").disabled, "nhập lại: " + $(".will [role=status]").textContent); await key("Escape");
     }
     await wait(1200);
   }

@@ -185,7 +185,7 @@ input[type=range]:hover::-webkit-slider-thumb { background:#fff }
 
 /* Retouch */
 .levels { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px } .levels button { padding:8px 4px }
-.retouch .panel { margin:0 -12px } .retouch .pb { padding:8px 12px 12px } .retouch .wide { margin-top:12px }
+.side .panel { margin:0 -12px } .side .pb { padding:8px 12px 12px } .panels > .pair { margin-bottom:12px } .side .pb h2:first-child { margin-top:2px } .retouch .wide { margin-top:12px }
 
 /* Export */
 .ship { flex:1; display:flex; flex-direction:column; min-height:0 } .ship3 { flex:1; display:grid; grid-template-columns:244px minmax(420px,1.1fr) minmax(300px,1fr); min-height:0 }
@@ -215,3 +215,11 @@ input[type=text] { background:var(--pit); border:1px solid #333337; border-radiu
 .star { background:none; padding:2px 8px; color:#6b6b72; font-size:15px; line-height:1 } .star.on { color:#ffd35c; background:none }
 .sub { display:flex; align-items:center; gap:8px; padding:0 8px 6px 31px; color:var(--dim) } .sub select { height:25px; line-height:23px; flex:1; min-width:0 }
 .live { width:min(620px, 94vw) } .live .field { grid-template-columns:128px minmax(0,1fr) } .live .field select { flex:1 } .stack { display:grid; flex:1 } .live p.hint { margin:0 0 10px }
+
+/* phím tắt: thanh đang chọn, các phần ẩn quanh ảnh, bảng phím */
+.row.aim > span { background:#3b5d86; color:#fff; border-radius:3px; margin:0 -4px; padding:0 4px }
+.nopane { grid-template-columns:262px minmax(0,1fr) }
+.nosides .dev, .solo .dev { grid-template-columns:minmax(0,1fr) } .nosides .dev > aside, .solo .dev > aside, .solo header, .solo .bar, .solo .film { display:none }
+.dim, .dark { background:#000 } .dim > header, .dim .dev > aside, .dim .bar, .dim .film { opacity:.2 } .dark > header, .dark .dev > aside, .dark .bar, .dark .film { opacity:0 } .dark .stagebox, .dark .dev > main { background:#000 }
+.dialog.keys { width:min(1040px, 94vw) } .groups { columns:3 270px; column-gap:26px } .group { break-inside:avoid; margin-bottom:14px } .dialog.keys footer { margin-top:6px } .keys h2 { margin:0 0 6px } .keys p { display:grid; grid-template-columns:112px minmax(0,1fr); gap:8px; margin:0; padding:2px 0; line-height:1.35 } .keys kbd { margin:0; color:var(--hi); font-size:12px } .keys span { color:var(--ink) }
+@media (max-width:1200px) { .cull.nopane { grid-template-columns:240px minmax(0,1fr) } .nosides .dev, .solo .dev { grid-template-columns:minmax(0,1fr) } }

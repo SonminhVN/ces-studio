@@ -66,7 +66,7 @@ pub fn Retouch() -> Element {
                     Tick { name: "Hiện vùng da được chỉnh (O)", on: *VEIL.read(), set: |on| *VEIL.write() = on }
                     Tick { name: "Gồm cả tai và cổ", on: r.body, set: |on| tick("Gồm cả tai và cổ", |r, on| r.body = on, on) }
                 }
-                button { class: "wide", disabled: r == Default::default(), title: "Chỉnh màu giữ nguyên", onclick: |_| apply_level("Bỏ retouch", Default::default()), "Reset retouch" }
+                button { class: "wide", disabled: r == Default::default(), title: "Chỉnh màu giữ nguyên (Ctrl+Shift+R)", onclick: |_| apply_level("Bỏ retouch", Default::default()), "Reset retouch" }
             }
         }
     }

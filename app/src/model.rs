@@ -125,6 +125,7 @@ pub enum Sheet {
     Take,  // nhập ảnh
     Menu,
     Live,  // Live Ingest
+    Keys,  // bảng phím tắt
     Clash, // xuất trùng tên file có sẵn
     Mark,  // logo, chữ bản quyền
 }

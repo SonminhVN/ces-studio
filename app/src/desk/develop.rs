@@ -1,5 +1,5 @@
 //! Tab Develop. Trái: Navigator, Presets, Snapshots, History (left.rs). Giữa: ảnh, phân loại, dải ảnh. Phải: biểu đồ sáng, các nút Auto, các thanh.
-use super::{cull::{Bar, Film}, left::Left};
+use super::{cull::{Bar, Film}, keys::AIM, left::Left, Panel};
 use crate::{acts, dials::*, look, model::*, serve::url, taste};
 use ces_core::photo::{HUE, LUM, SAT};
 use dioxus::prelude::*;
@@ -20,13 +20,14 @@ pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> El
         });
     };
     rsx! {
-        div { class: "row",
+        div { class: if *AIM.read() == Some(i) { "row aim" } else { "row" }, "data-i": "{i}",
             span { title: "Nhấp đúp để về mức ban đầu", ondoubleclick: move |_| commit(rest(i)), "{name}" }
             input {
                 r#type: "range", min: "{min}", max: "{max}", step: "{step}", value: "{v}",
                 class: if !groove.is_empty() { "tinted" },
                 style: "--g:{groove};--p:{(v - min) / (max - min)};--z:{-min / (max - min)}",
                 "aria-label": "{name}",
+                "data-n": if i == 2 { "0.05" }, // một nấc của phím mũi tên
                 oninput: move |e| if let Ok(v) = e.value().parse() {
                     let mut d = seen();
                     set(&mut d, i, v);
@@ -114,47 +115,51 @@ pub fn Develop() -> Element {
                 Bar { Before { name: "Ảnh gốc" } }
                 Film {}
             }
-            aside { class: "side",
+            aside { class: "side panels",
                 Histogram {}
                 Taken {}
-                button { class: "main full", disabled: busy, title: "AI Auto Tone, Auto màu, trắng da nhẹ (Ctrl+Shift+U)", onclick: |_| acts::auto(3), "FULL AUTO" }
+                button { class: "main full", disabled: busy, title: "AI Auto Tone, Auto màu, trắng da nhẹ (Ctrl+Alt+U)", onclick: |_| acts::auto(3), "FULL AUTO" }
                 button { class: "line", title: "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto", onclick: |_| *SHEET.write() = Some(Sheet::Habits), span { "Thói quen AI đã học" } em { "{taste::MEMORY.read().samples.len()} ảnh" } }
                 div { class: "pair",
                     button { disabled: busy, title: "AI nhận cảnh, đo sáng theo da (Ctrl+U)", onclick: |_| acts::auto(1), "AI Auto Tone" }
                     button { disabled: p.edit.is_plain(), title: "Bỏ mọi chỉnh sửa (Ctrl+Shift+R)", onclick: |_| acts::reset(), "Reset" }
                 }
-                h2 { "Cân bằng trắng" }
-                Row { i: 0, name: "Temp", groove: TEMP }
-                Row { i: 1, name: "Tint", groove: TINT }
-                h2 { "Sáng tối" }
-                for (i, name) in [(2, "Exposure"), (3, "Contrast"), (4, "Highlights"), (5, "Shadows"), (6, "Whites"), (7, "Blacks")] {
-                    Row { key: "{i}", i, name }
-                }
-                h2 { "Chi tiết và màu" }
-                for (i, name) in [(8, "Texture"), (9, "Clarity"), (10, "Vibrance"), (11, "Saturation")] {
-                    Row { key: "{i}", i, name }
-                }
-                h2 { "Trắng da" }
-                Row { i: SKIN, name: "Mức" }
-                if now.skin.amt > 0.0 {
-                    Looks {}
-                    Row { i: 37, name: "Sáng" }
-                    Row { i: 38, name: "Hồng" }
-                    Row { i: 39, name: "Đậm" }
-                    if p.skin == Skin::Failed {
-                        p { class: "hint", "AI không tìm được vùng da trong ảnh này." }
-                    } else if p.skin == Skin::Unknown {
-                        p { class: "hint", "Đang tìm vùng da..." }
+                Panel { id: "basic", title: "Basic",
+                    h2 { "Cân bằng trắng" }
+                    Row { i: 0, name: "Temp", groove: TEMP }
+                    Row { i: 1, name: "Tint", groove: TINT }
+                    h2 { "Sáng tối" }
+                    for (i, name) in [(2, "Exposure"), (3, "Contrast"), (4, "Highlights"), (5, "Shadows"), (6, "Whites"), (7, "Blacks")] {
+                        Row { key: "{i}", i, name }
+                    }
+                    h2 { "Chi tiết và màu" }
+                    for (i, name) in [(8, "Texture"), (9, "Clarity"), (10, "Vibrance"), (11, "Saturation")] {
+                        Row { key: "{i}", i, name }
                     }
                 }
-                h2 { class: "with", "Color Mixer" button { disabled: busy, title: "Tự cân các màu của ảnh này", onclick: |_| acts::auto(2), "Auto" } }
-                div { class: "tabs3",
-                    for (i, n) in ["Hue", "Saturation", "Luminance"].into_iter().enumerate() {
-                        button { key: "{n}", class: if part() == i { "on" }, onclick: move |_| part.set(i), "{n}" }
+                Panel { id: "white", title: "Trắng da",
+                    Row { i: SKIN, name: "Mức" }
+                    if now.skin.amt > 0.0 {
+                        Looks {}
+                        Row { i: 37, name: "Sáng" }
+                        Row { i: 38, name: "Hồng" }
+                        Row { i: 39, name: "Đậm" }
+                        if p.skin == Skin::Failed {
+                            p { class: "hint", "AI không tìm được vùng da trong ảnh này." }
+                        } else if p.skin == Skin::Unknown {
+                            p { class: "hint", "Đang tìm vùng da..." }
+                        }
                     }
                 }
-                for (i, (name, _)) in COLOURS.into_iter().enumerate() {
-                    Row { key: "{part}{i}", i: [HUE, SAT, LUM][part()] + i, name, groove: groove(part(), i) }
+                Panel { id: "mixer", title: "Color Mixer", extra: rsx! { button { class: "tiny", disabled: busy, title: "Tự cân các màu của ảnh này", onclick: |_| acts::auto(2), "Auto" } },
+                    div { class: "tabs3",
+                        for (i, n) in ["Hue", "Saturation", "Luminance"].into_iter().enumerate() {
+                            button { key: "{n}", class: if part() == i { "on" }, onclick: move |_| part.set(i), "{n}" }
+                        }
+                    }
+                    for (i, (name, _)) in COLOURS.into_iter().enumerate() {
+                        Row { key: "{part}{i}", i: [HUE, SAT, LUM][part()] + i, name, groove: groove(part(), i) }
+                    }
                 }
             }
         }

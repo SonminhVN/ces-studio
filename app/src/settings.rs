@@ -16,6 +16,7 @@ pub struct Settings {
     pub live_copy: bool,      // chép ảnh mới từ đó vào thư mục đang mở; tắt: mở thẳng thư mục theo dõi
     pub live_old: bool,       // lấy cả ảnh nằm sẵn trong đó
     pub live_then: String,    // việc tự làm cho ảnh mới, rỗng: để nguyên
+    pub no_side: bool,        // Culling: ẩn cột ảnh bên phải (phím P)
     pub all_steps: bool,      // Quick Develop hiện đủ các thanh
     pub presets: Vec<(String, Vec<f32>)>, // preset của tôi
     // tab Export
@@ -33,7 +34,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), all_steps: false, presets: vec![], out: Out::default(), out_mine: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
+            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], out: Out::default(), out_mine: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
             take: Plan::default(), take_sets: vec![],
         }
     }
