@@ -385,4 +385,4 @@ input[type=text] { background:var(--pit); border:1px solid #333337; border-radiu
 .going { display:flex; align-items:center; gap:8px } .going i { flex:1; height:8px; border-radius:3px; background:linear-gradient(90deg, #4d8fd1 calc(var(--p) * 100%), #1c1c1c 0) } .brief { color:#8e8e8e; font-size:12px; max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .ship .side .check, .ship .side > label { font-size:12.5px }
 .session { flex:none; display:flex; align-items:center; gap:10px; padding:7px 12px; background:#1f3b57; border-bottom:1px solid #16293c; color:#e6eef6 } .session p { flex:1; margin:0 } .lrc > .idle { grid-area:1 / 1; background:var(--panel) }
-.ship .group { margin:8px 0 2px; color:var(--dim); font-size:12px } .lrc .said { margin:0 0 6px; color:#8fa6c4 }
+.ship .group { margin:8px 0 2px; color:var(--dim); font-size:12px }

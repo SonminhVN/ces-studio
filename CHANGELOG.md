@@ -2,6 +2,10 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.2.1 (26/12/2026)
+
+- Bỏ dòng giải thích hiện ra sau khi chạy AI Auto Tone.
+
 ## 2.2.0 (26/12/2026)
 
 ### Develop, Retouch, Export trở lại như bản 1.15.1
