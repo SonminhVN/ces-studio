@@ -30,12 +30,12 @@ pub fn ready() -> bool {
 }
 
 /// Một mô hình. Chạy một lần thì chia cho mọi nhân (wide). Mô hình nhỏ phải chạy nhiều lần cho một ảnh (mỗi người một ô) thì mỗi nhân ôm một lần là
-/// nhanh hơn: các bản một nhân (thin) chỉ được mở khi cần.
+/// nhanh hơn: các bản một nhân (thin) chỉ được mở khi cần, luồng nào cần thì tự mở bản của mình, nên các bản mở cùng lúc.
 pub struct Fast {
     data: Vec<u8>,
     input: String,
     wide: Mutex<Session>,
-    thin: OnceLock<Vec<Mutex<Session>>>,
+    thin: Vec<Mutex<Option<Session>>>,
 }
 
 fn cores() -> usize {
@@ -52,16 +52,26 @@ impl Fast {
     pub fn load(data: Vec<u8>) -> Result<Fast, Vec<u8>> {
         let Ok(s) = open(&data, cores()) else { return Err(data) };
         let Some(input) = s.inputs().first().map(|i| i.name().to_string()) else { return Err(data) };
-        Ok(Fast { data, input, wide: Mutex::new(s), thin: OnceLock::new() })
+        Ok(Fast { data, input, wide: Mutex::new(s), thin: (0..cores()).map(|_| Mutex::new(None)).collect() })
     }
 
     /// many: đang có nhiều lần chạy cùng lúc.
     pub fn run(&self, shape: [usize; 4], data: &[f32], names: &[&str], many: bool) -> Res<Vec<Vec<f32>>> {
-        let thin: &[Mutex<Session>] = if many || CROWD.load(Relaxed) { self.thin.get_or_init(|| (0..cores()).filter_map(|_| open(&self.data, 1).ok()).map(Mutex::new).collect()) } else { &[] };
-        let mut s = match thin.iter().find_map(|s| s.try_lock().ok()) {
-            Some(s) => s,
-            None => thin.first().unwrap_or(&self.wide).lock().unwrap_or_else(|e| e.into_inner()),
-        };
+        if many || CROWD.load(Relaxed) {
+            // ưu tiên bản rảnh đã mở, rồi mới mở thêm; tất cả đang bận thì chờ bản đầu
+            let free = |ready: bool| self.thin.iter().filter_map(|s| s.try_lock().ok()).find(|s| s.is_some() == ready);
+            let mut s = free(true).or_else(|| free(false)).unwrap_or_else(|| self.thin[0].lock().unwrap_or_else(|e| e.into_inner()));
+            if s.is_none() {
+                *s = open(&self.data, 1).ok();
+            }
+            if let Some(s) = s.as_mut() {
+                return self.go(s, shape, data, names);
+            }
+        }
+        self.go(&mut self.wide.lock().unwrap_or_else(|e| e.into_inner()), shape, data, names)
+    }
+
+    fn go(&self, s: &mut Session, shape: [usize; 4], data: &[f32], names: &[&str]) -> Res<Vec<Vec<f32>>> {
         let x = TensorRef::from_array_view((shape, data)).map_err(|e| e.to_string())?;
         let out = s.run(ort::inputs![self.input.as_str() => x]).map_err(|e| e.to_string())?;
         names.iter().map(|n| Ok(out.get(*n).ok_or("không có đầu ra này")?.try_extract_tensor::<f32>().map_err(|e| e.to_string())?.1.to_vec())).collect()

@@ -1,6 +1,6 @@
 //! Chấm các ảnh đã đổi sang số thô, in kết quả để so với Python (tools/doi_chieu_ai.py). Mỗi ảnh hai file: <tên>.f32 (rộng, cao, RGB 0..1) và <tên>.big.
 use ces_ai::Eyes;
-use ces_core::plane::{Bytes, Plane};
+use ces_core::plane::{Big, Plane};
 use std::time::Instant;
 
 fn read(p: &str) -> Option<Plane> {
@@ -13,7 +13,8 @@ fn main() {
     let m = |n: &str| std::fs::read(format!("{}/{n}", a[0])).unwrap();
     let e = Eyes::new(m("yolox_nano.onnx"), m("face_detection_yunet.onnx"), m("pose_mediapipe.onnx")).unwrap();
     for f in &a[1..] {
-        let (rgb, big) = (read(&format!("{f}.f32")).unwrap(), read(&format!("{f}.big")).map(|b| Bytes { w: b.w, h: b.h, v: b.v.iter().map(|v| (v * 255.0).round() as u8).collect() }));
+        let (rgb, big) = (read(&format!("{f}.f32")).unwrap(), read(&format!("{f}.big")).map(|b| b.bytes()));
+        let big = big.as_ref().map(|b| Big::new(&b.v, b.w, b.h, usize::MAX));
         let t = Instant::now();
         let r = e.look(&rgb, big.as_ref()).unwrap();
         let ms = t.elapsed().as_secs_f64() * 1e3;

@@ -1,7 +1,7 @@
 //! Mắt mở hay nhắm, đang cười hay không, của các khuôn mặt chính trong ảnh. Cùng cách đo với autoedit/ai/faceai.py: độ hở mí so với đường kính mống
 //! mắt trên 478 mốc; đầu cúi hay quay ngang nhiều thì không chấm; há miệng to, cười to thì mắt khép là cảm xúc chứ không phải chớp mắt.
 use crate::{face, lips, salient, Finder, Net, Res};
-use ces_core::{cull::Gaze, plane::Plane};
+use ces_core::{cull::Gaze, plane::{Bytes, Plane}};
 
 const MOST: usize = 5;
 const MAIN: f32 = 0.55; // chỉ chấm các mặt cao từ bấy nhiêu lần mặt lớn nhất
@@ -30,21 +30,22 @@ fn lid(p: &[[f32; 3]], up: [usize; 3], low: [usize; 3], iris: [usize; 4]) -> f32
     (a[0] - b[0]).hypot(a[1] - b[1]) / (0.5 * (far(iris[0], iris[2]) + far(iris[1], iris[3])) + 1e-6)
 }
 
-/// rgb: cạnh dài cull::SIDE; big: bản lớn hơn, cho mặt nhỏ.
-pub fn read(finder: &Finder, moods: &Moods, rgb: &Plane, big: Option<&Plane>) -> Res<Gaze> {
-    let small = rgb.fit(salient::SIDE);
-    let k = rgb.w as f32 / small.w as f32;
-    let mut found: Vec<face::Face> = face::find(&finder.face, &small, 0.6)?.iter().map(|f| face::Face { at: f.at.map(|v| v * k), points: f.points.map(|p| p.map(|v| v * k)) }).collect();
+/// rgb: cạnh dài cull::SIDE; big: bản lớn hơn, cho mặt nhỏ; known: khuôn mặt Eyes::look_faces đã dò trên chính rgb này.
+pub fn read(finder: &Finder, moods: &Moods, rgb: &Plane, big: Option<&Bytes>, known: Option<Vec<face::Face>>) -> Res<Gaze> {
+    let k = rgb.w as f32 / rgb.fit_size(salient::SIDE).0 as f32;
+    let known = match known { Some(f) => f, None => face::find(&finder.face, &rgb.fit(salient::SIDE), 0.6)? };
+    let mut found: Vec<face::Face> = known.iter().map(|f| face::Face { at: f.at.map(|v| v * k), points: f.points.map(|p| p.map(|v| v * k)) }).collect();
     found.sort_by(|a, b| (b.at[2] * b.at[3]).total_cmp(&(a.at[2] * a.at[3])));
     found.truncate(MOST);
     let top = found.iter().map(|f| f.at[3]).fold(0.0, f32::max);
     let mut out = Gaze::default();
     let least = |a: Option<f32>, b: f32| Some(a.map_or(b, |a| a.min(b)));
     for f in found.iter().filter(|f| f.at[3] >= MAIN * top) {
-        let (img, k) = match big { Some(b) if f.at[3] < LARGE => (b, b.w as f32 / rgb.w as f32), _ => (rgb, 1.0) };
+        let big = big.filter(|_| f.at[3] < LARGE);
+        let k = big.map_or(1.0, |b| b.w as f32 / rgb.w as f32);
         if f.at[3] * k < LEAST { continue }
         let f = face::Face { at: f.at.map(|v| v * k), points: f.points.map(|p| p.map(|v| v * k)) };
-        let (p, sure) = lips::depth(&finder.points, img, &f)?;
+        let (p, sure) = match big { Some(b) => lips::depth(&finder.points, b, &f)?, None => lips::depth(&finder.points, rgb, &f)? };
         if sure < 0.6 { continue }
         let open = lid(&p, [159, 158, 160], [145, 153, 144], [469, 470, 471, 472]).max(lid(&p, [386, 385, 387], [374, 380, 373], [474, 475, 476, 477])) * 100.0;
         let tilt = |a: usize, b: usize| { let d: [f32; 3] = std::array::from_fn(|c| p[a][c] - p[b][c]); (d[2], d[0].hypot(d[1])) };

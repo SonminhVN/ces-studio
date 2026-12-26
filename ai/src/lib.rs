@@ -35,11 +35,12 @@ mod tune;
 
 pub use ces_core::{cull::Report, moment::Moment};
 pub use burn::Burn;
+pub use face::Face;
 pub use form::measure;
 pub use region::{sky, Cutter};
 pub use skin::{Finder, FACES, SIDE as SKIN};
 pub use tune::{colour, Tuner, SIDE as TUNE};
-use ces_core::{cull, plane::{Bytes, Plane}};
+use ces_core::{cull, plane::{Big, Bytes, Plane}};
 use rten::{op_registry, ModelOptions, Model, ValueOrView};
 use rten_tensor::{prelude::*, NdTensor};
 
@@ -146,24 +147,45 @@ impl Eyes {
         Ok((moment::look(&judge.scene, rgb)?, moment::measure([&self.people, &self.face, &self.pose], rgb)?.to_vec()))
     }
 
-    /// Phân tích một ảnh. rgb: cạnh dài SIDE; big: cạnh dài BIG (None nếu ảnh gốc không lớn tới đó).
-    pub fn look(&self, rgb: &Plane, big: Option<&Bytes>) -> Res<Report> {
+    /// Phân tích một ảnh. rgb: cạnh dài SIDE; big: bản cạnh dài BIG (None nếu ảnh gốc không lớn tới đó).
+    pub fn look(&self, rgb: &Plane, big: Option<&Big>) -> Res<Report> {
+        self.look_faces(rgb, big).map(|r| r.0)
+    }
+
+    /// Kèm các khuôn mặt đã dò, để blink::read khỏi dò lại.
+    pub fn look_faces(&self, rgb: &Plane, big: Option<&Big>) -> Res<(Report, Vec<Face>)> {
         let found = people::detect(&self.people, rgb)?;
         let small = rgb.fit(salient::SIDE);
-        let faces = face::detect(&self.face, &small, 0.6)?;
+        let seen = face::find(&self.face, &small, 0.6)?;
+        let faces = face::boxes(&seen);
         let area = salient::subject(&small, &faces, &found);
         let faces: Vec<_> = faces.iter().map(|[x, y, w, h]| [x / small.w as f32, y / small.h as f32, w / small.w as f32, h / small.h as f32]).collect();
         let crowd = found.iter().map(|(at, sure)| cull::Person { at: *at, sure: *sure, face: people::face_of(rgb, *at, &faces) }).collect();
-        Ok(cull::analyze(rgb, big, &faces, crowd, Some(area), |b| pose::feet_shown(&self.pose, rgb, b).unwrap_or(false)))
+        Ok((cull::analyze(rgb, big, &faces, crowd, Some(area), |b| pose::feet_shown(&self.pose, rgb, b).unwrap_or(false)), seen))
     }
+}
+
+/// Nơi lấy điểm ảnh cho `warp`.
+trait Dots {
+    /// (rộng, cao, số kênh)
+    fn size(&self) -> (usize, usize, usize);
+    fn dot(&self, i: usize) -> f32;
+}
+impl Dots for Plane {
+    fn size(&self) -> (usize, usize, usize) { (self.w, self.h, self.n) }
+    fn dot(&self, i: usize) -> f32 { self.v[i] }
+}
+impl Dots for Bytes {
+    fn size(&self) -> (usize, usize, usize) { (self.w, self.h, 3) }
+    fn dot(&self, i: usize) -> f32 { self.v[i] as f32 / 255.0 }
 }
 
 /// Lấy ô w x h từ ảnh theo phép đổi điểm của ô -> điểm của ảnh (x = t0 u + t1 v + t2, y = t3 u + t4 v + t5), nội suy hai chiều, ngoài ảnh là 0.
 /// Toạ độ làm tròn tới 1/32 điểm như OpenCV.
-fn warp(p: &Plane, t: [f32; 6], w: usize, h: usize) -> Plane {
-    let n = p.n;
+fn warp(p: &impl Dots, t: [f32; 6], w: usize, h: usize) -> Plane {
+    let (pw, ph, n) = p.size();
     let mut out = Vec::with_capacity(w * h * n);
-    let at = |x: isize, y: isize, c: usize| if x < 0 || y < 0 || x >= p.w as isize || y >= p.h as isize { 0.0 } else { p.v[(y as usize * p.w + x as usize) * n + c] };
+    let at = |x: isize, y: isize, c: usize| if x < 0 || y < 0 || x >= pw as isize || y >= ph as isize { 0.0 } else { p.dot((y as usize * pw + x as usize) * n + c) };
     for v in 0..h {
         for u in 0..w {
             let (u, v) = (u as f32, v as f32);

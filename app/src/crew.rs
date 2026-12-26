@@ -1,7 +1,7 @@
 //! Việc nặng chạy ở luồng phụ: AI, dựng ảnh nhỏ, nhận ảnh mới, xuất. Giao diện không phải chờ việc nào.
 use crate::{model::*, pics::{self, Pic, Res}, shelf};
 use ces_ai::{colour, Eyes, Finder, Judge, Moment, Tuner, BIG, SIDE, SKIN, TUNE, FACES};
-use ces_core::{cull::Report, habit::{Pull, Sample}, retouch::Face, photo::{self, Edit}, plane::Plane, settle::Seen, whole::{self, With}};
+use ces_core::{cull::Report, habit::{Pull, Sample}, retouch::Face, photo::{self, Edit}, plane::{Big, Bytes, Plane}, settle::Seen, whole::{self, With}};
 use dioxus::prelude::*;
 use futures_util::future::join_all;
 use std::{cell::Cell, fs, future::Future, sync::{atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed}, OnceLock}};
@@ -187,25 +187,38 @@ pub fn develop_all(plane: Plane, p: &Photo, _to: Option<(usize, usize)>) -> Plan
     out
 }
 
-/// Chấm ảnh để lọc. report: đo nét, mặt, khung; moment: nhận khoảnh khắc. Việc nào không cần thì trả None.
-pub fn look(p: &Photo, report: bool, moment: bool) -> Res<(Option<Report>, Option<Moment>)> {
-    let pic = open(p, if report { BIG } else { SIDE })?;
-    let rgb = pic.small(SIDE);
-    let big = (report && pic.w.max(pic.h) > SIDE).then(|| pic.small(BIG).bytes());
-    drop(pic);
-    let seen = if report { Some(eyes()?.look(&rgb, big.as_ref())?) } else { None };
-    Ok((seen, if moment { eyes()?.moment(judge()?, &rgb).ok() } else { None }))
+/// Kết quả xem một ảnh để lọc. Việc nào không được bảo làm thì để trống.
+#[derive(Default)]
+pub struct Look {
+    pub report: Option<Report>, // đo nét, mặt, khung
+    pub moment: Option<Moment>,
+    pub gaze: Option<ces_core::cull::Gaze>, // mắt mở hay nhắm
 }
 
-/// Mắt mở hay nhắm của những người chính trong ảnh.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub fn gaze(p: &Photo) -> Res<ces_core::cull::Gaze> {
-    use ces_ai::blink::{read, Moods};
-    static K: Kit<Moods> = OnceLock::new();
-    let moods = K.get_or_init(|| Moods::new(model!("ai/models/face_moods.onnx"))).as_ref().map_err(String::clone)?;
-    let pic = open(p, BIG)?;
-    let big = (pic.w.max(pic.h) > SIDE).then(|| pic.plane());
-    read(finder()?, moods, &pic.small(SIDE), big.as_ref())
+/// want: (đo nét mặt khung, nhận khoảnh khắc, xem mắt). Làm chung một lượt thì chỉ phải mở file một lần.
+pub fn look(p: &Photo, want: (bool, bool, bool)) -> Res<Look> {
+    let pic = open(p, if want.0 || want.2 { BIG } else { SIDE })?;
+    let rgb = pic.small(SIDE);
+    let img = Bytes { w: pic.w, h: pic.h, v: pic.rgb };
+    let large = img.w.max(img.h) > SIDE;
+    let mut out = Look::default();
+    #[allow(unused_mut, unused_variables)]
+    let mut faces = None;
+    if want.0 {
+        let (r, f) = eyes()?.look_faces(&rgb, large.then(|| Big::new(&img.v, img.w, img.h, BIG)).as_ref())?;
+        (out.report, faces) = (Some(r), Some(f));
+    }
+    if want.1 {
+        out.moment = eyes()?.moment(judge()?, &rgb).ok();
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if want.2 {
+        use ces_ai::blink::{read, Moods};
+        static K: Kit<Moods> = OnceLock::new();
+        let moods = K.get_or_init(|| Moods::new(model!("ai/models/face_moods.onnx"))).as_ref().map_err(String::clone)?;
+        out.gaze = read(finder()?, moods, &rgb, large.then_some(&img), faces).ok();
+    }
+    Ok(out)
 }
 
 /// Đặc trưng cảnh của một ảnh, để học thói quen.
@@ -387,7 +400,7 @@ mod tests {
         fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../autoedit/assets/khoi_dong/1_cup.jpg"), shelf::file(id, "_vao")).unwrap();
         let mut p = take_in(id, "1_cup.JPG".into()).unwrap();
         assert!(p.w == 1414 && p.h == 940 && p.ext == "jpg" && shelf::original(&p).exists());
-        assert!(!look(&p, true, false).unwrap().0.unwrap().pack().is_empty());
+        assert!(!look(&p, (true, false, false)).unwrap().report.unwrap().pack().is_empty());
         p.edit = tune(&p, 3, &[]).unwrap().0;
         assert!(p.edit.skin.amt == 30.0 && p.lacks_skin());
         let (b, long) = finish(&p, 1000, 92).unwrap();
@@ -451,7 +464,7 @@ mod tests {
         let mut spent = [0u128; 3];
         for f in list.split_whitespace() {
             let pic = pics::decode(&fs::read(f).unwrap(), 1).unwrap();
-            let (a, b, c, d) = (pic.small(SIDE), pic.small(BIG).bytes(), pic.small(TUNE), pic.small(SKIN));
+            let (a, b, c, d) = (pic.small(SIDE), Big::new(&pic.rgb, pic.w, pic.h, BIG), pic.small(TUNE), pic.small(SKIN));
             let mut t = std::time::Instant::now();
             let mut lap = |i: usize| { spent[i] += t.elapsed().as_millis(); t = std::time::Instant::now(); };
             let r = eyes().unwrap().look(&a, Some(&b)).unwrap(); lap(0);

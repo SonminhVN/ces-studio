@@ -24,11 +24,11 @@ So bản **1.15.1** (Python, Qt) với bản **2.1** (viết lại toàn bộ b�
 | Sang ảnh kế trong Develop | 247 ms | 160 ms | nhanh hơn 1,5 lần |
 | Mở Develop lần đầu | 289 ms | 328 ms | chậm hơn 13 % |
 | Xuất ảnh 24 MP | 0,73 giây | 0,69 giây | nhanh hơn 5 % |
-| AI lọc, mỗi ảnh | 110 ms | 117 ms | chậm hơn 6 % |
+| AI lọc, mỗi ảnh | 110 ms | 92 ms (từ 2.1.1; bản 2.0 là 117 ms) | nhanh hơn 1,2 lần |
 | FULL AUTO, mỗi ảnh | 0,65 giây | 0,71 giây | chậm hơn 9 % |
 | RAM lúc xử lý nặng nhất | khoảng 4,3 GB | khoảng 4,3 GB | như nhau |
 
-Bản 2 nhanh rõ ở những việc bạn chờ bằng mắt: mở app, kéo thanh, lật ảnh. Phần AI gần như ngang nhau vì hai bản dùng chung mô hình. Máy Windows của bạn sẽ ra con số khác.
+Bản 2 nhanh rõ ở những việc bạn chờ bằng mắt: mở app, kéo thanh, lật ảnh. FULL AUTO gần như ngang nhau vì hai bản dùng chung mô hình. Máy Windows của bạn sẽ ra con số khác.
 
 ## Cài đặt
 

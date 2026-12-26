@@ -1,6 +1,6 @@
 //! Chấm điểm ảnh để lọc: độ nét của người, chủ thể là ai, có trọn trong khung không, ảnh trùng, lý do loại. Cùng cách đo, cùng thang điểm với
 //! autoedit/library/cull.py (giải thích từng ngưỡng nằm ở đó). Phần dò người, dò mặt bằng mô hình nằm ở crate ces_ai.
-use crate::plane::{even, percentile, Bytes, Plane};
+use crate::plane::{even, percentile, Big, Plane};
 
 pub type Box4 = [f32; 4]; // x, y, rộng, cao; chuẩn hoá 0..1
 
@@ -165,7 +165,7 @@ pub fn person_sharp(rgb: &Plane, b: Box4) -> Option<f32> {
 }
 
 /// Độ nét của một khuôn mặt. big: bản lớn hơn của ảnh, dùng khi mặt nhỏ.
-fn face_sharp(rgb: &Plane, big: Option<&Bytes>, f: Box4) -> Option<f32> {
+fn face_sharp(rgb: &Plane, big: Option<&Big>, f: Box4) -> Option<f32> {
     let big = big.filter(|_| f[3] * (rgb.h as f32) < FACE_MIN_PX);
     let fh = f[3] * big.map_or(rgb.h, |b| b.h) as f32;
     if fh < FACE_JUDGE_PX {
@@ -227,7 +227,7 @@ fn iou(a: Box4, b: Box4) -> f32 {
 
 /// Phân tích một ảnh. rgb: cạnh dài 1500; big: cạnh dài 3000 nếu có; faces, people: đã dò sẵn; salient: vùng nổi bật (x0, y0, x1, y1);
 /// feet: hỏi mô hình dáng người xem có thấy đủ bàn chân không, chỉ gọi khi người đứng sát mép dưới.
-pub fn analyze(rgb: &Plane, big: Option<&Bytes>, faces: &[Box4], people: Vec<Person>, salient: Option<Box4>, mut feet: impl FnMut(Box4) -> bool) -> Report {
+pub fn analyze(rgb: &Plane, big: Option<&Big>, faces: &[Box4], people: Vec<Person>, salient: Option<Box4>, mut feet: impl FnMut(Box4) -> bool) -> Report {
     let small = rgb.fit(1024);
     let mut seen = faces.to_vec();
     for f in people.iter().filter_map(|p| p.face) {
@@ -258,30 +258,34 @@ pub fn analyze(rgb: &Plane, big: Option<&Bytes>, faces: &[Box4], people: Vec<Per
             whole = Some(true);
         }
     }
-    let mut l = lightness(&small);
-    let n = l.len() as f32;
-    let (hot, dark) = (l.iter().filter(|v| **v > 98.0).count() as f32 / n, l.iter().filter(|v| **v < 3.0).count() as f32 / n);
+    let (light, hot, dark) = lightness(&small);
     Report {
         face: face.map(|f| f.1), faces, subject, whole, cut: if whole == Some(false) { cut_where(at.unwrap()) } else { 0 },
-        light: tenth(percentile(&mut l, 50.0)), hot, dark, sign: sign(&small), people,
+        light, hot, dark, sign: sign(&small), people,
     }
 }
 
-/// Độ sáng L* 0..100 của từng điểm.
-fn lightness(rgb: &Plane) -> Vec<f32> {
-    let table: Vec<f32> = (0..=4096).map(|i| crate::dev::to_linear(i as f32 / 4096.0)).collect();
+/// Độ sáng L* ở giữa (0..100), phần ảnh cháy (trên 98), phần ảnh đen kịt (dưới 3).
+fn lightness(rgb: &Plane) -> (f32, f32, f32) {
+    static TABLE: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
+    let table: &[f32; 4097] = TABLE.get_or_init(|| (0..=4096).map(|i| crate::dev::to_linear(i as f32 / 4096.0)).collect()).as_slice().try_into().unwrap();
     let lin = |v: f32| {
         let at = v.clamp(0.0, 1.0) * 4096.0;
         let i = (at as usize).min(4095);
         table[i] + (table[i + 1] - table[i]) * (at - i as f32)
     };
-    rgb.v
-        .chunks_exact(3)
-        .map(|p| {
-            let y = 0.212671 * lin(p[0]) + 0.715160 * lin(p[1]) + 0.072169 * lin(p[2]);
-            if y > 0.008856 { 116.0 * y.cbrt() - 16.0 } else { 903.3 * y }
-        })
-        .collect()
+    let mut y: Vec<f32> = rgb.v.chunks_exact(3).map(|p| 0.212671 * lin(p[0]) + 0.715160 * lin(p[1]) + 0.072169 * lin(p[2])).collect();
+    let star = |y: f32| if y > 0.008856 { 116.0 * y.cbrt() - 16.0 } else { 903.3 * y };
+    // L* tăng theo y nên đếm và xếp thẳng trên y; căn bậc ba chỉ tính cho vài điểm sát ngưỡng và ở giữa
+    let n = y.len() as f32;
+    const HOT: f32 = 0.949_153; // L* = 98
+    let hot = y.iter().filter(|y| if (**y - HOT).abs() < 1e-3 { star(**y) > 98.0 } else { **y > HOT }).count() as f32 / n;
+    let dark = y.iter().filter(|y| **y <= 0.008856 && 903.3 * **y < 3.0).count() as f32 / n;
+    let (half, odd) = (y.len() / 2, y.len() % 2 == 1);
+    let (rest, b, _) = y.select_nth_unstable_by(half, f32::total_cmp);
+    let b = star(*b);
+    let mid = if odd { b } else { let a = star(rest.iter().copied().fold(0.0, f32::max)); (a as f64 + (b as f64 - a as f64) * 0.5) as f32 };
+    (tenth(mid), hot, dark)
 }
 
 // ------------------------------------------------------------ ảnh trùng
