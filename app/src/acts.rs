@@ -418,6 +418,13 @@ pub fn pile() {
     *NOTE.write() = format!("Đã gộp {} ảnh thành một stack. S để mở ra", ids.len());
 }
 
+/// Xếp ảnh mới vào chung stack với một ảnh có sẵn, ảnh mới đứng đầu.
+pub fn join(old: u32, new: u32) {
+    let next = PHOTOS.peek().iter().map(|p| p.pile).filter(|n| *n < TEAMS).max().unwrap_or(0) + 1;
+    let Some(n) = photo(old).map(|p| if p.pile > 0 && p.pile < TEAMS { p.pile } else { next }) else { return };
+    PHOTOS.write().iter_mut().filter(|p| p.pile == n || p.id == old || p.id == new).for_each(|p| (p.pile, p.head) = (n, p.id == new));
+}
+
 /// Stack nào mất tấm đứng đầu thì lấy tấm khác; còn một tấm thì thôi không là stack.
 fn lead() {
     let mut all = PHOTOS.write();

@@ -1,7 +1,7 @@
 //! Phím tắt của bản máy tính, cùng phím với bản 1.x. Bảng KEYS vừa là nơi tra phím, vừa là nội dung hộp "Phím tắt" (Ctrl+/).
 //! Phím của 1.x mà việc của nó chưa có ở đây (crop, masking, stack, caption, gửi FTP...) thì để trống, không gán cho việc khác.
 //! desk.js đọc phím ra tên như "Ctrl+Shift+E" rồi gửi sang.
-use super::{cull, export, form, fuse::{self, Fuse}, go, home, js, left, library, local, show, tether, tools, wire};
+use super::{cull, export, form, fuse::{self, Fuse}, go, home, js, left, library, local, second, show, tether, tools, tour, wire};
 use ces_core::local::Kind;
 use crate::{acts, tones, dials::{apply_level, seen, VEIL}, files, folder, host, model::*, settings::{is_open, set_open, tweak, SETTINGS}, take};
 use dioxus::prelude::*;
@@ -121,6 +121,7 @@ const KEYS: [(&str, &[Key]); 9] = [
             *LIGHTS.write() = (now + 1) % 3;
         }),
         key("Ctrl+Alt+L", ALL, "Trình chiếu toàn màn hình, ảnh mới vào hiện ngay", |_| show::start()),
+        key("Ctrl+F11", ALL, "Cửa sổ xem ảnh riêng, cho màn hình thứ hai", |_| second::flip()),
         key("F11", ALL | FREE, "Toàn màn hình", |_| {
             let on = !*WIDE.peek();
             *WIDE.write() = on;
@@ -197,6 +198,7 @@ const KEYS: [(&str, &[Key]); 9] = [
         many("Ctrl+Delete", "Ctrl+Delete", WORK, "Bỏ ảnh đang chọn vào Thùng rác", |_| if !targets().is_empty() { *SHEET.write() = Some(Sheet::Trash(false)) }),
         many("Delete Ctrl+Backspace", "Delete", CULL, "Bỏ các ảnh bị loại vào Thùng rác", |_| *SHEET.write() = Some(Sheet::Trash(true))),
         key("Ctrl+E", WORK, "Mở ảnh bằng app khác (Photoshop...)", |_| files::outside(targets(), false)),
+        key("Ctrl+Alt+E", WORK, "Dựng bản đã chỉnh rồi mở bằng app khác", |_| files::edited(targets())),
         key("I", CULL, "Caption và thông tin ảnh", |_| if !targets().is_empty() { *SHEET.write() = Some(Sheet::Caption) }),
         key("Ctrl+I", CULL, "Sửa nhanh caption ở cột phải", |_| js("$('.capt')?.focus()".into())),
         key("S", WORK, "Mở / gộp stack", |_| acts::flip_pile()),
@@ -204,7 +206,12 @@ const KEYS: [(&str, &[Key]); 9] = [
         key("B", WORK, "Đưa vào / bỏ khỏi Quick Collection", |_| acts::quick()),
         many("Ctrl+B Ctrl+Alt+B Ctrl+Shift+B", "Ctrl+B", WORK, "Chỉ hiện Quick Collection (Alt: lưu lại, Shift: bỏ hết ảnh)", |k| match k { "Ctrl+B" => acts::show_quick(), "Ctrl+Alt+B" => *SHEET.write() = Some(Sheet::Gather), _ => acts::clear_quick() }),
     ]),
-    ("Trợ giúp", &[key("Ctrl+/", ALL | FREE, "Bảng phím tắt này", |_| *SHEET.write() = Some(Sheet::Keys))]),
+    ("Trợ giúp", &[
+        key("F1", ALL | FREE, "Sách hướng dẫn", |_| tour::help("")),
+        key("F2", ALL | FREE, "Trợ lý: hỏi, hoặc bảo làm luôn", |_| crate::helper::toggle()),
+        key("Ctrl+,", ALL | FREE, "Cài đặt", |_| *SHEET.write() = Some(Sheet::Prefs)),
+        key("Ctrl+/", ALL | FREE, "Bảng phím tắt này", |_| *SHEET.write() = Some(Sheet::Keys))
+    ]),
 ];
 
 /// Các mục ở cột phải, theo phím Ctrl+1 … 9.
@@ -214,6 +221,9 @@ const RIGHT: [&str; 9] = ["basic", "curve", "mixer", "grading", "detail", "lens"
 pub fn press(k: &str) {
     if show::on() {
         return show::press(k);
+    }
+    if tour::on() {
+        return tour::press(k);
     }
     if k == "Esc" {
         return escape();
@@ -235,6 +245,8 @@ fn find(k: &str, at: u8) -> Option<&'static Key> {
 fn escape() {
     if SHEET.peek().is_some() {
         *SHEET.write() = None;
+    } else if *crate::helper::OPEN.peek() {
+        *crate::helper::OPEN.write() = false;
     } else if *TOOL.peek() != Tool::None {
         tools::drop_tool();
     } else if *BARE.peek() > 0 || *LIGHTS.peek() > 0 {
@@ -401,7 +413,7 @@ mod tests {
     /// Các phím này của 1.x làm việc mà bản này chưa có: phải để trống.
     #[test]
     fn keys_of_missing_tools_stay_empty() {
-        for k in ["Ctrl+Alt+E", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
+        for k in ["F5", "Ctrl+C", "Ctrl+V"] {
             assert!([G, V, D, R, X, FREE].iter().all(|at| find(k, *at).is_none()), "{k}");
         }
         assert!(find("Ctrl+U", G).is_some_and(|k| k.name.contains("FTP")) && find("Ctrl+U", D).is_some_and(|k| k.name.contains("Auto Tone")));

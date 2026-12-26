@@ -65,6 +65,14 @@ pub fn put(id: u32, part: &str, d: &[u8]) -> std::io::Result<()> {
 }
 
 /// Kho của bản máy tính chỉ là bộ nhớ đệm: quá `most` byte thì bỏ bớt file lâu không dùng.
+/// Dung lượng tối đa của các bản nhỏ, byte.
+pub static MOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(10 << 30);
+
+/// Dung lượng các bản nhỏ đang giữ.
+pub fn size() -> u64 {
+    fs::read_dir(dir()).into_iter().flatten().flatten().filter(|d| d.path().is_dir()).flat_map(|d| fs::read_dir(d.path()).into_iter().flatten().flatten()).filter_map(|f| Some(f.metadata().ok()?.len())).sum()
+}
+
 pub fn trim(most: u64) {
     let mut all: Vec<(std::time::SystemTime, u64, PathBuf)> = fs::read_dir(dir()).into_iter().flatten().flatten().filter(|d| d.path().is_dir()).flat_map(|d| fs::read_dir(d.path()).into_iter().flatten().flatten())
         .filter_map(|f| { let m = f.metadata().ok()?; Some((m.modified().ok()?, m.len(), f.path())) }).collect();
@@ -213,6 +221,7 @@ pub struct Line {
     report: Vec<f32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     moment: Vec<f32>,
+    gaze: Vec<f32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     snaps: Vec<(String, Vec<f32>)>,
     #[serde(skip_serializing_if = "none")]
@@ -249,6 +258,7 @@ pub fn line(p: &Photo) -> Line {
         flag: p.flag as u8, stars: p.stars, label: p.label, spare: p.spare, ver: p.ver,
         edit: if p.edit.is_plain() { vec![] } else { p.edit.pack() },
         report: p.report.as_ref().map(|r| r.pack()).unwrap_or_default(),
+        gaze: p.gaze.map(|g| g.pack()).unwrap_or_default(),
         moment: p.moment.map(|m| m.pack().to_vec()).unwrap_or_default(),
         ai: p.ai.clone(),
         snaps: p.snaps.iter().map(|(n, e)| (n.clone(), e.pack())).collect(),
@@ -281,6 +291,7 @@ pub fn recall(p: &mut Photo, l: &Line) {
     p.skin = if file(p.id, "_a.bin").exists() { Skin::Found } else { Skin::Unknown };
     p.report = Report::unpack(&l.report).map(Arc::new);
     p.moment = Moment::unpack(&l.moment);
+    p.gaze = ces_core::cull::Gaze::unpack(&l.gaze);
     p.ai = l.ai.clone();
     p.snaps = l.snaps.iter().filter_map(|(n, e)| Some((n.clone(), Edit::unpack(e)?))).collect();
     p.sent = l.sent;

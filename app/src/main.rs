@@ -9,6 +9,7 @@
 //!   both.rs     phần chạy nền chung của hai giao diện
 //!   host/       phần riêng của từng hệ điều hành
 //!   phone/      giao diện điện thoại, máy tính bảng
+//!   helper/     trợ lý (F2): hiểu câu hỏi, chỉ chỗ, làm thay
 //!   desk/       giao diện máy tính, cùng folder.rs (mở thư mục ảnh), take.rs (nhập từ thẻ nhớ), ship.rs (xuất ảnh), settings.rs (cài đặt)
 #![cfg_attr(all(windows, not(feature = "tu_thu")), windows_subsystem = "windows")]
 #![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))] // có những hàm chỉ giao diện máy tính gọi
@@ -51,6 +52,8 @@ mod raw;
 mod refine;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod desk;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod helper;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod files;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

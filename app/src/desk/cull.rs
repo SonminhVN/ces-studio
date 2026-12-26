@@ -145,11 +145,11 @@ fn Quick() -> Element {
 
 /// Một tiêu chí: ô bật tắt, và số ảnh nó đang loại (bấm vào số để xem các ảnh đó).
 #[component]
-fn Rule(name: String, why: Why, on: bool, set: EventHandler<bool>, #[props(default)] tip: String) -> Element {
+fn Rule(#[props(default)] id: &'static str, name: String, why: Why, on: bool, set: EventHandler<bool>, #[props(default)] tip: String) -> Element {
     let n = PHOTOS.read().iter().filter(|p| Show::Why(why).takes(p)).count();
     let here = *SHOW.read() == Show::Why(why);
     rsx! {
-        div { class: "rule", title: "{tip}",
+        div { class: "rule", title: "{tip}", "data-rule": id,
             label {
                 input { r#type: "checkbox", checked: on, onchange: move |e| set.call(e.checked()) }
                 "{name}"
@@ -177,8 +177,8 @@ fn Sift() -> Element {
     let r = sift::RULES.read().clone();
     let left = sift::left();
     rsx! {
-        Rule { name: "Cắt đầu, cắt chân", why: Why::Cut, on: r.whole, set: |v| { sift::rule(|r| r.whole = v); team::regroup() }, tip: "Loại ảnh mà chủ thể bị mép khung cắt. Chụp chân dung nửa người thì bỏ tick." }
-        Rule { name: "Chủ thể mờ", why: Why::Subject, on: r.subject.is_some(), set: |v: bool| sift::rule(|r| r.subject = v.then_some(30.0)), tip: "Đo độ nét trên người chính, không tính nền." }
+        Rule { id: "whole", name: "Cắt đầu, cắt chân", why: Why::Cut, on: r.whole, set: |v| { sift::rule(|r| r.whole = v); team::regroup() }, tip: "Loại ảnh mà chủ thể bị mép khung cắt. Chụp chân dung nửa người thì bỏ tick." }
+        Rule { id: "blur", name: "Chủ thể mờ", why: Why::Subject, on: r.subject.is_some(), set: |v: bool| sift::rule(|r| r.subject = v.then_some(30.0)), tip: "Đo độ nét trên người chính, không tính nền." }
         if let Some(v) = r.subject {
             Least { value: v, set: |v| sift::rule(|r| r.subject = Some(v)) }
         }
@@ -186,9 +186,19 @@ fn Sift() -> Element {
         if let Some(v) = r.face {
             Least { value: v, set: |v| sift::rule(|r| r.face = Some(v)) }
         }
-        Rule { name: "Không có mặt người", why: Why::NoFace, on: r.need_face, set: |v| sift::rule(|r| r.need_face = v) }
+        Rule { id: "eyes", name: "Nhắm mắt", why: Why::Eyes, on: r.eyes.is_some(), set: |v: bool| sift::rule(|r| { r.eyes = v.then_some(15.0); r.blink |= v }), tip: "Loại hẳn ảnh mà người chính nhắm mắt, kể cả khi ảnh nét. Người cúi đầu, quay ngang thì không xét. Thường không cần bật: khi chọn tấm đẹp trong các ảnh trùng, app đã xếp tấm chớp mắt ra sau." }
+        if let Some(v) = r.eyes {
+            Least { value: v, set: |v| sift::rule(|r| r.eyes = Some(v)) }
+        }
+        if r.eyes.is_some() || r.best || team::TEAM.read().on {
+            div { class: "rule sub2", title: "Trong các tấm nét ngang nhau, tấm chớp mắt xếp sau tấm mở mắt. Tắt cho cảnh cảm xúc (ăn mừng, cầu nguyện): chỉ cần ảnh nét.",
+                label { input { r#type: "checkbox", checked: r.blink, onchange: |e| sift::rule(|r| { r.blink = e.checked(); if !r.blink { r.eyes = None } }) } "Xét mắt nhắm" } }
+            if r.blink { div { class: "rule sub2", title: "Miệng há to (hét, ăn mừng, cười to): mắt khép lúc đó là cảm xúc, không coi là chớp mắt.",
+                label { input { r#type: "checkbox", checked: r.emotion, onchange: |e| sift::rule(|r| r.emotion = e.checked()) } "Bỏ qua mặt đang biểu cảm" } } }
+        }
+        Rule { id: "face", name: "Không có mặt người", why: Why::NoFace, on: r.need_face, set: |v| sift::rule(|r| r.need_face = v) }
         Rule { name: "Cháy sáng, quá tối", why: Why::Light, on: r.light, set: |v| sift::rule(|r| r.light = v) }
-        Rule { name: "Trùng, giữ tấm đẹp", why: Why::Twin, on: r.best, set: |v| sift::rule(|r| r.best = v), tip: "Các ảnh chụp liền nhau, giống nhau: chỉ giữ tấm nét và đủ người nhất." }
+        Rule { id: "twins", name: "Trùng, giữ tấm đẹp", why: Why::Twin, on: r.best, set: |v| sift::rule(|r| r.best = v), tip: "Các ảnh chụp liền nhau, giống nhau: chỉ giữ tấm nét và đủ người nhất." }
         Players {}
         Moments {}
         if *sift::LOOKING.read() {
@@ -206,7 +216,7 @@ fn Players() -> Element {
     let extra = PHOTOS.read().iter().filter(|p| Show::Why(Why::Extra).takes(p)).count();
     let n = team::count();
     rsx! {
-        div { class: "rule",
+        div { class: "rule", "data-rule": "team",
             title: "Bật rồi bấm Lọc: AI nhận ra từng cầu thủ và gom ảnh của mỗi người thành một stack, ảnh đẹp nhất lên đầu. Mỗi ảnh tính cho người chính: to, gần giữa, nét. AI nhìn mặt, tóc, áo, quần; người quay lưng hay mặt nhoè có thể bị lẫn với đồng đội. Chạy ngay trên máy, không gửi ảnh đi đâu và không gắn tên ai.",
             label {
                 input { r#type: "checkbox", checked: t.on, onchange: |e| team::set(|t| t.on = e.checked()) }
@@ -249,7 +259,7 @@ fn Moments() -> Element {
     let all = PHOTOS.read();
     let (seen, extra) = (all.iter().any(|p| p.moment.is_some()), all.iter().filter(|p| Show::Why(Why::Extra).takes(p)).count());
     rsx! {
-        div { class: "rule",
+        div { class: "rule", "data-rule": "moment",
             title: "AI xem mỗi ảnh là cảnh gì. Trong các tấm nét ngang nhau, tấm có khoảnh khắc đẹp hơn được xếp trước. AI học từ hai album futsal của giải; ảnh không phải bóng đá thì không xét.",
             label {
                 input { r#type: "checkbox", checked: want.on, onchange: |e| sift::want(|w| w.on = e.checked()) }

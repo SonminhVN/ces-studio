@@ -127,7 +127,7 @@ fn Group(title: String, items: Vec<Preset>) -> Element {
                 div { key: "{key}", class: "leaf",
                     button { class: "line", title: "Bấm để áp, rê chuột để xem thử ở Navigator",
                         onclick: { let p = p.clone(); move |_| { peek(None); preset::apply(targets(), &p) } },
-                        onmouseenter: { let p = p.clone(); move |_| if let Some(c) = current() { peek(Some(p.over(&c.edit))) } },
+                        onmouseenter: { let p = p.clone(); move |_| if let Some(c) = current().filter(|_| !SETTINGS.peek().prefs.no_hover) { peek(Some(p.over(&c.edit))) } },
                         onmouseleave: |_| peek(None),
                         span { "{p.name}" }
                     }

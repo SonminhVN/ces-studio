@@ -1,5 +1,5 @@
 //! Menu chứa mọi việc nhập, xuất, kể cả những việc ít dùng. Bấm ngôi sao thì việc đó hiện ra ở Thao tác nhanh.
-use super::{export, fuse::{self, Fuse}, go, home, show, tether, wire, Ico, CARD, FLAG, FOLDER, OUT};
+use super::{export, fuse::{self, Fuse}, go, home, second, show, tether, tour, wire, Ico, CARD, FLAG, FOLDER, OUT};
 use crate::{acts, files, folder, model::*, settings::{tweak, SETTINGS}, sift, take, tones};
 use dioxus::prelude::*;
 
@@ -49,6 +49,7 @@ const GROUPS: [(&str, &[Act]); 6] = [
         act("move", "Chuyển ảnh sang thư mục khác...", FOLDER, "", "Sao, cờ, chỉnh sửa đi theo ảnh"),
         act("undo_file", "Hoàn tác đổi tên / chuyển ảnh", FOLDER, "", "Đưa mọi file của lần gần nhất về tên và chỗ cũ"),
         act("outside", "Mở bằng app khác...", OUT, "Ctrl+E", "Mở file gốc bằng Photoshop hay app bạn chọn. Bấm ở đây để chọn lại app"),
+        act("edited", "Mở bản đã chỉnh bằng app khác", OUT, "Ctrl+Alt+E", "Dựng ảnh đang chọn thành file TIFF hoặc JPEG cạnh ảnh gốc rồi mở file đó. App kia lưu đè thì lưới tự cập nhật"),
         act("trash", "Xoá ảnh đang chọn...", FOLDER, "Ctrl+Delete", "Bỏ vào Thùng rác của máy, hỏi trước khi làm"),
         act("trash_out", "Xoá các ảnh bị loại...", FOLDER, "Delete", "Bỏ vào Thùng rác của máy, hỏi trước khi làm"),
     ]),
@@ -69,9 +70,18 @@ const GROUPS: [(&str, &[Act]); 6] = [
         act("quick", "Quick Collection", FLAG, "Ctrl+B", "B: đưa ảnh vào, bỏ ra. Ctrl+Alt+B: lưu thành bộ sưu tập"),
         act("invert", "Đảo vùng chọn", FLAG, "", "Chọn những ảnh chưa chọn, bỏ những ảnh đang chọn"),
         act("tagged", "Chọn các ảnh đã Tag", FLAG, "", ""),
+        act("second", "Cửa sổ xem ảnh riêng (màn hình thứ hai)", OUT, "Ctrl+F11", "Luôn hiện ảnh đang chọn; kéo sang màn hình thứ hai, nhấp đúp để phủ kín"),
         act("next", "Tự sang ảnh kế sau khi đánh dấu", FLAG, "", "Khi đang xem lớn: Tag, loại, chấm sao xong thì sang ảnh kế"),
     ]),
-    ("Khác", &[act("habits", "Thói quen AI đã học...", MIND, "", "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto"), act("keys", "Phím tắt...", KEYS, "Ctrl+/", "Bảng phím tắt"), act("account", "Tài khoản...", KEYS, "", "Mã thành viên, đăng xuất khỏi máy này")]),
+    ("Trợ giúp, cài đặt", &[
+        act("helper", "Trợ lý...", MIND, "F2", "Hỏi cách dùng, hoặc bảo làm luôn. Chạy ngay trên máy, không gửi gì đi đâu"),
+        act("learn", "Learn: học từng công cụ...", KEYS, "", "Bài học đi qua từng công cụ"),
+        act("tour", "Hướng dẫn nhanh tab này", KEYS, "", "Chỉ từng chỗ trên màn hình đang mở"),
+        act("book", "Sách hướng dẫn...", KEYS, "F1", "Mọi tính năng, tìm theo từ khoá"),
+        act("prefs", "Cài đặt...", KEYS, "Ctrl+,", "Hiệu năng, kho ảnh xem trước, cách làm việc"),
+        act("habits", "Thói quen AI đã học...", MIND, "", "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto"), act("keys", "Phím tắt...", KEYS, "Ctrl+/", "Bảng phím tắt"), act("account", "Tài khoản...", KEYS, "", "Mã thành viên, đăng xuất khỏi máy này"),
+        act("about", "Về CES Studio...", KEYS, "", "Số phiên bản, giấy phép của các phần mềm mở"),
+    ]),
 ];
 
 fn run(key: &str) {
@@ -91,6 +101,12 @@ fn run(key: &str) {
         "ftp_get" => *SHEET.write() = Some(Sheet::FtpGet),
         "ftp_cam" => *SHEET.write() = Some(Sheet::FtpCam),
         "ftp_up" => *SHEET.write() = Some(Sheet::FtpPut),
+        "helper" => crate::helper::toggle(),
+        "learn" => *SHEET.write() = Some(Sheet::Learn),
+        "tour" => tour::here(),
+        "book" => tour::help(""),
+        "prefs" => *SHEET.write() = Some(Sheet::Prefs),
+        "about" => *SHEET.write() = Some(Sheet::About),
         "keys" => *SHEET.write() = Some(Sheet::Keys),
         "account" => *SHEET.write() = Some(Sheet::Account),
         "habits" => *SHEET.write() = Some(Sheet::Habits),
@@ -99,6 +115,8 @@ fn run(key: &str) {
         "move" => *SHEET.write() = Some(Sheet::Send(true)),
         "undo_file" => files::undo(),
         "outside" => files::outside(targets(), true),
+        "edited" => files::edited(targets()),
+        "second" => second::flip(),
         "trash" => *SHEET.write() = Some(Sheet::Trash(false)),
         "trash_out" => *SHEET.write() = Some(Sheet::Trash(true)),
         "caption" => *SHEET.write() = Some(Sheet::Caption),
@@ -135,7 +153,7 @@ fn state(a: &Act) -> (bool, bool, String) {
         "slides" => (!none, false, a.hint.into()),
         "rename" | "copy" | "move" | "invert" => (!none && !busy, false, a.hint.into()),
         "undo_file" => (files::can_undo() && !busy, false, String::new()),
-        "outside" | "trash" | "caption" | "save_as" | "print" => (!targets().is_empty(), false, a.hint.into()),
+        "outside" | "edited" | "trash" | "caption" | "save_as" | "print" => (!targets().is_empty(), false, a.hint.into()),
         "trash_out" => { let n = PHOTOS.read().iter().filter(|p| p.out()).count(); (n > 0 && !busy, false, n.to_string()) }
         "hdr" | "pano" | "hdr_pano" => (PICKED.read().len() > 1 && !busy, false, a.hint.into()),
         "sync" | "even" | "light" | "pile" => (PICKED.read().len() > 1, false, a.hint.into()),
@@ -143,6 +161,7 @@ fn state(a: &Act) -> (bool, bool, String) {
         "piles" => (PHOTOS.read().iter().any(|p| p.pile > 0), *ALL_PILES.read(), String::new()),
         "quick" => { let n = PHOTOS.read().iter().filter(|p| p.quick).count(); (n > 0, *SHOW.read() == Show::Quick, if n > 0 { n.to_string() } else { a.hint.into() }) }
         "twins" => (PHOTOS.read().iter().any(|p| p.report.is_some()), false, if PHOTOS.read().iter().any(|p| p.report.is_some()) { String::new() } else { "chạy lọc trước".into() }),
+        "second" => { let on = *second::OPEN.read(); (!none, on, if on { "đang mở".into() } else { a.hint.into() }) }
         "tagged" => (!none, false, String::new()),
         "next" => { let on = !SETTINGS.read().no_next; (true, on, if on { "đang bật".into() } else { String::new() }) }
         _ => (a.hint != "đang làm", false, a.hint.into()),
@@ -168,7 +187,7 @@ pub fn Menu() -> Element {
                 h2 { key: "{name}", "{name}" }
                 for a in list.iter() {
                     { let (able, on, tail) = state(a); rsx! {
-                        div { key: "{a.key}", class: "item",
+                        div { key: "{a.key}", class: "item", "data-act": a.key,
                             button { class: if on { "line on" } else { "line" }, role: "menuitem", disabled: !able, title: "{a.tip}", onclick: move |_| run(a.key), Ico { d: a.icon } span { "{a.name}" } kbd { "{tail}" } }
                             if a.hint != "đang làm" && !matches!(a.key, "open" | "take") { Star { id: a.key } }
                         }

@@ -398,6 +398,32 @@ pub async fn bring_in(files: Vec<PathBuf>) -> Vec<u32> {
     if list.is_empty() { vec![] } else { adopt(TURN.load(Relaxed), list).await.unwrap_or_default() }
 }
 
+/// Theo dõi một ảnh app khác đang sửa: file được lưu đè thì đọc lại, cờ, sao, stack giữ nguyên.
+pub async fn follow(mut id: u32) {
+    let me = TURN.load(Relaxed);
+    let look = |f: &str| fs::metadata(f).ok().map(|m| (m.len(), m.modified().ok()));
+    let Some(path) = photo(id).map(|p| p.path) else { return };
+    let (mut had, mut last) = (look(&path), look(&path));
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if TURN.load(Relaxed) != me || photo(id).is_none() { return }
+        let now = look(&path);
+        // hai lần nhìn liền nhau như nhau mới là app kia ghi xong
+        if now.is_some() && now != had && now == last {
+            had = now;
+            let (Some(old), Some(top)) = (photo(id), FOLDER.peek().clone()) else { return };
+            let Some(f) = fs::metadata(&path).ok().and_then(|m| found(&top, Path::new(&path), &m)) else { continue };
+            let Some(new) = adopt(me, vec![f]).await.and_then(|v| v.first().copied()) else { return };
+            let seen = *NOW.peek() == Some(id);
+            crate::model::change(&[new], |p| (p.flag, p.stars, p.label, p.pile, p.head, p.quick, p.cols) = (old.flag, old.stars, old.label, old.pile, old.head, old.quick, old.cols.clone()));
+            PHOTOS.write().retain(|p| p.id != id);
+            if seen { pick(new) }
+            id = new;
+        }
+        last = now;
+    }
+}
+
 struct Head {
     id: u32,
     info: Info,

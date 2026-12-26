@@ -4,7 +4,7 @@ use ces_ai::{colour, Eyes, Finder, Judge, Moment, Tuner, BIG, SIDE, SKIN, TUNE, 
 use ces_core::{cull::Report, habit::{Pull, Sample}, retouch::Face, photo::{self, Edit}, plane::Plane, settle::Seen, whole::{self, With}};
 use dioxus::prelude::*;
 use futures_util::future::join_all;
-use std::{cell::Cell, fs, future::Future, sync::{atomic::{AtomicUsize, Ordering::Relaxed}, OnceLock}};
+use std::{cell::Cell, fs, future::Future, sync::{atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed}, OnceLock}};
 
 pub const THUMB: usize = 480;
 
@@ -15,7 +15,26 @@ pub fn view_side() -> usize {
 
 /// Số ảnh làm cùng lúc; mỗi ảnh lại chia cho mọi nhân.
 pub fn hands() -> usize {
-    if desk() { (std::thread::available_parallelism().map_or(4, |n| n.get()) / 2).clamp(2, 6) } else { 2 }
+    if desk() { cap((cores() / 2).clamp(2, 6)) } else { 2 }
+}
+
+pub fn cores() -> usize {
+    std::thread::available_parallelism().map_or(4, |n| n.get())
+}
+
+static HANDS: AtomicUsize = AtomicUsize::new(0);
+static RAM: AtomicU64 = AtomicU64::new(0);
+/// Số ảnh làm cùng lúc và số byte RAM người dùng đặt trong Cài đặt; 0: tự động.
+pub fn limit(hands: usize, ram: u64) {
+    HANDS.store(hands, Relaxed);
+    RAM.store(ram, Relaxed);
+}
+
+/// Số ảnh làm cùng lúc sau khi xét ý người dùng; mỗi ảnh cần khoảng 1,2 GB lúc cao nhất.
+pub fn cap(n: usize) -> usize {
+    let (h, r) = (HANDS.load(Relaxed), RAM.load(Relaxed));
+    let n = if h > 0 { h } else { n };
+    if r > 0 { n.min((r / 1_200_000_000).max(1) as usize) } else { n }
 }
 
 macro_rules! model {
@@ -178,6 +197,17 @@ pub fn look(p: &Photo, report: bool, moment: bool) -> Res<(Option<Report>, Optio
     Ok((seen, if moment { eyes()?.moment(judge()?, &rgb).ok() } else { None }))
 }
 
+/// Mắt mở hay nhắm của những người chính trong ảnh.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn gaze(p: &Photo) -> Res<ces_core::cull::Gaze> {
+    use ces_ai::blink::{read, Moods};
+    static K: Kit<Moods> = OnceLock::new();
+    let moods = K.get_or_init(|| Moods::new(model!("ai/models/face_moods.onnx"))).as_ref().map_err(String::clone)?;
+    let pic = open(p, BIG)?;
+    let big = (pic.w.max(pic.h) > SIDE).then(|| pic.plane());
+    read(finder()?, moods, &pic.small(SIDE), big.as_ref())
+}
+
 /// Đặc trưng cảnh của một ảnh, để học thói quen.
 pub fn scene(p: &Photo) -> Res<Vec<i8>> {
     tuner()?.scene(&open(p, TUNE)?.small(TUNE), &p.edit)
@@ -306,9 +336,9 @@ pub async fn each<F: Future<Output = ()>>(ids: &[u32], what: &str, go: impl Fn()
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn exporters(ids: &[u32]) -> usize {
     let big = PHOTOS.peek().iter().filter(|p| ids.contains(&p.id)).map(|p| p.w as f64 * p.h as f64).fold(1e6, f64::max);
-    let room = (crate::host::free_memory() as f64 * 0.7 / (big * 68.0)) as usize;
-    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
-    room.clamp(1, cores.clamp(2, 8))
+    let ram = match RAM.load(Relaxed) { 0 => u64::MAX, r => r };
+    let room = (crate::host::free_memory().min(ram) as f64 * 0.7 / (big * 68.0)) as usize;
+    room.clamp(1, match HANDS.load(Relaxed) { 0 => cores().clamp(2, 8), n => n })
 }
 
 /// Như each, làm `n` ảnh cùng lúc.

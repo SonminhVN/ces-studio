@@ -295,6 +295,51 @@ pub fn trash(ids: Vec<u32>) {
     });
 }
 
+/// Dựng bản đã chỉnh cạnh ảnh gốc rồi mở bằng ứng dụng khác (Ctrl+Alt+E). Bản đó vào lưới, chung stack với ảnh gốc.
+pub fn edited(ids: Vec<u32>) {
+    let list = chosen(&ids);
+    if list.is_empty() || BUSY.peek().is_some() {
+        return;
+    }
+    spawn_forever(async move {
+        let Some(app) = editor(false).await else { return };
+        let set = crate::settings::SETTINGS.peek().prefs.clone();
+        let format = if set.ext == "jpg" { "jpg" } else { "tif" };
+        let o = crate::ship::Out { place: "same".into(), rename_on: true, rename: "template".into(), template: if set.ext_name.trim().is_empty() { "{ten}-Edit".into() } else { set.ext_name.clone() }, format: format.into(), quality: 100, bits: if set.ext == "tif16" { 16 } else { 8 }, chroma: "444".into(), mark_on: false, ..Default::default() };
+        let (made, bad) = (std::cell::RefCell::new(vec![]), std::cell::RefCell::new(String::new()));
+        crate::flick::fill(&ids).await;
+        crew::each(&ids, "Đang dựng ảnh cho app khác", || true, |id| { let (o, made, bad) = (o.clone(), &made, &bad); async move {
+            let Some(p) = photo(id) else { return };
+            match crew::run(move || -> Result<PathBuf, String> {
+                let to = crate::ship::fresh(Path::new(&p.path).with_file_name(crate::ship::name(&o, &p, 0, 1)), |_| false);
+                fs::write(&to, crate::ship::make(&p, &o)?.0).map_err(|e| e.to_string())?;
+                Ok(to)
+            }).await { Some(Ok(f)) => made.borrow_mut().push((id, f)), Some(Err(e)) => *bad.borrow_mut() = e, None => *bad.borrow_mut() = "hết bộ nhớ".into() }
+        } }).await;
+        let made = made.into_inner();
+        let files: Vec<PathBuf> = made.iter().map(|m| m.1.clone()).collect();
+        if !files.is_empty() {
+            if let Err(e) = crate::host::launch(&app, &files) { *bad.borrow_mut() = e }
+        }
+        let bad = bad.into_inner();
+        *NOTE.write() = if bad.is_empty() { format!("Đã mở {} ảnh đã chỉnh bằng {}", files.len(), Path::new(&app).file_stem().unwrap_or_default().to_string_lossy()) } else { format!("Có ảnh không mở được: {bad}") };
+        for (id, f) in made {
+            let Some(new) = crate::folder::bring_in(vec![f]).await.first().copied() else { continue };
+            crate::acts::join(id, new);
+            spawn_forever(crate::folder::follow(new));
+        }
+    });
+}
+
+/// Ứng dụng để mở ảnh; chưa chọn, hoặc choose: hỏi.
+async fn editor(choose: bool) -> Option<String> {
+    let app = crate::settings::SETTINGS.peek().editor.clone();
+    if !choose && Path::new(&app).exists() { return Some(app) }
+    let app: String = rfd::AsyncFileDialog::new().set_title("Chọn ứng dụng để mở ảnh").pick_file().await?.path().to_string_lossy().into();
+    crate::settings::tweak(|s| s.editor = app.clone());
+    Some(app)
+}
+
 /// Mở ảnh gốc bằng ứng dụng khác (Photoshop...), nhớ ứng dụng đã chọn.
 pub fn outside(ids: Vec<u32>, choose: bool) {
     let files: Vec<PathBuf> = chosen(&ids).iter().map(|p| PathBuf::from(&p.path)).collect();
@@ -302,12 +347,7 @@ pub fn outside(ids: Vec<u32>, choose: bool) {
         return;
     }
     spawn_forever(async move {
-        let mut app = crate::settings::SETTINGS.peek().editor.clone();
-        if choose || !Path::new(&app).exists() {
-            let Some(f) = rfd::AsyncFileDialog::new().set_title("Chọn ứng dụng để mở ảnh").pick_file().await else { return };
-            app = f.path().to_string_lossy().into();
-            crate::settings::tweak(|s| s.editor = app.clone());
-        }
+        let Some(app) = editor(choose).await else { return };
         if let Err(e) = crate::host::launch(&app, &files) {
             *NOTE.write() = format!("Không mở được ứng dụng: {e}");
         }

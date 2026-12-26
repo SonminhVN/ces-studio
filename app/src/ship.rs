@@ -106,7 +106,30 @@ pub fn builtin(now: &Out) -> [(&'static str, Out); 4] {
     ]
 }
 
+impl Out {
+    /// Thiết lập gói trong một dòng, để hỏi lại trước khi xuất.
+    pub fn brief(&self) -> String {
+        let place = match self.place.as_str() { "folder" => format!("thư mục {}", self.folder), "same" => "cạnh ảnh gốc".into(), "desktop" => "Desktop".into(), _ => "thư mục Xuat".into() };
+        let side = if !self.resize_on { "cỡ gốc".into() } else { match self.resize.as_str() { "mp" => format!("{} MP", self.mp), "pct" => format!("{} %", self.pct), "wh" => format!("{} x {} px", self.wide, self.high), "short" => format!("cạnh ngắn {} px", self.wide), _ => format!("cạnh dài {} px", self.wide) } };
+        format!("{}, {side}, {}, lưu vào {place}", self.format.to_uppercase(), if self.mark_on { "có logo" } else { "không logo" })
+    }
+}
+
 // ------------------------------------------------------------ nơi lưu, tên file
+static NAMING: std::sync::Mutex<(bool, String)> = std::sync::Mutex::new((false, String::new()));
+/// Cách đặt tên file trong Cài đặt: bỏ dấu tiếng Việt, chữ thay khoảng trắng.
+pub fn naming(ascii: bool, space: &str) {
+    *NAMING.lock().unwrap() = (ascii, space.into());
+}
+
+/// Tên file, tên thư mục do người dùng đặt: bỏ ký tự hệ điều hành cấm, theo cách đặt tên trong Cài đặt.
+pub fn plain_name(s: &str) -> String {
+    let (ascii, space) = NAMING.lock().unwrap().clone();
+    let s = if ascii { s.chars().map(|c| { let p = crate::helper::brain::plain(&c.to_string()); if c.is_uppercase() { p.to_uppercase() } else { p } }).collect() } else { s.to_string() };
+    let s = tidy(&s);
+    if space.is_empty() || space == " " { s } else { s.replace(' ', &space) }
+}
+
 fn tidy(s: &str) -> String {
     s.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect::<String>().trim().trim_end_matches('.').to_string()
 }
@@ -119,7 +142,7 @@ pub fn dir(o: &Out, src: &str, top: &Path) -> PathBuf {
         "desktop" => std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map_or(top.to_path_buf(), |h| PathBuf::from(h).join("Desktop")),
         _ => top.join("Xuat"),
     };
-    if o.sub_on && !o.sub.trim().is_empty() { d.join(tidy(&o.sub)) } else { d }
+    if o.sub_on && !o.sub.trim().is_empty() { d.join(plain_name(&o.sub)) } else { d }
 }
 
 pub const NAMES: [(&str, &str); 7] = [
@@ -161,7 +184,7 @@ pub fn name(o: &Out, p: &Photo, at: usize, total: usize) -> String {
         };
     }
     let ext = if o.upper { o.format.to_uppercase() } else { o.format.clone() };
-    format!("{}.{ext}", tidy(&base))
+    format!("{}.{ext}", plain_name(&base))
 }
 
 /// Thêm -1, -2... tới khi chưa có trên đĩa và chưa ai dùng trong lượt này.

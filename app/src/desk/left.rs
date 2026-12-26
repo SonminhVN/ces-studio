@@ -80,7 +80,7 @@ pub fn Left() -> Element {
                         div { key: "{i}", class: "leaf",
                             button { class: if *e == p.edit { "line on" } else { "line" },
                                 onclick: { let (n, e) = (n.clone(), e.clone()); move |_| { let e = e.clone(); acts::apply(vec![id], &format!("Snapshot: {n}"), move |_| e.clone()) } },
-                                onmouseenter: { let e = e.clone(); move |_| peek(Some(e.clone())) }, onmouseleave: |_| peek(None), span { "{n}" } }
+                                onmouseenter: { let e = e.clone(); move |_| if !crate::settings::SETTINGS.peek().prefs.no_hover { peek(Some(e.clone())) } }, onmouseleave: |_| peek(None), span { "{n}" } }
                             button { class: "x", "aria-label": "Xoá snapshot {n}", onclick: move |_| change(&[id], |p| { p.snaps.remove(i); }), "×" }
                         }
                     }
@@ -90,7 +90,7 @@ pub fn Left() -> Element {
                     extra: rsx! { button { class: "tiny", title: "Xoá lịch sử, giữ trạng thái hiện tại", "aria-label": "Xoá lịch sử", onclick: move |_| change(&[id], |p| { p.past = vec![("Hiện tại".into(), p.edit.clone())]; p.at = 0 }), "×" } },
                     for (i, (n, e)) in p.past.iter().enumerate().rev().take(80) {
                         button { key: "{i}", class: if i == at { "line on" } else if i > at { "line later" } else { "line" }, onclick: move |_| acts::undo(i as isize - at as isize),
-                            onmouseenter: { let e = e.clone(); move |_| peek(Some(e.clone())) }, onmouseleave: |_| peek(None), span { "{n}" } }
+                            onmouseenter: { let e = e.clone(); move |_| if !crate::settings::SETTINGS.peek().prefs.no_hover { peek(Some(e.clone())) } }, onmouseleave: |_| peek(None), span { "{n}" } }
                     }
                     if p.past.is_empty() { p { class: "hint", "Mỗi lần chỉnh là một bước ở đây, bấm để quay lại." } }
                 }

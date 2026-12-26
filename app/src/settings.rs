@@ -21,6 +21,9 @@ pub struct Settings {
     pub presets: Vec<(String, Vec<f32>)>, // preset của tôi ở các bản thử cũ, xem preset.rs
     pub tether: crate::desk::tether::How,
     pub vector: Scope, // Vectorscope
+    pub prefs: crate::desk::prefs::Prefs,
+    pub helper_known: Vec<(String, String)>, // trợ lý: câu người dùng đã chỉ đúng ý, mã việc
+    pub learned: Vec<String>, // bài học đã xem hết
     pub sync_even: bool, // Sync kèm bù màu theo góc máy
     pub tone: crate::tones::Choice, // Khớp màu theo ảnh mẫu
     pub pledged: std::collections::BTreeMap<String, String>, // bộ preset chỉ dùng cá nhân đã cam kết: mã bộ, ngày giờ
@@ -72,7 +75,7 @@ impl Default for Scope {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            no_flick: false, pledged: Default::default(), tone: Default::default(), sync_even: false, tether: Default::default(), vector: Default::default(),
+            no_flick: false, prefs: Default::default(), helper_known: vec![], learned: vec![], pledged: Default::default(), tone: Default::default(), sync_even: false, tether: Default::default(), vector: Default::default(),
             recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], skip_copy: ces_core::more::OWN.map(String::from).to_vec(), skip_sync: ces_core::more::OWN.map(String::from).to_vec(), clean_level: 80.0, skin_look: 0, no_next: false, editor: String::new(), copy_to: vec![], copy_how: "both".into(), name_as: "{ngay}_{so}".into(), ftp_get: Default::default(), ftp_put: Default::default(), ftp_put_dir: "/".into(), cam: Default::default(), save_dir: String::new(), slide: Default::default(), paper: Default::default(), captions: vec![], out: Out::default(), out_mine: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
             take: Plan::default(), take_sets: vec![],
         }

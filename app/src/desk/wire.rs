@@ -74,7 +74,7 @@ fn look_in(h: &Host, dir: &str) -> (String, Listing) {
 
 /// Điền máy chủ, bấm Kết nối, rồi bấm vào từng thư mục. Thư mục đang đứng là thư mục được chọn.
 #[component]
-fn Server(host: Host, dir: String, set: EventHandler<Host>, go: EventHandler<String>, on: Signal<bool>) -> Element {
+pub fn Server(host: Host, dir: String, set: EventHandler<Host>, go: EventHandler<String>, on: Signal<bool>) -> Element {
     let mut rows = use_signal(|| None::<Listing>);
     let mut busy = use_signal(|| false);
     let mut on = on;

@@ -15,6 +15,8 @@ function combo(e) {
 addEventListener("keydown", e => {
   if (/^(Control|Shift|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(e.key)) return;
   const k = combo(e), on = document.activeElement, ctrl = e.ctrlKey || e.metaKey, plain = !ctrl && !e.altKey && !/^F\d+$/.test(e.key);
+  if ($(".coach")) { e.preventDefault(); return tell({ t: "key", k: k === "Tab" ? "Right" : k }); }      // đang chỉ chỗ: mũi tên, Enter, Esc
+  if (on?.closest(".helper") && (k === "Enter" || k === "Esc")) return;                                 // khung trợ lý tự lo
   if (on?.matches("input[type=text], input[type=search], input[type=password], textarea")) {
     if (k === "Esc") { on.value = on.dataset.old ?? on.value; return on.blur(); }
     if (k === "Enter" || k === "Ctrl+Enter") { e.preventDefault(); return on.blur(); }
@@ -217,6 +219,29 @@ document.addEventListener("pointerdown", e => { if (e.button === 0 && e.target.c
 addEventListener("pointermove", e => { if (navDrag) navTo(e); });
 addEventListener("pointerup", () => { navDrag = false; });
 addEventListener("resize", () => cesFit());
+
+// ---------- chỉ chỗ: làm sáng một chỗ trên màn hình, thẻ giải thích nằm cạnh đó. sel rỗng: thẻ ở giữa; null: thôi
+let spotAt = null, spotTimer = 0;
+function cesSpot(sel) {
+  spotAt = sel; clearInterval(spotTimer);
+  if (sel === null) return;
+  const el = () => spotAt && [...document.querySelectorAll(spotAt)].find(e => e.getClientRects().length && !e.closest(".coach"));
+  el()?.scrollIntoView({ block: "center", behavior: "instant" });
+  const put = () => {
+    const s = $("#spot"), c = $("#coach"), e = el();
+    if (!s || !c) return;
+    const W = innerWidth, H = innerHeight, w = c.offsetWidth, h = c.offsetHeight, r = e?.getBoundingClientRect();
+    s.classList.toggle("none", !r);
+    if (!r) { c.style.left = (W - w) / 2 + "px"; c.style.top = (H - h) / 2 + "px"; return; }
+    const x = Math.max(4, r.left - 5), y = Math.max(4, r.top - 5), x2 = Math.min(W - 4, r.right + 5), y2 = Math.min(H - 4, r.bottom + 5);
+    Object.assign(s.style, { left: x + "px", top: y + "px", width: x2 - x + "px", height: y2 - y + "px" });
+    // bên nào đủ chỗ thì nằm bên đó: phải, trái, dưới, trên; không bên nào đủ thì đè lên góc dưới của vùng sáng
+    const at = x2 + 12 + w < W ? [x2 + 12, y] : x - 12 - w > 0 ? [x - 12 - w, y] : y2 + 12 + h < H ? [x, y2 + 12] : y - 12 - h > 0 ? [x, y - 12 - h] : [x2 - w - 12, y2 - h - 12];
+    c.style.left = Math.min(W - w - 8, Math.max(8, at[0])) + "px"; c.style.top = Math.min(H - h - 8, Math.max(8, at[1])) + "px";
+  };
+  put(); spotTimer = setInterval(put, 120);       // mục vừa mở còn đang giãn ra, cửa sổ đổi cỡ: bám theo
+  ($("#coach .main") || $("#coach button"))?.focus();
+}
 
 function cesBeep() {
   const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();

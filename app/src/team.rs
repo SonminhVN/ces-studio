@@ -1,7 +1,7 @@
 //! Nhận dạng cầu thủ ở Culling: AI tả từng người trong ảnh (mỗi ảnh một lần, kết quả cất trong kho), gom ảnh của mỗi người thành một stack, và chọn
 //! ra số ảnh muốn lấy, chia đều cho mọi người. Chạy trên máy, không gắn tên ai. Cách gom nằm ở ces_core::squad.
 use crate::{crew, model::{TEAMS as BASE, *}, shelf, sift};
-use ces_core::{cull::Why, squad::{self, Shot, TIGHT}};
+use ces_core::{cull::{blinks, Why}, squad::{self, Shot, TIGHT}};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::{collections::{BTreeMap, HashMap}, fs};
 
@@ -78,7 +78,9 @@ pub fn regroup() {
 fn rank(all: &[Photo], team: &mut [usize], plus: &dyn Fn(&Photo) -> f32) {
     let sharp = |i: usize| all[i].report.as_ref().map_or(0.0, |r| r.sharp());
     let top = team.iter().map(|i| sharp(*i)).fold(0.0, f32::max);
-    let key = |i: usize| (sharp(i) >= TIE * top || top - sharp(i) <= 4.0, all[i].report.as_ref().map_or(0.0, |r| r.score()) + plus(&all[i]));
+    let shut = blinks(&{ let r = sift::RULES.peek(); team.iter().map(|i| all[*i].gaze.and_then(|g| g.value(&r))).collect::<Vec<_>>() });
+    let bad: Vec<usize> = team.iter().zip(shut).filter(|s| s.1).map(|s| *s.0).collect();
+    let key = |i: usize| (sharp(i) >= TIE * top || top - sharp(i) <= 4.0, !bad.contains(&i), all[i].report.as_ref().map_or(0.0, |r| r.score()) + plus(&all[i]));
     team.sort_by(|a, b| key(*b).partial_cmp(&key(*a)).unwrap());
 }
 

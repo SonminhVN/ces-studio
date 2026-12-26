@@ -31,7 +31,8 @@ pub fn Ingest() -> Element {
     let p = take::plan();
     let all = SHOTS.read().clone();
     let mut picked = use_signal(|| None::<String>); // thư mục đang bấm trong danh sách, để nút Bỏ biết bỏ cái nào
-    let disks = p.from != "folders";
+    let (disks, away) = (!matches!(p.from.as_str(), "folders" | "ftp"), p.from == "ftp");
+    let on = use_signal(|| false);
     let n = all.as_ref().map_or(0, |a| a.0.len());
     let close = |_| *SHEET.write() = None;
     let dated = matches!(p.into.as_str(), "dated" | "dated_named");
@@ -49,9 +50,13 @@ pub fn Ingest() -> Element {
                     fieldset { class: "box", legend { "Nguồn" }
                         div { class: "radios",
                             label { class: "tick", input { r#type: "radio", name: "from", checked: disks, onchange: |_| recount(|p| p.from = "disks".into()) } "Thẻ nhớ" }
-                            label { class: "tick", input { r#type: "radio", name: "from", checked: !disks, onchange: |_| recount(|p| p.from = "folders".into()) } "Thư mục" }
+                            label { class: "tick", input { r#type: "radio", name: "from", checked: !disks && !away, onchange: |_| recount(|p| p.from = "folders".into()) } "Thư mục" }
+                            label { class: "tick", input { r#type: "radio", name: "from", checked: away, onchange: |_| put(|p| p.from = "ftp".into()) } "Máy chủ FTP" }
                         }
-                        div { class: "list",
+                        if away {
+                            super::wire::Server { host: SETTINGS.read().ftp_get.from.clone(), dir: p.remote.clone(), on, set: |h| tweak(|s| s.ftp_get.from = h), go: |d| recount(|p| p.remote = d) }
+                            if !take::FTP_SAY.read().is_empty() { p { class: "hint bad", role: "alert", "{take::FTP_SAY}" } }
+                        } else { div { class: "list",
                             if disks {
                                 for (d, name) in CARDS.read().iter() {
                                     label { key: "{d.display()}", class: "tick",
@@ -67,7 +72,7 @@ pub fn Ingest() -> Element {
                                 if p.folders.is_empty() { p { class: "hint", "Bấm Thêm để chọn thư mục đang chứa ảnh." } }
                             }
                         }
-                        if !disks {
+                        } if !disks && !away {
                             div { class: "radios",
                                 button { onclick: |_| choose("Lấy ảnh từ thư mục", |d| recount(|p| if !p.folders.contains(&d) { p.folders.push(d) })), "Thêm..." }
                                 button { disabled: picked.read().is_none(), onclick: move |_| { let d = picked.take(); recount(|p| p.folders.retain(|f| Some(f) != d.as_ref())) }, "Bỏ" }

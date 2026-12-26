@@ -180,7 +180,7 @@ pub fn walk(f: &mut Link, root: &str, deep: bool, go: &dyn Fn() -> bool) -> Resu
 }
 
 /// Tải một file vào `part`. Đứt giữa chừng, gọi lại thì tải tiếp phần còn thiếu.
-fn fetch(f: &mut Link, remote: &str, part: &Path, size: u64, go: &dyn Fn() -> bool) -> Result<(), FtpError> {
+pub fn fetch(f: &mut Link, remote: &str, part: &Path, size: u64, go: &dyn Fn() -> bool) -> Result<(), FtpError> {
     let have = fs::metadata(part).map_or(0, |m| m.len());
     let mut from = if have < size { have } else { 0 };
     if from > 0 && f.resume_transfer(from as usize).is_err() {

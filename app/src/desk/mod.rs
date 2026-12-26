@@ -5,7 +5,7 @@ mod develop;
 pub mod export;
 pub mod form;
 pub mod fuse;
-mod home;
+pub mod home;
 mod ingest;
 mod keys;
 pub mod local;
@@ -14,10 +14,14 @@ mod library;
 mod login;
 mod menu;
 mod panels;
+pub mod prefs;
 mod retouch;
+mod second;
+pub mod splash;
 pub mod show;
 pub mod tether;
-mod tools;
+pub mod tools;
+pub mod tour;
 pub mod wire;
 
 use crate::{acts, both::js, folder, look, model::*, refine, settings::{is_open, set_open, SETTINGS}, sift, stage, take};
@@ -66,6 +70,12 @@ async fn listen() {
     }
 }
 
+/// Tên mục (viết trong bài học, trợ lý) -> tên dùng trong app. Rỗng: không có mục này.
+pub fn panel_id(id: &str) -> &'static str {
+    const ALL: [&str; 21] = ["sift", "qd", "basic", "white", "curve", "mixer", "grading", "detail", "lens", "transform", "effects", "calibration", "nav", "presets", "snaps", "history", "x-place", "x-file", "x-size", "x-mark", "x-name"];
+    ALL.iter().find(|a| **a == id).copied().unwrap_or("")
+}
+
 /// Một mục gập mở được. Nhớ trạng thái giữa các lần mở app.
 #[component]
 pub fn Panel(id: &'static str, title: &'static str, #[props(default = rsx! {})] extra: Element, children: Element) -> Element {
@@ -92,7 +102,7 @@ pub fn Ico(d: &'static str) -> Element {
 }
 
 /// Sang màn hình khác, chưa chọn ảnh nào thì lấy ảnh đầu.
-fn go(p: Page) {
+pub fn go(p: Page) {
     if NOW.peek().is_none() {
         walk(0);
     }
@@ -119,7 +129,7 @@ pub fn App() -> Element {
     #[cfg(feature = "tu_thu")]
     use_hook(|| spawn_forever(crate::trial::run()));
     crate::both::use_both(|| { folder::save(); }, 8000);
-    if *login::IN.read() { rsx! { Studio {} } } else { rsx! { login::Login {} } }
+    rsx! { splash::Splash {} if *login::IN.read() { Studio {} } else { login::Login {} } }
 }
 
 #[component]
@@ -130,13 +140,17 @@ fn Studio() -> Element {
         spawn_forever(listen());
         spawn_forever(take::watch());
         spawn_forever(folder::live());
-        std::thread::spawn(|| crate::shelf::trim(3 << 30));
+        std::thread::spawn(|| crate::shelf::trim(crate::shelf::MOST.load(std::sync::atomic::Ordering::Relaxed)));
         // mở thẳng một thư mục: kéo thư mục thả vào biểu tượng app, hoặc gõ ở dòng lệnh
         if let Some(d) = std::env::args_os().nth(1).map(std::path::PathBuf::from).filter(|d| d.is_dir()) {
+            folder::open(d);
+        } else if let Some(d) = SETTINGS.peek().recent.first().map(std::path::PathBuf::from).filter(|d| SETTINGS.peek().prefs.last && !cfg!(feature = "tu_thu") && d.is_dir()) {
             folder::open(d);
         }
     });
     use_neighbours();
+    prefs::use_prefs();
+    second::use_second();
     tools::use_tools();
     // nhớ ảnh vừa xem trước ảnh này, cho lệnh dán thiết lập của ảnh trước
     let mut last = use_signal(|| None::<u32>);
@@ -153,6 +167,7 @@ fn Studio() -> Element {
         if matches!(e, Event::WindowEvent { event: WindowEvent::CloseRequested, .. }) {
             wire::stop_all();
             folder::keep();
+            second::close(); // còn cửa sổ nào thì app chưa thoát
         }
     });
     let look = keys::use_look();
@@ -179,6 +194,8 @@ fn Studio() -> Element {
             } else {
                 cull::Culling {}
             }
+            crate::helper::Helper {}
+            tour::Tour {}
             if show::on() { show::Slides {} }
             match *SHEET.read() {
                 None => rsx! {},
@@ -203,6 +220,10 @@ fn Studio() -> Element {
                 Some(Sheet::GetMore) => rsx! { library::GetMore {} },
                 Some(Sheet::Tether) => rsx! { tether::TetherBox {} },
                 Some(Sheet::Report) => rsx! { library::ReportBox {} },
+                Some(Sheet::Learn) => rsx! { tour::LearnBox {} },
+                Some(Sheet::Prefs) => rsx! { prefs::PrefsBox {} },
+                Some(Sheet::About) => rsx! { prefs::About {} },
+                Some(Sheet::Book) => rsx! { tour::HelpBox {} },
                 Some(Sheet::Gather) => rsx! { boxes::GatherBox {} },
                 Some(_) => rsx! { export::Habits {} },
             }
@@ -227,6 +248,7 @@ fn Head() -> Element {
                 if let Some((name, _)) = &dir { "{name}" } else { "Mở thư mục" }
             }
             Job {}
+            button { class: "wolf", title: "Trợ lý (F2): hỏi cách dùng, hoặc bảo làm luôn", "aria-label": "Trợ lý", onclick: |_| crate::helper::toggle(), img { src: "/ces/o/soi_dau.png", alt: "" } }
             nav {
                 button { class: if matches!(page, Page::Grid | Page::View) { "on" }, disabled: !has, title: "Culling (G)", onclick: |_| *PAGE.write() = Page::Grid, "Culling" }
                 button { class: if page == Page::Develop { "on" }, disabled: !has, title: "Develop (D)", onclick: |_| go(Page::Develop), "Develop" }

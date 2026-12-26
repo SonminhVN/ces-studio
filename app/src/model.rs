@@ -1,5 +1,5 @@
 //! Ảnh trong phiên làm việc và mọi trạng thái dùng chung của giao diện.
-use ces_core::{cull::{Report, Why}, moment::{bonus, Moment}, photo::Edit, whole::frame};
+use ces_core::{cull::{Gaze, Report, Why}, moment::{bonus, Moment}, photo::Edit, whole::frame};
 use dioxus::prelude::*;
 use std::{collections::BTreeSet, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc}};
 
@@ -61,6 +61,7 @@ pub struct Photo {
     pub sent: u64,                  // dấu của thiết lập lúc xuất gần nhất, 0: chưa xuất
     pub ver: u32,                    // tăng mỗi khi ảnh nhỏ được dựng lại
     pub report: Option<Arc<Report>>, // AI chấm, None: chưa xem
+    pub gaze: Option<Gaze>,          // mắt mở hay nhắm, None: chưa xem
     pub moment: Option<Moment>,      // khoảnh khắc gì, None: chưa xem
     pub unread: bool,                // AI không mở được ảnh này
     pub auto: Option<(Why, String)>, // lọc tự động loại vì sao
@@ -160,6 +161,9 @@ pub enum Sheet {
     GetMore, // tải thêm bộ preset
     Tether, // chụp nối máy tính
     Report, // bảng báo kết quả
+    Learn, // các bài học
+    Book,  // sách hướng dẫn (F1)
+    Prefs, // cài đặt
     Gather, // lưu Quick Collection thành bộ sưu tập
 }
 
