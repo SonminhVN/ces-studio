@@ -33,7 +33,7 @@ HEAD2 = """Dành cho **Windows 10, 11 (64 bit)**. Chọn một trong hai file:
 | **`CES_Studio_2_Setup_{v}.exe`** | Nhấp đúp để cài, không cần quyền Admin |
 | **`CES_Studio_2_{v}_Portable.zip`** | Giải nén vào USB hoặc ổ bất kỳ rồi chạy, mọi thứ nằm trong thư mục đó |
 
-Bản 2 nằm riêng, không đụng tới CES Studio 1.x đang có trong máy; hai bản dùng song song được. Mở lần đầu cần nhập mã thành viên.
+Bản 2 nằm riêng, không đụng tới CES Studio 1.x đang có trong máy; hai bản dùng song song được. Mở lần đầu cần nhập mã thành viên. [So sánh bản 1.15 và bản 2](https://github.com/SonminhVN/ces-studio/blob/main/SO_SANH.md).
 
 macOS và Linux: tạm thời vẫn dùng [bản 1.15.1](https://github.com/SonminhVN/ces-studio/releases/tag/v1.15.1).
 

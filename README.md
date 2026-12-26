@@ -2,7 +2,7 @@
 
 Phần mềm cho Windows, macOS và Linux, làm trọn một buổi chụp sự kiện thể thao trong một cửa sổ: nhận ảnh từ thẻ nhớ, máy ảnh hoặc máy chủ FTP, lọc ảnh, chỉnh màu, khử nhiễu, retouch, xuất và gửi FTP. Đọc ảnh **JPG và RAW**. Làm cho Ban điều hành Thể thao Nhân văn CES, dùng cá nhân.
 
-[**Tải bản mới nhất**](https://github.com/SonminhVN/ces-studio/releases/latest) · [Nhật ký thay đổi](CHANGELOG.md) · [Sách hướng dẫn](HUONG_DAN.md) · [Dùng thử trên trình duyệt](https://sonminhvn.github.io/ces-studio/)
+[**Tải bản mới nhất**](https://github.com/SonminhVN/ces-studio/releases/latest) · [Nhật ký thay đổi](CHANGELOG.md) · [So sánh 1.15 và 2](SO_SANH.md) · [Sách hướng dẫn](HUONG_DAN.md) · [Dùng thử trên trình duyệt](https://sonminhvn.github.io/ces-studio/)
 
 ## Chọn bản nào
 
@@ -15,7 +15,22 @@ Phần mềm cho Windows, macOS và Linux, làm trọn một buổi chụp sự 
 | Tab | Culling, Develop, Retouch, Export | như bản cài |
 | Nơi lưu cài đặt | Trong máy | Thư mục `Du lieu` cạnh file chạy |
 
-Viết lại toàn bộ bằng Rust, giao diện mới. Nằm riêng, không thay bản 1.x: hai bản dùng song song được. Cờ, sao, chỉnh màu của bản 1.x không tự chuyển sang, nên buổi chụp đang làm dở thì làm nốt bằng bản cũ. Mã nguồn và cách dựng: [app/README.md](app/README.md).
+Viết lại toàn bộ bằng Rust, giao diện mới. Nằm riêng, không thay bản 1.x: hai bản dùng song song được. Mở thư mục đã làm ở bản 1.x thì cờ, sao, chỉnh màu tự sang theo. Mã nguồn và cách dựng: [app/README.md](app/README.md).
+
+### So nhanh 1.15 và 2
+
+| | 1.15.1 | 2 |
+|---|---|---|
+| Mở app | 2,0 giây | 0,9 giây |
+| Kéo thanh Exposure, mỗi khung hình | 97 ms | 59 ms |
+| Sang ảnh kế trong Develop | 247 ms | 160 ms |
+| FULL AUTO, mỗi ảnh | 0,65 giây | 0,71 giây |
+| File cài cho Windows | 205 MB | 98 MB |
+| macOS, Linux | có | chưa có |
+| AI chạy bằng card đồ hoạ | có | chưa có |
+| Preset màu, bù màu theo máy | có | thay bằng Khớp màu, Đồng bộ màu |
+
+Đo trên máy Linux 4 nhân, ảnh 24 MP. Bảng đầy đủ, từng tính năng: [SO_SANH.md](SO_SANH.md).
 
 ### Windows: bản 1.x
 
@@ -142,6 +157,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **2.1.0** | Cờ, sao, chỉnh màu làm ở bản 1.x tự sang bản 2; bảng so sánh hai bản |
 | **2.0.1** | Sửa lỗi mất cờ, sao, chỉnh màu khi mở lại thư mục trên ổ chậm; màn hình khởi động như bản 1.x |
 | **2.0.0** | Viết lại toàn bộ bằng Rust, giao diện mới, loại ảnh nhắm mắt, cửa sổ cho màn hình thứ hai, bản Portable đủ bốn tab (Windows) |
 | **1.15.1** | Làm trắng răng nhận cả khuôn mặt quay nghiêng |

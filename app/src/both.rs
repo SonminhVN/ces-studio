@@ -36,14 +36,20 @@ pub fn use_both(save: fn(), note: u64) {
     });
     // gom các thay đổi liền nhau rồi mới ghi sổ
     let mut turn = use_signal(|| 0u32);
+    let mut last = use_signal(std::time::Instant::now);
     use_effect(move || {
         let _ = PHOTOS.read().len();
         let me = turn.with_peek(|t| t + 1);
         turn.set(me);
         spawn(async move {
             pause(700).await;
-            if *turn.peek() == me {
+            let quiet = *turn.peek() == me;
+            // thư mục lớn đang làm ảnh nhỏ thì thay đổi tới liên tục hàng phút: vẫn ghi mỗi 5 giây, kẻo mất điện là mất cờ vừa chấm
+            if quiet || last.peek().elapsed().as_secs() >= 5 {
+                last.set(std::time::Instant::now());
                 save();
+            }
+            if quiet {
                 acts::find_skin();
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 {

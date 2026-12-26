@@ -48,7 +48,8 @@ const NAMES: &str = "temp tint exposure contrast highlights shadows whites black
     cg_high_h cg_high_s cg_high_l cg_global_h cg_global_s cg_global_l cg_blend cg_balance \
     cal_shadow_tint cal_red_h cal_red_s cal_green_h cal_green_s cal_blue_h cal_blue_s nr_lum nr_lum_detail nr_lum_contrast nr_color nr_color_detail nr_color_smooth \
     lens_ca defringe_purple defringe_green lens_vig lens_vig_mid lens_distort upright up_rot up_v up_h tr_vertical tr_horizontal rotate tr_aspect tr_scale tr_x tr_y tr_constrain \
-    x y w h sharp_amount sharp_radius sharp_detail sharp_masking vig_style vig_amount vig_mid vig_round vig_feather vig_highlights grain_amount grain_size grain_rough";
+    x y w h sharp_amount sharp_radius sharp_detail sharp_masking vig_style vig_amount vig_mid vig_round vig_feather vig_highlights grain_amount grain_size grain_rough \
+    off sd_amt sd_sharp sd_tex ca_amt ca_from burn_amt flicker_amt flicker_even";
 
 /// Số thứ tự chung của thanh mang tên này.
 pub fn by_name(k: &str) -> Option<usize> {
