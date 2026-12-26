@@ -9,7 +9,7 @@ CES Studio viết lại toàn bộ bằng Rust, từ lõi chỉnh ảnh, AI tớ
 ### Mới
 
 - **Giao diện mới** cho cả bốn tab. Culling: cột trái là thao tác nhanh, FULL AUTO và lọc; trên lưới chọn nhóm ảnh, dưới lưới gắn cờ, sao, nhãn. Menu ☰ gom mọi việc nhập, xuất; bấm ☆ để đưa việc hay dùng ra ngoài. Phím tắt giữ như bản 1.x.
-- **Nhẹ hơn**: file cài khoảng một phần tư bản 1.x, không kèm Python hay Qt.
+- **Nhẹ hơn**: file cài 98 MB, bằng một nửa bản 1.x, không kèm Python hay Qt.
 - **Nhắm mắt**: thêm tiêu chí loại hẳn ảnh nhắm mắt. Người đang hét, cười to, cúi đầu thì không tính.
 - **Cửa sổ xem ảnh cho màn hình thứ hai** (Ctrl+F11): luôn hiện ảnh đang chọn.
 - **Sách hướng dẫn mới** (F1), tìm được theo từ khoá; **Learn** với sáu bài đi qua từng công cụ.
