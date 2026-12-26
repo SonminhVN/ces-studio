@@ -1,9 +1,10 @@
 //! Việc nặng chạy ở luồng phụ: AI, dựng ảnh nhỏ, nhận ảnh mới, xuất. Giao diện không phải chờ việc nào.
 use crate::{model::*, pics::{self, Pic, Res}, shelf};
-use ces_ai::{colour, Eyes, Finder, Tuner, BIG, SIDE, SKIN, TUNE};
-use ces_core::{cull::Report, habit::{Pull, Sample}, photo::{self, Edit}, plane::{Plane, Shrink}, settle::Seen, white};
+use ces_ai::{colour, Eyes, Finder, Judge, Moment, Tuner, BIG, SIDE, SKIN, TUNE, FACES};
+use ces_core::{cull::Report, habit::{Pull, Sample}, retouch::Face, photo::{self, Edit}, plane::Plane, settle::Seen, whole::{self, With}};
+use dioxus::prelude::*;
 use futures_util::future::join_all;
-use std::{cell::Cell, fs, future::Future, sync::OnceLock};
+use std::{cell::Cell, fs, future::Future, sync::{atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed}, OnceLock}};
 
 pub const THUMB: usize = 480;
 
@@ -14,7 +15,26 @@ pub fn view_side() -> usize {
 
 /// Số ảnh làm cùng lúc; mỗi ảnh lại chia cho mọi nhân.
 pub fn hands() -> usize {
-    if desk() { (std::thread::available_parallelism().map_or(4, |n| n.get()) / 2).clamp(2, 6) } else { 2 }
+    if desk() { cap((cores() / 2).clamp(2, 6)) } else { 2 }
+}
+
+pub fn cores() -> usize {
+    std::thread::available_parallelism().map_or(4, |n| n.get())
+}
+
+static HANDS: AtomicUsize = AtomicUsize::new(0);
+static RAM: AtomicU64 = AtomicU64::new(0);
+/// Số ảnh làm cùng lúc và số byte RAM người dùng đặt trong Cài đặt; 0: tự động.
+pub fn limit(hands: usize, ram: u64) {
+    HANDS.store(hands, Relaxed);
+    RAM.store(ram, Relaxed);
+}
+
+/// Số ảnh làm cùng lúc sau khi xét ý người dùng; mỗi ảnh cần khoảng 1,2 GB lúc cao nhất.
+pub fn cap(n: usize) -> usize {
+    let (h, r) = (HANDS.load(Relaxed), RAM.load(Relaxed));
+    let n = if h > 0 { h } else { n };
+    if r > 0 { n.min((r / 1_200_000_000).max(1) as usize) } else { n }
 }
 
 macro_rules! model {
@@ -23,9 +43,20 @@ macro_rules! model {
 
 type Kit<T> = OnceLock<Res<T>>;
 
-fn eyes() -> Res<&'static Eyes> {
+/// AI đang chạy bằng gì, cho bài tự thử.
+#[cfg(feature = "tu_thu")]
+pub fn engine() -> &'static str {
+    ces_ai::engine()
+}
+
+pub fn eyes() -> Res<&'static Eyes> {
     static K: Kit<Eyes> = OnceLock::new();
     K.get_or_init(|| Eyes::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/pose_mediapipe.onnx"))).as_ref().map_err(String::clone)
+}
+
+pub fn judge() -> Res<&'static Judge> {
+    static K: Kit<Judge> = OnceLock::new();
+    K.get_or_init(|| Judge::new(model!("ai/models/scene_lite0.onnx"), &model!("ai/models/moment.bin"))).as_ref().map_err(String::clone)
 }
 
 fn tuner() -> Res<&'static Tuner> {
@@ -33,25 +64,49 @@ fn tuner() -> Res<&'static Tuner> {
     K.get_or_init(|| Tuner::new(model!("autoedit/models/face_detection_yunet.onnx"), model!("ai/models/scene_lite0.onnx"), &model!("ai/models/tone.bin"))).as_ref().map_err(String::clone)
 }
 
-fn finder() -> Res<&'static Finder> {
+pub fn finder() -> Res<&'static Finder> {
     static K: Kit<Finder> = OnceLock::new();
-    K.get_or_init(|| Finder::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/skin_multiclass.onnx"), model!("ai/models/face_landmarks.onnx"))).as_ref().map_err(String::clone)
+    K.get_or_init(|| Finder::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/skin_multiclass.onnx"), model!("ai/models/face_landmarks.onnx"), model!("autoedit/models/teeth.onnx"))).as_ref().map_err(String::clone)
+}
+
+/// Số việc người dùng đang chờ.
+static FRONT: AtomicUsize = AtomicUsize::new(0);
+
+/// Có việc người dùng đang chờ: việc nền (làm ảnh nhỏ cho cả thư mục) nên nghỉ tay, không thì hai bên giành nhau, cả hai cùng chậm.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn wanted() -> bool {
+    FRONT.load(Relaxed) > 0
 }
 
 /// Chạy f ở luồng phụ. None: f hỏng giữa chừng.
 pub async fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    tokio::task::spawn_blocking(f).await.ok()
+    FRONT.fetch_add(1, Relaxed);
+    let got = tokio::task::spawn_blocking(f).await.ok();
+    FRONT.fetch_sub(1, Relaxed);
+    got
 }
 
 // ------------------------------------------------------------ các việc, gọi trong run()
-/// Ảnh gốc đủ cỡ. Ảnh RAW: JPG nhúng lớn nhất.
-fn whole(p: &Photo) -> Res<Pic> {
+/// Ảnh gốc, cạnh dài ít nhất `side` (0: đủ cỡ). Ảnh RAW: JPG nhúng lớn nhất.
+pub fn open(p: &Photo, side: usize) -> Res<Pic> {
     let f = shelf::original(p);
     if p.raw {
-        return pics::decode(&pics::raw_jpg(&f)?, p.turn);
+        return pics::decode_for(&pics::raw_jpg(&f)?, p.turn, side);
     }
     let d = fs::read(f).map_err(|e| e.to_string())?;
-    if d.starts_with(&[0xFF, 0xD8]) { pics::decode(&d, p.turn) } else { crate::host::other(&d) }
+    if d.starts_with(&[0xFF, 0xD8]) { pics::decode_for(&d, p.turn, side) } else { crate::host::other(&d) }
+}
+
+/// Ảnh nền để chỉnh, cạnh dài đúng `side` nếu ảnh lớn hơn (0: đủ cỡ). Ảnh RAW thì giải mã từ cảm biến, không đọc được mới dùng JPG nhúng.
+pub fn base(p: &Photo, side: usize) -> Res<Plane> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if p.raw && !p.path.is_empty() {
+        if let Ok(a) = crate::raw::develop(std::path::Path::new(&p.path), p.turn, side) {
+            return Ok(a);
+        }
+    }
+    let pic = open(p, side)?;
+    Ok(if side > 0 && side < pic.w.max(pic.h) { pic.small(side) } else { pic.plane() })
 }
 
 /// Bản vừa chưa chỉnh. Điện thoại có sẵn trong kho; máy tính thì mở file gốc, đủ nhanh nên không cất.
@@ -59,9 +114,16 @@ pub fn proxy(p: &Photo) -> Res<Pic> {
     if p.path.is_empty() {
         return copy(p.id, "_m.jpg");
     }
-    let pic = whole(p)?;
     let side = view_side();
-    if pic.w.max(pic.h) <= side { Ok(pic) } else { Ok(Pic::from(&pic.small(&[side]).pop().unwrap().plane())) }
+    let pic = open(p, side)?;
+    if pic.w.max(pic.h) <= side { Ok(pic) } else { Ok(Pic::from(&pic.small(side))) }
+}
+
+/// Ảnh chưa chỉnh để dựng trên màn hình, mỗi cỡ một bản.
+pub fn sizes(p: &Photo, large: usize, fast: usize) -> Res<[Plane; 2]> {
+    let a = if p.path.is_empty() { copy(p.id, "_m.jpg")?.small(large) } else { base(p, large)? };
+    let b = a.fit(fast);
+    Ok([a, b])
 }
 
 /// Bản nhỏ chưa chỉnh, chưa có thì làm. Ảnh xem trước mà máy ảnh nhúng sẵn đủ lớn thì dùng nó, khỏi giải mã cả ảnh.
@@ -69,9 +131,9 @@ pub fn small(p: &Photo) -> Res<Pic> {
     if let Ok(s) = copy(p.id, "_s.jpg") {
         return Ok(s);
     }
-    let near = if p.raw || p.path.is_empty() { None } else { ces_core::head::preview(&p.path).and_then(|d| pics::decode(&d, p.turn).ok()).filter(|q| q.w.max(q.h) >= THUMB) };
-    let pic = match near { Some(q) => q, None => whole(p)? };
-    let s = if pic.w.max(pic.h) > THUMB { Pic::from(&pic.small(&[THUMB]).pop().unwrap().plane()) } else { pic };
+    let near = if p.raw || p.path.is_empty() { None } else { ces_core::head::preview(&p.path).and_then(|d| pics::decode_for(&d, p.turn, THUMB).ok()).filter(|q| q.w.max(q.h) >= THUMB) };
+    let pic = match near { Some(q) => q, None => open(p, THUMB)? };
+    let s = if pic.w.max(pic.h) > THUMB { Pic::from(&pic.small(THUMB)) } else { pic };
     let _ = pics::encode(&s, 86, None).map(|b| shelf::put(p.id, "_s.jpg", &b));
     Ok(s)
 }
@@ -81,25 +143,74 @@ pub fn copy(id: u32, part: &str) -> Res<Pic> {
     pics::decode(&fs::read(shelf::file(id, part)).map_err(|e| e.to_string())?, 1)
 }
 
-/// Dựng ảnh theo thiết lập, kể cả trắng da.
-pub fn develop(p: &Plane, id: u32, e: &Edit) -> Plane {
-    let cover = (e.skin.amt > 0.0).then(|| shelf::area(id)).flatten().map(|a| a.at(p.w, p.h));
-    Plane::new(p.w, p.h, 3, white::develop(&p.v, p.w, p.h, e, cover.as_ref()))
+/// Khuôn mặt của một ảnh, cho Retouch. Tìm một lần rồi cất.
+pub fn faces(p: &Photo) -> Res<Vec<Face>> {
+    if let Some(f) = shelf::faces(p.id) {
+        return Ok(f);
+    }
+    let f = finder()?.faces(&proxy(p)?.plane().fit(FACES))?;
+    let _ = shelf::put_faces(p.id, &f);
+    Ok(f)
 }
 
-pub fn look(p: &Photo) -> Res<Report> {
-    let pic = whole(p)?;
-    let sizes: &[usize] = if pic.w.max(pic.h) > SIDE { &[SIDE, BIG] } else { &[SIDE] };
-    let mut shots = pic.small(sizes).into_iter();
+/// Tả từng cầu thủ trong ảnh. boxes: khung người lúc chấm ảnh.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn players(p: &Photo, boxes: &[[f32; 4]]) -> Res<Vec<ces_core::squad::Seen>> {
+    use ces_ai::squad::{look, Marker, SIDE};
+    static K: Kit<Marker> = OnceLock::new();
+    let marker = K.get_or_init(|| Marker::new(model!("ai/models/face_mark.onnx"))).as_ref().map_err(String::clone)?;
+    look(judge()?, finder()?, marker, &open(p, SIDE)?.small(SIDE), boxes)
+}
+
+/// Dựng ảnh theo thiết lập, đủ mọi bước. Retouch, trắng da chỉ có khi đã tìm khuôn mặt, vùng da (xem faces, find_skin).
+pub fn develop(plane: Plane, p: &Photo, e: &Edit) -> Plane {
+    let faces = e.retouch.on().then(|| shelf::faces(p.id)).flatten();
+    let area = (e.skin.amt > 0.0).then(|| shelf::area(p.id)).flatten();
+    let scale = plane.long() as f32 / p.w.max(p.h).max(1) as f32;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let plane = crate::refine::ground(plane, p, &e.live());
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let (live, field) = (e.live(), crate::refine::field(p, &e.local.shape));
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let find: Option<ces_core::local::Find> = Some(&|q, w, h| crate::refine::region(p.id, q, &live, field.as_deref(), w, h));
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let (find, field) = (None, None::<std::sync::Arc<ces_core::shape::Field>>);
+    whole::build(plane, e, With { faces: faces.as_deref(), area: area.as_ref(), find, field: field.as_deref(), scale, seed: p.id })
+}
+
+/// Như develop, thêm lớp nét sau crop nếu ảnh có dùng. to: cỡ muốn có, lớn hơn thì phóng to cùng lúc.
+pub fn develop_all(plane: Plane, p: &Photo, _to: Option<(usize, usize)>) -> Plane {
+    #[allow(unused_mut)]
+    let mut out = develop(plane, p, &p.edit);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::refine::crisp(&mut out, p, &p.edit.live(), _to);
+    out
+}
+
+/// Chấm ảnh để lọc. report: đo nét, mặt, khung; moment: nhận khoảnh khắc. Việc nào không cần thì trả None.
+pub fn look(p: &Photo, report: bool, moment: bool) -> Res<(Option<Report>, Option<Moment>)> {
+    let pic = open(p, if report { BIG } else { SIDE })?;
+    let rgb = pic.small(SIDE);
+    let big = (report && pic.w.max(pic.h) > SIDE).then(|| pic.small(BIG).bytes());
     drop(pic);
-    let rgb = shots.next().unwrap().plane();
-    let big = shots.next().map(Shrink::bytes);
-    eyes()?.look(&rgb, big.as_ref())
+    let seen = if report { Some(eyes()?.look(&rgb, big.as_ref())?) } else { None };
+    Ok((seen, if moment { eyes()?.moment(judge()?, &rgb).ok() } else { None }))
+}
+
+/// Mắt mở hay nhắm của những người chính trong ảnh.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn gaze(p: &Photo) -> Res<ces_core::cull::Gaze> {
+    use ces_ai::blink::{read, Moods};
+    static K: Kit<Moods> = OnceLock::new();
+    let moods = K.get_or_init(|| Moods::new(model!("ai/models/face_moods.onnx"))).as_ref().map_err(String::clone)?;
+    let pic = open(p, BIG)?;
+    let big = (pic.w.max(pic.h) > SIDE).then(|| pic.plane());
+    read(finder()?, moods, &pic.small(SIDE), big.as_ref())
 }
 
 /// Đặc trưng cảnh của một ảnh, để học thói quen.
 pub fn scene(p: &Photo) -> Res<Vec<i8>> {
-    tuner()?.scene(&whole(p)?.small(&[TUNE]).pop().unwrap().plane(), &p.edit)
+    tuner()?.scene(&open(p, TUNE)?.small(TUNE), &p.edit)
 }
 
 /// Phần kết quả Auto cần cho cả loạt chụp và cho việc học thói quen. Auto màu không có.
@@ -107,19 +218,24 @@ pub type Rest = Option<(Seen, Pull, Vec<i8>)>;
 
 /// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, và trắng da nhẹ; vùng da tìm sau, ở nền). known: thói quen đã học
 pub fn tune(p: &Photo, how: u8, known: &[Sample]) -> Res<(Edit, Rest)> {
-    let pic = whole(p)?;
-    let rgb = pic.small(&[TUNE]).pop().unwrap().plane();
-    drop(pic);
+    #[allow(unused_mut)]
+    let mut rgb = open(p, TUNE)?.small(TUNE);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::flick::apply(&mut rgb, p.id, &p.edit.live()); // đo trên ảnh đã khử nháy đèn
     let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tune(&rgb, &p.edit, how == 3, known).map(|t| (t.edit, Some((t.seen, t.own, t.look))))? };
     if how == 3 {
         new.skin = photo::Skin { amt: 30.0, ..Default::default() };
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            new[ces_core::more::Dial::Clean] = crate::refine::advise(p);
+        }
     }
     Ok((new, seen))
 }
 
 pub fn find_skin(p: &Photo) -> Res<()> {
-    let s = whole(p)?.small(&[SKIN]).pop().unwrap();
-    shelf::put_area(p.id, &finder()?.find(&s.plane())?).map_err(|e| e.to_string())
+    let s = open(p, SKIN)?.small(SKIN);
+    shelf::put_area(p.id, &finder()?.find(&s)?).map_err(|e| e.to_string())
 }
 
 /// Nhận một file vừa chép vào kho (<id>_vao): đọc thông số, làm bản vừa và bản nhỏ. -> ảnh, hoặc vì sao không mở được
@@ -143,7 +259,7 @@ pub fn take_in(id: u32, name: String) -> Res<Photo> {
     let at = if raw { pics::embedded(&d).ok_or("không thấy JPG trong file RAW")? } else { 0 };
     let pic = pics::decode(&d[at..], turn)?;
     drop(d);
-    let view = pic.small(&[view_side()]).pop().unwrap().plane();
+    let view = pic.small(view_side());
     let put = |part: &str, p: &Plane, q: u8| pics::encode(&Pic::from(p), q, None).and_then(|b| fs::write(shelf::file(id, part), b).map_err(|e| e.to_string()));
     put("_m.jpg", &view, 94)?;
     put("_s.jpg", &view.fit(THUMB), 86)?;
@@ -153,35 +269,83 @@ pub fn take_in(id: u32, name: String) -> Res<Photo> {
 }
 
 /// Cạnh dài lớn nhất dựng được với bộ nhớ đang trống, tối đa `want`.
-fn fits(w: usize, h: usize, want: usize) -> usize {
-    const EACH: f64 = 62.0; // số byte mỗi điểm ảnh lúc dựng; đo thật: 55 tới 67 (test nang)
+fn fits(retouch: bool, w: usize, h: usize, want: usize) -> usize {
+    let each = if retouch { 80.0 } else { 62.0 }; // số byte mỗi điểm ảnh lúc dựng; đo thật: 55 tới 67 (test nang), retouch thêm một bản ảnh
     let long = w.max(h);
-    let most = (crate::host::free_memory() as f64 * 0.6 / EACH / (w * h) as f64).sqrt() * long as f64;
+    let most = (crate::host::free_memory() as f64 * 0.6 / each / (w * h) as f64).sqrt() * long as f64;
     want.min(long).min((most as usize).max(2048))
 }
 
-/// Dựng một ảnh để xuất. side 0: cỡ gốc. -> file JPG, cạnh dài
-pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
+/// Cạnh dài phải mở để phần còn lại sau khi cắt khung dài `side` điểm.
+pub fn before_crop(p: &Photo, side: usize) -> usize {
+    let (w, h) = p.size();
+    if side == 0 || p.w == 0 { side } else { (side as f64 * p.w.max(p.h) as f64 / w.max(h) as f64).ceil() as usize }
+}
+
+/// Ảnh chưa chỉnh, đủ cỡ.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn real_size(p: &Photo) -> Res<Plane> {
+    base(p, 0)
+}
+
+/// Dựng một ảnh cho màn hình xem lớn.
+pub fn shown(p: &Photo) -> Res<Pic> {
+    let side = before_crop(p, view_side());
+    let m = if p.path.is_empty() { copy(p.id, "_m.jpg")?.small(side) } else if p.edit.is_plain() { open(p, side)?.small(side) } else { base(p, side)? };
+    Ok(Pic::from(&if p.edit.is_plain() { m } else { develop_all(m, p, None) }))
+}
+
+/// Dựng một ảnh để xuất, cạnh dài không quá `side` (0: cỡ gốc). want: cỡ muốn có, chỉ dùng khi ảnh được phục hồi nét sau crop. -> ảnh số thực, chưa ghi thành file
+pub fn built(p: &Photo, side: usize, #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_variables))] want: Option<(usize, usize)>) -> Res<Plane> {
     if p.lacks_skin() && shelf::area(p.id).is_none() {
         let _ = find_skin(p); // xuất khi phần tìm da ở nền chưa tới ảnh này: tìm luôn, ảnh ra phải đủ
     }
-    let pic = whole(p)?;
-    let to = fits(pic.w, pic.h, if side == 0 { usize::MAX } else { side });
-    let plane = if to < pic.w.max(pic.h) { pic.small(&[to]).pop().unwrap().plane() } else { pic.plane() };
-    drop(pic);
-    let done = Pic::from(&develop(&plane, p.id, &p.edit));
-    drop(plane);
+    if p.edit.retouch.on() {
+        faces(p)?;
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if crate::refine::lacks(p) {
+        crate::refine::make(p, &Default::default(), &|_| ())?;
+    }
+    let need = before_crop(p, side);
+    let to = fits(p.edit.retouch.on(), p.w.max(1) as usize, p.h.max(1) as usize, if need == 0 { usize::MAX } else { need });
+    let plane = base(p, if p.w > 0 && to < p.w.max(p.h) as usize { to } else { 0 })?;
+    let out = develop_all(plane, p, want);
+    Ok(if side > 0 && out.long() > side { out.fit(side) } else { out })
+}
+
+/// Khối EXIF của file gốc.
+pub fn exif(p: &Photo) -> Option<Vec<u8>> {
     let f = shelf::original(p);
-    let head = if p.raw { pics::raw_jpg(&f).ok() } else { fs::read(f).ok() }.and_then(|d| pics::carry(&d));
-    Ok((pics::encode(&done, quality, head.as_deref())?, done.w.max(done.h)))
+    if p.raw { pics::raw_jpg(&f).ok() } else { fs::read(f).ok() }.and_then(|d| pics::carry(&d))
+}
+
+/// Dựng một ảnh thành file JPG. side 0: cỡ gốc. -> file, cạnh dài
+pub fn finish(p: &Photo, side: usize, quality: u8) -> Res<(Vec<u8>, usize)> {
+    let done = Pic::from(&built(p, side, None)?);
+    Ok((pics::encode(&done, quality, exif(p).as_deref())?, done.w.max(done.h)))
 }
 
 // ------------------------------------------------------------ điều phối, gọi từ giao diện
 /// Làm f cho từng ảnh, vài ảnh cùng lúc, thanh tiến trình tên `what`. go: trả false thì dừng, không nhận ảnh mới. -> số ảnh đã làm
 pub async fn each<F: Future<Output = ()>>(ids: &[u32], what: &str, go: impl Fn() -> bool, f: impl Fn(u32) -> F) -> usize {
+    each_by(hands(), ids, what, go, f).await
+}
+
+/// Số ảnh xuất cùng lúc: nén, giải mã JPG chỉ chạy một nhân nên thêm ảnh thì các nhân mới bận đều; mỗi ảnh 24 MP cần khoảng 1,6 GB lúc cao nhất.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn exporters(ids: &[u32]) -> usize {
+    let big = PHOTOS.peek().iter().filter(|p| ids.contains(&p.id)).map(|p| p.w as f64 * p.h as f64).fold(1e6, f64::max);
+    let ram = match RAM.load(Relaxed) { 0 => u64::MAX, r => r };
+    let room = (crate::host::free_memory().min(ram) as f64 * 0.7 / (big * 68.0)) as usize;
+    room.clamp(1, match HANDS.load(Relaxed) { 0 => cores().clamp(2, 8), n => n })
+}
+
+/// Như each, làm `n` ảnh cùng lúc.
+pub async fn each_by<F: Future<Output = ()>>(n: usize, ids: &[u32], what: &str, go: impl Fn() -> bool, f: impl Fn(u32) -> F) -> usize {
     let (at, done) = (Cell::new(0), Cell::new(0));
     *BUSY.write() = Some((what.into(), 0, ids.len()));
-    join_all((0..hands()).map(|_| async {
+    join_all((0..n).map(|_| async {
         while at.get() < ids.len() && go() {
             f(ids[at.replace(at.get() + 1)]).await;
             done.set(done.get() + 1);
@@ -202,7 +366,7 @@ pub async fn refresh(ids: Vec<u32>) {
             let to = shelf::file(id, "_e.jpg");
             if e.is_plain() {
                 let _ = fs::remove_file(to);
-            } else if let Ok(b) = small(&p).and_then(|s| pics::encode(&Pic::from(&develop(&s.plane(), id, &e)), 84, None)) {
+            } else if let Ok(b) = small(&p).and_then(|s| pics::encode(&Pic::from(&develop(s.plane(), &p, &e)), 84, None)) {
                 let _ = shelf::put(id, "_e.jpg", &b);
             }
         })
@@ -223,7 +387,7 @@ mod tests {
         fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../autoedit/assets/khoi_dong/1_cup.jpg"), shelf::file(id, "_vao")).unwrap();
         let mut p = take_in(id, "1_cup.JPG".into()).unwrap();
         assert!(p.w == 1414 && p.h == 940 && p.ext == "jpg" && shelf::original(&p).exists());
-        assert!(!look(&p).unwrap().pack().is_empty());
+        assert!(!look(&p, true, false).unwrap().0.unwrap().pack().is_empty());
         p.edit = tune(&p, 3, &[]).unwrap().0;
         assert!(p.edit.skin.amt == 30.0 && p.lacks_skin());
         let (b, long) = finish(&p, 1000, 92).unwrap();
@@ -279,6 +443,48 @@ mod tests {
         shelf::drop_files(&[id]);
     }
 
+    /// Kết quả AI của các ảnh, để so hai bộ chạy mô hình với nhau: CES_HAI="a.jpg b.jpg" CES_RA=ra.txt [CES_ORT=0] cargo test hai_bo
+    #[test]
+    fn hai_bo() {
+        let (Ok(list), Ok(to)) = (std::env::var("CES_HAI"), std::env::var("CES_RA")) else { return };
+        let mut out = format!("{}\n", ces_ai::engine());
+        let mut spent = [0u128; 3];
+        for f in list.split_whitespace() {
+            let pic = pics::decode(&fs::read(f).unwrap(), 1).unwrap();
+            let (a, b, c, d) = (pic.small(SIDE), pic.small(BIG).bytes(), pic.small(TUNE), pic.small(SKIN));
+            let mut t = std::time::Instant::now();
+            let mut lap = |i: usize| { spent[i] += t.elapsed().as_millis(); t = std::time::Instant::now(); };
+            let r = eyes().unwrap().look(&a, Some(&b)).unwrap(); lap(0);
+            let e = tuner().unwrap().tune(&c, &Edit::default(), true, &[]).unwrap().edit; lap(1);
+            let s = finder().unwrap().find(&d).unwrap(); lap(2);
+            out += &format!("{}\t{:?}\t{:?}\t{}\n", f.rsplit('/').next().unwrap(), r.pack(), e.pack(), s.skin.iter().step_by(37).map(|v| v.to_string()).collect::<Vec<_>>().join(","));
+        }
+        println!("{}: chấm ảnh {} ms, chỉnh sáng {} ms, tìm da {} ms", ces_ai::engine(), spent[0], spent[1], spent[2]);
+        fs::write(to, out).unwrap();
+    }
+
+    /// Đo từng bước dựng và xuất: CES_VE=anh.jpg cargo test --profile thu do_ve -- --nocapture
+    #[test]
+    fn do_ve() {
+        let Ok(f) = std::env::var("CES_VE") else { return };
+        let mut t = std::time::Instant::now();
+        let mut lap = |n: &str| { println!("{n}: {} ms", t.elapsed().as_millis()); t = std::time::Instant::now(); };
+        let d = fs::read(f).unwrap();
+        let pic = pics::decode(&d, 1).unwrap(); lap("giải mã");
+        let e = tuner().unwrap().tune(&pic.small(TUNE), &Edit::default(), true, &[]).unwrap().edit; lap("FULL AUTO");
+        let e = Edit { skin: photo::Skin { amt: 30.0, ..Default::default() }, ..e };
+        let area = finder().unwrap().find(&pic.small(SKIN)).unwrap(); lap("tìm da");
+        for side in [1024, 2048, 6000] {
+            let p = if side == 6000 { pic.plane() } else { pic.small(side) }; lap(&format!("--- cạnh {side}: lấy ảnh"));
+            let r = photo::render(&p.v, p.w, p.h, &e); lap("   chỉnh màu");
+            photo::render(&p.v, p.w, p.h, &Edit { highlights: 0.0, shadows: 0.0, ..e.clone() }); lap("   chỉnh màu, không Highlights Shadows");
+            let c = area.at(p.w, p.h); lap("   vùng da về đúng cỡ");
+            let v = ces_core::white::develop(&p.v, p.w, p.h, &e, Some(&c)); lap("   chỉnh màu + trắng da");
+            let q = Pic::from(&Plane::new(p.w, p.h, 3, v)); lap("   về 8 bit");
+            pics::encode(&q, 95, None).unwrap(); lap("   nén JPG"); drop(r);
+        }
+    }
+
     /// Đo từng phần của FULL AUTO: CES_DO=anh.jpg cargo test --release do_tung_phan -- --nocapture
     #[test]
     fn do_tung_phan() {
@@ -290,7 +496,7 @@ mod tests {
         eyes().unwrap(); lap("mở mô hình chấm ảnh");
         for f in f.split_whitespace() {
             let pic = pics::decode(&fs::read(f).unwrap(), 1).unwrap(); lap(&format!("giải mã {} x {}", pic.w, pic.h));
-            let mut s = pic.small(&[TUNE, SKIN]).into_iter(); let (a, b) = (s.next().unwrap().plane(), s.next().unwrap().plane()); lap("thu nhỏ");
+            let (a, b) = (pic.small(TUNE), pic.small(SKIN)); lap("thu nhỏ");
             tuner().unwrap().tone(&a, &Edit::default(), true).unwrap(); lap("chỉnh sáng, màu");
             finder().unwrap().find(&b).unwrap(); lap("tìm da");
         }

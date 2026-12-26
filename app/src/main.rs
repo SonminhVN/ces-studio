@@ -6,12 +6,15 @@
 //!   serve.rs    đưa ảnh cho giao diện            dials.rs   các thanh, preset, biểu đồ sáng
 //!   taste.rs    học thói quen chỉnh ảnh cho Auto
 //!   sift.rs     lọc tự động                      acts.rs    các lệnh
+//!   both.rs     phần chạy nền chung của hai giao diện
 //!   host/       phần riêng của từng hệ điều hành
 //!   phone/      giao diện điện thoại, máy tính bảng
-//!   desk/       giao diện máy tính, cùng folder.rs (mở thư mục ảnh) và settings.rs (cài đặt)
+//!   helper/     trợ lý (F2): hiểu câu hỏi, chỉ chỗ, làm thay
+//!   desk/       giao diện máy tính, cùng folder.rs (mở thư mục ảnh), take.rs (nhập từ thẻ nhớ), ship.rs (xuất ảnh), settings.rs (cài đặt)
 #![cfg_attr(all(windows, not(feature = "tu_thu")), windows_subsystem = "windows")]
-#![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))] // có những hàm chỉ giao diện máy tính gọi
+#![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code, unused_imports))] // có những hàm chỉ giao diện máy tính gọi
 mod acts;
+mod both;
 mod crew;
 mod dials;
 mod host;
@@ -27,11 +30,42 @@ mod taste;
 #[cfg(feature = "tu_thu")]
 mod trial;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod access;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod camera;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod caption;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod ftp;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod flick;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod team;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod lrc;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod tones;
+mod preset;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod raw;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod refine;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod desk;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod helper;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod files;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod folder;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod settings;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod mark;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod ship;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod take;
 
 #[cfg(not(feature = "mobile"))]
 pub use dioxus::desktop as shell;
@@ -46,11 +80,26 @@ macro_rules! page {
     ) };
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[global_allocator]
+static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    ces_core::lut::home(host::home().join("profiles"));
     let c = shell::Config::new().with_background_color((26, 26, 27, 255)).with_disable_context_menu(true);
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
         dioxus::LaunchBuilder::new().with_cfg(c.with_custom_index(page!("../assets/phone.css", "../assets/phone.js").into())).launch(phone::App);
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetErrorMode(mode: u32) -> u32;
+        }
+        // SAFETY: chỉ đổi cách Windows báo lỗi cho riêng app này. 1: hỏi tới ổ đọc thẻ đang trống thì trả lỗi, không bật hộp "chưa có đĩa"
+        unsafe { SetErrorMode(1) };
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {

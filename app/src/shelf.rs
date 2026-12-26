@@ -1,8 +1,12 @@
 //! Kho của app trên máy: bản sao ảnh gốc, các bản nhỏ và sổ ghi công việc. App bị hệ điều hành đóng giữa chừng thì mở lại vẫn còn nguyên.
 //!   <id>.<đuôi>  file gốc     <id>_m.jpg  bản vừa để xem và chỉnh     <id>_s.jpg  ảnh nhỏ chưa chỉnh     <id>_e.jpg  ảnh nhỏ đã chỉnh
-//!   <id>_a.bin   vùng da, môi     so.json  sổ
+//!   <id>_v1n.bin, _v1t.bin, _v1r.bin  chủ thể, bầu trời, răng (Masking)
+//!   <id>_v1p.bin mô tả từng cầu thủ     <id>_v1f.bin kết quả dò nháy đèn     <id>_v1d.bin số đo dáng người (Nắn dáng)
+//!   <id>_a.bin   vùng da, môi     <id>_g.bin  khuôn mặt (Retouch)     so.json  sổ
 use crate::model::*;
-use ces_core::{cull::Report, photo::Edit, white::Area};
+use ces_core::{cull::Report, moment::Moment, photo::Edit, retouch::Face, teeth::{Side, GRID}, white::Area};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use ces_core::local::Map;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::PathBuf, sync::{Arc, OnceLock, RwLock}};
@@ -27,6 +31,19 @@ pub fn link(id: u32, path: &str, bytes: u64, changed: u64) {
     KEYS.write().unwrap().insert(id, format!("{h:016x}"));
 }
 
+/// File ảnh vừa đổi chỗ: các bản nhỏ đã làm được đổi tên theo.
+pub fn moved(id: u32, path: &std::path::Path, bytes: u64) {
+    const PARTS: [&str; 11] = ["_v1p.bin", "_v1f.bin", "_v1d.bin", "_s.jpg", "_e.jpg", "_m.jpg", "_a.bin", "_g.bin", "_v1n.bin", "_v1t.bin", "_v1r.bin"];
+    let old = PARTS.map(|p| file(id, p));
+    let changed = fs::metadata(path).ok().and_then(|m| m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    link(id, &path.to_string_lossy(), bytes, changed);
+    for (o, p) in old.iter().zip(PARTS).filter(|(o, _)| o.exists()) {
+        let new = file(id, p);
+        let _ = fs::create_dir_all(new.parent().unwrap());
+        let _ = fs::rename(o, new);
+    }
+}
+
 pub fn unlink_all() {
     KEYS.write().unwrap().clear();
 }
@@ -48,6 +65,14 @@ pub fn put(id: u32, part: &str, d: &[u8]) -> std::io::Result<()> {
 }
 
 /// Kho của bản máy tính chỉ là bộ nhớ đệm: quá `most` byte thì bỏ bớt file lâu không dùng.
+/// Dung lượng tối đa của các bản nhỏ, byte.
+pub static MOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(10 << 30);
+
+/// Dung lượng các bản nhỏ đang giữ.
+pub fn size() -> u64 {
+    fs::read_dir(dir()).into_iter().flatten().flatten().filter(|d| d.path().is_dir()).flat_map(|d| fs::read_dir(d.path()).into_iter().flatten().flatten()).filter_map(|f| Some(f.metadata().ok()?.len())).sum()
+}
+
 pub fn trim(most: u64) {
     let mut all: Vec<(std::time::SystemTime, u64, PathBuf)> = fs::read_dir(dir()).into_iter().flatten().flatten().filter(|d| d.path().is_dir()).flat_map(|d| fs::read_dir(d.path()).into_iter().flatten().flatten())
         .filter_map(|f| { let m = f.metadata().ok()?; Some((m.modified().ok()?, m.len(), f.path())) }).collect();
@@ -84,10 +109,10 @@ pub fn drop_files(ids: &[u32]) {
     }
 }
 
-// ------------------------------------------------------------ vùng da: gần như toàn số 0 nên ghi theo khoảng
-pub fn put_area(id: u32, a: &Area) -> std::io::Result<()> {
-    let mut out: Vec<u8> = [a.w as u32, a.h as u32].iter().flat_map(|v| v.to_le_bytes()).collect();
-    for side in [&a.skin, &a.lips] {
+// ------------------------------------------------------------ vùng da và các vùng AI khác: gần như toàn số 0 nên ghi theo khoảng
+fn put_areas(id: u32, part: &str, (w, h): (usize, usize), all: &[&[u8]]) -> std::io::Result<()> {
+    let mut out: Vec<u8> = [w as u32, h as u32].iter().flat_map(|v| v.to_le_bytes()).collect();
+    for side in all {
         let mut i = 0;
         while i < side.len() {
             let gap = side[i..].iter().take_while(|v| **v == 0).count();
@@ -98,11 +123,11 @@ pub fn put_area(id: u32, a: &Area) -> std::io::Result<()> {
             i = from + run;
         }
     }
-    put(id, "_a.bin", &out)
+    put(id, part, &out)
 }
 
-pub fn area(id: u32) -> Option<Area> {
-    let d = fs::read(file(id, "_a.bin")).ok()?;
+fn areas<const N: usize>(id: u32, part: &str) -> Option<(usize, usize, [Vec<u8>; N])> {
+    let d = fs::read(file(id, part)).ok()?;
     let mut at = 0;
     let num = |at: &mut usize| -> Option<usize> {
         let v = d.get(*at..*at + 4)?;
@@ -110,17 +135,67 @@ pub fn area(id: u32) -> Option<Area> {
         Some(u32::from_le_bytes(v.try_into().ok()?) as usize)
     };
     let (w, h) = (num(&mut at)?, num(&mut at)?);
-    let mut side = || {
-        let mut v = Vec::with_capacity(w * h);
+    let mut out = [const { vec![] }; N];
+    for v in &mut out {
         while v.len() < w * h {
             let (gap, run) = (num(&mut at)?, num(&mut at)?);
+            if gap + run > w * h - v.len() { return None; } // file hỏng
             v.resize(v.len() + gap, 0);
             v.extend(d.get(at..at + run)?);
             at += run;
         }
-        (v.len() == w * h).then_some(v)
-    };
-    Some(Area { w, h, skin: side()?, lips: side()? })
+    }
+    Some((w, h, out))
+}
+
+pub fn put_area(id: u32, a: &Area) -> std::io::Result<()> {
+    put_areas(id, "_a.bin", (a.w, a.h), &[&a.skin, &a.lips])
+}
+
+pub fn area(id: u32) -> Option<Area> {
+    areas(id, "_a.bin").map(|(w, h, [skin, lips])| Area { w, h, skin, lips })
+}
+
+/// Một vùng AI của Masking.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn put_map(id: u32, part: &str, m: &Map) -> std::io::Result<()> {
+    put_areas(id, part, (m.w, m.h), &[&m.v])
+}
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn map(id: u32, part: &str) -> Option<Map> {
+    areas(id, part).map(|(w, h, [v])| Map { w, h, v })
+}
+
+/// Khuôn mặt đã tìm cho Retouch: số mặt, rồi mỗi mặt là khung, bề ngang, số mốc, các mốc.
+pub fn put_faces(id: u32, all: &[Face]) -> std::io::Result<()> {
+    let mut v = vec![all.len() as f32];
+    for f in all {
+        v.extend(f.at.iter().chain(&[f.wide, f.points.len() as f32]).chain(f.points.iter().flatten()));
+        if let Some(s) = &f.side {
+            v.push(s.tall);
+            v.extend(s.points.iter().flatten().copied().chain(s.sure.iter().map(|b| *b as f32)));
+        }
+    }
+    put(id, "_g.bin", &v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())
+}
+
+pub fn faces(id: u32) -> Option<Vec<Face>> {
+    let d: Vec<f32> = fs::read(file(id, "_g.bin")).ok()?.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+    let mut at = 1;
+    (0..*d.first()? as usize).map(|_| {
+        let &[x, y, w, h, wide, n] = d.get(at..at + 6)? else { return None };
+        let points = d.get(at + 6..at + 6 + n as usize * 2)?.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
+        at += 6 + n as usize * 2;
+        // không có mốc: mặt quay nghiêng, kèm bảng răng
+        let side = if n == 0.0 {
+            let s = d.get(at..at + 11 + GRID * GRID)?;
+            at += s.len();
+            Some(Side { tall: s[0], points: std::array::from_fn(|i| [s[1 + i * 2], s[2 + i * 2]]), sure: s[11..].iter().map(|b| *b as u8).collect() })
+        } else {
+            None
+        };
+        Some(Face { at: [x, y, w, h], wide, points, side })
+    }).collect()
 }
 
 // ------------------------------------------------------------ sổ ghi công việc
@@ -144,8 +219,27 @@ pub struct Line {
     ver: u32,
     edit: Vec<f32>,
     report: Vec<f32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    moment: Vec<f32>,
+    gaze: Vec<f32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    snaps: Vec<(String, Vec<f32>)>,
+    #[serde(skip_serializing_if = "none")]
+    sent: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     ai: Option<crate::taste::Put>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    quick: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    head: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    cols: Vec<String>,
+    #[serde(skip_serializing_if = "nil")]
+    pile: u32,
+}
+
+fn nil(v: &u32) -> bool {
+    *v == 0
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -164,8 +258,17 @@ pub fn line(p: &Photo) -> Line {
         flag: p.flag as u8, stars: p.stars, label: p.label, spare: p.spare, ver: p.ver,
         edit: if p.edit.is_plain() { vec![] } else { p.edit.pack() },
         report: p.report.as_ref().map(|r| r.pack()).unwrap_or_default(),
+        gaze: p.gaze.map(|g| g.pack()).unwrap_or_default(),
+        moment: p.moment.map(|m| m.pack().to_vec()).unwrap_or_default(),
         ai: p.ai.clone(),
+        snaps: p.snaps.iter().map(|(n, e)| (n.clone(), e.pack())).collect(),
+        sent: p.sent,
+        quick: p.quick, head: p.head, cols: p.cols.clone(), pile: p.pile,
     }
+}
+
+fn none(v: &u64) -> bool {
+    *v == 0
 }
 
 /// Ghi sổ ở luồng phụ. Ghi ra file tạm rồi đổi tên: mất điện giữa chừng thì sổ cũ vẫn còn.
@@ -187,7 +290,12 @@ pub fn recall(p: &mut Photo, l: &Line) {
     (p.stars, p.label, p.spare) = (l.stars.min(5), l.label.min(5), l.spare);
     p.skin = if file(p.id, "_a.bin").exists() { Skin::Found } else { Skin::Unknown };
     p.report = Report::unpack(&l.report).map(Arc::new);
+    p.moment = Moment::unpack(&l.moment);
+    p.gaze = ces_core::cull::Gaze::unpack(&l.gaze);
     p.ai = l.ai.clone();
+    p.snaps = l.snaps.iter().filter_map(|(n, e)| Some((n.clone(), Edit::unpack(e)?))).collect();
+    p.sent = l.sent;
+    (p.quick, p.head, p.cols, p.pile) = (l.quick, l.head, l.cols.clone(), l.pile);
     let edit = Edit::unpack(&l.edit).unwrap_or_default();
     if !edit.is_plain() {
         p.step("Lần trước", edit);
@@ -233,7 +341,19 @@ mod tests {
         put_area(900001, &a).unwrap();
         let b = area(900001).unwrap();
         assert!((a.w, a.h) == (b.w, b.h) && a.skin == b.skin && a.lips == b.lips);
+        let m = Map { w: 7, h: 5, v: a.skin.clone() };
+        put_map(900001, "_v1n.bin", &m).unwrap();
+        assert_eq!(map(900001, "_v1n.bin"), Some(m));
         drop_files(&[900001]);
         assert!(area(900001).is_none());
+        let seen = Face { at: [0.1, 0.2, 0.3, 0.4], wide: 0.25, points: vec![[0.5, 0.6]; 478], side: None };
+        let turned = Face { points: vec![], side: Some(Side { tall: 0.4, points: [[0.1, 0.2]; 5], sure: vec![7; GRID * GRID] }), ..seen.clone() };
+        let f = vec![seen.clone(), turned, seen];
+        put_faces(900002, &f).unwrap();
+        assert_eq!(faces(900002), Some(f));
+        put_faces(900002, &[]).unwrap();
+        assert_eq!(faces(900002), Some(vec![]));
+        drop_files(&[900002]);
+        assert!(faces(900002).is_none());
     }
 }

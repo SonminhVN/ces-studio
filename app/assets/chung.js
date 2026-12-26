@@ -15,6 +15,7 @@ function place(el, s, x, y, soft) {
   el.style.transition = soft ? "transform .2s" : "";
   el.style.transform = s === 1 ? "" : `translate(${x}px,${y}px) scale(${s})`;
   document.body.classList.toggle("zoomed", s > 1);
+  if (typeof cesNav === "function") cesNav();
   if (s > 1.4 && el.dataset.id) tell({ t: "zoom", n: +el.dataset.id });
 }
 function unzoom() { if (zoom.el) place(zoom.el, 1, 0, 0); }
@@ -33,5 +34,6 @@ async function cesPaint(n) {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(b, 8), w, h), 0, 0);
   c.dataset.n = n;
+  window.cesScope?.(new Uint8Array(b, 8), w, h);
 }
 

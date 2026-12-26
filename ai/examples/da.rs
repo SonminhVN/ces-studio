@@ -6,7 +6,7 @@ use std::time::Instant;
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let m = |n: &str| std::fs::read(format!("{}/{n}", a[0])).unwrap();
-    let f = Finder::new(m("autoedit/models/yolox_nano.onnx"), m("autoedit/models/face_detection_yunet.onnx"), m("autoedit/models/skin_multiclass.onnx"), m("ai/models/face_landmarks.onnx")).unwrap();
+    let f = Finder::new(m("autoedit/models/yolox_nano.onnx"), m("autoedit/models/face_detection_yunet.onnx"), m("autoedit/models/skin_multiclass.onnx"), m("ai/models/face_landmarks.onnx"), m("autoedit/models/teeth.onnx")).unwrap();
     let d: Vec<f32> = std::fs::read(&a[1]).unwrap().chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
     let p = Plane::new(d[0] as usize, d[1] as usize, 3, d[2..].to_vec());
     let t = Instant::now();

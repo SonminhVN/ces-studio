@@ -2,8 +2,10 @@
 //! autoedit/engine/automask.py.
 use rayon::prelude::*;
 use crate::{face, lips, people, warp, Net, Res};
-use ces_core::cull::Box4;
+use ces_core::{cull::Box4, local::Map};
 use ces_core::plane::{percentile, Plane};
+use ces_core::retouch;
+use ces_core::teeth::{self, Side, CELL, GRID};
 use ces_core::white::Area;
 
 pub const SIDE: usize = 1600;
@@ -15,12 +17,17 @@ const MOST: usize = 24;
 const SHARE: f32 = 0.62;
 const HIP: f32 = 0.55;
 
-/// Bộ mô hình để tìm da và môi.
+/// Retouch: cạnh dài ảnh đưa vào faces(), và cạnh dài lúc dò mặt.
+pub const FACES: usize = 2048;
+const FACES_SCAN: usize = 1600;
+
+/// Bộ mô hình để tìm da, môi, mốc mặt và răng.
 pub struct Finder {
     people: Net,
-    face: Net,
-    skin: Net,
-    points: Net,
+    pub(crate) face: Net,
+    pub(crate) skin: Net,
+    pub(crate) points: Net,
+    teeth: Net,
 }
 
 /// Một ô vuông để mô hình nhìn: tâm, nửa cạnh, khung những người nằm trong đó (x0, y0, x1, y1), đơn vị điểm ảnh.
@@ -78,8 +85,8 @@ fn tile(rgb: &Plane, l: &Look) -> Plane {
 }
 
 /// Xác suất từng lớp của mỗi điểm: SIZE x SIZE x 6.
-fn classes(net: &Net, t: &Plane) -> Res<Vec<f32>> {
-    let mut out = net.run([1, SIZE, SIZE, 3], t.v.clone(), &["Identity"])?.remove(0);
+pub(crate) fn classes(net: &Net, t: &Plane, many: bool) -> Res<Vec<f32>> {
+    let mut out = net.go([1, SIZE, SIZE, 3], t.v.clone(), &["Identity"], many)?.remove(0);
     for p in out.chunks_exact_mut(6) {
         let top = p.iter().copied().fold(f32::MIN, f32::max);
         p.iter_mut().for_each(|v| *v = (*v - top).exp());
@@ -90,7 +97,7 @@ fn classes(net: &Net, t: &Plane) -> Res<Vec<f32>> {
 }
 
 /// Mỗi mảng liền nhau của mask: số thứ tự từng điểm (từ 1), khung (x0, y0, x1, y1) của từng mảng.
-fn blobs(mask: &[bool], w: usize) -> (Vec<u32>, Vec<[usize; 4]>) {
+pub(crate) fn blobs(mask: &[bool], w: usize) -> (Vec<u32>, Vec<[usize; 4]>) {
     let h = mask.len() / w;
     let (mut id, mut box_, mut todo) = (vec![0u32; mask.len()], vec![], vec![]);
     for i in 0..mask.len() {
@@ -120,7 +127,7 @@ fn blobs(mask: &[bool], w: usize) -> (Vec<u32>, Vec<[usize; 4]>) {
 }
 
 /// Co rồi nở một điểm: bỏ các chấm lẻ.
-fn open(mask: &[bool], w: usize) -> Vec<bool> {
+pub(crate) fn open(mask: &[bool], w: usize) -> Vec<bool> {
     let h = mask.len() / w;
     let near = |m: &[bool], all: bool| -> Vec<bool> {
         (0..m.len())
@@ -214,14 +221,14 @@ fn legs(t: &Plane, prob: &[f32], l: &Look) -> Vec<f32> {
 }
 
 impl Finder {
-    /// Nội dung các file yolox_nano.onnx, face_detection_yunet.onnx, skin_multiclass.onnx, face_landmarks.onnx.
-    pub fn new(people: Vec<u8>, face_net: Vec<u8>, skin: Vec<u8>, points: Vec<u8>) -> Res<Finder> {
-        Ok(Finder { people: Net::load(people)?, face: Net::load(face::any_size(face_net))?, skin: Net::load(skin)?, points: Net::load(points)? })
+    /// Nội dung các file yolox_nano.onnx, face_detection_yunet.onnx, skin_multiclass.onnx, face_landmarks.onnx, teeth.onnx.
+    pub fn new(people: Vec<u8>, face_net: Vec<u8>, skin: Vec<u8>, points: Vec<u8>, teeth: Vec<u8>) -> Res<Finder> {
+        Ok(Finder { people: Net::load(people)?, face: Net::load(face::any_size(face_net))?, skin: Net::load(skin)?, points: Net::load(points)?, teeth: Net::load(teeth)? })
     }
 
     /// Nhìn các ô (song song, vì mô hình một mình không dùng hết các nhân) rồi ghép vào whole.
     fn paste(&self, rgb: &Plane, looks: &[Look], whole: &mut [f32]) -> Res<()> {
-        for (x0, y0, back) in looks.par_iter().map(|l| self.look(rgb, l)).collect::<Res<Vec<_>>>()? {
+        for (x0, y0, back) in looks.par_iter().map(|l| self.look(rgb, l, looks.len() > 2)).collect::<Res<Vec<_>>>()? {
             for (y, line) in back.v.chunks_exact(back.w).enumerate() {
                 for (o, v) in whole[(y0 + y) * rgb.w + x0..].iter_mut().zip(line) {
                     *o = o.max(*v);
@@ -232,16 +239,73 @@ impl Finder {
     }
 
     /// Nhìn một ô. -> góc trên trái của ô trong ảnh, độ chắc là da của từng điểm
-    fn look(&self, rgb: &Plane, l: &Look) -> Res<(usize, usize, Plane)> {
+    fn look(&self, rgb: &Plane, l: &Look, many: bool) -> Res<(usize, usize, Plane)> {
         let t = tile(rgb, l);
         let mid = percentile(&mut (40..216).flat_map(|y| (64..192).map(move |x| y * SIZE + x)).map(|i| luma(&t.v[i * 3..])).collect::<Vec<_>>(), 70.0);
         let gamma = (0.55f32.ln() / mid.clamp(0.02, 0.95).ln()).clamp(0.45, 1.0); // người trong tối: làm sáng cho mô hình dễ nhìn
-        let prob = classes(&self.skin, &Plane { v: t.v.iter().map(|v| v.powf(gamma)).collect(), ..t })?;
+        let prob = classes(&self.skin, &Plane { v: t.v.iter().map(|v| v.powf(gamma)).collect(), ..t }, many)?;
         let m = Plane::new(SIZE, SIZE, 1, legs(&t, &prob, l));
         let (x0, y0) = ((l.x - l.r).max(0.0) as usize, (l.y - l.r).max(0.0) as usize);
         let (x1, y1) = (((l.x + l.r) as usize + 2).min(rgb.w), ((l.y + l.r) as usize + 2).min(rgb.h));
         let k = SIZE as f32 / (2.0 * l.r);
         Ok((x0, y0, warp(&m, [k, 0.0, (x0 as f32 - (l.x - l.r)) * k, 0.0, k, (y0 as f32 - (l.y - l.r)) * k], x1 - x0, y1 - y0)))
+    }
+
+    /// Mặt quay nghiêng: khoanh răng trên ô vuông quanh miệng. None: không thấy răng.
+    fn side(&self, rgb: &Plane, f: &face::Face, many: bool) -> Res<Option<Side>> {
+        let ([cx, cy], cos, sin, k) = teeth::cell(&f.points, f.at[3]);
+        let (half, long) = (CELL as f32 / 2.0, 0.75 * CELL as f32 / k);
+        let (x0, y0) = ((cx - long).max(0.0) as usize, (cy - long).max(0.0) as usize);
+        let (x1, y1) = (((cx + long) as usize + 2).min(rgb.w), ((cy + long) as usize + 2).min(rgb.h));
+        if x1 < x0 + 8 || y1 < y0 + 8 {
+            return Ok(None);
+        }
+        let mut im = rgb.cut(x0, y0, x1, y1);
+        let n = (1.0 / k) as usize; // thu nhỏ nhiều: gộp điểm trước cho khỏi răng cưa
+        if n > 1 {
+            im = im.area((im.w / n).max(1), (im.h / n).max(1));
+        }
+        let (sx, sy) = (im.w as f32 / (x1 - x0) as f32, im.h as f32 / (y1 - y0) as f32);
+        let (px, py) = (cx - (cos - sin) * half / k - x0 as f32 + 0.5, cy - (sin + cos) * half / k - y0 as f32 + 0.5);
+        let t = warp(&im, [cos / k * sx, -sin / k * sx, px * sx - 0.5, sin / k * sy, cos / k * sy, py * sy - 0.5], CELL, CELL);
+        let planes = (0..3).flat_map(|c| t.v.iter().skip(c).step_by(3).map(|v| v.clamp(0.0, 1.0) - 0.5).collect::<Vec<_>>()).collect();
+        let p = self.teeth.go([1, 3, CELL, CELL], planes, &["teeth"], many)?.remove(0);
+        let on: Vec<usize> = (0..p.len()).filter(|i| p[*i] > 0.5).collect();
+        let mid = |f: fn(usize) -> usize| (on.iter().map(|i| f(*i) as f32 + 0.5).sum::<f32>() / on.len() as f32 / GRID as f32 - 0.5).abs();
+        // ít quá, hoặc xa miệng (viền áo, dây, chữ) thì không phải răng
+        if on.len() < 14 || mid(|i| i % GRID) > 0.24 || mid(|i| i / GRID) > 0.2 {
+            return Ok(None);
+        }
+        let (w, h) = (rgb.w as f32, rgb.h as f32);
+        Ok(Some(Side { tall: f.at[3] / h, points: f.points.map(|q| [q[0] / w, q[1] / h]), sure: p.into_iter().map(byte).collect() }))
+    }
+
+    /// Khung người (chuẩn hoá) và khung mặt (điểm ảnh của rgb).
+    pub fn places(&self, rgb: &Plane) -> Res<(Vec<[f32; 4]>, Vec<[f32; 4]>)> {
+        Ok((people::detect(&self.people, rgb)?.into_iter().map(|b| b.0).collect(), face::find(&self.face, rgb, 0.6)?.into_iter().map(|f| f.at).collect()))
+    }
+
+    /// Khuôn mặt và 478 mốc trên mặt, cho Retouch. Mặt quay nghiêng không đặt được mốc thì chỉ được trả về khi thấy răng. rgb: cạnh dài FACES, chưa chỉnh.
+    pub fn faces(&self, rgb: &Plane) -> Res<Vec<retouch::Face>> {
+        let (w, h) = (rgb.w as f32, rgb.h as f32);
+        let small = rgb.fit(FACES_SCAN);
+        let k = rgb.w as f32 / small.w as f32;
+        let found: Vec<_> = face::find(&self.face, &small, 0.6)?.iter().map(|f| face::Face { at: f.at.map(|v| v * k), points: f.points.map(|p| p.map(|v| v * k)) }).collect();
+        let one = |f: &face::Face| -> Res<Option<retouch::Face>> {
+            let (points, sure) = lips::points(&self.points, rgb, f, found.len() > 2)?;
+            let [x, y, fw, fh] = f.at;
+            let at = [x / w, y / h, fw / w, fh / h];
+            if sure < 0.5 {
+                return Ok(self.side(rgb, f, found.len() > 2)?.map(|s| retouch::Face { at, wide: fw / w, points: vec![], side: Some(s) }));
+            }
+            Ok(Some(retouch::Face { at, wide: retouch::width(&points, fw) / w, points: points.iter().map(|p| [p[0] / w, p[1] / h]).collect(), side: None }))
+        };
+        Ok(found[..found.len().min(40)].par_iter().map(one).collect::<Res<Vec<_>>>()?.into_iter().flatten().collect())
+    }
+
+    /// Vùng răng của mọi người, cho Masking. rgb: cạnh dài SIDE, chưa chỉnh.
+    pub fn teeth(&self, rgb: &Plane) -> Res<Map> {
+        Ok(retouch::Canvas::new(rgb, &self.faces(rgb)?).teeth(rgb))
     }
 
     /// Vùng da và môi của ảnh. rgb: cạnh dài SIDE, chưa chỉnh.
@@ -292,17 +356,11 @@ fn edge(rgb: &Plane, m: &[f32]) -> Vec<f32> {
     let [x0, y0, x1, y1] = [b[0].saturating_sub(4 * r), b[1].saturating_sub(4 * r), (b[2] + 4 * r).min(rgb.w), (b[3] + 4 * r).min(rgb.h)];
     let c = rgb.cut(x0, y0, x1, y1);
     let (w, h) = (c.w, c.h);
-    let plane = |v: Vec<f32>| Plane::new(w, h, 1, v);
-    let i = plane(c.v.chunks_exact(3).map(|p| (p[0] - (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2])) * 0.713 + 0.5).collect());
-    let p = Plane::new(rgb.w, rgb.h, 1, m.to_vec()).cut(x0, y0, x1, y1);
-    let mul = |a: &Plane, b: &Plane| plane(a.v.iter().zip(&b.v).map(|(a, b)| a * b).collect()).boxed(r);
-    let (mi, mp, ip, ii) = (i.boxed(r), p.boxed(r), mul(&i, &p), mul(&i, &i));
-    let a: Vec<f32> = (0..w * h).map(|k| (ip.v[k] - mi.v[k] * mp.v[k]) / (ii.v[k] - mi.v[k] * mi.v[k] + 2e-5)).collect();
-    let b: Vec<f32> = (0..w * h).map(|k| mp.v[k] - a[k] * mi.v[k]).collect();
-    let (a, b) = (plane(a).boxed(r), plane(b).boxed(r));
+    let i = Plane::new(w, h, 1, c.v.chunks_exact(3).map(|p| (p[0] - (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2])) * 0.713 + 0.5).collect());
+    let g = crate::region::guided(&i, &Plane::new(rgb.w, rgb.h, 1, m.to_vec()).cut(x0, y0, x1, y1), r, 2e-5);
     let mut out = m.to_vec();
     for k in 0..w * h {
-        out[(y0 + k / w) * rgb.w + x0 + k % w] = ((a.v[k] * i.v[k] + b.v[k]) * 1.25 - 0.12).clamp(0.0, 1.0);
+        out[(y0 + k / w) * rgb.w + x0 + k % w] = (g.v[k] * 1.25 - 0.12).clamp(0.0, 1.0);
     }
     out
 }

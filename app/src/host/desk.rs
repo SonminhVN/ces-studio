@@ -8,6 +8,10 @@ pub fn home() -> PathBuf {
     if let Some(p) = of("CES_KHO") {
         return p;
     }
+    // có thư mục này cạnh file chạy: mọi thứ nằm trong đó, app chạy từ USB không để lại gì trên máy
+    if let Some(d) = env::current_exe().ok().and_then(|e| Some(e.parent()?.join("Du lieu"))).filter(|d| d.is_dir()) {
+        return d;
+    }
     if cfg!(windows) {
         return of("LOCALAPPDATA").unwrap_or_default().join("CES Studio 2");
     }
@@ -61,10 +65,86 @@ pub fn free_memory() -> u64 {
     fs::read_to_string("/proc/meminfo").ok().and_then(|t| t.lines().find(|l| l.starts_with("MemAvailable"))?.split_whitespace().nth(1)?.parse::<u64>().ok()).map_or(6 << 30, |k| k * 1024)
 }
 
+/// Chỗ trống trên ổ chứa thư mục này. None: không biết.
+pub fn free_space(dir: &Path) -> Option<u64> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetDiskFreeSpaceExW(dir: *const u16, mine: *mut u64, total: *mut u64, free: *mut u64) -> i32;
+        }
+        let w: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+        let mut mine = 0u64;
+        // SAFETY: w kết thúc bằng 0, mine là chỗ ghi hợp lệ, hai con trỏ kia được phép rỗng
+        (unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut mine, std::ptr::null_mut(), std::ptr::null_mut()) } != 0).then_some(mine)
+    }
+    #[cfg(not(windows))]
+    {
+        let out = std::process::Command::new("df").arg("-Pk").arg(dir).output().ok()?;
+        String::from_utf8_lossy(&out.stdout).lines().nth(1)?.split_whitespace().nth(3)?.parse::<u64>().ok().map(|k| k * 1024)
+    }
+}
+
 pub fn settle_window() {}
+
+/// Mở các file bằng một ứng dụng khác.
+pub fn launch(app: &str, files: &[PathBuf]) -> Result<(), String> {
+    let mut c = if cfg!(target_os = "macos") { let mut c = std::process::Command::new("open"); c.arg("-a").arg(app); c } else { std::process::Command::new(app) };
+    c.args(files).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Mở một trang web bằng trình duyệt của máy.
+pub fn browse(url: &str) {
+    if url.starts_with("https://") { reveal(Path::new(url)) }
+}
 
 /// Mở thư mục trong trình quản lý file của máy.
 pub fn reveal(dir: &Path) {
     let tool = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     let _ = std::process::Command::new(tool).arg(dir).spawn();
+}
+
+/// Bỏ các file vào Thùng rác của hệ điều hành. Không bao giờ xoá hẳn mà không hỏi.
+#[cfg(windows)]
+pub fn trash(files: &[PathBuf]) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    #[repr(C)]
+    struct Op {
+        window: isize,
+        what: u32,
+        from: *const u16,
+        to: *const u16,
+        flags: u16,
+        stopped: i32,
+        names: isize,
+        title: *const u16,
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHFileOperationW(op: *mut Op) -> i32;
+    }
+    let list: Vec<u16> = files.iter().flat_map(|f| f.as_os_str().encode_wide().map(|c| if c == b'/' as u16 { b'\\' as u16 } else { c }).chain([0])).chain([0]).collect();
+    // 3: xoá; 0x40 vào Thùng rác, 0x4 | 0x10 | 0x400 không hiện hộp, 0x4000 chỗ không có Thùng rác thì vẫn hỏi trước khi xoá hẳn
+    let mut op = Op { window: 0, what: 3, from: list.as_ptr(), to: std::ptr::null(), flags: 0x40 | 0x4 | 0x10 | 0x400 | 0x4000, stopped: 0, names: 0, title: std::ptr::null() };
+    // SAFETY: op đúng dạng SHFILEOPSTRUCTW của Windows 64 bit, list kết thúc bằng hai số 0 và sống tới hết lời gọi
+    match unsafe { SHFileOperationW(&mut op) } {
+        0 if op.stopped == 0 => Ok(()),
+        0 => Err("đã dừng".into()),
+        e => Err(format!("Windows báo lỗi {e:#x}")),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn trash(files: &[PathBuf]) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        let bin = PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".Trash");
+        return files.iter().try_for_each(|f| {
+            let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let to = (0..).map(|k| bin.join(if k == 0 { name.clone() } else { format!("{k} {name}") })).find(|t| !t.exists()).unwrap();
+            fs::rename(f, to).map_err(|e| e.to_string())
+        });
+    }
+    let r = std::process::Command::new("gio").arg("trash").args(files).output().map_err(|e| e.to_string())?;
+    if r.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&r.stderr).trim().into()) }
 }

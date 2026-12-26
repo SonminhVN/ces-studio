@@ -6,7 +6,7 @@
 //!   Portrait Volumes  tăng sáng, tối theo khối có sẵn của mặt và theo mốc mặt
 //! Chạy trên ảnh gốc, trước mọi chỉnh màu. Kích thước tính theo bề ngang khuôn mặt nên bản xem và bản xuất cho cùng kết quả. Các bản đồ
 //! nằm lại trong Canvas, kéo thanh cường độ chỉ là nhân hệ số.
-use crate::{plane::{even, lab, percentile, Plane}, teeth::{self, Side, Teeth}};
+use crate::{local::Map, plane::{even, lab, percentile, Plane}, teeth::{self, Side, Teeth}};
 use rayon::prelude::*;
 
 /// Các thanh của tab Retouch, 0..100.
@@ -529,6 +529,19 @@ const LEAST: f32 = 28.0; // mặt nhỏ hơn chừng này điểm ảnh thì b�
 const LEAST_HEAL: f32 = 48.0;
 
 impl Canvas {
+    /// Vùng răng của mọi người trong ảnh, cho Masking.
+    pub fn teeth(&mut self, rgb: &Plane) -> Map {
+        let mut m = Map { w: rgb.w, h: rgb.h, v: vec![0; rgb.w * rgb.h] };
+        for p in &mut self.0 {
+            let [x0, y0, ..] = p.at;
+            let Some(t) = p.teeth(rgb) else { continue };
+            for (y, row) in t.area.v.chunks_exact(t.area.w).enumerate() {
+                m.v[(y0 + t.y + y) * rgb.w + x0 + t.x..].iter_mut().zip(row).for_each(|(o, v)| *o = (*o).max((v * 255.0 + 0.5) as u8));
+            }
+        }
+        m
+    }
+
     pub fn new(rgb: &Plane, faces: &[Face]) -> Canvas {
         let (iw, ih) = (rgb.w as f32, rgb.h as f32);
         Canvas(faces.iter().filter_map(|f| {
@@ -609,15 +622,19 @@ impl Part {
         self.skin[body as usize].get_or_insert_with(|| skin(im, pts, wide, body.then(|| share(im.w, im.h, pts, wide, others, open)).as_deref())).clone()
     }
 
+    fn teeth(&mut self, rgb: &Plane) -> Option<&Teeth> {
+        let [x0, y0, x1, y1] = self.at;
+        let (k, pts, side, cut) = (self.k, &self.pts, &self.side, || rgb.cut(x0, y0, x1, y1));
+        self.teeth.get_or_insert_with(|| match side {
+            Some((tall, p, sure)) => teeth::side(&cut(), p, *tall, sure),
+            None => teeth::look(&cut(), &pts.iter().map(|p| p.map(|v| v / k)).collect::<Vec<_>>()),
+        }).as_ref()
+    }
+
     fn paint(&mut self, rgb: &Plane, out: &mut Plane, r: &Retouch) {
         let [x0, y0, x1, y1] = self.at;
         if r.teeth > 0.0 {
-            let (k, pts, side, cut) = (self.k, &self.pts, &self.side, || rgb.cut(x0, y0, x1, y1));
-            let seen = self.teeth.get_or_insert_with(|| match side {
-                Some((tall, p, sure)) => teeth::side(&cut(), p, *tall, sure),
-                None => teeth::look(&cut(), &pts.iter().map(|p| p.map(|v| v / k)).collect::<Vec<_>>()),
-            });
-            if let Some(t) = seen {
+            if let Some(t) = self.teeth(rgb) {
                 t.whiten(out, x0, y0, (r.teeth / 100.0).min(1.0), r.shine / 100.0);
             }
         }

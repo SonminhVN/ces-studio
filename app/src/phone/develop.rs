@@ -33,17 +33,17 @@ pub fn Dial(name: String, value: f32, min: f32, max: f32, step: f32, #[props(def
 fn Knob(i: usize, name: &'static str, #[props(default)] groove: String) -> Element {
     let (min, max, step) = span(i);
     rsx! {
-        Dial { name, value: get(&seen(), i), min, max, step, groove,
+        Dial { name, value: seen().get(i), min, max, step, groove,
             onmove: move |v| {
                 let mut e = seen();
-                set(&mut e, i, v);
+                e.set(i, v);
                 *DRAFT.write() = Some(e);
             },
             ondone: move |v| {
                 *DRAFT.write() = None;
                 acts::pull(targets(), name, move |old| {
                     let mut e = old.clone();
-                    set(&mut e, i, v);
+                    e.set(i, v);
                     e
                 });
             }
@@ -51,12 +51,15 @@ fn Knob(i: usize, name: &'static str, #[props(default)] groove: String) -> Eleme
     }
 }
 
-const TOOLS: [&str; 8] = ["Tự động", "Sáng", "Màu", "Chi tiết", "Da", "Mixer", "Preset", "History"];
+const TOOLS: [&str; 9] = ["Tự động", "Sáng", "Màu", "Chi tiết", "Da", "Mixer", "Preset", "History", "Retouch"];
+/// Thứ tự hiện trên thanh.
+const ORDER: [usize; 9] = [0, 1, 2, 3, 4, 8, 5, 6, 7];
 
 #[component]
 pub fn Develop() -> Element {
     let mut tool = use_signal(|| 0usize);
     use_stage();
+    use_drop(|| *FACING.write() = false);
     let Some(p) = current() else { return rsx! {} };
     let before = *BEFORE.read();
     rsx! {
@@ -74,13 +77,13 @@ pub fn Develop() -> Element {
                 div { class: "zoom", "data-hold": "1", style: "--r:{p.ratio()}", canvas { id: "stage", "aria-label": "{p.name}" } }
                 Histogram {}
                 if before {
-                    span { class: "badge", "Ảnh gốc" }
+                    span { class: "badge", if *FACING.read() { "Chưa retouch" } else { "Ảnh gốc" } }
                 }
             }
             div { class: "tools",
                 nav { class: "chips",
-                    for (i, n) in TOOLS.into_iter().enumerate() {
-                        button { key: "{n}", class: if tool() == i { "on" }, onclick: move |_| tool.set(i), "{n}" }
+                    for (i, n) in ORDER.map(|i| (i, TOOLS[i])) {
+                        button { key: "{n}", class: if tool() == i { "on" }, onclick: move |_| { tool.set(i); *FACING.write() = i == 8 }, "{n}" }
                     }
                 }
                 div { class: "panel", key: "{tool}", Panel { tool: tool() } }
@@ -122,7 +125,7 @@ fn Panel(tool: usize) -> Element {
         4 => {
             let look = seen().skin.look as usize;
             rsx! {
-                Knob { i: SKIN, name: "Trắng da" }
+                Knob { i: ces_core::more::SKIN, name: "Trắng da" }
                 if seen().skin.amt > 0.0 {
                     div { class: "seg", role: "group", "aria-label": "Kiểu trắng da",
                         for (i, n) in ["Tự nhiên", "Beauty", "Trắng sáng"].into_iter().enumerate() {
@@ -154,9 +157,25 @@ fn Panel(tool: usize) -> Element {
         }
         6 => rsx! {
             div { class: "autos",
-                for (name, e) in presets() {
-                    button { key: "{name}", class: "big", onclick: move |_| apply_preset(name, e.clone()), "{name}" }
+                for p in crate::preset::builtin() {
+                    button { key: "{p.key()}", class: "big", onclick: move |_| crate::preset::apply(targets(), p), "{p.name}" }
                 }
+            }
+        },
+        8 => rsx! {
+            Faces {}
+            div { class: "seg", role: "group", "aria-label": "Mức gợi ý",
+                for (name, level) in LEVELS {
+                    button { key: "{name}", class: if seen().retouch == level { "on" }, onclick: move |_| apply_level(name, level), "{name}" }
+                }
+            }
+            for (i, name) in [(40, "Xoá mụn"), (41, "Độ nhạy"), (42, "Cỡ đốm"), (43, "San loang lổ"), (44, "Cỡ mảng"), (45, "Đều màu da"), (46, "Tạo khối"), (47, "Vùng sáng"), (48, "Vùng tối"), (49, "Trắng răng"), (50, "Răng sáng")] {
+                Knob { key: "{i}", i, name }
+            }
+            div { class: "seg",
+                button { class: if seen().retouch.mole { "on" }, onclick: |_| tick("Giữ nốt ruồi", |r, on| r.mole = on, !seen().retouch.mole), "Giữ nốt ruồi" }
+                button { class: if seen().retouch.body { "on" }, onclick: |_| tick("Gồm cả tai và cổ", |r, on| r.body = on, !seen().retouch.body), "Cả tai và cổ" }
+                button { disabled: !seen().retouch.on(), onclick: |_| apply_level("Bỏ retouch", Default::default()), "Bỏ retouch" }
             }
         },
         _ => rsx! {

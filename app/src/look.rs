@@ -28,7 +28,7 @@ fn direct(p: &Photo) -> bool {
 
 /// Đang phóng to: đưa bản đủ cỡ ra khi dựng xong.
 pub fn whole(id: u32) {
-    let Some(p) = photo(id) else { return };
+    let Some(p) = photo(id).map(Photo::as_seen) else { return };
     let k = (id, p.ver, true);
     if sharp_ready(&p) || LARGE.peek().contains(&k) {
         return;
@@ -53,7 +53,7 @@ pub fn prepare(ids: Vec<u32>) {
             if TURN.load(Relaxed) != me {
                 return; // người dùng đã lướt sang ảnh khác
             }
-            let Some(p) = photo(id) else { continue };
+            let Some(p) = photo(id).map(Photo::as_seen) else { continue };
             let k = (id, p.ver, false);
             if stored(&p) || LARGE.peek().contains(&k) {
                 continue;

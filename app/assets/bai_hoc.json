@@ -1,0 +1,400 @@
+[
+ {
+  "id": "culling",
+  "title": "Culling: lọc và chọn ảnh",
+  "text": "Mở ảnh, lọc bằng AI, chọn bằng phím",
+  "page": "grid",
+  "steps": [
+   {
+    "title": "Menu",
+    "text": "Mọi việc nhập, xuất, sắp xếp nằm ở đây. Việc nào hay dùng thì bấm ☆ để đưa ra <b>Thao tác nhanh</b>.",
+    "at": {
+     "page": "grid",
+     "sel": ".burger",
+     "open": []
+    }
+   },
+   {
+    "title": "Lọc tự động",
+    "text": "Tick tiêu chí rồi bấm <b>Lọc</b>. AI xem từng ảnh một lần; đổi tiêu chí thì kết quả đổi ngay. Ảnh không đạt chỉ bị đánh dấu.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-id=sift]",
+     "open": [
+      "sift"
+     ]
+    }
+   },
+   {
+    "title": "Chủ thể mờ",
+    "text": "Đo độ nét trên người chính, không tính nền. Kéo ngưỡng cao lên nếu muốn khắt khe hơn. Con số bên phải là số ảnh bị loại, bấm để xem.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-rule=blur]",
+     "open": [
+      "sift"
+     ]
+    }
+   },
+   {
+    "title": "Nhận dạng cầu thủ",
+    "text": "Gom ảnh của mỗi người thành một stack, rồi chọn số ảnh chia đều cho mọi người.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-rule=team]",
+     "open": [
+      "sift"
+     ]
+    }
+   },
+   {
+    "title": "Khoảnh khắc",
+    "text": "AI nhận ảnh tranh bóng, thủ môn, ăn mừng... để ưu tiên hoặc chỉ xem một loại.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-rule=moment]",
+     "open": [
+      "sift"
+     ]
+    }
+   },
+   {
+    "title": "Chọn bằng tay",
+    "text": "<b>T</b> Tag, <b>X</b> loại, <b>1</b> tới <b>5</b> chấm sao, <b>Space</b> xem lớn, <b>Z</b> xem 100 %. Giữ Ctrl hoặc Shift để chọn nhiều ảnh.",
+    "at": {
+     "page": "grid",
+     "sel": "#grid",
+     "open": []
+    }
+   },
+   {
+    "title": "Chỉ hiện một nhóm",
+    "text": "Lọc theo cờ, sao, nhãn màu, bộ sưu tập. Thấy thiếu ảnh thì bấm <b>Tất cả</b>.",
+    "at": {
+     "page": "grid",
+     "sel": ".filters",
+     "open": []
+    }
+   },
+   {
+    "title": "Quick Develop",
+    "text": "Chỉnh cả nhóm ảnh ngay ở lưới: <b>FULL AUTO</b>, trắng da, khử nhiễu, preset.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-id=qd]",
+     "open": [
+      "qd"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "develop",
+  "title": "Develop: chỉnh màu",
+  "text": "Từ FULL AUTO tới từng thanh kéo",
+  "page": "develop",
+  "steps": [
+   {
+    "title": "FULL AUTO",
+    "text": "Bấm trước để có điểm khởi đầu: sáng theo da, cân màu, trắng da nhẹ. Rồi sửa thêm theo ý bạn.",
+    "at": {
+     "page": "develop",
+     "sel": ".panels .main.full",
+     "open": []
+    }
+   },
+   {
+    "title": "Basic",
+    "text": "Exposure là độ sáng chung. Highlights kéo xuống để lấy lại chi tiết vùng sáng, Shadows kéo lên để thấy vùng tối. Nhấp đúp tên thanh để về 0.",
+    "at": {
+     "page": "develop",
+     "sel": "[data-id=basic]",
+     "open": [
+      "basic"
+     ]
+    }
+   },
+   {
+    "title": "Da người",
+    "text": "Thanh <b>Mức</b> là độ mạnh. Sáng, Hồng, Đậm chỉnh thêm. Chỉ đổi da, không đổi áo và nền.",
+    "at": {
+     "page": "develop",
+     "sel": "[data-id=white]",
+     "open": [
+      "white"
+     ]
+    }
+   },
+   {
+    "title": "Tone Curve",
+    "text": "Kéo trên đường cong: phải là vùng sáng, trái là vùng tối. Chữ S nhẹ làm ảnh trong hơn.",
+    "at": {
+     "page": "develop",
+     "sel": "[data-id=curve]",
+     "open": [
+      "curve"
+     ]
+    }
+   },
+   {
+    "title": "Color Mixer",
+    "text": "Chỉnh riêng từng màu: cỏ, trời, da. <b>Auto</b> cân cả tám màu. Dưới cùng là Khớp màu theo ảnh mẫu.",
+    "at": {
+     "page": "develop",
+     "sel": "[data-id=mixer]",
+     "open": [
+      "mixer"
+     ]
+    }
+   },
+   {
+    "title": "Detail",
+    "text": "Làm nét, <b>Smart Denoise</b> khử nhiễu bằng AI, <b>Smart Deflicker</b> khử nháy đèn.",
+    "at": {
+     "page": "develop",
+     "sel": "[data-id=detail]",
+     "open": [
+      "detail"
+     ]
+    }
+   },
+   {
+    "title": "Dải công cụ",
+    "text": "Crop (<b>R</b>), xoá vết (<b>Q</b>), mắt đỏ, Masking (<b>Shift+W</b>) và Nắn dáng.",
+    "at": {
+     "page": "develop",
+     "sel": ".strip",
+     "open": []
+    }
+   },
+   {
+    "title": "Preset",
+    "text": "Rê chuột để xem thử, bấm để áp. <b>Nhập</b> preset Lightroom, <b>+</b> lưu của bạn, <b>Get more</b> tải thêm.",
+    "at": {
+     "page": "develop",
+     "sel": "[data-id=presets]",
+     "open": [
+      "presets"
+     ]
+    }
+   },
+   {
+    "title": "Trước và sau",
+    "text": "<b>\\</b> xem ảnh gốc, <b>Y</b> hai bản cạnh nhau, <b>J</b> báo cháy sáng.",
+    "at": {
+     "page": "develop",
+     "sel": ".bar",
+     "open": []
+    }
+   }
+  ]
+ },
+ {
+  "id": "masking",
+  "title": "Masking và Nắn dáng",
+  "text": "Chỉnh riêng một vùng, một người",
+  "page": "-",
+  "steps": [
+   {
+    "title": "Mở Masking",
+    "text": "Bấm <b>Masking</b> hoặc <b>Shift+W</b>. Ngăn chỉnh hiện ngay dưới dải này.",
+    "at": {
+     "page": "develop",
+     "sel": ".strip",
+     "open": []
+    }
+   },
+   {
+    "title": "Chọn vùng",
+    "text": "<b>Chủ thể</b>, <b>Nền</b>, <b>Da</b>, <b>Răng</b>, <b>Bầu trời</b>: AI tự tìm. <b>K</b> cọ, <b>M</b> gradient thẳng, <b>Shift+M</b> gradient tròn. Phần phủ đỏ là vùng được chỉnh, <b>O</b> để ẩn.",
+    "at": {
+     "page": "develop",
+     "sel": ".panels",
+     "open": []
+    }
+   },
+   {
+    "title": "Làm nổi người",
+    "text": "Mask Nền: kéo Exposure xuống một chút, Saturation xuống nhẹ. Mask Chủ thể: Exposure lên nhẹ.",
+    "at": {
+     "page": "develop",
+     "sel": ".panels",
+     "open": []
+    }
+   },
+   {
+    "title": "Nắn dáng",
+    "text": "AI đo từng người. Kéo nhẹ tay, dưới 30 là tự nhiên. Nền được giữ thẳng.",
+    "at": {
+     "page": "develop",
+     "sel": ".strip",
+     "open": []
+    }
+   }
+  ]
+ },
+ {
+  "id": "retouch",
+  "title": "Retouch: làm da mặt",
+  "text": "Mụn, da, khối, răng",
+  "page": "retouch",
+  "steps": [
+   {
+    "title": "Mức gợi ý",
+    "text": "Bắt đầu từ một mức có sẵn, rồi tick hoặc kéo từng công cụ.",
+    "at": {
+     "page": "retouch",
+     "sel": ".side.retouch",
+     "open": []
+    }
+   },
+   {
+    "title": "Heal",
+    "text": "Tự tìm và xoá mụn, đốm đỏ. Giữ nốt ruồi nếu bạn tick.",
+    "at": {
+     "page": "retouch",
+     "sel": "[data-id=heal]",
+     "open": []
+    }
+   },
+   {
+    "title": "Dodge & Burn",
+    "text": "San các mảng sáng tối loang lổ trên da, giữ lỗ chân lông.",
+    "at": {
+     "page": "retouch",
+     "sel": "[data-id=burn]",
+     "open": []
+    }
+   },
+   {
+    "title": "Làm trắng răng",
+    "text": "AI tìm răng của người đang cười, bớt ngả vàng và làm sáng.",
+    "at": {
+     "page": "retouch",
+     "sel": "[data-id=teeth]",
+     "open": []
+    }
+   }
+  ]
+ },
+ {
+  "id": "export",
+  "title": "Export: xuất ảnh",
+  "text": "Cỡ, tên, logo, nơi lưu",
+  "page": "export",
+  "steps": [
+   {
+    "title": "Ảnh nào được xuất",
+    "text": "Ảnh đang chọn, đã Tag, đang hiện ở lưới, hay mọi ảnh đạt.",
+    "at": {
+     "page": "export",
+     "sel": ".ship .rail",
+     "open": []
+    }
+   },
+   {
+    "title": "Nơi lưu",
+    "text": "Cạnh ảnh gốc, hoặc thư mục bạn chọn.",
+    "at": {
+     "page": "export",
+     "sel": "[data-id=x-place]",
+     "open": [
+      "x-place"
+     ]
+    }
+   },
+   {
+    "title": "Định dạng",
+    "text": "Đăng web: JPEG, sRGB, chất lượng 85 tới 92 là vừa. In: TIFF hoặc JPEG 95.",
+    "at": {
+     "page": "export",
+     "sel": "[data-id=x-file]",
+     "open": [
+      "x-file"
+     ]
+    }
+   },
+   {
+    "title": "Kích thước",
+    "text": "Bấm cỡ hay dùng cho Facebook, Instagram, in, hoặc tự đặt cạnh dài.",
+    "at": {
+     "page": "export",
+     "sel": "[data-id=x-size]",
+     "open": [
+      "x-size"
+     ]
+    }
+   },
+   {
+    "title": "Logo",
+    "text": "Bật tắt logo, bấm <b>Sửa</b> để đổi vị trí, cỡ, độ mờ.",
+    "at": {
+     "page": "export",
+     "sel": "[data-id=x-mark]",
+     "open": [
+      "x-mark"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "import",
+  "title": "Đưa ảnh vào",
+  "text": "Thẻ nhớ, Live Ingest, máy ảnh qua Wi-Fi",
+  "page": "-",
+  "steps": [
+   {
+    "title": "Mở thư mục",
+    "text": "<b>Ctrl+O</b>. App nhớ cờ, sao, chỉnh màu của từng thư mục.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-act=open]",
+     "open": [],
+     "menu": true
+    }
+   },
+   {
+    "title": "Ingest",
+    "text": "<b>Ctrl+G</b>: chép ảnh từ thẻ nhớ vào máy, chia thư mục theo ngày, đổi tên.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-act=take]",
+     "open": [],
+     "menu": true
+    }
+   },
+   {
+    "title": "Live Ingest",
+    "text": "Theo dõi một thư mục: ảnh vừa nằm vào đó là hiện lên lưới.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-act=live]",
+     "open": [],
+     "menu": true
+    }
+   },
+   {
+    "title": "Máy ảnh gửi thẳng vào app",
+    "text": "App hiện địa chỉ để nhập vào máy ảnh, cùng Wi-Fi là chụp xong ảnh vào thẳng lưới.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-act=ftp_cam]",
+     "open": [],
+     "menu": true
+    }
+   },
+   {
+    "title": "Tethered Capture",
+    "text": "<b>Ctrl+T</b>: ảnh vừa chụp hiện ngay trong Develop, được chỉnh như tấm trước.",
+    "at": {
+     "page": "grid",
+     "sel": "[data-act=tether]",
+     "open": [],
+     "menu": true
+    }
+   }
+  ]
+ }
+]

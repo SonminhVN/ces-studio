@@ -1,0 +1,22 @@
+[
+ {"id": "emulsion", "title": "EmulsionPresets", "author": "peva3", "count": 462, "personal": false,
+  "tag": "Giấy phép mở", "license": "Giấy phép MIT", "desc": "Màu phim, đen trắng, ảnh thể thao, chân dung, theo mùa và địa danh",
+  "page": "https://github.com/peva3/EmulsionPresets",
+  "url": "https://github.com/peva3/EmulsionPresets/archive/refs/heads/main.zip"},
+ {"id": "synaptic", "title": "Synaptic Presets", "author": "Alexander Synaptic", "count": 80, "personal": false,
+  "tag": "Giấy phép mở", "license": "Giấy phép GPLv3", "desc": "Màu du lịch, đường phố châu Á, tối góc",
+  "page": "https://github.com/xsynaptic/synaptic-lightroom-presets",
+  "url": "https://github.com/xsynaptic/synaptic-lightroom-presets/archive/refs/heads/master.zip"},
+ {"id": "athletic", "title": "Athletic", "author": "SparkleStock (photoshoptutorials.ws)", "count": 10, "personal": true,
+  "tag": "Chỉ dùng cá nhân", "license": "Bản miễn phí: chỉ dùng cá nhân", "desc": "Màu ảnh thể thao, vận động",
+  "page": "https://www.photoshoptutorials.ws/downloads/athletic-presets/",
+  "url": "https://downloads.photoshoptutorials.ws/SparkleStock%20Athletic%20Free%20Version.zip"},
+ {"id": "gameday", "title": "Game Day", "author": "SparkleStock (photoshoptutorials.ws)", "count": 5, "personal": true,
+  "tag": "Chỉ dùng cá nhân", "license": "Bản miễn phí: chỉ dùng cá nhân", "desc": "Màu ảnh ngày thi đấu trên sân",
+  "page": "https://www.photoshoptutorials.ws/downloads/game-day-presets/",
+  "url": "https://downloads.photoshoptutorials.ws/lrpresets/SparkleStock%20Game%20Day%20Free%20Version.zip"},
+ {"id": "football", "title": "Football Field", "author": "Cinemora Presets", "count": 4, "personal": false,
+  "tag": "Miễn phí", "license": "Miễn phí, dùng được cả cho việc có thu tiền; không chia sẻ lại file",
+  "desc": "Sân cỏ, đèn sân vận động, trận buổi tối",
+  "page": "https://cinemorapresets.com/football-field-lightroom-presets", "url": ""}
+]

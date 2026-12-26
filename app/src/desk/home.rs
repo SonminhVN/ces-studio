@@ -1,5 +1,6 @@
-//! Màn hình khi chưa mở thư mục nào.
-use crate::{folder, settings::SETTINGS};
+//! Ô lưới khi chưa có ảnh nào: nút nhập ảnh, mở thư mục.
+use super::{Ico, CARD, FOLDER};
+use crate::{folder, settings::SETTINGS, take::{self, CARDS}};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::path::PathBuf;
 
@@ -21,14 +22,14 @@ pub fn ask() {
 pub fn Welcome() -> Element {
     let recent: Vec<(String, String)> = SETTINGS.read().recent.iter().filter(|r| PathBuf::from(r).is_dir()).map(|r| (PathBuf::from(r).file_name().map_or(r.clone(), |n| n.to_string_lossy().into()), r.clone())).collect();
     rsx! {
-        main { class: "hello",
+        div { class: "hello",
             img { class: "wolf", src: "/ces/o/soi.png", alt: "Linh vật sói mặc áo CES, cầm máy ảnh" }
-            h1 { "Mở thư mục để bắt đầu lọc" }
-            p { "Kéo thả thư mục vào đây, hoặc chọn từ máy. Ảnh gốc nằm nguyên chỗ cũ, app không sửa vào file. Mở lại thư mục cũ thì Tag, sao và chỉnh sửa vẫn còn." }
+            h1 { "Chưa có ảnh nào" }
             div {
-                button { class: "main big", onclick: |_| ask(), "Mở thư mục" kbd { "Ctrl+O" } }
-                button { class: "big", onclick: |_| folder::sample(), "Dùng ảnh mẫu" }
+                button { class: "main big", title: "Chép ảnh từ thẻ nhớ hoặc thư mục khác vào máy", onclick: |_| take::ask(), Ico { d: CARD } if let Some((_, n)) = CARDS.read().first() { "Nhập ảnh từ thẻ {n}" } else { "Nhập ảnh" } kbd { "Ctrl+G" } }
+                button { class: "big", title: "Ảnh có sẵn trong máy, app không sửa vào file gốc", onclick: |_| ask(), Ico { d: FOLDER } "Mở thư mục" kbd { "Ctrl+O" } }
             }
+            p { "Cắm thẻ nhớ thì cửa sổ nhập ảnh tự bật lên. Cũng có thể kéo thả một thư mục vào đây, hoặc " button { class: "link", onclick: |_| folder::sample(), "dùng thử ảnh mẫu" } "." }
             if !recent.is_empty() {
                 section { class: "recent",
                     h2 { "Vừa mở" }

@@ -2,31 +2,45 @@
 //! đầu file ảnh (head.rs).
 //! Mọi hàm nhận con trỏ + bước dòng (byte) của mảng numpy, chạy song song nhiều nhân và cho cùng kết quả với bản numpy
 //! trong autoedit/design/compose.py (bản đó vẫn dùng khi máy không có thư viện này). Ảnh: RGBA float32 đã nhân alpha.
+pub mod alike;
 mod area;
 mod blend;
 mod burn;
 pub mod cull;
 mod dev;
+mod finish;
 mod fit;
+pub mod flicker;
 pub mod habit;
 pub mod head;
+pub mod lens;
+pub mod local;
+pub mod lut;
 mod mask;
+pub mod merge;
+pub mod measure;
 pub mod mixer;
 pub mod moment;
+pub mod more;
 mod net;
 mod noise;
 pub mod photo;
 pub mod plane;
 pub mod retouch;
 pub mod settle;
+pub mod shape;
 pub mod teeth;
 mod nr;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code, unused_variables))] // thân hàm chỉ có cho x86
 mod restore;
 mod show;
 mod skin;
+pub mod smart;
+pub mod squad;
+pub mod sync;
 mod tone;
 pub mod white;
+pub mod whole;
 
 #[cfg(not(target_family = "wasm"))]
 use rayon::prelude::*;

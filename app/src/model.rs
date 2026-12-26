@@ -1,5 +1,5 @@
 //! Ảnh trong phiên làm việc và mọi trạng thái dùng chung của giao diện.
-use ces_core::{cull::{Report, Why}, photo::Edit};
+use ces_core::{cull::{Gaze, Report, Why}, moment::{bonus, Moment}, photo::Edit, whole::frame};
 use dioxus::prelude::*;
 use std::{collections::BTreeSet, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc}};
 
@@ -22,6 +22,8 @@ pub struct Info {
     pub aperture: String,
     pub iso: String,
     pub focal: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flash: bool,
 }
 
 /// Vùng da của ảnh, cho trắng da.
@@ -55,12 +57,20 @@ pub struct Photo {
     pub skin: Skin,
     pub past: Vec<(String, Edit)>, // History: mỗi bước là (tên, thiết lập sau bước đó)
     pub at: usize,
+    pub snaps: Vec<(String, Edit)>, // Snapshots: các bản chỉnh đã đặt tên
+    pub sent: u64,                  // dấu của thiết lập lúc xuất gần nhất, 0: chưa xuất
     pub ver: u32,                    // tăng mỗi khi ảnh nhỏ được dựng lại
     pub report: Option<Arc<Report>>, // AI chấm, None: chưa xem
+    pub gaze: Option<Gaze>,          // mắt mở hay nhắm, None: chưa xem
+    pub moment: Option<Moment>,      // khoảnh khắc gì, None: chưa xem
     pub unread: bool,                // AI không mở được ảnh này
     pub auto: Option<(Why, String)>, // lọc tự động loại vì sao
     pub ai: Option<crate::taste::Put>, // Auto đã đặt số nào, để học khi người dùng kéo lại
     pub spare: bool,                 // người dùng lấy lại: lọc tự động không đụng tới nữa
+    pub pile: u32,                   // stack số mấy, 0: không nằm trong stack nào
+    pub head: bool,                  // tấm đứng đầu stack, hiện ra khi stack đang gộp
+    pub quick: bool,                 // nằm trong Quick Collection
+    pub cols: Vec<String>,           // các bộ sưu tập có ảnh này
 }
 
 impl Photo {
@@ -74,13 +84,27 @@ impl Photo {
         self.flag == Flag::Reject || self.flag == Flag::None && self.auto.is_some()
     }
 
+    /// Dấu của thiết lập hiện tại, để biết ảnh có đổi từ lần xuất trước không.
+    pub fn mark(&self) -> u64 {
+        self.edit.pack().iter().fold(0xcbf2_9ce4_8422_2325, |h: u64, v| (h ^ v.to_bits() as u64).wrapping_mul(0x100_0000_01b3)).max(1)
+    }
+
     /// Giờ chụp, không có thì giờ ghi file.
     pub fn date(&self) -> &str {
         if self.info.taken.is_empty() { &self.saved } else { &self.info.taken }
     }
 
+    /// Cỡ của ảnh ra, đã cắt khung.
+    pub fn size(&self) -> (u32, u32) {
+        match self.edit.crop() {
+            Some(c) if self.w * self.h > 0 => { let [x0, y0, x1, y1] = frame(c, self.w as usize, self.h as usize); ((x1 - x0) as u32, (y1 - y0) as u32) }
+            _ => (self.w, self.h),
+        }
+    }
+
     pub fn ratio(&self) -> f32 {
-        self.w.max(1) as f32 / self.h.max(1) as f32
+        let (w, h) = self.size();
+        w.max(1) as f32 / h.max(1) as f32
     }
 
     /// Ghi một bước vào History; đang ở giữa thì các bước phía sau bị bỏ.
@@ -103,6 +127,8 @@ pub enum Page {
     Grid,
     View,
     Develop,
+    Retouch, // chỉ giao diện máy tính; trên điện thoại là một nhóm trong Develop
+    Export,  // chỉ giao diện máy tính
 }
 
 /// Tấm trượt lên từ cạnh dưới.
@@ -113,6 +139,32 @@ pub enum Sheet {
     More,
     About,
     Habits,
+    Take,  // nhập ảnh
+    Menu,
+    Live,  // Live Ingest
+    Keys,  // bảng phím tắt
+    Clash, // xuất trùng tên file có sẵn
+    Mark,  // logo, chữ bản quyền
+    Sync(bool), // chọn mục để chép (false) hay đồng bộ (true)
+    Rename,
+    Send(bool), // chép (false) hay chuyển (true) sang thư mục khác
+    Trash(bool), // bỏ vào Thùng rác: ảnh đang chọn (false), ảnh bị loại (true)
+    Caption,
+    Account,
+    Print,
+    FtpGet,
+    FtpCam,
+    FtpPut,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    Fuse(crate::desk::fuse::Fuse), // Photo Merge
+    Preset, // tạo, sửa preset
+    GetMore, // tải thêm bộ preset
+    Tether, // chụp nối máy tính
+    Report, // bảng báo kết quả
+    Learn, // các bài học
+    Book,  // sách hướng dẫn (F1)
+    Prefs, // cài đặt
+    Gather, // lưu Quick Collection thành bộ sưu tập
 }
 
 /// Bộ lọc trên cùng của lưới.
@@ -126,6 +178,9 @@ pub enum Show {
     Stars(u8),
     Label(u8),
     Why(Why),
+    Kind(u8), // một loại khoảnh khắc
+    Quick,
+    Col(u64), // một bộ sưu tập, theo dấu của tên (mark_of)
 }
 
 impl Show {
@@ -138,9 +193,17 @@ impl Show {
             Show::Edited => !p.edit.is_plain(),
             Show::Stars(n) => p.stars >= n,
             Show::Label(n) => p.label == n,
+            Show::Quick => p.quick,
+            Show::Col(c) => p.cols.iter().any(|n| mark_of(n) == c),
+            Show::Kind(k) => p.moment.is_some_and(|m| m.kind == k),
             Show::Why(w) => p.flag == Flag::None && p.auto.as_ref().is_some_and(|a| a.0 == w),
         }
     }
+}
+
+/// Dấu của một cái tên, để Show vẫn là kiểu chép được.
+pub fn mark_of(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h: u64, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -160,12 +223,35 @@ pub fn desk() -> bool {
     DESK.load(Relaxed)
 }
 
+/// Stack đang mở ra; ALL_PILES: mở tất cả.
+pub static PILES: GlobalSignal<BTreeSet<u32>> = Signal::global(BTreeSet::new);
+pub static ALL_PILES: GlobalSignal<bool> = Signal::global(|| false);
+/// Stack của từng cầu thủ (team.rs) mang số từ đây trở lên; stack người dùng tự gom thì nhỏ hơn.
+pub const TEAMS: u32 = 1_000_000;
+/// Auto Sync: chỉnh một ảnh thì mọi ảnh đang chọn cùng đổi.
+pub static TOGETHER: GlobalSignal<bool> = Signal::global(|| false);
+
+/// Lọc theo khoảnh khắc: có bật không, loại nào không lấy, chỉ lấy mấy ảnh (0: tất cả).
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Want {
+    pub on: bool,
+    pub skip: [bool; 8],
+    pub most: usize,
+}
+
+pub static WANT: GlobalSignal<Want> = Signal::global(Want::default);
+/// Bộ ảnh đang mở không phải bóng đá.
+pub static PLAIN: GlobalSignal<bool> = Signal::global(|| false);
+
 pub static SORT: GlobalSignal<Sort> = Signal::global(|| Sort::Taken);
 pub static FIND: GlobalSignal<String> = Signal::global(String::new);
 pub static PHOTOS: GlobalSignal<Vec<Photo>> = Signal::global(Vec::new);
 pub static PAGE: GlobalSignal<Page> = Signal::global(|| Page::Grid);
 pub static SHEET: GlobalSignal<Option<Sheet>> = Signal::global(|| None);
 pub static SHOW: GlobalSignal<Show> = Signal::global(|| Show::All);
+/// Bản máy tính: ngoài SHOW còn lọc thêm theo số sao ít nhất và nhãn màu, 0 là không lọc.
+pub static LEAST: GlobalSignal<u8> = Signal::global(|| 0);
+pub static HUE: GlobalSignal<u8> = Signal::global(|| 0);
 /// Đang ở chế độ chọn nhiều ảnh trên lưới.
 pub static CHOOSING: GlobalSignal<bool> = Signal::global(|| false);
 pub static PICKED: GlobalSignal<BTreeSet<u32>> = Signal::global(BTreeSet::new);
@@ -174,14 +260,54 @@ pub static BUSY: GlobalSignal<Option<(String, usize, usize)>> = Signal::global(|
 /// AI đang tìm vùng da ở nền: đã xong, tổng. Không khoá nút nào.
 pub static HUNT: GlobalSignal<Option<(usize, usize)>> = Signal::global(|| None);
 pub static NOTE: GlobalSignal<String> = Signal::global(String::new);
-pub static CLIP: GlobalSignal<Option<Edit>> = Signal::global(|| None);
+/// Thiết lập vừa chép, kèm các mục không lấy.
+pub static CLIP: GlobalSignal<Option<(Edit, Vec<String>)>> = Signal::global(|| None);
+/// Culling: đang xem ảnh gốc thay cho bản đã chỉnh (phím E).
+pub static ORIGIN: GlobalSignal<bool> = Signal::global(|| false);
+/// Bản số mấy của ảnh gốc: thêm bit này để không lẫn với bản đã chỉnh.
+pub const ORIGIN_VER: u32 = 1 << 31;
+
+impl Photo {
+    /// Ảnh như đang được xem ở Culling: bản đã chỉnh, hoặc ảnh gốc khi phím E đang bật.
+    pub fn as_seen(mut self) -> Photo {
+        if *ORIGIN.read() && !self.edit.is_plain() {
+            self.edit = Default::default();
+            self.ver |= ORIGIN_VER;
+        }
+        self
+    }
+}
+
 pub static BEFORE: GlobalSignal<bool> = Signal::global(|| false);
+/// Trước và sau cùng lúc: 0 không, 1 trái phải, 2 trên dưới, 3 chia đôi.
+pub static SPLIT: GlobalSignal<u8> = Signal::global(|| 0);
+/// Báo cháy sáng (đỏ) và mất vùng tối (xanh).
+pub static BURNT: GlobalSignal<bool> = Signal::global(|| false);
+
+/// Công cụ đang cầm ở Develop (desk/tools.rs).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Tool {
+    None,
+    Crop,
+    Pipette, // ống hút cân bằng trắng
+    Spot,
+    Eye,
+    Mask,
+    Shape,
+    Lines,   // Upright Guided: kẻ các đường phải thẳng
+    Pull(u8), // kéo trên ảnh: 0 Hue, 1 Saturation, 2 Luminance, 3 Tone Curve
+}
+
+pub static TOOL: GlobalSignal<Tool> = Signal::global(|| Tool::None);
 
 /// Các ảnh đang hiện, đúng thứ tự trên lưới.
 pub fn shown() -> Vec<u32> {
     let (all, show, find) = (PHOTOS.read(), *SHOW.read(), FIND.read().to_lowercase());
-    let mut v: Vec<&Photo> = all.iter().filter(|p| show.takes(p) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
-    let score = |p: &Photo| p.report.as_ref().map_or(-1e9, |r| r.score());
+    let (least, tint) = (*LEAST.read(), *HUE.read());
+    let (open, every) = (PILES.read(), *ALL_PILES.read());
+    let mut v: Vec<&Photo> = all.iter().filter(|p| (p.pile == 0 || p.head || every || open.contains(&p.pile)) && show.takes(p) && p.stars >= least && (tint == 0 || p.label == tint) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
+    let (moments, plain) = (WANT.read().on, *ORIGIN.read());
+    let score = |p: &Photo| p.report.as_ref().map_or(-1e9, |r| r.score() + if moments { bonus(p.moment.filter(|_| !plain)) } else { 0.0 });
     match *SORT.read() {
         Sort::Taken => v.sort_by(|a, b| (a.date(), &a.name, a.id).cmp(&(b.date(), &b.name, b.id))),
         Sort::Newest => v.sort_by(|a, b| (b.date(), &b.name, b.id).cmp(&(a.date(), &a.name, a.id))),
@@ -201,10 +327,11 @@ pub fn current() -> Option<Photo> {
 
 /// Các ảnh mà một lệnh áp vào. Đang xem một ảnh: ảnh đó. Ngoài lưới: các ảnh đã chọn; không chọn gì thì trên điện thoại là mọi ảnh đang hiện.
 pub fn targets() -> Vec<u32> {
-    if *PAGE.read() != Page::Grid {
-        return NOW.read().iter().copied().collect();
-    }
     let p = PICKED.read();
+    if *PAGE.read() != Page::Grid {
+        let now = *NOW.read();
+        return if *TOGETHER.read() && p.len() > 1 && now.is_some_and(|n| p.contains(&n)) { p.iter().copied().collect() } else { now.into_iter().collect() };
+    }
     if p.is_empty() { if desk() { vec![] } else { shown() } } else { shown().into_iter().filter(|i| p.contains(i)).collect() }
 }
 

@@ -3,9 +3,9 @@
 use crate::photo::{light, render, Edit, Mark, HUE, LUM, SAT};
 use crate::plane::{percentile, Plane};
 
-const CENTERS: [f32; 9] = [0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 270.0, 300.0, 360.0]; // đỏ, cam, vàng, lục, ngọc, lam, tím, hồng, đỏ
+pub(crate) const CENTERS: [f32; 9] = [0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 270.0, 300.0, 360.0]; // đỏ, cam, vàng, lục, ngọc, lam, tím, hồng, đỏ
 const SIDE: usize = 420;
-const MIN_FRAC: f64 = 0.004;
+pub(crate) const MIN_FRAC: f64 = 0.004;
 const KNOWN: [f64; 8] = [2.0, 25.0, 52.0, 105.0, 185.0, 215.0, 270.0, 320.0]; // màu nhớ
 const DEEP: (f64, f64) = (0.28, 0.55);
 const BRIGHT: [(f64, f64); 8] = [(38.0, 58.0), (56.0, 76.0), (60.0, 84.0), (38.0, 62.0), (44.0, 72.0), (36.0, 64.0), (34.0, 62.0), (40.0, 66.0)];
@@ -34,6 +34,16 @@ pub fn hsv(p: &[f32]) -> [f32; 3] {
     [if h < 0.0 { h + 360.0 } else { h }, d / (top + f32::EPSILON), top]
 }
 
+/// Sắc độ này thuộc về tám kênh màu mỗi kênh bao nhiêu.
+pub(crate) fn weights(h: f32) -> [f32; 8] {
+    let i = (0..8).rev().find(|i| CENTERS[*i] <= h).unwrap_or(0);
+    let f = (h - CENTERS[i]) / (CENTERS[i + 1] - CENTERS[i]);
+    let mut w = [0.0; 8];
+    w[i] = 1.0 - f;
+    w[(i + 1) % 8] += f;
+    w
+}
+
 pub fn bands(p: &Plane) -> [Band; 8] {
     let lab = light(&p.v, p.w, p.h).1;
     let mut sum = [[0f64; 5]; 8]; // trọng số, sin, cos, độ đậm, độ sáng
@@ -42,10 +52,8 @@ pub fn bands(p: &Plane) -> [Band; 8] {
         if s < 0.12 || !(0.08..=0.995).contains(&v) {
             continue;
         }
-        let i = (0..8).rev().find(|i| CENTERS[*i] <= h).unwrap_or(0);
-        let f = (h - CENTERS[i]) / (CENTERS[i + 1] - CENTERS[i]);
         let (sin, cos) = h.to_radians().sin_cos();
-        for (i, f) in [(i, 1.0 - f), ((i + 1) % 8, f)] {
+        for (i, f) in weights(h).into_iter().enumerate().filter(|w| w.1 > 0.0) {
             let w = (f * s) as f64;
             for (o, v) in sum[i].iter_mut().zip([1.0, sin as f64, cos as f64, s as f64, l[0] as f64]) {
                 *o += w * v;
@@ -68,7 +76,7 @@ pub fn night(p: &Plane, b: &[Band; 8]) -> f64 {
     ((32.0 - dark) / 12.0).clamp(0.0, 1.0) * ((b[2].part + b[3].part - 0.04) / 0.05).clamp(0.0, 1.0)
 }
 
-fn wrap(d: f64) -> f64 {
+pub(crate) fn wrap(d: f64) -> f64 {
     (d + 180.0).rem_euclid(360.0) - 180.0
 }
 

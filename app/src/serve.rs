@@ -21,6 +21,36 @@ fn quick(_: u32) -> Option<Vec<u8>> {
     None
 }
 
+/// Ảnh đã dựng để in.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn ink(id: u32) -> Option<Vec<u8>> {
+    crate::desk::show::ink(id)
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn ink(_: u32) -> Option<Vec<u8>> {
+    None
+}
+
+/// Bản xem trước của Photo Merge.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn fused() -> Option<Vec<u8>> {
+    Some(crate::desk::fuse::SHOW.lock().unwrap().clone())
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn fused() -> Option<Vec<u8>> {
+    None
+}
+
+/// Ảnh xem thử đã gắn logo, cho tab Export và Watermark Editor.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn branded() -> Vec<u8> {
+    crate::desk::brand::JPG.lock().unwrap().clone()
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn branded() -> Vec<u8> {
+    vec![]
+}
+
 pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
     let path = q.uri().path().to_string();
     let go = move || {
@@ -28,6 +58,7 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
         let num = |i: usize| part.get(i).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
         let (id, ver) = (num(1), num(2));
         let (kind, body) = match part.first().copied().unwrap_or("") {
+            "t" if ver & ORIGIN_VER > 0 => ("image/jpeg", fs::read(shelf::file(id, "_s.jpg")).ok().or_else(|| quick(id))),
             "t" => ("image/jpeg", fs::read(shelf::file(id, "_e.jpg")).or_else(|_| fs::read(shelf::file(id, "_s.jpg"))).ok().or_else(|| quick(id))),
             "v" => ("image/jpeg", stage::large((id, ver, false)).map(|b| b.to_vec()).or_else(|| fs::read(shelf::file(id, "_m.jpg")).ok())),
             "f" => ("image/jpeg", stage::large((id, ver, true)).map(|b| b.to_vec()).or_else(|| fs::read(shelf::original(&plain?)).ok())),
@@ -35,6 +66,14 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
             "ms" => ("text/plain", Some(stage::SPENT.load(std::sync::atomic::Ordering::Relaxed).to_string().into_bytes())),
             "s" => ("application/octet-stream", Some(stage::frame())),
             "o" => match part.get(1).copied() {
+                Some("in") => ("image/jpeg", ink(num(2))),
+                Some("ghep") => ("image/jpeg", fused()),
+                Some("dau") => ("image/jpeg", Some(branded())),
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                Some("chao") => ("image/jpeg", crate::desk::splash::picture(num(2))),
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                Some("hieu") => ("image/png", Some(include_bytes!("../../autoedit/assets/club_logo.png").to_vec())),
+                Some("soi_dau.png") => ("image/png", Some(include_bytes!("../../web/assets/soi_dau.png").to_vec())),
                 Some("soi.png") => ("image/png", Some(include_bytes!("../../web/assets/soi.png").to_vec())),
                 _ => ("text/plain", None),
             },

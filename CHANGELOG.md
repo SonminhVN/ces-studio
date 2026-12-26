@@ -2,6 +2,32 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.0.0 (26/12/2026)
+
+CES Studio viết lại toàn bộ bằng Rust, từ lõi chỉnh ảnh, AI tới giao diện. Bản này nằm riêng, không thay bản 1.x: hai bản dùng song song được.
+
+### Mới
+
+- **Giao diện mới** cho cả bốn tab. Culling: cột trái là thao tác nhanh, FULL AUTO và lọc; trên lưới chọn nhóm ảnh, dưới lưới gắn cờ, sao, nhãn. Menu ☰ gom mọi việc nhập, xuất; bấm ☆ để đưa việc hay dùng ra ngoài. Phím tắt giữ như bản 1.x.
+- **Nhẹ hơn**: file cài 98 MB, bằng một nửa bản 1.x, không kèm Python hay Qt.
+- **Nhắm mắt**: thêm tiêu chí loại hẳn ảnh nhắm mắt. Người đang hét, cười to, cúi đầu thì không tính.
+- **Cửa sổ xem ảnh cho màn hình thứ hai** (Ctrl+F11): luôn hiện ảnh đang chọn.
+- **Sách hướng dẫn mới** (F1), tìm được theo từ khoá; **Learn** với sáu bài đi qua từng công cụ.
+- **Mở bản đã chỉnh bằng app khác** (Ctrl+Alt+E): file dựng ra xếp chung stack với ảnh gốc, app kia lưu đè thì lưới tự cập nhật.
+- **Bản Portable** chạy từ USB nay đủ cả bốn tab.
+
+### Mang từ bản 1.x sang
+
+Ingest từ thẻ nhớ, thư mục, máy chủ FTP; Live Ingest; máy ảnh gửi thẳng qua Wi-Fi; Tethered Capture; lọc AI, nhận dạng cầu thủ, khoảnh khắc, ảnh trùng; FULL AUTO, AI Auto Tone, trắng da, Smart Denoise, phục hồi nét, Smart Deflicker, vùng cháy sáng; đủ các mục của Develop, Masking, Nắn dáng, Photo Merge, preset Lightroom, Get more, Khớp màu, Đồng bộ màu, Vectorscope; Retouch; Export với Watermark Editor nhiều logo, FTP; trợ lý; caption; in, trình chiếu; đọc RAW.
+
+### Khác bản 1.x
+
+- *Preset màu* và *Hiệu chỉnh màu theo máy* được thay bằng **Khớp màu theo ảnh mẫu** (tạo hồ sơ màu từ ảnh bạn ưng) và **Đồng bộ màu**.
+- AI chạy bằng CPU, chưa dùng card đồ hoạ. Máy có card mạnh thì Smart Denoise ở bản 1.x có thể nhanh hơn.
+- Cờ, sao, chỉnh màu đã làm ở bản 1.x **không tự chuyển sang**. Buổi chụp đang làm dở thì nên làm nốt bằng bản 1.x.
+- Chưa có bản macOS và Linux; các máy đó dùng tiếp bản 1.15.1.
+- Ảnh RAW mới thử trên file mẫu tự dựng, chưa thử hết file thật của từng máy ảnh. Gặp file không mở được hoặc màu lạ, nhờ báo ở [Issues](https://github.com/SonminhVN/ces-studio/issues).
+
 ## 1.15.1 (26/12/2026)
 
 ### Sửa lỗi
