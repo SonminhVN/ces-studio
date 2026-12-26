@@ -1,6 +1,6 @@
 //! Dựng ảnh đang chỉnh. Một luồng riêng luôn nhận yêu cầu mới nhất: đang kéo thanh thì dựng bản nhỏ cho kịp tay, dừng tay thì dựng bản nét.
 use crate::{crew, model::*, pics::Pic, shelf};
-use ces_core::{lens, local::{self, Eye, Spot}, photo::Edit, plane::Plane, retouch::{Canvas, Face, Retouch}, white::{self, Cover}, whole};
+use ces_core::{lens, local::{self, Eye, Spot}, photo::Edit, plane::Plane, retouch::{Canvas, Face, Retouch}, shape::{self, Field}, white::{self, Cover}, whole};
 use std::{collections::VecDeque, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Condvar, Mutex, OnceLock}, time::{Duration, Instant}};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
@@ -64,6 +64,7 @@ struct Base {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     clean: [Option<Arc<Plane>>; 2],
     maps: [Maps; 2],
+    bent: Option<Arc<Field>>, // Nắn dáng
     early: [Option<(Early, Arc<Plane>)>; 2], // ảnh đã retouch, uốn hình: chỉnh màu thì không phải làm lại
 }
 
@@ -151,7 +152,7 @@ fn needed(p: &Photo, side: usize) -> [usize; 2] {
 
 fn open(p: &Photo, side: usize) -> Option<Base> {
     let [large, fast] = needed(p, if side == 0 { sides().1 } else { side });
-    crew::sizes(p, large, fast).ok().map(|s| Base { id: p.id, large, sizes: s.map(Arc::new), cover: [None, None], faces: None, canvas: [None, None], early: [None, None], maps: Default::default(), #[cfg(not(any(target_os = "android", target_os = "ios")))] ground: [None, None], #[cfg(not(any(target_os = "android", target_os = "ios")))] clean: [None, None] })
+    crew::sizes(p, large, fast).ok().map(|s| Base { id: p.id, large, sizes: s.map(Arc::new), cover: [None, None], faces: None, canvas: [None, None], early: [None, None], maps: Default::default(), bent: None, #[cfg(not(any(target_os = "android", target_os = "ios")))] ground: [None, None], #[cfg(not(any(target_os = "android", target_os = "ios")))] clean: [None, None] })
 }
 
 fn keep(b: Base) {
@@ -286,6 +287,18 @@ impl Base {
         self.sizes[i].clone()
     }
 
+    /// Trường nắn dáng. Vừa đổi thì các vùng đã uốn theo nó phải làm lại.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn bend(&mut self, p: &Photo, e: &Edit) {
+        let new = crate::refine::field(p, &e.local.shape);
+        if new.as_ref().map(Arc::as_ptr) != self.bent.as_ref().map(Arc::as_ptr) {
+            self.bent = new;
+            (0..2).for_each(|i| { (self.cover[i], self.early[i]) = (None, None); self.maps[i].clear() });
+        }
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    fn bend(&mut self, _: &Photo, _: &Edit) {}
+
     /// Ảnh đã retouch, uốn hình.
     fn early(&mut self, size: usize, photo: &Photo, e: &Edit) -> Arc<Plane> {
         let p = &self.ground(size, photo, e);
@@ -294,6 +307,7 @@ impl Base {
             return p.clone();
         }
         let soft = if e.retouch.on() { self.canvas[size].as_mut().map(|c| c.apply(p, &e.retouch)) } else { None };
+        let soft = match &self.bent { Some(f) => Some(shape::warp(soft.as_ref().unwrap_or(p), f)), None => soft };
         let out = match (lens::before(soft.as_ref().unwrap_or(p), e), soft) {
             (Some(p), _) | (None, Some(p)) => p,
             (None, None) if e.local.spots.is_empty() && e.local.eyes.is_empty() => return p.clone(),
@@ -328,6 +342,7 @@ pub fn histogram(pic: &Pic, step: usize) -> Vec<u32> {
 fn show(b: &mut Base, w: &Want, size: usize) {
     let (e, how, id) = (&w.p.edit.live(), &w.how, b.id);
     let r = &e.retouch;
+    b.bend(&w.p, e);
     if let Some(faces) = &b.faces {
         let faces = faces.clone();
         let g = b.ground(size, &w.p, e);
@@ -347,19 +362,19 @@ fn show(b: &mut Base, w: &Want, size: usize) {
     let new = |b: &mut Base| {
         let p = b.early(size, &w.p, e);
         if e.skin.amt > 0.0 && b.cover[size].as_ref().is_none_or(|c| c.0 != lens::stamp(e)) {
-            b.cover[size] = shelf::area(id).map(|a| (lens::stamp(e), whole::cover(&a, p.w, p.h, e)));
+            b.cover[size] = shelf::area(id).map(|a| (lens::stamp(e), whole::cover(&a, p.w, p.h, e, b.bent.as_deref())));
         }
         let mut out = Plane::new(p.w, p.h, 3, white::develop_in(p.v.clone(), p.w, p.h, e, b.cover[size].as_ref().map(|c| &c.1), scale));
         let mut veil = None;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
-            let (maps, stamp) = (Mutex::new(&mut b.maps[size]), lens::stamp(e));
+            let (maps, stamp, bent) = (Mutex::new(&mut b.maps[size]), lens::stamp(e), b.bent.as_deref());
             let find = |q: &local::Part, w: usize, h: usize| {
                 let key = [q.kind as u32, q.q[0].to_bits(), q.q[1].to_bits(), w as u32];
                 if let Some(m) = maps.lock().unwrap().get(&key).filter(|m| m.0 == stamp) {
                     return Some(m.1.clone());
                 }
-                let m = crate::refine::region(id, q, e, w, h)?;
+                let m = crate::refine::region(id, q, e, bent, w, h)?;
                 let mut all = maps.lock().unwrap();
                 if all.len() > 7 { all.clear() }
                 all.insert(key, (stamp, m.clone()));
@@ -372,6 +387,7 @@ fn show(b: &mut Base, w: &Want, size: usize) {
         }
         if let (Some(true), Some(c)) = (how.face, &mut b.canvas[size]) {
             let m = Plane::new(p.w, p.h, 1, c.area(p.w, p.h, r));
+            let m = match &b.bent { Some(f) => shape::warp(&m, f), None => m };
             veil = Some(if lens::bends(e) { lens::bend(&m, e, 0.0) } else { m });
         }
         if let Some(m) = veil {

@@ -1,6 +1,6 @@
 //! Công cụ trên ảnh ở Develop: Crop, ống hút cân bằng trắng, kẻ đường cho Upright, kéo màu trên ảnh. desk.js gửi chỗ chuột theo tỉ lệ của ảnh (0..1,
 //! ra ngoài ảnh thì vượt khoảng đó) kèm tên phần vừa nắm.
-use super::{develop::Row, js, local, panels::{LINE, MIX}};
+use super::{develop::Row, form, js, local, panels::{LINE, MIX}};
 use crate::{acts, crew, dials::*, model::*, stage};
 use ces_core::{lens::{self, Up}, measure, more::{at, Dial::*}, photo::Edit, plane::Plane};
 use dioxus::{core::spawn_forever, prelude::*};
@@ -99,6 +99,7 @@ pub fn hold(t: Tool) {
     }
     LINES.write().clear();
     local::reset();
+    form::reset();
     *TOOL.write() = t;
     if was == Tool::Crop || t == Tool::Crop {
         js("if (zoom.el) place(zoom.el, 1, 0, 0); cesFit()".into());
@@ -107,7 +108,7 @@ pub fn hold(t: Tool) {
 
 /// Esc: bỏ những gì đang làm dở.
 pub fn drop_tool() {
-    if local::cancel() {
+    if local::cancel() || form::cancel() {
         *DRAFT.write() = None;
         return;
     }
@@ -176,6 +177,7 @@ pub fn hand(what: &str, part: &str, x: f32, y: f32, tall: f32) {
         }
         Tool::Pull(part) => pull_hand(what, part, x, y, tall),
         Tool::Spot | Tool::Eye | Tool::Mask => local::hand(what, part == "!", x, y, tall),
+        Tool::Shape => form::hand(what, x, y),
     }
 }
 
@@ -371,6 +373,7 @@ pub fn Over() -> Element {
         Tool::None => return rsx! {},
         Tool::Crop => "",
         Tool::Spot | Tool::Eye | Tool::Mask => local::say(),
+        Tool::Shape => form::say(),
         Tool::Pipette => "Bấm vào chỗ đáng lẽ màu xám hoặc trắng",
         Tool::Lines => "Kẻ 2 tới 4 đường dọc theo những cạnh phải thẳng, Enter để xong",
         Tool::Pull(0) => "Hue: kéo lên, xuống trên màu muốn đổi",
@@ -388,6 +391,8 @@ pub fn Over() -> Element {
             }
         } else if matches!(t, Tool::Spot | Tool::Eye | Tool::Mask) {
             local::Shapes {}
+        } else if t == Tool::Shape {
+            form::Shapes {}
         } else {
             div { class: "grip",
                 if t == Tool::Lines {

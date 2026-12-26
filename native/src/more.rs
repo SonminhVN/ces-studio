@@ -158,6 +158,7 @@ impl Edit {
             "spots" => self.local.spots = from.local.spots.clone(),
             "redeye" => self.local.eyes = from.local.eyes.clone(),
             "masks" => self.local.masks = from.local.masks.clone(),
+            "shape" => self.local.shape.all = from.local.shape.all, // mức riêng từng người, nét nắn tay gắn với chỗ đứng trong ảnh nên ở lại
             _ => self.take(from, part.2),
         }
     }
@@ -216,7 +217,7 @@ pub const PARTS: [Part; 45] = [
 ];
 /// Mục này đã làm ở bản này chưa.
 pub fn ready(p: &Part) -> bool {
-    !p.2.is_empty() || matches!(p.0, "spots" | "redeye" | "masks")
+    !p.2.is_empty() || matches!(p.0, "spots" | "redeye" | "masks" | "shape")
 }
 /// Mặc định không chép: những mục gắn với riêng từng tấm.
 pub const OWN: [&str; 8] = ["upright_mode", "upright_tr", "manual_tr", "spots", "redeye", "crop", "masks", "shape"];

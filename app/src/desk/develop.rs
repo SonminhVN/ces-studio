@@ -1,5 +1,5 @@
 //! Tab Develop. Trái: Navigator, Presets, Snapshots, History (left.rs). Giữa: ảnh, phân loại, dải ảnh. Phải: biểu đồ sáng, các nút Auto, các thanh.
-use super::{cull::{Bar, Film}, keys::AIM, left::Left, js, local::{EyeBox, MaskBox, SpotBox}, panels::*, tools::{CropBox, Over, Strip}, Panel};
+use super::{cull::{Bar, Film}, form::ShapeBox, keys::AIM, left::Left, js, local::{EyeBox, MaskBox, SpotBox}, panels::*, tools::{CropBox, Over, Strip}, Panel};
 use crate::{acts, dials::*, look, model::*, serve::url, settings::{tweak, SETTINGS}, taste};
 use ces_core::more::{at, rest, Dial, SKIN};
 use dioxus::prelude::*;
@@ -154,7 +154,7 @@ pub fn Develop() -> Element {
                 Histogram {}
                 Taken {}
                 Strip {}
-                match *TOOL.read() { Tool::Crop => rsx! { CropBox {} }, Tool::Spot => rsx! { SpotBox {} }, Tool::Eye => rsx! { EyeBox {} }, Tool::Mask => rsx! { MaskBox {} }, _ => rsx! {} }
+                match *TOOL.read() { Tool::Crop => rsx! { CropBox {} }, Tool::Spot => rsx! { SpotBox {} }, Tool::Eye => rsx! { EyeBox {} }, Tool::Mask => rsx! { MaskBox {} }, Tool::Shape => rsx! { ShapeBox {} }, _ => rsx! {} }
                 button { class: "main full", disabled: busy, title: "AI Auto Tone, Auto màu, trắng da nhẹ (Ctrl+Alt+U)", onclick: |_| acts::auto(3), "FULL AUTO" }
                 button { class: "line", title: "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto", onclick: |_| *SHEET.write() = Some(Sheet::Habits), span { "Thói quen AI đã học" } em { "{taste::MEMORY.read().samples.len()} ảnh" } }
                 div { class: "pair",

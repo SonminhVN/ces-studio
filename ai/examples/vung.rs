@@ -30,7 +30,7 @@ fn main() {
     // so phép tính mask: dùng vùng chủ thể của bản 1.x để hai bên cùng đầu vào
     let given = Map { w, h, v: read("vung.bin") };
     let all = Local::unpack(&nums(read("sua.bin"))).expect("thiết lập");
-    let find: Find = &|p, w, h| Some(Arc::new(fitted(&given, p, &Default::default(), w, h)));
+    let find: Find = &|p, w, h| Some(Arc::new(fitted(&given, p, &Default::default(), None, w, h)));
     lap("đọc");
     for (i, m) in all.masks.iter().enumerate() {
         put(&format!("mask_{i}.bin"), floats(&raster(m, &img, find).unwrap()));

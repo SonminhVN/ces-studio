@@ -2,7 +2,7 @@
 //! lại. Ảnh gốc trên đĩa không bị sửa. Cách tính nằm ở ces_core::smart.
 use crate::{crew, model::*, pics::{self, Pic, Res}, shelf, stage};
 use ces_ai::{Burn, Cutter, SKIN};
-use ces_core::{local::{fitted, Kind, Map, Part}, measure, more::Dial, photo::Edit, plane::{Bytes, Plane}, smart::{self, Crisp, Ctl, Net}, whole};
+use ces_core::{local::{fitted, Kind, Map, Part}, measure, shape::{self, Body, Field, Shape}, more::Dial, photo::Edit, plane::{Bytes, Plane}, smart::{self, Crisp, Ctl, Net}, whole};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::{collections::HashMap, fs, path::PathBuf, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Mutex, OnceLock}, time::Duration};
 
@@ -67,8 +67,54 @@ fn map(id: u32, k: Kind) -> Option<Arc<Map>> {
 }
 
 /// Vùng AI của một thành phần, ở cỡ đang dựng.
-pub fn region(id: u32, part: &Part, e: &Edit, w: usize, h: usize) -> Option<Arc<Plane>> {
-    map(id, part.kind).map(|m| Arc::new(fitted(&m, part, e, w, h)))
+pub fn region(id: u32, part: &Part, e: &Edit, field: Option<&Field>, w: usize, h: usize) -> Option<Arc<Plane>> {
+    map(id, part.kind).map(|m| Arc::new(fitted(&m, part, e, field, w, h)))
+}
+
+// ------------------------------------------------------------ Nắn dáng
+const BODY: &str = "_v1d.bin";
+/// Ảnh đang mở ở trang Nắn dáng: đo dáng ngay để kéo là thấy.
+static ASKED: AtomicU32 = AtomicU32::new(0);
+
+pub fn measure_body(id: u32) {
+    ASKED.store(id, Relaxed);
+    start();
+}
+
+/// Số đo dáng người của một ảnh. None: chưa đo.
+pub fn body(id: u32) -> Option<Arc<Body>> {
+    static LAST: Mutex<Vec<(u32, Arc<Body>)>> = Mutex::new(Vec::new());
+    if let Some(b) = LAST.lock().unwrap().iter().find(|b| b.0 == id) {
+        return Some(b.1.clone());
+    }
+    let b = Arc::new(Body::read(&fs::read(shelf::file(id, BODY)).ok()?)?);
+    let mut all = LAST.lock().unwrap();
+    if all.len() >= 6 { all.remove(0); }
+    all.push((id, b.clone()));
+    Some(b)
+}
+
+/// Trường nắn của một ảnh. None: không nắn gì, hoặc chưa đo xong mà cũng không có nét nắn tay.
+pub fn field(p: &Photo, s: &Shape) -> Option<Arc<Field>> {
+    type Kept = (u32, Shape, bool, Arc<Field>);
+    static LAST: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+    if !s.on() {
+        return None;
+    }
+    let b = if s.needs() { body(p.id) } else { None };
+    if let Some(k) = LAST.lock().unwrap().iter().find(|k| k.0 == p.id && k.2 == b.is_some() && k.1 == *s) {
+        return Some(k.3.clone());
+    }
+    let long = p.w.max(p.h).max(1) as f32;
+    let f = Arc::new(shape::field(b.as_ref(), [p.w.max(1) as f32 / long, p.h.max(1) as f32 / long], s)?);
+    let mut all = LAST.lock().unwrap();
+    if all.len() >= 3 { all.remove(0); }
+    all.push((p.id, s.clone(), b.is_some(), f.clone()));
+    Some(f)
+}
+
+fn lacks_body(p: &Photo, e: &Edit) -> bool {
+    (e.local.shape.needs() || ASKED.load(Relaxed) == p.id) && !shelf::file(p.id, BODY).exists()
 }
 
 fn lost_maps(p: &Photo, e: &Edit) -> Vec<Kind> {
@@ -87,18 +133,20 @@ fn clean_file(id: u32) -> Option<PathBuf> {
 /// Tên lớp nét: một tên cho mỗi khung crop, cách uốn hình và mức khử nhiễu.
 fn layer(p: &Photo, e: &Edit) -> String {
     let early = Edit { retouch: e.retouch, more: e.more.clone(), ..Default::default() };
+    let local = (&e.local.spots, &e.local.eyes, &e.local.shape, e.local.shape.needs() && shelf::file(p.id, BODY).exists());
     let mut plain = early;
     for d in [Dial::CropAmt, Dial::CropFrom, Dial::Off, Dial::Burn] { plain[d] = Edit::default()[d] }
     // chỉ kể những gì đứng trước chỉnh màu
     let what = (ces_core::lens::stamp(&plain), plain.retouch.pack(), [Dial::CropX, Dial::CropY, Dial::CropW, Dial::CropH, Dial::Clean, Dial::CleanSharp, Dial::CleanTex].map(|d| plain[d]), clean_file(p.id).is_some());
-    let h = format!("{what:?}").bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+    let own = if e.local.spots.is_empty() && e.local.eyes.is_empty() && !e.local.shape.on() { String::new() } else { format!("{local:?}") };
+    let h = format!("{what:?}{own}").bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     format!("_n{h:016x}.jpg")
 }
 
 /// Còn việc gì AI chưa làm cho ảnh này.
 pub fn lacks(p: &Photo) -> bool {
     let e = &p.edit.live();
-    e[Dial::Clean] > 0.0 && !has(p.id, CLEAN, CALM) || e[Dial::Burn] > 0.0 && !p.raw && !has(p.id, BURN, COLD) || smart::crisps(e) && !shelf::file(p.id, &layer(p, e)).exists() || !lost_maps(p, e).is_empty()
+    e[Dial::Clean] > 0.0 && !has(p.id, CLEAN, CALM) || e[Dial::Burn] > 0.0 && !p.raw && !has(p.id, BURN, COLD) || smart::crisps(e) && !shelf::file(p.id, &layer(p, e)).exists() || !lost_maps(p, e).is_empty() || lacks_body(p, e)
 }
 
 /// Làm mọi việc còn thiếu của một ảnh. -> false nếu bị dừng
@@ -109,6 +157,9 @@ pub fn make(p: &Photo, ctl: &Ctl, step: &(dyn Fn(f32) + Sync)) -> Res<bool> {
     let put = |part: &str, d: &[u8]| shelf::put(p.id, part, d).map_err(|e| e.to_string());
     for k in lost_maps(p, e) {
         make_map(p, k)?;
+    }
+    if lacks_body(p, e) {
+        put(BODY, &ces_ai::measure(crew::eyes()?, crew::finder()?, &crew::open(p, SKIN)?.small(SKIN))?.bytes())?;
     }
     if e[Dial::Burn] > 0.0 && !p.raw && !has(p.id, BURN, COLD) {
         match burner()?.map(&crew::proxy(p)?.plane())? {
@@ -135,7 +186,7 @@ pub fn make(p: &Photo, ctl: &Ctl, step: &(dyn Fn(f32) + Sync)) -> Res<bool> {
     let name = layer(p, e);
     if smart::crisps(e) && !shelf::file(p.id, &name).exists() {
         let faces = if e.retouch.on() { crew::faces(p).ok() } else { None };
-        let img = whole::cut(&whole::before(ground(crew::base(p, 0)?, p, &Edit { more: { let mut m = e.clone(); m[Dial::Burn] = 0.0; m.more }, ..Default::default() }), e, faces.as_deref()), e, true);
+        let img = whole::cut(&whole::before(ground(crew::base(p, 0)?, p, &Edit { more: { let mut m = e.clone(); m[Dial::Burn] = 0.0; m.more }, ..Default::default() }), e, faces.as_deref(), field(p, &e.local.shape).as_deref()), e, true);
         let Some(c) = smart::detail(&img, &nets().1, ctl, step) else { return Ok(false) };
         put(&name, &pics::encode(&Pic { w: c.w, h: c.h, rgb: c.v.iter().flat_map(|v| [*v; 3]).collect() }, 94, None)?)?;
     }
@@ -300,6 +351,14 @@ pub fn describe(p: &Photo) -> String {
 /// Câu báo của Masking khi vùng AI chưa có. Rỗng: đã đủ.
 pub fn describe_masks(p: &Photo) -> String {
     if lost_maps(p, &p.edit).is_empty() { String::new() } else { waiting(p.id) }
+}
+
+/// Câu báo của Nắn dáng khi chưa đo xong.
+pub fn describe_body(p: &Photo) -> String {
+    match SKIP.read().get(&p.id) {
+        Some(e) if !e.is_empty() => "Không nhận được dáng người trong ảnh này. Vẫn dùng được các cọ Nắn tay.".into(),
+        _ => format!("Đo dáng người: {}", waiting(p.id)),
+    }
 }
 
 fn waiting(id: u32) -> String {

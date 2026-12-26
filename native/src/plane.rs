@@ -215,12 +215,19 @@ impl Plane {
 
     /// Làm mờ Gauss (ảnh số thực: bán kính 4 sigma).
     pub fn blur(&self, sigma: f64) -> Plane {
-        let size = (sigma * 8.0 + 1.0).round_ties_even() as usize | 1;
-        let r = (size / 2) as f64;
-        let k: Vec<f64> = (0..size).map(|i| (-(i as f64 - r).powi(2) / (2.0 * sigma * sigma)).exp()).collect();
-        let s: f64 = k.iter().sum();
-        let k: Vec<f32> = k.iter().map(|v| (v / s) as f32).collect();
-        self.sep(&k, &k)
+        self.blur2(sigma, sigma)
+    }
+
+    /// Làm mờ Gauss, ngang và dọc khác nhau.
+    pub fn blur2(&self, x: f64, y: f64) -> Plane {
+        let kernel = |sigma: f64| -> Vec<f32> {
+            let size = (sigma * 8.0 + 1.0).round_ties_even() as usize | 1;
+            let r = (size / 2) as f64;
+            let k: Vec<f64> = (0..size).map(|i| (-(i as f64 - r).powi(2) / (2.0 * sigma * sigma)).exp()).collect();
+            let s: f64 = k.iter().sum();
+            k.iter().map(|v| (v / s) as f32).collect()
+        };
+        self.sep(&kernel(x), &kernel(y))
     }
 
     /// Làm mờ rất rộng: thu nhỏ rồi mới làm mờ, phóng lại. Sai khác không đáng kể so với blur mà nhẹ hơn hàng chục lần.

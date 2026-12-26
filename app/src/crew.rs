@@ -30,7 +30,7 @@ pub fn engine() -> &'static str {
     ces_ai::engine()
 }
 
-fn eyes() -> Res<&'static Eyes> {
+pub fn eyes() -> Res<&'static Eyes> {
     static K: Kit<Eyes> = OnceLock::new();
     K.get_or_init(|| Eyes::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/pose_mediapipe.onnx"))).as_ref().map_err(String::clone)
 }
@@ -142,12 +142,12 @@ pub fn develop(plane: Plane, p: &Photo, e: &Edit) -> Plane {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let plane = crate::refine::ground(plane, p, &e.live());
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let live = e.live();
+    let (live, field) = (e.live(), crate::refine::field(p, &e.local.shape));
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let find: Option<ces_core::local::Find> = Some(&|q, w, h| crate::refine::region(p.id, q, &live, w, h));
+    let find: Option<ces_core::local::Find> = Some(&|q, w, h| crate::refine::region(p.id, q, &live, field.as_deref(), w, h));
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    let find = None;
-    whole::build(plane, e, With { faces: faces.as_deref(), area: area.as_ref(), find, scale, seed: p.id })
+    let (find, field) = (None, None::<std::sync::Arc<ces_core::shape::Field>>);
+    whole::build(plane, e, With { faces: faces.as_deref(), area: area.as_ref(), find, field: field.as_deref(), scale, seed: p.id })
 }
 
 /// Như develop, thêm lớp nét sau crop nếu ảnh có dùng. to: cỡ muốn có, lớn hơn thì phóng to cùng lúc.

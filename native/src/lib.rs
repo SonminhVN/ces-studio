@@ -9,6 +9,7 @@ pub mod cull;
 mod dev;
 mod finish;
 mod fit;
+pub mod flicker;
 pub mod habit;
 pub mod head;
 pub mod lens;

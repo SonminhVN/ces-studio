@@ -26,7 +26,7 @@ pub struct Finder {
     people: Net,
     face: Net,
     skin: Net,
-    points: Net,
+    pub(crate) points: Net,
     teeth: Net,
 }
 

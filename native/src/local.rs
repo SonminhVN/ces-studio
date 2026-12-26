@@ -4,6 +4,7 @@ use crate::mask::ces_mask;
 use crate::photo::{render_in, Edit};
 use crate::plane::{lab, Plane};
 use crate::teeth::rgb;
+use crate::shape::{self, Field, Own, Push, Shape, BRUSHES};
 use crate::{each_row, lens};
 use rayon::prelude::*;
 use std::sync::Arc;
@@ -14,6 +15,7 @@ pub struct Local {
     pub spots: Vec<Spot>,
     pub eyes: Vec<Eye>,
     pub masks: Vec<Mask>,
+    pub shape: Shape,
 }
 
 /// Một chấm Heal, Clone. r: bán kính theo cạnh dài; (sx, sy): chỗ lấy mẫu.
@@ -115,6 +117,7 @@ impl Mask {
 
 // ------------------------------------------------------------ ghi thành dãy số
 struct Read<'a>(&'a [f32]);
+const NONE: f32 = 1000.0; // Own: thanh này theo mức chung
 
 impl<'a> Read<'a> {
     fn some(&mut self, n: usize) -> Option<&'a [f32]> {
@@ -165,6 +168,16 @@ impl Local {
                 }
             }
         }
+        v.extend(self.shape.all);
+        v.push(self.shape.own.len() as f32);
+        for o in &self.shape.own {
+            v.extend(o.at.into_iter().chain(o.v.map(|v| v.unwrap_or(NONE))));
+        }
+        v.push(self.shape.push.len() as f32);
+        for s in &self.shape.push {
+            v.extend([s.how as u8 as f32, s.r, s.k, s.pts.len() as f32]);
+            v.extend(s.pts.iter().flatten());
+        }
     }
 
     pub fn unpack(v: &[f32]) -> Option<Local> {
@@ -189,7 +202,10 @@ impl Local {
             })?;
             Some(Mask { name, on: on > 0.0, invert: invert > 0.0, amount, parts, adj })
         })?;
-        Some(Local { spots, eyes, masks })
+        let all = r.fix()?;
+        let own = r.many(|r| Some(Own { at: r.fix()?, v: r.fix()?.map(|v: f32| (v != NONE).then_some(v)) }))?;
+        let push = r.many(|r| { let [how, rad, k] = r.fix()?; Some(Push { how: *BRUSHES.get(how as usize)?, r: rad, k, pts: r.many(|r| r.fix())? }) })?;
+        Some(Local { spots, eyes, masks, shape: Shape { all, own, push } })
     }
 
     /// Các vùng AI mà ảnh này cần.
@@ -246,7 +262,7 @@ pub fn morph(m: &Map, r: usize, up: bool) -> Map {
 }
 
 /// Vùng AI theo thông số của thành phần, uốn theo hình học đang chỉnh, ở cỡ đang dựng.
-pub fn fitted(m: &Map, part: &Part, e: &Edit, w: usize, h: usize) -> Plane {
+pub fn fitted(m: &Map, part: &Part, e: &Edit, field: Option<&Field>, w: usize, h: usize) -> Plane {
     let long = m.w.max(m.h) as f32;
     let mut m = Map { v: if part.kind == Back { m.v.iter().map(|v| 255 - v).collect() } else { m.v.clone() }, ..*m };
     let [shift, feather, ..] = part.q;
@@ -257,6 +273,7 @@ pub fn fitted(m: &Map, part: &Part, e: &Edit, w: usize, h: usize) -> Plane {
     if feather > 0.0 {
         p = p.haze((feather / 100.0 * long * 0.02).max(0.5) as f64);
     }
+    if let Some(f) = field { p = shape::warp(&p, f) }
     if lens::bends(e) {
         p = lens::bend(&p, e, 0.0);
     }
@@ -546,7 +563,8 @@ mod tests {
         m.parts.push(Part { join: Join::Sub, ..brush });
         m.parts.push(Part { join: Join::Cross, invert: true, ..Part::new(Radial) });
         m.adj[Adj::Exposure as usize] = 0.5;
-        Local { spots: vec![Spot { at: [0.5, 0.5], from: [0.6, 0.5], r: 0.02, heal: true, feather: 50.0, opacity: 100.0 }], eyes: vec![Eye { at: [0.1, 0.2], r: [0.01, 0.02], pupil: 50.0, darken: 50.0 }], masks: vec![m] }
+        Local { spots: vec![Spot { at: [0.5, 0.5], from: [0.6, 0.5], r: 0.02, heal: true, feather: 50.0, opacity: 100.0 }], eyes: vec![Eye { at: [0.1, 0.2], r: [0.01, 0.02], pupil: 50.0, darken: 50.0 }], masks: vec![m],
+            shape: Shape { all: std::array::from_fn(|i| i as f32), own: vec![Own { at: [0.3, 0.4], v: std::array::from_fn(|i| (i == 2).then_some(-20.0)) }], push: vec![Push { how: BRUSHES[2], r: 0.05, k: 50.0, pts: vec![[0.1, 0.1]] }] } }
     }
 
     #[test]

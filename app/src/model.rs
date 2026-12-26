@@ -279,6 +279,7 @@ pub enum Tool {
     Spot,
     Eye,
     Mask,
+    Shape,
     Lines,   // Upright Guided: kẻ các đường phải thẳng
     Pull(u8), // kéo trên ảnh: 0 Hue, 1 Saturation, 2 Luminance, 3 Tone Curve
 }

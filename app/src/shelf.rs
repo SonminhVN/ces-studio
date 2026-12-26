@@ -1,6 +1,7 @@
 //! Kho của app trên máy: bản sao ảnh gốc, các bản nhỏ và sổ ghi công việc. App bị hệ điều hành đóng giữa chừng thì mở lại vẫn còn nguyên.
 //!   <id>.<đuôi>  file gốc     <id>_m.jpg  bản vừa để xem và chỉnh     <id>_s.jpg  ảnh nhỏ chưa chỉnh     <id>_e.jpg  ảnh nhỏ đã chỉnh
 //!   <id>_v1n.bin, _v1t.bin, _v1r.bin  chủ thể, bầu trời, răng (Masking)
+//!   <id>_v1d.bin số đo dáng người (Nắn dáng)
 //!   <id>_a.bin   vùng da, môi     <id>_g.bin  khuôn mặt (Retouch)     so.json  sổ
 use crate::model::*;
 use ces_core::{cull::Report, moment::Moment, photo::Edit, retouch::Face, teeth::{Side, GRID}, white::Area};
@@ -32,7 +33,7 @@ pub fn link(id: u32, path: &str, bytes: u64, changed: u64) {
 
 /// File ảnh vừa đổi chỗ: các bản nhỏ đã làm được đổi tên theo.
 pub fn moved(id: u32, path: &std::path::Path, bytes: u64) {
-    const PARTS: [&str; 8] = ["_s.jpg", "_e.jpg", "_m.jpg", "_a.bin", "_g.bin", "_v1n.bin", "_v1t.bin", "_v1r.bin"];
+    const PARTS: [&str; 9] = ["_v1d.bin", "_s.jpg", "_e.jpg", "_m.jpg", "_a.bin", "_g.bin", "_v1n.bin", "_v1t.bin", "_v1r.bin"];
     let old = PARTS.map(|p| file(id, p));
     let changed = fs::metadata(path).ok().and_then(|m| m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
     link(id, &path.to_string_lossy(), bytes, changed);

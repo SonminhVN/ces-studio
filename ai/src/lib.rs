@@ -7,6 +7,7 @@
 //!   salient.rs  vùng nổi bật của ảnh không có người
 //!   taste.rs    gu chỉnh sáng: đoán độ sáng đích theo cảnh
 //!   tune.rs     AI Auto Tone, Auto màu
+//!   form.rs     dáng từng người, cho Nắn dáng
 //!   region.rs   chủ thể, bầu trời cho Masking
 //!   skin.rs     vùng da của mọi người, cho trắng da (ces_core::white)
 //!   burn.rs     đoán phần sáng đã mất ở chỗ cháy
@@ -15,6 +16,7 @@
 //! Mô hình là chính các file .onnx trong autoedit/models, chạy bằng rten (Rust thuần) nên dùng được cả trên máy tính lẫn trong trình duyệt.
 mod burn;
 mod face;
+mod form;
 #[cfg(feature = "fast")]
 mod fast;
 mod lips;
@@ -29,6 +31,7 @@ mod tune;
 
 pub use ces_core::{cull::Report, moment::Moment};
 pub use burn::Burn;
+pub use form::measure;
 pub use region::{sky, Cutter};
 pub use skin::{Finder, FACES, SIDE as SKIN};
 pub use tune::{colour, Tuner, SIDE as TUNE};

@@ -1,7 +1,7 @@
 //! Phím tắt của bản máy tính, cùng phím với bản 1.x. Bảng KEYS vừa là nơi tra phím, vừa là nội dung hộp "Phím tắt" (Ctrl+/).
 //! Phím của 1.x mà việc của nó chưa có ở đây (crop, masking, stack, caption, gửi FTP...) thì để trống, không gán cho việc khác.
 //! desk.js đọc phím ra tên như "Ctrl+Shift+E" rồi gửi sang.
-use super::{cull, export, go, home, js, left, local, show, tools, wire};
+use super::{cull, export, form, go, home, js, left, local, show, tools, wire};
 use ces_core::local::Kind;
 use crate::{acts, dials::{apply_level, seen, VEIL}, files, folder, host, model::*, settings::{is_open, set_open, tweak, SETTINGS}, take};
 use dioxus::prelude::*;
@@ -159,11 +159,11 @@ const KEYS: [(&str, &[Key]); 9] = [
             b'L' => tools::hold(Tool::Pull(2)),
             _ => tools::hold(Tool::None),
         }),
-        key("Enter", D, "", |_| if !local::cancel() && *TOOL.peek() != Tool::Mask { tools::hold(Tool::None) }),
+        key("Enter", D, "", |_| if !local::cancel() && !form::cancel() && *TOOL.peek() != Tool::Mask { tools::hold(Tool::None) }),
         key("Q", D, "Spot Removal: xoá vết bụi, mụn", |_| tools::toggle(Tool::Spot)),
         key("Shift+W", D, "Masking: chỉnh riêng từng vùng", |_| tools::toggle(Tool::Mask)),
         many("K M Shift+M", "K / M / Shift+M", D, "Mask bằng cọ, Linear, Radial", |k| local::begin(match k { "K" => Kind::Brush, "M" => Kind::Linear, _ => Kind::Radial }, None)),
-        many("[ ]", "[ / ]", D, "Cỡ cọ, cỡ chấm", |k| local::size(k == "]")),
+        many("[ ]", "[ / ]", D, "Cỡ cọ, cỡ chấm", |k| if *TOOL.peek() == Tool::Shape { form::size(k == "]") } else { local::size(k == "]") }),
         key("O", D, "Masking: ẩn, hiện lớp phủ đỏ", |_| local::flip_red()),
         key("H", D, "Ẩn, hiện hình vẽ của mask, của chấm", |_| local::flip_pins()),
         many("Delete Backspace", "Delete", D, "Bỏ mask, chấm đang chọn", |_| local::delete()),

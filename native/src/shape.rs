@@ -75,6 +75,39 @@ pub struct Body {
     pub lines: Vec<[f32; 4]>,
 }
 
+impl Body {
+    /// Ghi thành file: số lượng số thực, các số thực, rồi bản đồ người.
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut v = vec![self.size[0], self.size[1], self.w as f32, self.h as f32, self.people.len() as f32];
+        for p in &self.people {
+            v.extend(p.at.iter().chain(p.pts.iter().flatten()).chain(&p.seen).chain(&p.half).chain(p.torso.iter().flatten()));
+            v.push(p.face.len() as f32);
+            v.extend(p.face.iter().flatten());
+        }
+        v.extend(self.lines.iter().flatten());
+        (v.len() as u32).to_le_bytes().into_iter().chain(v.iter().flat_map(|v| v.to_le_bytes())).chain(self.map.iter().copied()).collect()
+    }
+
+    pub fn read(d: &[u8]) -> Option<Body> {
+        let n = u32::from_le_bytes(d.get(..4)?.try_into().ok()?) as usize;
+        let v: Vec<f32> = d.get(4..4 + n.checked_mul(4)?)?.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+        let map = d[4 + n * 4..].to_vec();
+        let mut at = 0;
+        let mut some = |n: usize| { let s = v.get(at..at + n); at += n; s };
+        let pts = |v: &[f32]| v.chunks_exact(2).map(|p| [p[0], p[1]]).collect::<Vec<Pt>>();
+        let &[sw, sh, w, h, count] = some(5)? else { return None };
+        let people = (0..count as usize).map(|_| {
+            let (at, p, seen, half, torso) = (some(4)?.try_into().ok()?, pts(some(66)?), some(33)?.to_vec(), some(8)?.try_into().ok()?, some(18)?);
+            let torso = [torso[..9].try_into().ok()?, torso[9..].try_into().ok()?];
+            let n = *some(1)?.first()? as usize;
+            Some(Person { at, pts: p, seen, half, torso, face: pts(some(n * 2)?) })
+        }).collect::<Option<Vec<_>>>()?;
+        let lines = v[at..].chunks_exact(4).map(|l| [l[0], l[1], l[2], l[3]]).collect();
+        let (w, h) = (w as usize, h as usize);
+        (map.len() == w * h && people.iter().all(|p| p.face.is_empty() || p.face.len() == 478)).then_some(Body { size: [sw, sh], people, w, h, map, lines })
+    }
+}
+
 /// Cỡ lưới thưa của ảnh.
 pub fn grid(size: Pt) -> (usize, usize) {
     cells(size, GRID)
@@ -683,6 +716,16 @@ mod tests {
         let q = warp(&p, &d);
         let (i, k) = (((waist * 500.0) as usize * 450 + 270) * 3, 1.0 / 449.0);
         assert!(q.v[i] - p.v[i] > 3.0 * k && q.v[0] == p.v[0]);
+    }
+
+    #[test]
+    fn measurements_survive_the_file() {
+        let mut b = (*body()).clone();
+        assert_eq!(Body::read(&b.bytes()), Some(b.clone()));
+        b.people[0].face = vec![[0.1, 0.2]; 478];
+        let d = b.bytes();
+        assert_eq!(Body::read(&d), Some(b));
+        assert!(Body::read(&d[..d.len() - 9]).is_none() && Body::read(&d[..50]).is_none() && Body::read(&[]).is_none());
     }
 
     #[test]

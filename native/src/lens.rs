@@ -228,10 +228,11 @@ pub fn bend(p: &Plane, e: &Edit, fill: f32) -> Plane {
 }
 
 // ------------------------------------------------------------ Upright
-type Line = [f64; 4];
+pub type Line = [f64; 4];
 
-/// Các đoạn thẳng rõ nét trong ảnh: gom những điểm liền nhau có cùng hướng cạnh, rồi lấy trục dài của nhóm. -> (đoạn, rộng, cao)
-fn lines(p: &Plane) -> (Vec<Line>, f64, f64) {
+/// Các đoạn thẳng rõ nét trong ảnh: gom những điểm liền nhau có cùng hướng cạnh, rồi lấy trục dài của nhóm. part: bỏ đoạn ngắn hơn chừng này
+/// cạnh dài. -> (đoạn, rộng, cao)
+pub fn lines(p: &Plane, part: f64) -> (Vec<Line>, f64, f64) {
     let g = p.fit(1000).gray().blur(1.0);
     let (w, h) = (g.w, g.h);
     let (dx, dy) = g.slopes();
@@ -242,7 +243,7 @@ fn lines(p: &Plane) -> (Vec<Line>, f64, f64) {
     order.sort_by(|a, b| size[*b].total_cmp(&size[*a]));
     let mut used = vec![false; w * h];
     let mut out = vec![];
-    let least = w.max(h) as f64 / 14.0;
+    let least = w.max(h) as f64 * part;
     for i in order {
         if used[i] {
             continue;
@@ -334,7 +335,7 @@ pub const UPS: [Up; 6] = [Up::Off, Up::Auto, Up::Guided, Up::Level, Up::Vertical
 
 /// Tự dựng thẳng: (xoay, dọc, ngang) cho ba thanh Up...
 pub fn upright(p: &Plane, how: Up) -> [f32; 3] {
-    let (l, w, h) = lines(p);
+    let (l, w, h) = lines(p, 1.0 / 14.0);
     let plain = Edit::default();
     let tall: Vec<Line> = l.iter().copied().filter(|l| (way(l) - 90.0).abs() < 20.0).collect();
     let flat: Vec<Line> = l.iter().copied().filter(|l| way(l) < 20.0 || way(l) > 160.0).collect();

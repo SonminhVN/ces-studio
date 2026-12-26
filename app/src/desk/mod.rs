@@ -3,6 +3,7 @@ mod boxes;
 mod cull;
 mod develop;
 pub mod export;
+pub mod form;
 mod home;
 mod ingest;
 mod keys;
@@ -53,6 +54,7 @@ async fn listen() {
             "hand" => match w.s.as_str() {
                 "curve" => panels::curve_hand(&w.k, w.a, w.b),
                 "wheel" => panels::wheel_hand(&w.k, w.a, w.b),
+                "tag" => if w.k == "down" { form::choose(w.h.parse().ok()) },
                 "tint" => local::tint_hand(&w.k, w.a, w.b),
                 _ => tools::hand(&w.k, &w.h, w.a, w.b, w.c),
             },
@@ -234,7 +236,7 @@ fn Job() -> Element {
     let quiet = match (*folder::THUMBS.read(), *HUNT.read()) {
         (_, Some((a, b))) => Some(format!("Đang tìm da {a} / {b}")),
         (Some((a, b)), _) => Some(format!("Ảnh nhỏ {a} / {b}")),
-        _ if refine::AT.read().is_some() => { let (_, x, n) = refine::AT.read().unwrap_or_default(); Some(format!("AI khử nhiễu, phục hồi nét {:.0} %{}", x * 100.0, if n > 1 { format!(", còn {n} ảnh") } else { String::new() })) }
+        _ if refine::AT.read().is_some() => { let (_, x, n) = refine::AT.read().unwrap_or_default(); Some(format!("AI đang làm {:.0} %{}", x * 100.0, if n > 1 { format!(", còn {n} ảnh") } else { String::new() })) }
         _ if wire::pulling() => { let s = wire::PULLED.read(); Some(if s.done < s.all { format!("FTP {} / {}", s.done, s.all) } else { "FTP: chờ ảnh mới".into() }) }
         _ if wire::listening() => { let s = wire::CAMS.read(); Some(if s.cams > 0 { format!("{} máy ảnh đang nối, {} ảnh", s.cams, s.n) } else { "Chờ máy ảnh nối vào".into() }) }
         _ => None,

@@ -182,6 +182,8 @@ pub fn use_stage() {
         if tool == Tool::Lines {
             [UpRotate, UpVertical, UpHorizontal].into_iter().for_each(|d| edit[d] = 0.0); // kẻ đường trên ảnh chưa dựng thẳng
         }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if *crate::desk::form::PEEK.read() { edit.local.shape = Default::default() }
         let mut before = *BEFORE.read();
         if before && face.is_some() {
             (edit.retouch, before) = (Default::default(), false);

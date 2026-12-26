@@ -34,7 +34,7 @@ enum Grab {
 }
 
 /// Đổi phần chỉnh riêng của ảnh đang xem. last: đã thả tay, ghi một bước vào History.
-fn alter(name: &str, last: bool, f: impl Fn(&mut Local)) {
+pub fn alter(name: &str, last: bool, f: impl Fn(&mut Local)) {
     let Some(p) = current() else { return };
     if last {
         *DRAFT.write() = None;
@@ -183,7 +183,7 @@ fn eye(last: bool, f: impl Fn(&mut Eye)) {
 
 // ------------------------------------------------------------ chuột
 /// Rộng, cao của ảnh chưa cắt, theo cạnh dài.
-fn sides() -> [f32; 2] {
+pub fn sides() -> [f32; 2] {
     let p = current().unwrap_or_default();
     let (w, h) = (p.w.max(1) as f32, p.h.max(1) as f32);
     [w / w.max(h), h / w.max(h)]
@@ -194,7 +194,7 @@ fn apart(a: [f32; 2], b: [f32; 2]) -> f32 {
     ((a[0] - b[0]) * s[0]).hypot((a[1] - b[1]) * s[1])
 }
 
-fn round([x, y]: [f32; 2]) -> [f32; 2] {
+pub fn round([x, y]: [f32; 2]) -> [f32; 2] {
     [(x * 1e4).round() / 1e4, (y * 1e4).round() / 1e4]
 }
 
@@ -474,6 +474,18 @@ pub fn Box_(title: &'static str, children: Element) -> Element {
     rsx! { section { class: "panel open toolbox", div { class: "ph", span { class: "pt", "{title}" } } div { class: "pb", {children} } } }
 }
 
+/// Hàng đầu của ngăn Masking: hai trang.
+#[component]
+pub fn Tabs(here: Tool) -> Element {
+    rsx! {
+        div { class: "pages",
+            for (t, name, tip) in [(Tool::Mask, "Mask", "Chọn vùng rồi chỉnh màu, ánh sáng riêng cho vùng đó"), (Tool::Shape, "Nắn dáng", "Bóp mặt, chỉnh form người, nắn tay từng chỗ")] {
+                button { key: "{name}", class: if t == here { "on" }, title: tip, onclick: move |_| if t != here { tools::hold(t) }, "{name}" }
+            }
+        }
+    }
+}
+
 #[component]
 pub fn SpotBox() -> Element {
     let ((s, sel), n) = (*DOT.read(), seen().local.spots.len());
@@ -549,7 +561,9 @@ pub fn MaskBox() -> Element {
     let (hue, sat) = now.as_ref().map_or((0.0, 0.0), |m| (m.adj[Adj::TintHue as usize], m.adj[Adj::TintSat as usize]));
     let (sin, cos) = hue.to_radians().sin_cos();
     rsx! {
-        Box_ { title: "Masking",
+        section { class: "panel open toolbox",
+            Tabs { here: Tool::Mask }
+            div { class: "pb",
             div { class: "regions",
                 for (k, tip) in [(Kind::Subject, "AI tìm người trong ảnh, rồi chỉnh màu và ánh sáng riêng cho họ"), (Kind::Back, "Mọi thứ phía sau chủ thể: làm tối nền, bớt màu nền..."), (Kind::Skin, "AI tìm da mặt, tay, chân của mọi người trong ảnh"), (Kind::Teeth, "AI tìm răng của mọi người đang cười. Muốn làm trắng nhanh: tab Retouch, mục Làm trắng răng")] {
                     button { key: "{k.name()}", class: if now.as_ref().is_some_and(|m| is_region(m, k)) { "top on" } else { "top" }, title: tip, onclick: move |_| pick(k), "{k.name()}" }
@@ -620,6 +634,7 @@ pub fn MaskBox() -> Element {
                 button { disabled: off, title: "Đưa các thanh của mask về 0, giữ vùng chọn", onclick: |_| mask("Mask: reset thanh", true, |m| (m.adj, m.amount) = ([0.0; ADJ], 100.0)), "Reset thanh" }
             }
             button { class: "main full", onclick: |_| tools::hold(Tool::None), "Xong" }
+            }
         }
     }
 }
