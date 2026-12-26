@@ -116,10 +116,16 @@ pub fn keep() {
     }
 }
 
+/// Những dòng trong sổ của thư mục đang mở mà lần này không thấy ảnh (ổ mạng đứt, thẻ rút ra): giữ lại, ghi trả vào sổ.
+/// None: thư mục chưa đọc xong, sổ của nó chưa được đụng tới, kẻo lưới còn trống mà ghi đè mất công việc cũ.
+static REST: Mutex<Option<Vec<shelf::Line>>> = Mutex::new(None);
+
 /// Ghi sổ ở luồng phụ. Ghi ra file tạm rồi đổi tên: mất điện giữa chừng thì sổ cũ vẫn còn.
 pub fn save() -> Option<std::thread::JoinHandle<()>> {
     let dir = FOLDER.peek().clone()?;
-    let lines: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0 || p.quick || p.pile > 0 || !p.cols.is_empty()).map(shelf::line).collect();
+    let mut lines = REST.lock().unwrap().clone()?;
+    let had: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0 || p.quick || p.pile > 0 || !p.cols.is_empty()).map(shelf::line).collect();
+    lines.extend(had);
     let book_ = Book { dir: dir.to_string_lossy().into(), photos: lines };
     static LAST: Mutex<()> = Mutex::new(());
     Some(std::thread::spawn(move || {
@@ -155,6 +161,7 @@ pub fn hand_over(list: &[Photo]) {
 fn leave() -> u32 {
     taste::flush();
     save();
+    *REST.lock().unwrap() = None;
     taste::new_folder();
     let me = TURN.fetch_add(1, Relaxed) + 1;
     PHOTOS.write().clear();
@@ -204,13 +211,13 @@ pub fn open(dir: PathBuf) {
         let got = crew::run(move || {
             let (found, hidden) = scan(&at, &skip);
             let b: Book = fs::read(book(&at)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-            let known: HashMap<(&str, u64), &shelf::Line> = b.photos.iter().map(|l| ((l.name.as_str(), l.bytes), l)).collect();
+            let mut known: HashMap<(String, u64), shelf::Line> = b.photos.into_iter().map(|l| ((l.name.clone(), l.bytes), l)).collect();
             let photos: Vec<(Photo, bool)> = found.into_iter().enumerate().map(|(i, f)| {
                 let id = first + i as u32;
                 shelf::link(id, &f.path, f.bytes, f.changed);
-                let line = known.get(&(f.name.as_str(), f.bytes)).copied();
+                let line = known.remove(&(f.name.clone(), f.bytes));
                 let mut p = Photo { id, raw: pics::is_raw(&f.ext), path: f.path, name: f.name, ext: f.ext, bytes: f.bytes, saved: stamp(f.changed), turn: 1, ver: 1, ..Default::default() };
-                if let Some(l) = line {
+                if let Some(l) = &line {
                     shelf::recall(&mut p, l);
                 }
                 if p.edit.is_plain() {
@@ -219,11 +226,11 @@ pub fn open(dir: PathBuf) {
                 let made = shelf::file(id, "_s.jpg").exists();
                 (p, made)
             }).collect();
-            (photos, hidden)
+            (photos, hidden, known.into_values().collect::<Vec<_>>())
         })
         .await;
         *BUSY.write() = None;
-        let Some((all, hidden)) = got.filter(|_| TURN.load(Relaxed) == me) else { return };
+        let Some((all, hidden, rest)) = got.filter(|_| TURN.load(Relaxed) == me) else { return };
         *shelf::NEXT.write() = first + all.len() as u32;
         *PAIRS.write() = hidden;
         *NOTE.write() = if all.is_empty() { "Không thấy ảnh nào trong thư mục này".into() } else { format!("{} ảnh", all.len()) };
@@ -231,6 +238,7 @@ pub fn open(dir: PathBuf) {
         let stale: Vec<u32> = all.iter().filter(|p| !p.0.edit.is_plain() && !shelf::file(p.0.id, "_e.jpg").exists()).map(|p| p.0.id).collect();
         crate::team::clear();
         *PHOTOS.write() = all.into_iter().map(|p| p.0).collect();
+        *REST.lock().unwrap() = Some(rest);
         crate::sift::judge();
         let start = shown().first().copied();
         if let Some(id) = start {

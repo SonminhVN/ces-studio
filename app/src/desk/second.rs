@@ -38,6 +38,7 @@ fn Second() -> Element {
         if matches!(e, Event::WindowEvent { event: WindowEvent::CloseRequested | WindowEvent::Destroyed, .. }) { CLOSED.store(true, std::sync::atomic::Ordering::Relaxed) }
     });
     use_hook(|| spawn_forever(async {
+        shell::window().window.set_visible(true); // có màn hình chào thì Dioxus để mọi cửa sổ mới ở dạng ẩn
         let mut hub = document::eval("full = () => dioxus.send(1); await new Promise(() => {});");
         while hub.recv::<u8>().await.is_ok() { let w = shell::window(); let on = w.window.fullscreen().is_some(); w.set_fullscreen(!on) }
     }));

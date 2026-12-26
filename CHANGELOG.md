@@ -2,6 +2,15 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.0.1 (26/12/2026)
+
+Ai đang dùng 2.0.0 nên cài bản này ngay.
+
+- **Sửa lỗi mất cờ, sao, chỉnh màu**: mở lại một thư mục nằm trên ổ chậm (ổ mạng, thẻ nhớ, thư mục rất nhiều ảnh) thì sổ công việc của thư mục đó có thể bị ghi đè bằng sổ trống. Nay app đọc xong thư mục mới được ghi sổ.
+- **Ổ mạng đứt, thẻ rút ra giữa chừng**: ảnh nào lần này không thấy thì cờ, sao, chỉnh màu của nó vẫn được giữ, ảnh trở lại là có đủ.
+- **Màn hình khởi động** trở về như các bản 1.x: một tấm nhỏ bo góc giữa màn hình máy, app dựng xong ở phía sau rồi mới hiện giao diện.
+- Đổi tên, xuất theo mẫu `{ten}` giữ đủ dấu `_` ở đầu tên gốc.
+
 ## 2.0.0 (26/12/2026)
 
 CES Studio viết lại toàn bộ bằng Rust, từ lõi chỉnh ảnh, AI tới giao diện. Bản này nằm riêng, không thay bản 1.x: hai bản dùng song song được.
