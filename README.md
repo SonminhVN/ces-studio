@@ -157,6 +157,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **2.1.1** | Lọc ảnh nhanh gấp 1,4 tới 3,4 lần tuỳ cỡ ảnh và tiêu chí, kết quả giữ nguyên |
 | **2.1.0** | Cờ, sao, chỉnh màu làm ở bản 1.x tự sang bản 2; bảng so sánh hai bản |
 | **2.0.1** | Sửa lỗi mất cờ, sao, chỉnh màu khi mở lại thư mục trên ổ chậm; màn hình khởi động như bản 1.x |
 | **2.0.0** | Viết lại toàn bộ bằng Rust, giao diện mới, loại ảnh nhắm mắt, cửa sổ cho màn hình thứ hai, bản Portable đủ bốn tab (Windows) |

@@ -2,6 +2,23 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.1.1 (26/12/2026)
+
+**Lọc ảnh nhanh hơn, kết quả giữ nguyên từng con số.** Đo trên máy 4 nhân, không có card đồ hoạ:
+
+| Mỗi ảnh mất | 2.1.0 | 2.1.1 | |
+|---|---|---|---|
+| Ảnh 6 MP, lọc thường | 131 ms | 50 ms | nhanh gấp 2,6 lần |
+| Ảnh 6 MP, có xem mắt | 212 ms | 63 ms | nhanh gấp 3,4 lần |
+| Ảnh 24 MP, lọc thường | 133 ms | 94 ms | nhanh gấp 1,4 lần |
+| Ảnh 24 MP, có xem mắt | 253 ms | 111 ms | nhanh gấp 2,3 lần |
+
+App xem mắt khi bạn tích *Trùng, giữ tấm đẹp* hoặc loại theo mắt nhắm.
+
+- Khuôn mặt nhỏ được đo nét trên đúng ô quanh mặt, không dựng cả bản ảnh lớn nữa.
+- Xem mắt làm luôn trong lượt chấm, khỏi mở lại file và dò mặt lần hai.
+- Lần lọc đầu sau khi mở app bớt chờ: các mô hình AI được mở cùng lúc.
+
 ## 2.1.0 (26/12/2026)
 
 ### Mới

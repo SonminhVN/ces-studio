@@ -86,11 +86,12 @@ impl Plane {
         let mut out = vec![0f32; w * h * n];
         each_row(&mut out, w * n, self.w * n * (self.h / h).max(1), |y, row| {
             let (y0, ks) = &wy[y];
-            let mut sum = vec![0f32; self.w * n];
+            let mut sum = vec![0f32; self.w * n + 1];
             for (i, k) in ks.iter().enumerate() {
-                for (o, v) in sum.iter_mut().zip(&self.v[(y0 + i) * self.w * n..][..self.w * n]) {
-                    *o += v * k;
-                }
+                add(&mut sum, &self.v[(y0 + i) * self.w * n..][..self.w * n], *k);
+            }
+            if n == 3 {
+                return crate::area::across(row, &sum, 0, &wx);
             }
             for (o, (x0, ks)) in row.chunks_exact_mut(n).zip(&wx) {
                 for (c, o) in o.iter_mut().enumerate() {
@@ -103,11 +104,13 @@ impl Plane {
 
     /// Cạnh dài tối đa `side`.
     pub fn fit(&self, side: usize) -> Plane {
+        let (w, h) = self.fit_size(side);
+        self.area(w, h)
+    }
+
+    pub fn fit_size(&self, side: usize) -> (usize, usize) {
         let s = side as f64 / self.long() as f64;
-        if s >= 1.0 {
-            return self.clone();
-        }
-        self.area(even(self.w as f64 * s), even(self.h as f64 * s))
+        if s >= 1.0 { (self.w, self.h) } else { (even(self.w as f64 * s), even(self.h as f64 * s)) }
     }
 
     /// Đổi cỡ như INTER_AREA của OpenCV khi có chiều phải phóng to: mỗi điểm đích trộn hai điểm nguồn theo phần diện tích phủ lên nhau.
@@ -335,6 +338,29 @@ impl Plane {
 impl Bytes {
     pub fn cut(&self, x0: usize, y0: usize, x1: usize, y1: usize) -> Plane {
         let v = (y0..y1).flat_map(|y| self.v[(y * self.w + x0) * 3..(y * self.w + x1) * 3].iter().map(|b| *b as f32 / 255.0)).collect();
+        Plane { w: x1 - x0, h: y1 - y0, n: 3, v }
+    }
+}
+
+/// Bản thu nhỏ của một ảnh 8 bit mà không dựng ra: chỉ tính những ô được hỏi tới. Từng số đúng như shrink8(...).bytes() rồi mới cắt.
+pub struct Big<'a> {
+    rgb: &'a [u8],
+    from: (usize, usize),
+    pub w: usize,
+    pub h: usize,
+}
+
+impl Big<'_> {
+    /// Ảnh gốc w x h, bản nhỏ cạnh dài tối đa side.
+    pub fn new(rgb: &[u8], w: usize, h: usize, side: usize) -> Big<'_> {
+        assert_eq!(rgb.len(), w * h * 3);
+        let s = (side as f64 / w.max(h) as f64).min(1.0);
+        Big { rgb, from: (w, h), w: even(w as f64 * s).max(1), h: even(h as f64 * s).max(1) }
+    }
+
+    pub fn cut(&self, x0: usize, y0: usize, x1: usize, y1: usize) -> Plane {
+        let mut v = crate::area::part(self.rgb, self.from, (self.w, self.h), [x0, y0, x1, y1]);
+        v.iter_mut().for_each(|v| *v = (*v * 255.0).round_ties_even() as u8 as f32 / 255.0);
         Plane { w: x1 - x0, h: y1 - y0, n: 3, v }
     }
 }

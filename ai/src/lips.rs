@@ -1,6 +1,6 @@
 //! Môi của từng khuôn mặt, để trắng da giữ sắc môi. Cùng cách làm với autoedit/ai/lips.py và landmarks trong autoedit/ai/faceai.py.
 use rayon::prelude::*;
-use crate::{face::Face, warp, Net, Res};
+use crate::{face::Face, warp, Dots, Net, Res};
 use ces_core::plane::Plane;
 
 const SIZE: usize = 256;
@@ -16,11 +16,11 @@ pub fn points(net: &Net, rgb: &Plane, f: &Face, many: bool) -> Res<(Vec<Spot>, f
 }
 
 /// Như points, kèm chiều sâu của từng mốc.
-pub fn depth(net: &Net, rgb: &Plane, f: &Face) -> Res<(Vec<[f32; 3]>, f32)> {
+pub(crate) fn depth(net: &Net, rgb: &impl Dots, f: &Face) -> Res<(Vec<[f32; 3]>, f32)> {
     at(net, rgb, f, false)
 }
 
-fn at(net: &Net, rgb: &Plane, f: &Face, many: bool) -> Res<(Vec<[f32; 3]>, f32)> {
+fn at(net: &Net, rgb: &impl Dots, f: &Face, many: bool) -> Res<(Vec<[f32; 3]>, f32)> {
     let [x, y, w, h] = f.at;
     let [a, b] = [f.points[0], f.points[1]];
     let (sin, cos) = (b[1] - a[1]).atan2(b[0] - a[0]).sin_cos();

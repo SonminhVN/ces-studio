@@ -63,16 +63,19 @@ pub fn run() {
     }
     STOP.store(false, Relaxed);
     *LOOKING.write() = true;
+    let soon = Arc::new(eyes_soon());
     spawn_forever(async move {
         // có ONNX Runtime thì mỗi nhân ôm một ảnh, nhanh hơn chia một ảnh cho mọi nhân
         let n = if desk() && ces_ai::crowd(true) { crew::cap(crew::cores().clamp(2, 8)) } else { crew::hands() };
-        crew::each_by(n, &ids, "AI đang xem ảnh", || !STOP.load(Relaxed), |id| async move {
+        crew::each_by(n, &ids, "AI đang xem ảnh", || !STOP.load(Relaxed), |id| { let soon = soon.clone(); async move {
             let Some(p) = photo(id) else { return };
+            let gaze = p.gaze.is_none() && soon.contains(&id);
             let (new, wants) = (p.report.is_none(), moments && p.moment.is_none());
-            let got = crew::run(move || crew::look(&p, new, wants)).await.and_then(Result::ok);
-            let (r, m) = got.map(|(r, m)| (r.map(Arc::new), m)).unwrap_or_default();
+            let got = crew::run(move || crew::look(&p, (new, wants, gaze))).await.and_then(Result::ok).unwrap_or_default();
+            let (r, m) = (got.report.map(Arc::new), got.moment);
             let why = r.as_ref().and_then(|r| r.fails(&RULES.peek()));
             change(&[id], |p| {
+                p.gaze = p.gaze.or(got.gaze);
                 if new {
                     (p.report, p.unread, p.auto) = (r.clone(), r.is_none(), why.clone());
                 }
@@ -80,7 +83,7 @@ pub fn run() {
                     p.moment = m.or(Some(moment::Moment { kind: OTHER, sure: 0.0, worth: KINDS[OTHER as usize].1 })); // không nhận được: coi như không rõ loại
                 }
             });
-        })
+        } })
         .await;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if crate::team::TEAM.peek().on {
@@ -100,6 +103,23 @@ pub fn run() {
     });
 }
 
+/// Các ảnh nên xem mắt ngay trong lượt chấm, khi file đang mở sẵn: mọi ảnh nếu loại theo ngưỡng mắt; nếu chỉ gom ảnh trùng thì những tấm bấm liền nhau,
+/// vì chúng gần như chắc chắn vào chung một nhóm. Tấm nào đoán sót thì see_eyes xem sau.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn eyes_soon() -> std::collections::BTreeSet<u32> {
+    let (r, all) = (RULES.peek(), PHOTOS.peek());
+    if !r.blink { return Default::default() }
+    if r.eyes.is_some() { return all.iter().map(|p| p.id).collect() }
+    if !r.best { return Default::default() }
+    let mut v: Vec<&Photo> = all.iter().filter(|p| p.when > 0.0 && p.flag != Flag::Reject).collect();
+    v.sort_by(|a, b| a.info.camera.cmp(&b.info.camera).then(a.when.total_cmp(&b.when)));
+    v.windows(2).filter(|w| w[0].info.camera == w[1].info.camera && w[1].when - w[0].when <= WINDOW).flat_map(|w| [w[0].id, w[1].id]).collect()
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn eyes_soon() -> std::collections::BTreeSet<u32> {
+    Default::default()
+}
+
 /// Đo mắt tốn hơn cả phần còn lại nên chỉ đo khi dùng tới: mọi ảnh nếu loại theo ngưỡng mắt, không thì chỉ ảnh nằm trong một nhóm (trùng, cùng cầu thủ).
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 async fn see_eyes(n: usize) {
@@ -115,7 +135,7 @@ async fn see_eyes(n: usize) {
     if ids.is_empty() { return }
     crew::each_by(n, &ids, "AI đang xem mắt", || !STOP.load(Relaxed), |id| async move {
         let Some(p) = photo(id) else { return };
-        let g = crew::run(move || crew::gaze(&p)).await.and_then(Result::ok).unwrap_or_default();
+        let g = crew::run(move || crew::look(&p, (false, false, true))).await.and_then(Result::ok).and_then(|l| l.gaze).unwrap_or_default();
         change(&[id], |p| p.gaze = Some(g));
     }).await;
 }

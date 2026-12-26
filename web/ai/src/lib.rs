@@ -1,6 +1,6 @@
 //! Một người thợ trong luồng phụ của trình duyệt (xem look.js): chấm ảnh để lọc, và chỉnh sáng, màu tự động.
 use ces_ai::{colour, Eyes, Finder, Tuner, BIG, SIDE, SKIN, TUNE};
-use ces_core::{photo::{Edit, Skin}, plane::Shrink, white::Area};
+use ces_core::{photo::{Edit, Skin}, plane::{Big, Shrink}, white::Area};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -60,7 +60,7 @@ impl Hand {
         let mut shots = std::mem::take(&mut self.shots).into_iter();
         let rgb = shots.next().ok_or("chưa có ảnh")?.plane();
         let big = shots.next().map(Shrink::bytes);
-        Ok(self.eyes.as_ref().ok_or("chưa có mô hình")?.look(&rgb, big.as_ref())?.pack())
+        Ok(self.eyes.as_ref().ok_or("chưa có mô hình")?.look(&rgb, big.as_ref().map(|b| Big::new(&b.v, b.w, b.h, usize::MAX)).as_ref())?.pack())
     }
 
     /// Đã đủ dòng: tính thiết lập mới. how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, và trắng da nhẹ). edit và kết quả: Edit::pack
