@@ -9,6 +9,7 @@
 Ảnh gốc không bao giờ bị sửa. Cờ, sao, thông số chỉnh tự lưu theo từng thư mục.
 
 # Có gì mới
+- **2.1**: cờ, sao, chỉnh màu làm ở bản 1.x tự sang khi mở thư mục.
 - **2.0**: viết lại toàn bộ bằng Rust: mở nhanh, nhẹ máy, xem và chỉnh mượt hơn; giao diện mới.
 - Culling: nhận dạng cầu thủ, lọc theo khoảnh khắc, xét mắt nhắm, gom ảnh trùng.
 - Develop: Masking bằng AI, Nắn dáng, Smart Denoise, Smart Deflicker, dựng lại vùng cháy sáng, Photo Merge, Khớp màu và Đồng bộ màu, Vectorscope.
@@ -17,6 +18,11 @@
 # Đưa ảnh vào
 ## Mở thư mục
 Bấm **Mở thư mục** trong menu ☰ hoặc `Ctrl+O`, hoặc kéo thư mục thả vào cửa sổ. App đọc cả thư mục con, trừ thư mục ảnh đã xuất. Máy chụp RAW + JPG thì mỗi tấm hiện một lần, bằng file JPG.
+
+## Thư mục đã làm ở bản 1.x
+Mở lần đầu, app tự lấy cờ, sao, nhãn màu, crop, chỉnh màu, Masking, Retouch, Snapshots, bộ sưu tập, stack của bản 1.x và báo số ảnh đã lấy. Ảnh đã làm gì đó ở bản này thì giữ nguyên. Làm thêm ở bản 1.x sau đó: menu ☰ → **Lấy lại cờ, sao, chỉnh màu từ bản 1.x**; phần đó đè lên phần đang có, bản chỉnh trước còn trong History.
+- Không sang: từng bước trong History, kết quả AI lọc (bấm **Lọc** lại), Preset màu.
+- Sổ của bản 1.x chỉ được đọc, nên bản đó vẫn mở thư mục như cũ.
 
 ## Ingest: chép ảnh từ thẻ nhớ
 `Ctrl+G`. Chọn thẻ nhớ, thư mục hoặc máy chủ FTP làm nguồn, chọn nơi chép tới. Chia thư mục theo ngày, đổi tên theo mẫu, chép thêm một bản dự phòng, bỏ qua ảnh đã chép lần trước. Ảnh mới có thể tự nhận preset hoặc FULL AUTO.
@@ -139,7 +145,7 @@ AI tìm từng khuôn mặt. **Heal** xoá mụn, **Dodge & Burn** san mảng s�
 Tab Export, hoặc `Ctrl+Shift+E` xuất ngay theo thiết lập đang có. App chỉ xuất khi bạn bấm.
 - **Export Location**: nơi lưu, thư mục con.
 - **File Naming**: đặt tên theo mẫu.
-- **File Settings**: JPEG, PNG, TIFF, WebP; chất lượng, giới hạn dung lượng; sRGB, Adobe RGB, Display P3.
+- **File Settings**: JPEG, PNG, TIFF, WebP, AVIF; chất lượng, giới hạn dung lượng; sRGB, Adobe RGB, Display P3.
 - **Image Sizing**: cạnh dài, cạnh ngắn, số điểm ảnh; cỡ hay dùng cho Facebook, Instagram, in.
 - **Watermarking**: logo CES, hình khác hoặc chữ bản quyền; bấm Sửa để đổi vị trí, cỡ, độ mờ.
 - **Post-Processing**: làm gì sau khi xuất.

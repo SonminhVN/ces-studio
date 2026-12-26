@@ -32,6 +32,7 @@ const GROUPS: [(&str, &[Act]); 6] = [
         act("ftp_get", "Nhận ảnh từ máy chủ FTP...", CLOUD, "", "Ảnh mới gửi lên máy chủ thì tự về máy và hiện trong lưới"),
         act("tether", "Tethered Capture...", CAMERA, "Ctrl+T", "Chụp nối máy tính: ảnh vừa chụp hiện ngay trong Develop, tự chỉnh màu như tấm trước hoặc theo preset"),
         act("ftp_cam", "Máy ảnh gửi ảnh qua Wi-Fi (FTP)...", WIFI, "", "Máy ảnh cùng Wi-Fi gửi ảnh thẳng vào app, không cần máy chủ ngoài"),
+        act("old", "Lấy lại cờ, sao, chỉnh màu từ bản 1.x", FOLDER, "", "Lần đầu mở thư mục, app đã tự lấy. Bấm khi vừa làm thêm ở bản 1.x: cờ, sao, chỉnh màu của bản đó đè lên phần đang có, bản chỉnh trước còn trong History"),
     ]),
     ("Xuất ảnh", &[
         act("export", "Xuất... (tab Export)", OUT, "Ctrl+Alt+X", "Mở tab Export"),
@@ -88,6 +89,7 @@ fn run(key: &str) {
     *SHEET.write() = None;
     match key {
         "open" => home::ask(),
+        "old" => folder::bring_old(),
         "take" => take::ask(),
         "live" => *SHEET.write() = Some(Sheet::Live),
         "export" => go(Page::Export),
@@ -148,6 +150,7 @@ fn state(a: &Act) -> (bool, bool, String) {
         "now" => (!targets().is_empty() && !busy, false, a.hint.into()),
         "last" => (!acts::LAST.read().is_empty(), false, String::new()),
         "take" => (!busy, false, a.hint.into()),
+        "old" => (!none && !busy, false, String::new()),
         "ftp_get" => { let on = wire::pulling(); (true, on, if on { format!("đang chạy · {} ảnh", wire::PULLED.read().done) } else { String::new() }) }
         "ftp_cam" => { let on = wire::listening(); (true, on, if on { format!("đang bật · {} ảnh", wire::CAMS.read().n) } else { String::new() }) }
         "slides" => (!none, false, a.hint.into()),

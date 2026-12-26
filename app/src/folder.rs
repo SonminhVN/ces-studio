@@ -1,6 +1,6 @@
 //! Bản máy tính: mở một thư mục ảnh. Ảnh nằm nguyên chỗ cũ; app chỉ đọc. Hiện danh sách ngay, rồi ở nền: đọc thông số chụp và ảnh nhỏ mà máy ảnh
 //! nhúng sẵn, sau đó làm bản nhỏ nét hơn, phần đang nhìn thấy đi trước. Mở thư mục khác thì việc nền của thư mục cũ tự dừng.
-use crate::{crew, host, look, model::*, pics::{self, Pic}, settings, shelf, take, taste};
+use crate::{crew, host, look, model::*, old::{self, Books}, pics::{self, Pic}, settings, shelf, take, taste};
 use dioxus::{core::spawn_forever, prelude::*};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -99,6 +99,7 @@ fn out_dir() -> PathBuf {
 #[serde(default)]
 struct Book {
     dir: String,
+    old: bool, // đã lấy công việc của bản 1.x
     photos: Vec<shelf::Line>,
 }
 
@@ -116,11 +117,17 @@ pub fn keep() {
     }
 }
 
+/// Những dòng trong sổ của thư mục đang mở mà lần này không thấy ảnh (ổ mạng đứt, thẻ rút ra): giữ lại, ghi trả vào sổ.
+/// Kèm Book::old. None: thư mục chưa đọc xong, sổ của nó chưa được đụng tới, kẻo lưới còn trống mà ghi đè mất công việc cũ.
+static REST: Mutex<Option<(Vec<shelf::Line>, bool)>> = Mutex::new(None);
+
 /// Ghi sổ ở luồng phụ. Ghi ra file tạm rồi đổi tên: mất điện giữa chừng thì sổ cũ vẫn còn.
 pub fn save() -> Option<std::thread::JoinHandle<()>> {
     let dir = FOLDER.peek().clone()?;
-    let lines: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0 || p.quick || p.pile > 0 || !p.cols.is_empty()).map(shelf::line).collect();
-    let book_ = Book { dir: dir.to_string_lossy().into(), photos: lines };
+    let (mut lines, old) = REST.lock().unwrap().clone()?;
+    let had: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0 || p.quick || p.pile > 0 || !p.cols.is_empty()).map(shelf::line).collect();
+    lines.extend(had);
+    let book_ = Book { dir: dir.to_string_lossy().into(), old, photos: lines };
     static LAST: Mutex<()> = Mutex::new(());
     Some(std::thread::spawn(move || {
         let _one = LAST.lock();
@@ -155,6 +162,7 @@ pub fn hand_over(list: &[Photo]) {
 fn leave() -> u32 {
     taste::flush();
     save();
+    *REST.lock().unwrap() = None;
     taste::new_folder();
     let me = TURN.fetch_add(1, Relaxed) + 1;
     PHOTOS.write().clear();
@@ -204,33 +212,35 @@ pub fn open(dir: PathBuf) {
         let got = crew::run(move || {
             let (found, hidden) = scan(&at, &skip);
             let b: Book = fs::read(book(&at)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-            let known: HashMap<(&str, u64), &shelf::Line> = b.photos.iter().map(|l| ((l.name.as_str(), l.bytes), l)).collect();
-            let photos: Vec<(Photo, bool)> = found.into_iter().enumerate().map(|(i, f)| {
+            let mut known: HashMap<(String, u64), shelf::Line> = b.photos.into_iter().map(|l| ((l.name.clone(), l.bytes), l)).collect();
+            let mut photos: Vec<(Photo, bool)> = found.into_iter().enumerate().map(|(i, f)| {
                 let id = first + i as u32;
                 shelf::link(id, &f.path, f.bytes, f.changed);
-                let line = known.get(&(f.name.as_str(), f.bytes)).copied();
+                let line = known.remove(&(f.name.clone(), f.bytes));
                 let mut p = Photo { id, raw: pics::is_raw(&f.ext), path: f.path, name: f.name, ext: f.ext, bytes: f.bytes, saved: stamp(f.changed), turn: 1, ver: 1, ..Default::default() };
-                if let Some(l) = line {
+                if let Some(l) = &line {
                     shelf::recall(&mut p, l);
-                }
-                if p.edit.is_plain() {
-                    let _ = fs::remove_file(shelf::file(id, "_e.jpg"));
                 }
                 let made = shelf::file(id, "_s.jpg").exists();
                 (p, made)
             }).collect();
-            (photos, hidden)
+            // lần đầu mở ở bản này: lấy cờ, sao, chỉnh màu làm ở bản 1.x cho những ảnh chưa đụng tới ở đây
+            let from = if b.old { None } else { Books::find(photos.iter().map(|p| &p.0)) };
+            let got = from.as_ref().map(|b| photos.iter_mut().filter(|p| !old::touched(&p.0)).filter_map(|p| b.give(&mut p.0)).collect::<Vec<bool>>());
+            photos.iter().filter(|p| p.0.edit.is_plain()).for_each(|p| { let _ = fs::remove_file(shelf::file(p.0.id, "_e.jpg")); });
+            (photos, hidden, (known.into_values().collect::<Vec<_>>(), b.old || from.is_some()), got.unwrap_or_default())
         })
         .await;
         *BUSY.write() = None;
-        let Some((all, hidden)) = got.filter(|_| TURN.load(Relaxed) == me) else { return };
+        let Some((all, hidden, rest, old)) = got.filter(|_| TURN.load(Relaxed) == me) else { return };
         *shelf::NEXT.write() = first + all.len() as u32;
         *PAIRS.write() = hidden;
-        *NOTE.write() = if all.is_empty() { "Không thấy ảnh nào trong thư mục này".into() } else { format!("{} ảnh", all.len()) };
+        *NOTE.write() = if all.is_empty() { "Không thấy ảnh nào trong thư mục này".into() } else if old.is_empty() { format!("{} ảnh", all.len()) } else { old_note(&old) };
         let left: BTreeSet<u32> = all.iter().filter(|p| !p.1).map(|p| p.0.id).collect();
         let stale: Vec<u32> = all.iter().filter(|p| !p.0.edit.is_plain() && !shelf::file(p.0.id, "_e.jpg").exists()).map(|p| p.0.id).collect();
         crate::team::clear();
         *PHOTOS.write() = all.into_iter().map(|p| p.0).collect();
+        *REST.lock().unwrap() = Some(rest);
         crate::sift::judge();
         let start = shown().first().copied();
         if let Some(id) = start {
@@ -245,6 +255,36 @@ pub fn open(dir: PathBuf) {
         if TURN.load(Relaxed) == me {
             crew::refresh(stale).await;
         }
+    });
+}
+
+fn old_note(got: &[bool]) -> String {
+    let lost = got.iter().filter(|l| **l).count();
+    format!("Đã lấy cờ, sao, chỉnh màu của {} ảnh từ bản 1.x{}", got.len(), if lost > 0 { format!(". {lost} ảnh dùng Preset màu hoặc Profile riêng của bản đó: màu có thể khác, hãy xem lại") } else { String::new() })
+}
+
+/// Lấy lại công việc của bản 1.x, đè lên cờ, sao, chỉnh màu đang có; bản chỉnh trước đó còn trong History.
+pub fn bring_old() {
+    let me = TURN.load(Relaxed);
+    *BUSY.write() = Some(("Đang đọc sổ của bản 1.x".into(), 0, 0));
+    spawn_forever(async move {
+        let mut all = PHOTOS.peek().clone();
+        let got = crew::run(move || {
+            let b = Books::find(all.iter())?;
+            let mut lost = vec![];
+            all.retain_mut(|p| b.give(p).map(|l| lost.push(l)).is_some());
+            Some((all, lost))
+        }).await.flatten();
+        *BUSY.write() = None;
+        if TURN.load(Relaxed) != me { return }
+        let Some((new, lost)) = got.filter(|g| !g.1.is_empty()) else { *NOTE.write() = "Thư mục này chưa làm gì ở bản 1.x".into(); return };
+        let ids: Vec<u32> = new.iter().map(|p| p.id).collect();
+        let mut by: HashMap<u32, Photo> = new.into_iter().map(|p| (p.id, p)).collect();
+        PHOTOS.write().iter_mut().for_each(|p| if let Some(n) = by.remove(&p.id) { *p = n });
+        if let Some(r) = REST.lock().unwrap().as_mut() { r.1 = true }
+        crate::sift::judge();
+        *NOTE.write() = old_note(&lost);
+        crew::refresh(ids).await;
     });
 }
 

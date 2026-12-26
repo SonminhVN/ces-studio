@@ -131,7 +131,8 @@ pub fn App() -> Element {
     #[cfg(feature = "tu_thu")]
     use_hook(|| spawn_forever(crate::trial::run()));
     crate::both::use_both(|| { folder::save(); }, 8000);
-    rsx! { splash::Splash {} if *login::IN.read() { Studio {} } else { login::Login {} } }
+    splash::use_splash();
+    rsx! { if *login::IN.read() { Studio {} } else { login::Login {} } }
 }
 
 #[component]

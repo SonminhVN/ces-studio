@@ -20,6 +20,7 @@ mod dials;
 mod host;
 mod look;
 mod model;
+mod old;
 mod phone;
 mod pics;
 mod serve;
@@ -84,12 +85,27 @@ macro_rules! page {
 #[global_allocator]
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn icon() -> Option<shell::tao::window::Icon> {
+    image::load_from_memory(include_bytes!("../bieu_tuong/cua_so.png")).ok().map(|i| i.to_rgba8()).and_then(|i| shell::tao::window::Icon::from_rgba(i.to_vec(), i.width(), i.height()).ok())
+}
+
+/// Cửa sổ chính của bản máy tính. hidden: màn hình chào đang hiện, xong mới tới lượt nó.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn studio(hidden: bool) -> shell::Config {
+    let small = !model::desk();
+    let size = std::env::var("CES_CO").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))).unwrap_or(if small { (412.0, 860.0) } else { (1440.0, 900.0) });
+    let window = shell::WindowBuilder::new().with_title("CES Studio 2").with_inner_size(shell::LogicalSize::<f64>::new(size.0, size.1)).with_visible(!hidden).with_maximized(!hidden && !small && std::env::var_os("CES_CO").is_none()).with_window_icon(icon());
+    let page = if small { page!("../assets/phone.css", "../assets/phone.js") } else { page!("../assets/desk.css", "../assets/desk.js") };
+    shell::Config::new().with_background_color((26, 26, 27, 255)).with_disable_context_menu(true).with_menu(None).with_data_directory(host::home().join("web")).with_window(window).with_custom_index(page.into())
+}
+
 fn main() {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     ces_core::lut::home(host::home().join("profiles"));
-    let c = shell::Config::new().with_background_color((26, 26, 27, 255)).with_disable_context_menu(true);
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
+        let c = shell::Config::new().with_background_color((26, 26, 27, 255)).with_disable_context_menu(true);
         dioxus::LaunchBuilder::new().with_cfg(c.with_custom_index(page!("../assets/phone.css", "../assets/phone.js").into())).launch(phone::App);
     }
     #[cfg(windows)]
@@ -105,15 +121,11 @@ fn main() {
     {
         // CES_DIEN_THOAI=1: mở giao diện điện thoại trên máy tính, để thử
         let small = std::env::var_os("CES_DIEN_THOAI").is_some();
-        let size = std::env::var("CES_CO").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))).unwrap_or(if small { (412.0, 860.0) } else { (1440.0, 900.0) });
-        let icon = image::load_from_memory(include_bytes!("../bieu_tuong/cua_so.png")).ok().map(|i| i.to_rgba8()).and_then(|i| shell::tao::window::Icon::from_rgba(i.to_vec(), i.width(), i.height()).ok());
-        let window = shell::WindowBuilder::new().with_title("CES Studio 2").with_inner_size(shell::LogicalSize::<f64>::new(size.0, size.1)).with_maximized(!small && std::env::var_os("CES_CO").is_none()).with_window_icon(icon);
-        let c = c.with_menu(None).with_data_directory(host::home().join("web")).with_window(window);
-        if small {
-            dioxus::LaunchBuilder::new().with_cfg(c.with_custom_index(page!("../assets/phone.css", "../assets/phone.js").into())).launch(phone::App);
+        model::DESK.store(!small, std::sync::atomic::Ordering::Relaxed);
+        if !small && desk::splash::wanted() {
+            desk::splash::launch();
         } else {
-            model::DESK.store(true, std::sync::atomic::Ordering::Relaxed);
-            dioxus::LaunchBuilder::new().with_cfg(c.with_custom_index(page!("../assets/desk.css", "../assets/desk.js").into())).launch(desk::App);
+            dioxus::LaunchBuilder::new().with_cfg(studio(false)).launch(if small { phone::App } else { desk::App });
         }
     }
 }

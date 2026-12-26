@@ -10,7 +10,7 @@ try {
   await until(loaded, 60000); await quiet(); await key("Home"); await key("d"); await until(() => $("#stage")?.dataset.n, 20000); await still();
   ok(all(".panels > .panel").length >= 9, `cột phải có ${all(".panels > .panel").length} mục`); ok(all(".panels .panel.open").length <= 3, "các mục mới gập sẵn");
   // Crop
-  const [w0, h0] = size(); await hit("R"); await still(); ok($(".cut") && $(".toolbox"), "R: mở Crop"); await shot("crop_mo");
+  await wait(1500); const [w0, h0] = size(); await hit("R"); // khung hình đầu dựng theo cỡ tạm, rồi mới theo cỡ cửa sổ await still(); ok($(".cut") && $(".toolbox"), "R: mở Crop"); await shot("crop_mo");
   const z = () => $(".stagebox .zoom"); await drag($(".cut .h.br"), z(), 1, 1, .6, .6); const c1 = $(".cut").style; ok(Math.abs(parseFloat(c1.width) - 60) < 1 && Math.abs(parseFloat(c1.height) - 60) < 1, `kéo góc, giữ tỉ lệ ảnh: ${c1.width} x ${c1.height}`);
   await drag($(".cut"), z(), .3, .3, .5, .4); ok(Math.abs(parseFloat($(".cut").style.left) - 20) < 1 && Math.abs(parseFloat($(".cut").style.top) - 10) < 1, "kéo trong khung: dời khung"); await shot("crop_keo");
   await drag($(".grip.round"), z(), .95, .5, .95, .6); await still(); ok(parseFloat(val("Góc")) < -1, "kéo ngoài khung: xoay " + val("Góc")); await shot("crop_xoay");
