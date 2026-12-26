@@ -1,6 +1,6 @@
 //! Công cụ trên ảnh ở Develop: Crop, ống hút cân bằng trắng, kẻ đường cho Upright, kéo màu trên ảnh. desk.js gửi chỗ chuột theo tỉ lệ của ảnh (0..1,
 //! ra ngoài ảnh thì vượt khoảng đó) kèm tên phần vừa nắm.
-use super::{develop::Row, form, js, local, panels::{LINE, MIX}};
+use super::{develop::Row, form, js, local, panels::{LINE, MIX, MODE}, room::{Glyph, TOOLS}};
 use crate::{acts, crew, dials::*, model::*, stage};
 use ces_core::{lens::{self, Up}, measure, more::{at, Dial::*}, photo::Edit, plane::Plane};
 use dioxus::{core::spawn_forever, prelude::*};
@@ -94,7 +94,7 @@ pub fn hold(t: Tool) {
     }
     if let Tool::Pull(part) = t {
         // mở đúng mục để thấy số đang đổi
-        if part < 3 { *MIX.write() = part as usize } else { *LINE.write() = 4 }
+        if part == 3 { *LINE.write() = 4 } else if !seen().grey() && *MODE.peek() == 0 && *MIX.peek() != 3 { *MIX.write() = part as usize }
         super::keys::unfold(if part < 3 { "mixer" } else { "curve" });
     }
     LINES.write().clear();
@@ -278,7 +278,7 @@ fn pull_hand(what: &str, part: u8, x: f32, y: f32, tall: f32) {
     } else {
         *DRAFT.write() = None;
         *HELD.write() = None;
-        acts::pull(targets(), "Kéo trên ảnh", move |old| { let mut o = old.clone(); dials.iter().for_each(|(i, _)| o.set(*i, e.get(*i))); o });
+        acts::pull(crate::model::hand(), "Kéo trên ảnh", move |old| { let mut o = old.clone(); dials.iter().for_each(|(i, _)| o.set(*i, e.get(*i))); o });
     }
 }
 
@@ -304,14 +304,14 @@ fn aimed(c: [f32; 3], part: u8, e: &Edit) -> Vec<(usize, f32)> {
 pub fn upright(how: Up, level_only: bool) {
     let n = lens::UPS.iter().position(|u| *u == how).unwrap() as f32;
     if how == Up::Guided {
-        acts::apply(targets(), "Upright: Guided", move |old| up(old, n, [0.0; 3]));
+        acts::apply(crate::model::hand(), "Upright: Guided", move |old| up(old, n, [0.0; 3]));
         return hold(Tool::Lines);
     }
     if *TOOL.peek() == Tool::Lines {
         drop_tool();
     }
     if how == Up::Off {
-        return acts::apply(targets(), "Upright: Off", move |old| up(old, n, [0.0; 3]));
+        return acts::apply(crate::model::hand(), "Upright: Off", move |old| up(old, n, [0.0; 3]));
     }
     let Some(p) = current() else { return };
     let id = p.id;
@@ -406,14 +406,14 @@ pub fn Over() -> Element {
     }
 }
 
-/// Hàng công cụ dưới biểu đồ sáng.
+/// Hàng công cụ dưới histogram: chỉ hình, tên ở chú thích.
 #[component]
 pub fn Strip() -> Element {
     let now = *TOOL.read();
     rsx! {
-        div { class: "strip",
-            for (t, name, tip) in [(Tool::Crop, "Crop", "Cắt khung và xoay (R)"), (Tool::Spot, "Vết bụi", "Spot Removal: xoá vết bụi, mụn (Q)"), (Tool::Eye, "Mắt đỏ", "Red Eye: khử mắt đỏ"), (Tool::Mask, "Masking", "Chỉnh màu, ánh sáng riêng từng vùng; nắn dáng (Shift+W)")] {
-                button { key: "{name}", class: if now == t || t == Tool::Mask && now == Tool::Shape { "on" }, title: tip, onclick: move |_| toggle(t), "{name}" }
+        div { class: "strip", role: "toolbar", "aria-label": "Công cụ",
+            for (t, d, name, tip) in TOOLS {
+                { let on = now == t || t == Tool::Mask && now == Tool::Shape; rsx! { button { key: "{name}", class: if on { "pic on" } else { "pic" }, "aria-pressed": on, "aria-label": name, title: tip, onclick: move |_| if on { hold(Tool::None) } else { toggle(t) }, Glyph { d } } } }
             }
         }
     }
@@ -433,28 +433,60 @@ pub fn CropBox() -> Element {
     };
     rsx! {
         section { class: "panel open toolbox",
-            div { class: "ph", span { class: "pt", "Crop và xoay" } div { class: "px", button { class: "tiny", title: "Cả ảnh, góc 0", onclick: |_| { *SHAPE.write() = (1, true); if let Some(c) = CUT.write().as_mut() { c.1 = FULL } acts::apply(targets(), "Angle", |old| { let mut e = old.clone(); e[Rotate] = 0.0; e }) }, "Reset" } } }
+            div { class: "ph", span { class: "pt", "Crop & Straighten" } }
             div { class: "pb",
                 div { class: "line2",
-                    label { r#for: "shape", "Tỉ lệ" }
+                    label { class: "cap", r#for: "shape", "Aspect" }
                     select { id: "shape", onchange: move |e| choose(e.value().parse().unwrap_or(0), on),
                         for (i, (n, _)) in SHAPES.iter().enumerate() { option { key: "{i}", value: "{i}", selected: i == shape, "{n}" } }
                     }
-                    label { class: "check", input { r#type: "checkbox", checked: on, onchange: move |e| choose(shape, e.checked()) } "Khoá" }
+                    button { class: if on { "btn on" } else { "btn" }, "aria-pressed": on, "aria-label": "Khoá tỉ lệ", title: "Khoá tỉ lệ", onclick: move |_| choose(shape, !on), if on { "🔒" } else { "🔓" } }
                 }
-                Row { i: at(Rotate), name: "Góc" }
-                div { class: "pair",
-                    button { title: "Tự xoay thẳng theo đường chân trời, đường dọc", onclick: |_| upright(Up::Level, true), "Tự xoay thẳng" }
-                    button { class: "main", onclick: |_| hold(Tool::None), "Xong" }
+                Row { i: at(Rotate), name: "Angle" }
+                div { class: "line2",
+                    button { class: "btn", title: "Tự xoay thẳng theo đường chân trời, đường dọc", onclick: |_| upright(Up::Level, true), "Auto" }
+                    label { class: "check", title: "Phóng ảnh vừa đủ để mép không hở", input { r#type: "checkbox", checked: seen()[Constrain] != 0.0, onchange: |e| { let v = e.checked() as u8 as f32; acts::apply(crate::model::hand(), "Constrain Crop", move |old| { let mut e = old.clone(); e[Constrain] = v; e }) } } "Constrain to Image" }
+                }
+                div { class: "line2",
+                    button { class: "btn", title: "Cả ảnh, góc 0", onclick: |_| { *SHAPE.write() = (1, true); if let Some(c) = CUT.write().as_mut() { c.1 = FULL } acts::apply(NOW.peek().into_iter().collect(), "Angle", |old| { let mut e = old.clone(); e[Rotate] = 0.0; e }) }, "Reset" }
+                    i { class: "push" }
+                    button { class: "btn", onclick: |_| hold(Tool::None), "Xong" }
                 }
                 h2 { title: "Crop sâu thì ảnh còn ít điểm ảnh nên mờ. AI dựng lại phần còn lại ở cỡ gấp đôi với cạnh gọn, giữ nguyên màu", "Phục hồi nét sau crop" }
                 div { title: "Cắt bỏ từ bấy nhiêu phần trăm ảnh trở lên thì AI mới chạy. 50: khung crop còn nửa tấm ảnh hoặc ít hơn. 0: crop bao nhiêu cũng chạy", Row { i: at(CropFrom), name: "Ngưỡng crop" } }
                 div { title: "Mức phục hồi nét: 0 là tắt, 70 là tự nhiên, 100 là nét gắt. Kéo tới đâu thấy tới đó, không phải chạy lại AI", Row { i: at(CropAmt), name: "Độ mạnh AI" } }
                 if let Some(p) = current() { p { class: "hint", role: "status", {crate::refine::describe_crop(&p)} } }
-                p { class: "hint", "Kéo góc, cạnh để cắt; kéo ngoài khung để xoay. Nhấp đúp hoặc Enter để xong, Esc để bỏ." }
+                Peek {}
+                button { class: "btn wide", title: "Đặt hai thanh trên cho mọi ảnh trong thư mục. AI chỉ chạy ở ảnh crop quá ngưỡng", onclick: |_| {
+                    let e = seen();
+                    let ids: Vec<u32> = PHOTOS.peek().iter().map(|p| p.id).collect();
+                    acts::apply(ids, "Phục hồi nét sau crop", move |old| { let mut o = old.clone(); (o[CropFrom], o[CropAmt]) = (e[CropFrom], e[CropAmt]); o });
+                }, "Áp cho cả thư mục" }
+                p { class: "hint", "Kéo góc / cạnh để cắt · kéo bên ngoài khung để xoay · nhấp đúp hoặc Enter để xong · Esc để huỷ" }
             }
         }
     }
+}
+
+/// Hai mẩu ảnh cạnh nhau: phóng thường và có AI phục hồi nét, ở giữa khung cắt.
+#[component]
+fn Peek() -> Element {
+    let mut got = use_signal(|| None::<(String, String)>);
+    let want = use_memo(|| { let id = (*NOW.read())?; let p = photo(id)?; let c = CUT.read().filter(|c| c.0 == p.id).map(|c| c.1).or_else(|| p.edit.crop()).unwrap_or(FULL); let mut e = seen(); e.set_crop(Some(c)); Some((id, e)) });
+    use_effect(move || {
+        let w = want();
+        static TURN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let me = TURN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        spawn(async move {
+            crate::both::pause(500).await; // tay còn đang kéo thì chưa dựng
+            if TURN.load(std::sync::atomic::Ordering::Relaxed) != me { return }
+            let Some((p, e)) = w.and_then(|(id, e)| Some((photo(id)?, e))) else { return got.set(None) };
+            let made = crew::run(move || crate::refine::peek_crop(&p, &e)).await.flatten();
+            if TURN.load(std::sync::atomic::Ordering::Relaxed) == me { got.set(made) }
+        });
+    });
+    let Some((plain, ai)) = got() else { return rsx! {} };
+    rsx! { div { class: "duo", figure { img { src: plain, alt: "Phóng thường" } figcaption { "Thường" } } figure { img { src: ai, alt: "Có AI phục hồi nét" } figcaption { "AI" } } } }
 }
 
 #[cfg(test)]

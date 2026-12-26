@@ -21,6 +21,10 @@ pub struct Settings {
     pub presets: Vec<(String, Vec<f32>)>, // preset của tôi ở các bản thử cũ, xem preset.rs
     pub tether: crate::desk::tether::How,
     pub vector: Scope, // Vectorscope
+    pub sizes: [f32; 3], // chiều cao ảnh ở dải ảnh, bề rộng cột trái, cột phải của Develop
+    pub split: u8, // kiểu so trước sau dùng khi bấm nút: 1 trái phải, 2 trên dưới, 3 chia đôi trái phải, 4 chia đôi trên dưới
+    pub solo: bool, // mở một mục thì đóng các mục khác cùng cột
+    pub ask_out: bool, // Ctrl+Shift+E chỉ mở tab Export, không xuất ngay
     pub prefs: crate::desk::prefs::Prefs,
     pub helper_known: Vec<(String, String)>, // trợ lý: câu người dùng đã chỉ đúng ý, mã việc
     pub learned: Vec<String>, // bài học đã xem hết
@@ -63,20 +67,21 @@ pub struct Settings {
 #[serde(default)]
 pub struct Scope {
     pub show: bool,
-    pub open: bool,
+    pub shut: bool, // thu gọn, chỉ còn dòng tên
+    pub face: bool, // hiện ở tab Retouch
     pub big: bool,
     pub near: bool, // phóng gấp đôi phần giữa
 }
 impl Default for Scope {
     fn default() -> Self {
-        Scope { show: true, open: false, big: false, near: false }
+        Scope { show: true, shut: false, face: false, big: false, near: false }
     }
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            no_flick: false, prefs: Default::default(), helper_known: vec![], learned: vec![], pledged: Default::default(), tone: Default::default(), sync_even: false, tether: Default::default(), vector: Default::default(),
+            sizes: [67.0, 240.0, 410.0], split: 1, solo: false, ask_out: false, no_flick: false, prefs: Default::default(), helper_known: vec![], learned: vec![], pledged: Default::default(), tone: Default::default(), sync_even: false, tether: Default::default(), vector: Default::default(),
             recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], skip_copy: ces_core::more::OWN.map(String::from).to_vec(), skip_sync: ces_core::more::OWN.map(String::from).to_vec(), clean_level: 80.0, skin_look: 0, no_next: false, editor: String::new(), copy_to: vec![], copy_how: "both".into(), name_as: "{ngay}_{so}".into(), ftp_get: Default::default(), ftp_put: Default::default(), ftp_put_dir: "/".into(), cam: Default::default(), save_dir: String::new(), slide: Default::default(), paper: Default::default(), captions: vec![], out: Out::default(), out_mine: vec![], marks: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
             take: Plan::default(), take_sets: vec![],
         }
@@ -95,7 +100,7 @@ pub fn read() -> Settings {
 pub static SETTINGS: GlobalSignal<Settings> = Signal::global(read);
 
 /// Các mục ban đầu gập sẵn. Trong sổ thì mở ra được ghi là "+tên".
-const SHUT: [&str; 7] = ["curve", "grading", "detail", "lens", "transform", "effects", "calibration"];
+const SHUT: [&str; 10] = ["curve", "grading", "detail", "lens", "transform", "effects", "calibration", "x-sharp", "x-what", "x-after"];
 
 pub fn is_open(id: &str) -> bool {
     let c = &SETTINGS.read().closed;

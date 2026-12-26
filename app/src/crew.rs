@@ -227,15 +227,18 @@ pub fn scene(p: &Photo) -> Res<Vec<i8>> {
 }
 
 /// Phần kết quả Auto cần cho cả loạt chụp và cho việc học thói quen. Auto màu không có.
-pub type Rest = Option<(Seen, Pull, Vec<i8>)>;
+pub type Rest = Option<(Seen, Pull, Vec<i8>, String)>;
 
 /// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, và trắng da nhẹ; vùng da tìm sau, ở nền). known: thói quen đã học
 pub fn tune(p: &Photo, how: u8, known: &[Sample]) -> Res<(Edit, Rest)> {
     #[allow(unused_mut)]
     let mut rgb = open(p, TUNE)?.small(TUNE);
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    crate::flick::apply(&mut rgb, p.id, &p.edit.live()); // đo trên ảnh đã khử nháy đèn
-    let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tune(&rgb, &p.edit, how == 3, known).map(|t| (t.edit, Some((t.seen, t.own, t.look))))? };
+    {
+        crate::flick::apply(&mut rgb, p.id, &p.edit.live()); // đo trên ảnh đã khử nháy đèn, đã qua Auto màu
+        crate::refine::cast(&mut rgb, p, &p.edit.live());
+    }
+    let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tune(&rgb, &p.edit, how == 3, known).map(|t| (t.edit, Some((t.seen, t.own, t.look, t.say))))? };
     if how == 3 {
         new.skin = photo::Skin { amt: 30.0, ..Default::default() };
         #[cfg(not(any(target_os = "android", target_os = "ios")))]

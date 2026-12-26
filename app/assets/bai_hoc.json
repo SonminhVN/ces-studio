@@ -117,12 +117,12 @@
    },
    {
     "title": "Da người",
-    "text": "Thanh <b>Mức</b> là độ mạnh. Sáng, Hồng, Đậm chỉnh thêm. Chỉ đổi da, không đổi áo và nền.",
+    "text": "Trong mục Color Mixer. <b>Auto trắng da</b> là bật, thanh <b>Mức</b> là độ mạnh. Sáng, Hồng, Đậm chỉnh thêm. Chỉ đổi da, không đổi áo và nền.",
     "at": {
      "page": "develop",
-     "sel": "[data-id=white]",
+     "sel": "[data-id=mixer]",
      "open": [
-      "white"
+      "mixer"
      ]
     }
    },
@@ -139,7 +139,7 @@
    },
    {
     "title": "Color Mixer",
-    "text": "Chỉnh riêng từng màu: cỏ, trời, da. <b>Auto</b> cân cả tám màu. Dưới cùng là Khớp màu theo ảnh mẫu.",
+    "text": "Chỉnh riêng từng màu: cỏ, trời, da. <b>Auto</b> cân cả tám màu. <b>Khớp màu</b> làm theo ảnh mẫu.",
     "at": {
      "page": "develop",
      "sel": "[data-id=mixer]",
@@ -184,7 +184,7 @@
     "text": "<b>\\</b> xem ảnh gốc, <b>Y</b> hai bản cạnh nhau, <b>J</b> báo cháy sáng.",
     "at": {
      "page": "develop",
-     "sel": ".bar",
+     "sel": ".under",
      "open": []
     }
    }

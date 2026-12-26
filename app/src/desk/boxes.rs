@@ -74,28 +74,30 @@ pub fn Parts(skip: Signal<Vec<String>>) -> Element {
 }
 
 #[component]
-pub fn SyncBox(all: bool) -> Element {
+pub fn SyncBox(all: bool, #[props(default)] quick: bool) -> Element {
+    let from = if quick { acts::first_picked() } else { *NOW.read() };
     let mut even = use_signal(|| SETTINGS.peek().sync_even);
-    let n = PICKED.read().iter().filter(|i| Some(**i) != *NOW.read()).count();
+    let n = PICKED.read().iter().filter(|i| Some(**i) != from).count();
     let mut skip = use_signal(|| if all { SETTINGS.peek().skip_sync.clone() } else { SETTINGS.peek().skip_copy.clone() });
     let mut only = move |on: Vec<&'static str>| skip.set(PARTS.iter().map(|p| p.0).filter(|p| !on.contains(p)).map(String::from).collect());
     let off = |id: &str| skip.read().iter().any(|s| s == id);
     let which = SUBSETS.iter().map(|s| s.0).find(|k| { let on = subset(k); PARTS.iter().filter(|p| ready(p)).all(|p| off(p.0) != on.contains(&p.0)) }).unwrap_or("custom");
-    let to = if n == 1 { PICKED.read().iter().copied().find(|i| Some(*i) != *NOW.read()).and_then(photo).map(|p| p.name).unwrap_or_default() } else { format!("{n} ảnh") };
-    let title = if all { format!("Đồng bộ thiết lập: {} → {to}", current().map(|p| p.name).unwrap_or_default()) } else { "Copy Settings: sao chép thiết lập".into() };
+    let to = if n == 1 { PICKED.read().iter().copied().find(|i| Some(*i) != from).and_then(photo).map(|p| p.name).unwrap_or_default() } else { format!("{n} ảnh") };
+    let title = if all { format!("Đồng bộ thiết lập: {} → {to}", from.and_then(photo).map(|p| p.name).unwrap_or_default()) } else { "Copy Settings: sao chép thiết lập".into() };
     let done = move |_| {
         let s_ = skip.peek().clone();
         tweak(|s| if all { (s.skip_sync, s.sync_even) = (s_, *even.peek()) } else { s.skip_copy = s_ });
         close();
         if !all { return acts::copy() }
-        acts::sync();
-        if let Some(p) = current().filter(|_| *even.peek()) { tones::even(p.id, PICKED.peek().iter().copied().filter(|i| *i != p.id).collect()) }
+        let Some(p) = from.and_then(photo) else { return };
+        acts::sync(p.id);
+        if *even.peek() { tones::even(p.id, PICKED.peek().iter().copied().filter(|i| *i != p.id).collect()) }
     };
     rsx! {
         Frame { title, class: "parts",
             Parts { skip }
             if all { Check { on: even(), off: n == 0, text: "Bù màu và ánh sáng riêng từng ảnh theo góc máy (cùng một chiếc áo ra cùng một màu)", set: move |v| even.set(v) } }
-            if all && n == 0 { p { class: "hint", role: "status", "Chọn thêm ảnh ở Culling (Ctrl hoặc Shift + bấm) rồi mở lại hộp này." } }
+            if all && n == 0 { p { class: "hint", role: "status", "Chọn thêm ảnh ở dải ảnh hoặc lưới (Ctrl hoặc Shift + bấm) rồi mở lại hộp này." } }
             footer { class: "copyfoot",
                 button { onclick: move |_| only(subset("all")), "Check All" }
                 button { onclick: move |_| only(vec![]), "Check None" }

@@ -157,6 +157,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **2.2.0** | Develop, Retouch, Export trở lại bố cục, chức năng và phím tắt của bản 1.15.1; dải ảnh phía dưới sáng mọi ảnh đang chọn, to hơn 10 %; Export xem trước đúng file sẽ ra |
 | **2.1.1** | Sửa lỗi FULL AUTO cả loạt đứng giữa chừng và Develop đen; lọc ảnh nhanh gấp 1,4 tới 3,4 lần tuỳ cỡ ảnh và tiêu chí, kết quả giữ nguyên |
 | **2.1.0** | Cờ, sao, chỉnh màu làm ở bản 1.x tự sang bản 2; bảng so sánh hai bản |
 | **2.0.1** | Sửa lỗi mất cờ, sao, chỉnh màu khi mở lại thư mục trên ổ chậm; màn hình khởi động như bản 1.x |

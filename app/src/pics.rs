@@ -60,6 +60,15 @@ impl Pic {
     }
 }
 
+/// Hệ màu của file JPG gốc: adobe, p3, hoặc srgb.
+pub fn space_of(path: &str) -> &'static str {
+    let Ok(d) = std::fs::read(path) else { return "srgb" };
+    let mut d = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(&d[..]));
+    let Some(icc) = d.decode_headers().ok().and_then(|_| d.icc_profile()) else { return "srgb" };
+    let named = |s: &str| icc.windows(s.len()).any(|w| w == s.as_bytes()) || { let w16: Vec<u8> = s.bytes().flat_map(|b| [0, b]).collect(); icc.windows(w16.len()).any(|w| w == &w16[..]) };
+    if named("Adobe RGB") { "adobe" } else if named("Display P3") { "p3" } else { "srgb" }
+}
+
 /// Đưa về sRGB nếu ảnh mang hồ sơ màu khác (iPhone chụp Display P3, máy ảnh đặt Adobe RGB).
 fn to_srgb(rgb: Vec<u8>, icc: &[u8]) -> Vec<u8> {
     let named = |s: &[u8]| icc.windows(s.len()).any(|w| w == s);

@@ -35,7 +35,7 @@ impl Preset {
         let new = self.edit();
         if self.parts.is_empty() && !self.ours {
             let mut e = new.clone();
-            e.take(old, &[(SKIN, BW - 1), (BW + 1, 55), LENS[0], TRANSFORM[0], CROP[0], (at(Clean), at(Even))]);
+            e.take(old, &[(SKIN, BW - 1), (BW + 1, 55), LENS[0], TRANSFORM[0], CROP[0], (at(Clean), at(Cast))]);
             e.local = old.local.clone();
             return e;
         }

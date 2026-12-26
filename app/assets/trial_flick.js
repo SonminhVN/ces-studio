@@ -11,7 +11,7 @@ try {
   await hit("Home"); await still(); ok(values()[0] === 0, "ảnh không nháy: để nguyên"); const p0 = pics(); $(".flick input[type=checkbox]").click(); await wait(300); await still(); ok(values().join() === "100,60" && /Chỉ cân sáng đều/.test(says()), "bật ô: " + values() + ", " + says()); ok(pics() !== p0, "Đều sáng 60: ảnh đổi"); await pull("Đều sáng", 60, 100, 3); await still(); $(".flick input[type=checkbox]").click(); await wait(300); await still(); ok(pics() === p0, "tắt ô: như ban đầu");
   await hit("Right"); await hit("Right"); await hit("Right"); await still(); ok(/có sọc/.test(says()), "ảnh 4: " + says()); await hit("Ctrl+Z"); await still(); const b = pics(); await pull("Khử nháy", 0, 100, 3); await still(); ok(pics() !== b && says().startsWith("✓"), "kéo thanh Khử nháy: ảnh đổi");
   await hit("G"); await key("Home"); await hit("Ctrl+A"); await hit("Ctrl+Alt+U"); ok(await until(() => /^FULL AUTO: 6/.test(note()), 120000), "FULL AUTO cả loạt: " + note()); await hit("Right"); await hit("D"); await still(); ok(values()[0] === 100, "FULL AUTO tự khử nháy ảnh 2");
-  await hit("Ctrl+Alt+X"); await wait(500); $(".side dl .tiny").click(); ok(await until(() => /MB|KB/.test($(".side dl").textContent), 60000), "dựng ảnh xuất");
+  await hit("Ctrl+Alt+X"); await wait(500); ok(await built(), "dựng ảnh xuất");
 } catch (e) { ok(false, "lỗi " + e + " " + (e.stack || "").slice(0, 300)); }
 say("HỎNG " + bad);
 say("XONG");

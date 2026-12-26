@@ -22,7 +22,8 @@ addEventListener("keydown", e => {
     if (k === "Enter" || k === "Ctrl+Enter") { e.preventDefault(); return on.blur(); }
     if (plain || EDIT.test(k)) return;
   }
-  if (e.altKey && !ctrl && !/(Left|Right|Y)$/.test(k)) return;          // Alt+F4 và các phím của hệ điều hành
+  if ($("#drop")) { e.preventDefault(); return dropKey(k); }            // đang mở một menu: mũi tên, Enter, Esc
+  if (e.altKey && !ctrl && !/(Left|Right|Y)$/.test(k) && !($(".menubar") && /^Alt\+[FEDIPSTVWH]$/.test(k))) return;          // Alt+F4 và các phím của hệ điều hành
   if ($(".dialog, .menu")) {                                            // đang mở một hộp: bàn phím thuộc về hộp đó
     if (k === "Enter" && !on?.matches("button, select, a")) { e.preventDefault(); return $(".dialog footer .main:not(:disabled):not(.no)")?.click(); }      // Enter là nút chính của hộp, trừ nút xoá
     if (plain && k !== "Esc") return;
@@ -42,6 +43,31 @@ addEventListener("keydown", e => {
   line = line.then(() => send(k));
 });
 // Phím + và - đi một vòng qua Rust rồi mới về tới thanh. Phím bấm ngay sau đó (sang ảnh khác...) phải chờ các nấc còn đang đi tới nơi, không thì số rơi sang ảnh kế
+/// Menu đang mở: lên, xuống trong một cột; phải: vào menu con hoặc sang menu bên cạnh; trái: ra ngoài.
+function dropKey(k) {
+  const on = document.activeElement?.closest?.("#drop button"), box = on ? on.closest(".drop") : $("#drop");
+  const all = [...box.children].map(e => e.matches("button") ? e : e.querySelector(":scope > button")).filter(b => b && !b.disabled);
+  const to = i => all[(i + all.length) % all.length]?.focus();
+  if (k === "Down") to(all.indexOf(on) + 1); else if (k === "Up") to(on ? all.indexOf(on) - 1 : -1);
+  else if (k === "Home" || k === "End") to(k === "Home" ? 0 : -1);
+  else if (k === "Enter" || k === "Space") on?.nextElementSibling?.matches(".drop") ? on.nextElementSibling.querySelector("button:not(:disabled)")?.focus() : on?.click();
+  else if (k === "Right" && on?.nextElementSibling?.matches(".drop")) on.nextElementSibling.querySelector("button:not(:disabled)")?.focus();
+  else if (k === "Left" && box.id !== "drop") box.previousElementSibling.focus();
+  else if (k === "Left" || k === "Right") tell({ t: "key", k: "Menu" + k });
+  else if (k === "Esc" || /^Alt\+/.test(k)) tell({ t: "key", k });
+}
+/// Đặt menu vừa mở: dưới tên của nó trên thanh menu, hoặc ngay chỗ con trỏ; không tràn ra ngoài cửa sổ.
+let mouse = [0, 0];
+for (const t of ["pointerdown", "contextmenu"]) document.addEventListener(t, e => { mouse = [e.clientX, e.clientY]; }, true);
+function cesDrop() {
+  const d = $("#drop"), b = d && d.dataset.bar && $(`.menubar [data-bar="${d.dataset.bar}"]`);
+  if (!d) return;
+  const r = b?.getBoundingClientRect(), [x, y] = r ? [r.left, r.bottom] : mouse, w = d.offsetWidth, h = d.offsetHeight;
+  d.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + "px";
+  d.style.top = Math.max(4, y + h > innerHeight - 4 ? (r ? innerHeight - h - 4 : y - h) : y) + "px";
+  d.classList.toggle("flip", x + 2 * w > innerWidth);
+  d.style.visibility = "visible";
+}
 let line = Promise.resolve(), due = 0;
 async function send(k) {
   if (/^(Shift\+)?[=-]$/.test(k)) { due++; return tell({ t: "key", k }); }
@@ -88,6 +114,49 @@ document.addEventListener("change", e => { if (e.target === chose && !chose.clos
 document.addEventListener("pointerup", e => { const i = e.target; if (i.type === "range" && i.value !== i.dataset.from) setTimeout(() => i.blur(), 0); });
 document.addEventListener("pointerdown", e => { if (e.target.type === "range") e.target.dataset.from = e.target.value; });
 
+// Develop: kéo ngang trên tên thanh cũng là kéo thanh. Giữ Shift thì chậm, chính xác (cả khi bấm thẳng vào thanh)
+let slip = null;
+document.addEventListener("pointerdown", e => {
+  const lab = e.target.closest?.(".lrc .side .row > span"), i = lab ? lab.parentElement.querySelector("input[type=range]") : e.shiftKey && e.target.matches?.(".lrc input[type=range]") ? e.target : null;
+  if (!i || e.button) return;
+  e.preventDefault();
+  slip = { i, x: e.clientX, v: +i.value, w: i.clientWidth - 13, moved: false };
+}, true);
+document.addEventListener("mousedown", e => { if (slip && e.target === slip.i) e.preventDefault(); }, true);
+addEventListener("pointermove", e => {
+  if (!slip) return;
+  const d = e.clientX - slip.x;
+  if (!slip.moved && Math.abs(d) < 3) return;
+  slip.moved = true; slip.x = e.clientX;
+  const { i } = slip, lo = +i.min, hi = +i.max;
+  slip.v = Math.min(hi, Math.max(lo, slip.v + d / slip.w * (hi - lo) * (e.shiftKey ? .2 : 1)));
+  i.value = slip.v;
+  i.dispatchEvent(new Event("input", { bubbles: true }));
+});
+addEventListener("pointerup", () => { const s = slip; slip = null; if (s?.moved) s.i.dispatchEvent(new Event("change", { bubbles: true })); });
+// rê chuột lên thanh rồi lăn chuột để chỉnh, như Lightroom
+document.addEventListener("wheel", e => {
+  const i = e.target;
+  if (!i.matches?.(".lrc .side input[type=range]") || e.ctrlKey || e.metaKey || !e.deltaY) return;
+  e.preventDefault();
+  nudge(i, -Math.sign(e.deltaY) * 3 * +(i.dataset.n || Math.max(+i.step, 1)));
+}, { passive: false });
+// màu điểm ảnh dưới con trỏ (phần trăm), và tên vùng của histogram, ở dòng chữ dưới histogram
+let probe = 0;
+function probed(text) { const h = $(".histo"); if (!h) return; h.classList.toggle("probing", !!text); if (text) $("#probe").textContent = text; }
+document.addEventListener("pointermove", e => {
+  const z = e.target.closest?.(".bars i");
+  if (z) return probed(z.dataset.say);
+  if (probe || !$(".histo")) return;
+  probe = requestAnimationFrame(() => {
+    probe = 0;
+    const c = $("#stage"), r = c?.getBoundingClientRect(), x = (e.clientX - r?.left) / r?.width, y = (e.clientY - r?.top) / r?.height;
+    if (!c || !e.target.closest?.(".stagebox") || !(x >= 0 && x < 1 && y >= 0 && y < 1)) return probed("");
+    const p = c.getContext("2d").getImageData(x * c.width, y * c.height, 1, 1).data;
+    probed(["R", "G", "B"].map((n, i) => `${n} ${(p[i] / 2.55).toFixed(1)}`).join("   ") + "  %");
+  });
+});
+
 // ------------------------------------------------------------ lưới: Rust chỉ vẽ các ô trong tầm mắt
 let portWait = 0;
 function cesPort() {
@@ -104,7 +173,34 @@ function cesReveal(from, to) {
   if (!g) return;
   if (from < g.scrollTop) g.scrollTop = from - 6; else if (to > g.scrollTop + g.clientHeight) g.scrollTop = to - g.clientHeight + 6;
 }
-function cesFilm() { $(".film .now")?.scrollIntoView({ block: "nearest", inline: "center" }); }
+// dải ảnh: Rust chỉ vẽ các ô trong tầm mắt, ô thứ i nằm ở i * w. Ô đang xem khuất thì cuộn cho nó ra giữa
+let filmWait = 0;
+function filmPort() { filmWait = 0; const f = $(".film"); if (f) tell({ t: "film", a: f.scrollLeft, c: f.clientWidth }); }
+const filmSoon = () => { if (!filmWait) filmWait = requestAnimationFrame(filmPort); };
+document.addEventListener("scroll", e => { if (e.target.classList?.contains("film")) filmSoon(); }, true);
+function cesFilm(i, w) {
+  const f = $(".film");
+  if (!f) return;
+  if (!f.dataset.seen) { f.dataset.seen = 1; new ResizeObserver(filmSoon).observe(f); }
+  if (i * w < f.scrollLeft || (i + 1) * w > f.scrollLeft + f.clientWidth) f.scrollLeft = i * w + w / 2 - f.clientWidth / 2;
+  filmSoon();
+}
+// ------------------------------------------------------------ mép kéo để đổi cỡ: dải ảnh, cột trái, cột phải. Nhấp đúp: về cỡ ban đầu
+let sizing = null;
+const FIRST = [67, 240, 410];
+document.addEventListener("pointerdown", e => {
+  const el = e.target.closest?.("[data-size]");
+  if (!el || e.button) return;
+  e.preventDefault();
+  sizing = { k: el.dataset.size, x: e.clientX, y: e.clientY, from: +el.dataset.now, to: +el.dataset.now, wait: false };
+});
+addEventListener("pointermove", e => {
+  if (!sizing) return;
+  sizing.to = sizing.from + (sizing.k === "0" ? sizing.y - e.clientY : sizing.k === "1" ? e.clientX - sizing.x : sizing.x - e.clientX);
+  if (!sizing.wait) { sizing.wait = true; requestAnimationFrame(() => { if (sizing) { sizing.wait = false; tell({ t: "size", k: sizing.k, a: sizing.to }); cesFit(); } }); }
+});
+addEventListener("pointerup", () => { if (sizing) { const s = sizing; sizing = null; tell({ t: "size", k: s.k, a: s.to, n: 1 }); setTimeout(cesFit, 60); } });
+document.addEventListener("dblclick", e => { const el = e.target.closest?.("[data-size]"); if (el) { tell({ t: "size", k: el.dataset.size, a: FIRST[+el.dataset.size], n: 1 }); setTimeout(cesFit, 60); } });
 document.addEventListener("wheel", e => { const f = e.target.closest?.(".film"); if (f && !e.deltaX) { f.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 
 // ------------------------------------------------------------ công cụ trên ảnh (crop, ống hút, kẻ đường...) và các ô kéo ở cột phải (đường cong, vòng màu)
@@ -181,7 +277,7 @@ document.addEventListener("wheel", e => {
 }, { passive: false });
 // ------------------------------------------------------------ Navigator: khung vùng đang xem, bấm hoặc kéo để dời, các mức FIT, FILL, 1:1, 2:1
 const viewed = () => $(".stagebox .zoom, .loupe .zoom");
-const level = (el, k) => { const b = el.parentElement; return { fit: 1, fill: Math.max(b.clientWidth / el.clientWidth, b.clientHeight / el.clientHeight), one: real(el), two: 2 * real(el) }[k]; };
+const level = (el, k) => { const b = el.parentElement; return { fit: 1, fill: Math.max(b.clientWidth / el.clientWidth, b.clientHeight / el.clientHeight), one: real(el), two: 2 * real(el) }[k] ?? Math.max(1, +k * real(el)); };
 function cesNav() {
   const f = $("#navframe"), el = viewed();
   if (!el) return;
@@ -192,6 +288,8 @@ function cesNav() {
   }
   const best = ["fit", "fill", "one", "two"].find(k => Math.abs(level(el, k) - s) < .02);
   for (const z of document.querySelectorAll(".zooms button")) z.classList.toggle("on", z.dataset.z === best);
+  const list = $("#zoomsel");
+  if (list) list.value = best ?? ["3", "4", "0.5", "0.25"].find(k => Math.abs(level(el, k) - s) < .02) ?? "";
 }
 function cesZoom(k) {
   const el = viewed();

@@ -34,10 +34,10 @@ pub struct Ask {
     pub moving: bool,
     pub face: Option<bool>, // Some: đang mở phần Retouch; true: phủ đỏ lên vùng da
     pub uncut: bool,        // đang mở công cụ Crop: thấy cả ảnh
-    pub clip: bool,         // báo cháy sáng, mất vùng tối
+    pub clip: u8,           // báo mất vùng tối (1), cháy sáng (2)
     pub dust: bool,          // Spot Removal: chỉ còn đường nét, để thấy vết bụi
     pub mask: Option<usize>, // tô đỏ vùng của mask thứ mấy
-    pub split: u8,          // trước và sau cùng lúc: 1 trái phải, 2 trên dưới, 3 chia đôi
+    pub split: u8,          // trước và sau cùng lúc: 1 trái phải, 2 trên dưới, 3 chia đôi trái phải, 4 chia đôi trên dưới
 }
 
 #[derive(Clone)]
@@ -367,7 +367,7 @@ fn show(b: &mut Base, w: &Want, size: usize) {
         let raw = &b.sizes[size];
         whole::cut(lens::before(raw, e).as_ref().unwrap_or(raw), e, !how.uncut)
     };
-    let new = |b: &mut Base| {
+    let new = |b: &mut Base, e: &Edit| {
         let p = b.early(size, &w.p, e);
         if e.skin.amt > 0.0 && b.cover[size].as_ref().is_none_or(|c| c.0 != lens::stamp(e)) {
             b.cover[size] = shelf::area(id).map(|a| (lens::stamp(e), whole::cover(&a, p.w, p.h, e, b.bent.as_deref())));
@@ -411,14 +411,14 @@ fn show(b: &mut Base, w: &Want, size: usize) {
         }
         out
     };
-    let mut p = if how.before && how.split == 0 { old(b) } else { new(b) };
+    let mut p = if how.before && how.split == 0 { old(b) } else { new(b, e) };
     let hist = histogram(&Pic::from(&p), if size == 0 { 7 } else { 2 });
-    if how.clip && !how.before {
+    if how.clip > 0 && !how.before {
         for q in p.v.chunks_exact_mut(3) {
             let top = q[0].max(q[1]).max(q[2]);
-            if top <= 0.004 {
+            if how.clip & 1 > 0 && top <= 0.004 {
                 q.copy_from_slice(&[0.16, 0.47, 1.0]);
-            } else if top >= 0.995 {
+            } else if how.clip & 2 > 0 && top >= 0.995 {
                 q.copy_from_slice(&[1.0, 0.16, 0.16]);
             }
         }
@@ -434,7 +434,9 @@ fn show(b: &mut Base, w: &Want, size: usize) {
         }
     }
     if how.split > 0 {
-        p = beside(&old(b), &p, how.split);
+        // ở Retouch thì "trước" là ảnh đã chỉnh màu mà chưa retouch
+        let was = if how.face.is_some() { new(b, &Edit { retouch: Retouch::default(), ..e.clone() }) } else { old(b) };
+        p = beside(&was, &p, how.split);
     }
     let pic = Pic::from(&p);
     let mut out = Vec::with_capacity(8 + pic.w * pic.h * 4);
@@ -456,6 +458,10 @@ fn beside(a: &Plane, b: &Plane, how: u8) -> Plane {
     match how {
         1 => Plane::new(a.w * 2, a.h, 3, a.v.chunks_exact(row).zip(b.v.chunks_exact(row)).flat_map(|(a, b)| a.iter().chain(b)).copied().collect()),
         2 => Plane::new(a.w, a.h * 2, 3, a.v.iter().chain(&b.v).copied().collect()),
+        4 => {
+            let half = a.h / 2 * row;
+            Plane::new(a.w, a.h, 3, a.v[..half].iter().copied().chain(std::iter::repeat_n(1.0, row)).chain(b.v[(half + row).min(b.v.len())..].iter().copied()).take(b.v.len()).collect())
+        }
         _ => {
             let half = a.w / 2 * 3;
             Plane::new(a.w, a.h, 3, a.v.chunks_exact(row).zip(b.v.chunks_exact(row)).flat_map(|(a, b)| a[..half].iter().chain(&[1.0; 3]).chain(&b[(half + 3).min(row)..])).copied().collect())

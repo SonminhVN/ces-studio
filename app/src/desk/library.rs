@@ -9,6 +9,8 @@ use std::{collections::BTreeMap, io::Read, path::PathBuf, sync::{atomic::{Atomic
 pub static REPORT: GlobalSignal<(String, Vec<String>)> = Signal::global(Default::default);
 /// Preset đang sửa: (nhóm, tên). None: tạo mới.
 static EDITING: GlobalSignal<Option<(String, String)>> = Signal::global(|| None);
+/// Đang tạo preset để tự áp cho ảnh mới nhập: các preset đã có từ trước.
+pub static FOR_NEW: GlobalSignal<Option<Vec<String>>> = Signal::global(|| None);
 
 fn say(title: &str, lines: Vec<String>) {
     *REPORT.write() = (title.into(), lines);
@@ -58,7 +60,7 @@ fn bring(paths: Vec<PathBuf>) {
     });
 }
 
-fn choose(folder: bool) {
+pub fn choose(folder: bool) {
     spawn_forever(async move {
         let d = rfd::AsyncFileDialog::new().set_title(if folder { "Chọn thư mục chứa preset Lightroom" } else { "Nhập preset Lightroom" });
         let got: Vec<PathBuf> = if folder { d.pick_folder().await.into_iter().map(|f| f.path().into()).collect() } else {
@@ -69,7 +71,7 @@ fn choose(folder: bool) {
 }
 
 /// Đọc thiết lập Lightroom có trong ảnh, hoặc trong file .xmp cạnh ảnh, rồi áp cho các ảnh đang chọn.
-fn from_photos() {
+pub fn from_photos() {
     let ids = targets();
     if ids.is_empty() || BUSY.peek().is_some() { return }
     *BUSY.write() = Some(("Đang đọc thiết lập Lightroom".into(), 0, 0));
@@ -103,6 +105,25 @@ fn from_photos() {
 }
 
 // ------------------------------------------------------------ cây
+/// Bấm chuột phải lên một preset.
+fn preset_menu(p: &Preset) {
+    use super::menubar::{act, line, open_at};
+    let (a, b, c, d) = (p.clone(), p.clone(), p.clone(), p.clone());
+    let mut v = vec![act("Áp cho ảnh đang chọn", "", true, move || preset::apply(targets(), &a))];
+    if !p.ours {
+        v.push(act("Cập nhật bằng thiết lập hiện tại", "", true, move || {
+            let Some(e) = current().map(|c| c.edit) else { return };
+            let new = Edit { auto_mix: vec![], auto_lum: vec![], ..e }.pack();
+            preset::tweak(|v| if let Some(p) = v.iter_mut().find(|p| p.folder == b.folder && p.name == b.name) { p.edit = new.clone() });
+            *NOTE.write() = format!("Đã cập nhật preset {}", b.name);
+        }));
+        v.push(act("Đổi tên, nhóm, mục áp dụng...", "", true, move || { *EDITING.write() = Some((c.folder.clone(), c.name.clone())); *SHEET.write() = Some(Sheet::Preset) }));
+        v.push(act("Xoá", "", true, move || preset::tweak(|v| v.retain(|x| x.folder != d.folder || x.name != d.name))));
+    }
+    v.extend([line(), act("Tạo preset mới...", "Ctrl+Shift+N", true, new), act("Nhập preset Lightroom...", "", true, || choose(false)), act("Get more...", "", true, || *SHEET.write() = Some(Sheet::GetMore))]);
+    open_at(v);
+}
+
 /// Một nhóm. Của app thì mặc định gập, như bản 1.x; của người dùng thì mở nếu không quá dài.
 #[component]
 fn Group(title: String, items: Vec<Preset>) -> Element {
@@ -124,8 +145,8 @@ fn Group(title: String, items: Vec<Preset>) -> Element {
         if open {
             for p in items {
                 { let key = p.key(); rsx! {
-                div { key: "{key}", class: "leaf",
-                    button { class: "line", title: "Bấm để áp, rê chuột để xem thử ở Navigator",
+                div { key: "{key}", class: "leaf", oncontextmenu: { let p = p.clone(); move |e: Event<MouseData>| { e.prevent_default(); preset_menu(&p) } },
+                    button { class: "line", title: "Bấm để áp cho các ảnh đang chọn, rê chuột để xem thử ở Navigator",
                         onclick: { let p = p.clone(); move |_| { peek(None); preset::apply(targets(), &p) } },
                         onmouseenter: { let p = p.clone(); move |_| if let Some(c) = current().filter(|_| !SETTINGS.peek().prefs.no_hover) { peek(Some(p.over(&c.edit))) } },
                         onmouseleave: |_| peek(None),
@@ -221,6 +242,10 @@ pub fn PresetBox() -> Element {
             v.push(new);
         });
         *NOTE.write() = format!("Đã lưu preset {n}");
+        if FOR_NEW.write().take().is_some() {
+            if let Some(p) = MINE.peek().iter().find(|p| p.name == n) { let k = p.key(); crate::settings::tweak(|s| s.live_then = k) }
+            *NOTE.write() = format!("Ảnh mới nhập sẽ tự áp preset {n}");
+        }
         *SHEET.write() = None;
     };
     rsx! {

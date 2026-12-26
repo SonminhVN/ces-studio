@@ -2,7 +2,7 @@
 //! lại. Ảnh gốc trên đĩa không bị sửa. Cách tính nằm ở ces_core::smart.
 use crate::{crew, model::*, pics::{self, Pic, Res}, shelf, stage};
 use ces_ai::{Burn, Cutter, SKIN};
-use ces_core::{local::{fitted, Kind, Map, Part}, measure, shape::{self, Body, Field, Shape}, more::Dial, photo::Edit, plane::{Bytes, Plane}, smart::{self, Crisp, Ctl, Net}, whole};
+use ces_core::{cast, mixer, local::{fitted, Kind, Map, Part}, measure, shape::{self, Body, Field, Shape}, more::Dial, photo::Edit, plane::{Bytes, Plane}, smart::{self, Crisp, Ctl, Net}, whole};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::{collections::HashMap, fs, path::PathBuf, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Mutex, OnceLock}, time::Duration};
 
@@ -212,15 +212,62 @@ pub fn advise(p: &Photo) -> f32 {
     if p.raw { crew::base(p, 0).map(|a| Pic::from(&a)) } else { crew::open(p, 0) }.map_or(0.0, |pic| smart::advise(measured(&pic).0))
 }
 
+// ------------------------------------------------------------ Auto màu
+/// Các đích của Auto màu, cùng bộ số với bản 1.x. Dial::Cast là số thứ tự ở đây cộng 1.
+const GOALS: [(&str, &str); 2] = [("Mặc định", include_str!("../../autoedit/assets/mau_mac_dinh.json")), ("Sân cỏ đêm", include_str!("../../autoedit/assets/auto_mau/san_co_dem.json"))];
+
+pub fn goals() -> [&'static str; 2] {
+    GOALS.map(|g| g.0)
+}
+
+fn goal(i: usize) -> Option<&'static cast::Goal> {
+    #[derive(serde::Deserialize)]
+    #[allow(non_snake_case)]
+    struct Bin { h: f64, C: f64, L: f64, frac: f64 }
+    #[derive(serde::Deserialize)]
+    #[allow(non_snake_case)]
+    struct File { #[serde(default)] keep_tone: bool, wb_strength: Option<f64>, L_percentiles: Vec<f64>, neutral_ab: [f64; 2], chroma_median: f64, face_L: f64, face_ab: Option<[f64; 2]>, hue_bins: Vec<Bin> }
+    static ALL: OnceLock<Vec<cast::Goal>> = OnceLock::new();
+    ALL.get_or_init(|| GOALS.iter().map(|(_, j)| {
+        let f: File = serde_json::from_str(j).expect("đích màu");
+        cast::Goal { keep_tone: f.keep_tone, wb_strength: f.wb_strength.unwrap_or(1.0), light: f.L_percentiles, neutral_ab: f.neutral_ab, chroma_median: f.chroma_median, face: f.face_L, face_ab: f.face_ab, hue_bins: f.hue_bins.into_iter().map(|b| cast::Bin { h: b.h, c: b.C, l: b.L, frac: b.frac }).collect() }
+    }).collect()).get(i)
+}
+
+/// Áp Auto màu nếu ảnh đang bật. Ảnh được đo một lần, mọi cỡ dùng chung kết quả đó.
+pub fn cast(out: &mut Plane, p: &Photo, e: &Edit) {
+    type Known = ((u32, [u32; 4]), Arc<cast::Fix>);
+    static ALL: Mutex<Vec<Known>> = Mutex::new(Vec::new());
+    if e[Dial::Cast] <= 0.0 { return }
+    let f = crate::flick::mark(p.id, e).unwrap_or_default();
+    let key = (p.id, [e[Dial::Cast], f[0], f[1], f[2]].map(f32::to_bits));
+    let had = ALL.lock().unwrap().iter().find(|k| k.0 == key).map(|k| k.1.clone());
+    let fix = had.or_else(|| {
+        let mut m = crew::base(p, cast::SIDE).ok()?;
+        m = if m.long() > cast::SIDE { m.fit(cast::SIDE) } else { m };
+        crate::flick::apply(&mut m, p.id, e);
+        let (_, faces) = crew::finder().ok()?.places(&m).ok()?;
+        // đích mặc định đo từ ảnh ban ngày: sân cỏ buổi tối thì dùng đích riêng, không thì nền đen thành xám
+        let tiny = m.fit(420);
+        let i = if e[Dial::Cast] == 1.0 && mixer::night(&tiny, &mixer::bands(&tiny)) >= 0.5 { 1 } else { e[Dial::Cast] as usize - 1 };
+        let fix = Arc::new(cast::learn(&m, &faces, goal(i)?));
+        let mut all = ALL.lock().unwrap();
+        all.push((key, fix.clone()));
+        if all.len() > 40 { all.remove(0); }
+        Some(fix)
+    });
+    if let Some(f) = fix { cast::apply(out, &f) }
+}
+
 // ------------------------------------------------------------ dùng khi dựng ảnh
 /// Những con số làm đổi ảnh nền, để biết khi nào phải làm lại.
-pub type Mark = [f32; 9];
+pub type Mark = [f32; 10];
 
 pub fn mark(id: u32, e: &Edit) -> Option<Mark> {
     let clean = e[Dial::Clean] > 0.0 && clean_file(id).is_some();
     let burn = e[Dial::Burn] > 0.0 && shelf::file(id, BURN).exists();
     let flick = crate::flick::mark(id, e);
-    (clean || burn || flick.is_some()).then(|| { let f = flick.unwrap_or_default(); [if clean { e[Dial::Clean] } else { 0.0 }, e[Dial::CleanSharp], e[Dial::CleanTex], if burn { e[Dial::Burn] } else { 0.0 }, clean as u8 as f32, burn as u8 as f32, f[0], f[1], f[2]] })
+    (clean || burn || flick.is_some() || e[Dial::Cast] > 0.0).then(|| { let f = flick.unwrap_or_default(); [if clean { e[Dial::Clean] } else { 0.0 }, e[Dial::CleanSharp], e[Dial::CleanTex], if burn { e[Dial::Burn] } else { 0.0 }, clean as u8 as f32, burn as u8 as f32, f[0], f[1], f[2], e[Dial::Cast]] })
 }
 
 /// Bản đã khử nhiễu ở đúng cỡ w x h.
@@ -238,6 +285,7 @@ pub fn lay(raw: &Plane, clean: Option<&Plane>, p: &Photo, e: &Edit) -> Plane {
         None => raw.clone(),
     };
     crate::flick::apply(&mut out, p.id, e);
+    cast(&mut out, p, e);
     if e[Dial::Burn] > 0.0 {
         if let Some(m) = fs::read(shelf::file(p.id, BURN)).ok().and_then(|d| pics::decode(&d, 1).ok()) {
             smart::unburn(&mut out, &m.plane(), e[Dial::Burn]);
@@ -385,6 +433,26 @@ fn waiting(id: u32) -> String {
 }
 
 /// Câu báo dưới hai thanh Phục hồi nét sau crop.
+/// Hai mẩu ảnh để so ở mục Crop: phóng thường, và có AI phục hồi nét (đang tắt thì cho xem mức gợi ý 70). Địa chỉ hình dạng data:.
+pub fn peek_crop(p: &Photo, e: &Edit) -> Option<(String, String)> {
+    use base64::Engine;
+    const SIDE: (usize, usize) = (190, 128);
+    let [x, y, w, h] = e.crop()?;
+    let raw = crew::base(p, 0).ok()?;
+    let (cw, ch) = (SIDE.0.min(raw.w), SIDE.1.min(raw.h));
+    let corner = |c: f32, all: usize, one: usize| ((c * all as f32) as usize).saturating_sub(one / 2).min(all - one);
+    let (cx, cy) = (corner(x + w / 2.0, raw.w, cw), corner(y + h / 2.0, raw.h, ch));
+    let bit = raw.cut(cx, cy, cx + cw, cy + ch);
+    let c = smart::detail(&bit, &nets().1, &Ctl::new(0), &|_| ())?;
+    // chỉ lấy phần màu của ảnh: hình học, mask, retouch không đúng chỗ trên một mẩu
+    let look = Edit { local: Default::default(), retouch: Default::default(), skin: Default::default(), more: { let mut m = e.clone(); m.set_crop(None); [Dial::Rotate, Dial::Clean, Dial::Burn, Dial::Flick, Dial::Even, Dial::Distort, Dial::Upright, Dial::Vig, Dial::LensVig].into_iter().for_each(|d| m[d] = 0.0); m.more }, ..e.clone() };
+    let plain = crate::ship::grow(&crew::develop(bit, p, &look), c.w, c.h);
+    let mut ai = plain.clone();
+    smart::blend(&mut ai, &c, if e[Dial::CropAmt] > 0.0 { e[Dial::CropAmt] } else { 70.0 });
+    let url = |m: &Plane| Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(pics::encode(&Pic::from(m), 90, None).ok()?)));
+    Some((url(&plain)?, url(&ai)?))
+}
+
 pub fn describe_crop(p: &Photo) -> String {
     let e = p.edit.live();
     if e[Dial::CropAmt] <= 0.0 {

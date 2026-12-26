@@ -24,6 +24,7 @@ pub struct Tuned {
     pub seen: Seen,     // số đo để thống nhất với các tấm bên cạnh (ces_core::settle)
     pub own: Pull,      // phần thói quen đã cộng
     pub look: Vec<i8>,  // đặc trưng cảnh, để học khi người dùng chỉnh lại
+    pub say: String,    // một câu cho người dùng: AI đã dựa vào đâu
 }
 
 pub struct Tuner {
@@ -92,8 +93,8 @@ impl Tuner {
         crate::moment::look(&self.scene, p)
     }
 
-    /// Đích độ sáng của ảnh, và đặc trưng cảnh.
-    fn goal(&self, raw: &Plane, base: &Edit, faces: &[Box4]) -> Res<(Goal, Vec<f32>)> {
+    /// Đích độ sáng của ảnh, đặc trưng cảnh, mức chắc chắn, và ảnh trong nhà tới đâu (0..1).
+    fn goal(&self, raw: &Plane, base: &Edit, faces: &[Box4]) -> Res<(Goal, Vec<f32>, f64, f64)> {
         let cur = show(raw, base);
         let look = self.look(&cur)?;
         let s0 = stats(&cur.v, cur.w, cur.h);
@@ -137,7 +138,7 @@ impl Tuner {
                 (t.clip, t.p995) = (t.clip.max(clip0), t.p995.max(top0.min(0.995)));
             }
         }
-        Ok((t, look))
+        Ok((t, look, sure, inside))
     }
 
     /// Như tune, khi chỉ làm một ảnh và không có thói quen nào.
@@ -182,7 +183,7 @@ impl Tuner {
         let faces: Vec<Box4> = face::find(&self.face, rgb, 0.6)?.into_iter().take(6).map(|f| [f.at[0] / w, f.at[1] / h, f.at[2] / w, f.at[3] / h]).collect();
         let raw = small(rgb, 320);
         let flat = without(&base, &TONE);
-        let (t, look) = self.goal(&raw, &flat, &faces)?;
+        let (t, look, sure, inside) = self.goal(&raw, &flat, &faces)?;
         let tiny = small(rgb, 240);
         let gap = |s: &(Stats, Option<(f64, f64)>)| s.1.map_or(0.0, |(skin, face)| (skin - t.skin + face - t.face) / 2.0);
         let mut res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &t, &faces);
@@ -202,6 +203,8 @@ impl Tuner {
         let own = (HUE..HUE + 24).any(|d| base.get(d) != 0.0);
         let mut pull = self.habit(&raw, &res, &look, known);
         let mut out = res.clone();
+        let mut say = vec![];
+        if inside > 0.5 { say.push("ảnh trong nhà: chừa vùng sáng".to_string()) }
         if colour && !base.bw && !own {
             // đo màu trên ảnh sáng tối đúng như người dùng sẽ thấy
             out = mixer(rgb, &plus(&res, &pull));
@@ -218,6 +221,8 @@ impl Tuner {
                 out.set(k, v);
             }
             out.auto_lum = marks(&before, &out, 0..36);
+            let up: Vec<String> = lift.iter().filter(|l| l.1 != 0.0).map(|l| if l.0 == SHADOWS { "Shadows".into() } else { format!("Luminance {:+.0}", l.1) }).collect();
+            if !up.is_empty() { say.push(format!("da còn tối: nâng {}", up.join(", "))) }
         }
         // thói quen của người dùng nằm trên cùng, không luật nào ở trên lấn mất
         let bare = habit::pulls(&out);
@@ -227,7 +232,11 @@ impl Tuner {
             (m.1, m.2) = (m.1 + pull[3], m.2 + pull[3]);
         }
         let seen = Seen::new(&show(&raw, &flat).v, &show(&raw, &Edit { skin: Default::default(), ..out.clone() }).v, raw.w, raw.h, &faces);
-        Ok(Tuned { edit: out, seen, own: pull, look: habit::pack(&look) })
+        if sure < 0.75 { say.push("cảnh ít gặp: chỉnh thận trọng".into()) }
+        if !faces.is_empty() { say.push(format!("{} khuôn mặt (đo sáng theo da)", faces.len())) }
+        if pull != [0.0; 7] { say.push(format!("cộng thói quen của bạn: {} (học từ {} ảnh)", habit::told(&pull), known.len())) }
+        let say = if say.is_empty() { String::new() } else { format!("AI {}", say.join(" · ")) };
+        Ok(Tuned { edit: out, seen, own: pull, look: habit::pack(&look), say })
     }
 
     /// Các thanh phải kéo thêm để da lên đúng mốc: Luminance kênh cam, đỏ; còn thiếu thì thêm Shadows.

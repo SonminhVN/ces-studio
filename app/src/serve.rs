@@ -70,6 +70,8 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
                 Some("ghep") => ("image/jpeg", fused()),
                 Some("dau") => ("image/jpeg", Some(branded())),
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                Some("ra") => ("image/jpeg", Some(crate::desk::export::picture())),
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 Some("chao") => ("image/jpeg", crate::desk::splash::picture(num(2))),
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 Some("hieu") => ("image/png", Some(include_bytes!("../../autoedit/assets/club_logo.png").to_vec())),

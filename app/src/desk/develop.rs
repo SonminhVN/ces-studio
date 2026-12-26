@@ -1,6 +1,6 @@
-//! Tab Develop. Trái: Navigator, Presets, Snapshots, History (left.rs). Giữa: ảnh, phân loại, dải ảnh. Phải: biểu đồ sáng, các nút Auto, các thanh.
-use super::{cull::{Bar, Film}, form::ShapeBox, keys::AIM, left::Left, js, local::{EyeBox, MaskBox, SpotBox}, panels::*, tools::{CropBox, Over, Strip}, Panel};
-use crate::{acts, dials::*, look, model::*, serve::url, settings::{tweak, SETTINGS}, taste};
+//! Tab Develop, cùng bố cục với bản 1.x. Khung (hai cột, thanh dưới ảnh, dải ảnh) ở room.rs; ở đây là ảnh đang chỉnh, thanh kéo và phần cuộn của cột phải.
+use super::{form::ShapeBox, keys::AIM, js, local::{EyeBox, MaskBox, SpotBox, PINS}, panels::*, room::{Room, Spark}, tools::{CropBox, Over}, Panel};
+use crate::{acts, dials::*, look, model::*, serve::url, settings::{tweak, SETTINGS}};
 use ces_core::more::{at, rest, Dial, SKIN};
 use dioxus::prelude::*;
 
@@ -40,10 +40,12 @@ pub fn Slide(name: &'static str, v: f32, #[props(default)] min: f32, max: f32, #
 #[component]
 pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> Element {
     let (min, max, step) = span(i);
+    // Smart Denoise đo riêng từng ảnh nên các thanh của nó áp cho mọi ảnh đang chọn; thanh khác chỉ ảnh đang xem, trừ khi bật Auto Sync
+    let ids = move || if [Dial::Clean, Dial::CleanSharp, Dial::CleanTex].map(at).contains(&i) { targets() } else { hand() };
     let on = move |(v, last)| {
         if last {
             *DRAFT.write() = None;
-            acts::pull(targets(), name, move |old| { let mut e = old.clone(); e.set(i, v); e });
+            acts::pull(ids(), name, move |old| { let mut e = old.clone(); e.set(i, v); e });
         } else {
             let mut d = seen();
             d.set(i, v);
@@ -59,13 +61,14 @@ pub fn Stage() -> Element {
     use_stage();
     let Some(p) = current() else { return rsx! {} };
     let (before, tool, split) = (*BEFORE.read(), *TOOL.read(), *SPLIT.read());
-    let split = if tool == Tool::None && !*FACING.read() { split } else { 0 };
-    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before && !*VEIL.read() && !*BURNT.read() && split == 0 && !matches!(tool, Tool::Crop | Tool::Lines) && super::local::veiled(&seen()).is_none() && !*super::local::DUST.read();
+    let split = if tool == Tool::None { split } else { 0 };
+    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before && !*VEIL.read() && *BURNT.read() == 0 && split == 0 && !matches!(tool, Tool::Crop | Tool::Lines) && super::local::veiled(&seen()).is_none() && !*super::local::DUST.read();
     let own = if tool == Tool::Crop { p.w.max(1) as f32 / p.h.max(1) as f32 } else { let mut q = p.clone(); q.edit = seen(); q.ratio() };
     let wide = p.size().0 * if split == 1 { 2 } else { 1 };
     let ratio = match split { 1 => own * 2.0, 2 => own / 2.0, _ => own };
+    let was = if *FACING.read() { "chưa retouch" } else { "ảnh gốc" };
     rsx! {
-        div { class: "stagebox", onmounted: |_| js("cesFit()".into()),
+        div { class: if *PINS.read() == 0 { "stagebox soft" } else { "stagebox" }, onmounted: |_| js("cesFit()".into()),
             div { class: "zoom", "data-id": "{p.id}", "data-ver": "{p.ver}", "data-w": "{wide}", style: "--r:{ratio}",
                 canvas { id: "stage", "aria-label": "{p.name}" }
                 if sharp {
@@ -73,7 +76,7 @@ pub fn Stage() -> Element {
                 }
                 Over {}
             }
-            if split > 0 { span { class: "badge", if split == 2 { "Trên: ảnh gốc, dưới: đã chỉnh" } else { "Trái: ảnh gốc, phải: đã chỉnh" } } }
+            if split > 0 { span { class: "badge", if split % 2 == 0 { "Trên: {was}, dưới: đã chỉnh" } else { "Trái: {was}, phải: đã chỉnh" } } }
             if before {
                 span { class: "badge", if *FACING.read() { "Chưa retouch" } else { "Ảnh gốc" } }
             }
@@ -81,40 +84,63 @@ pub fn Stage() -> Element {
     }
 }
 
-/// Khối Da người, như bản 1.x: kiểu da, thanh Mức (độ mạnh) và các thanh Sáng, Hồng, Đậm bên dưới.
-#[component]
-pub fn SkinBox() -> Element {
+/// Câu báo về phần da của ảnh đang xem.
+pub fn skin_say() -> &'static str {
     let e = seen();
-    let (off, look, none) = (e.skin.amt <= 0.0, e.skin.look as usize, targets().is_empty());
-    let p = current();
-    let say = match p.map(|p| p.skin) {
-        _ if off => "Kéo thanh Mức để làm trắng da mọi người trong ảnh.",
+    match current().map(|p| p.skin) {
+        _ if e.skin.amt <= 0.0 => "Kéo thanh Mức để làm trắng da mọi người trong ảnh.",
         _ if e.grey() => "Ảnh đang ở chế độ đen trắng nên không chỉnh màu da.",
         Some(Skin::Failed) => "Không tìm được người trong ảnh này.",
         Some(Skin::Unknown) => "AI đang tìm da...",
         _ => "",
-    };
+    }
+}
+
+/// Đổi kiểu da. Lần sau bấm Auto trắng da là dùng kiểu này.
+pub fn skin_look(i: u8) {
+    tweak(|s| s.skin_look = i);
+    acts::apply(hand(), &format!("Da: {}", ["Tự nhiên", "Beauty", "Trắng sáng"][i.min(2) as usize]), move |old| { let mut e = old.clone(); e.skin.look = i; e });
+}
+
+/// Bốn thanh của phần da.
+#[component]
+pub fn SkinRows() -> Element {
+    let off = seen().skin.amt <= 0.0;
     rsx! {
-        div { class: if none { "skin off" } else { "skin" },
-            div { class: "tabs3",
-                for (i, n) in ["Tự nhiên", "Beauty", "Trắng sáng"].into_iter().enumerate() {
-                    button { key: "{n}", class: if look == i { "on" }, onclick: move |_| { tweak(|s| s.skin_look = i as u8); acts::apply(targets(), &format!("Da: {n}"), move |old| { let mut e = old.clone(); e.skin.look = i as u8; e }) }, "{n}" }
-                }
-            }
-            div { title: "Độ mạnh: hoà ảnh gốc với da đã chỉnh. 0 là tắt, 100 là trọn vẹn", Row { i: SKIN, name: "Mức" } }
-            div { class: if off { "faint" }, title: "Da sáng hơn hoặc tối hơn mức app chọn", Row { i: SKIN + 1, name: "Sáng" } }
-            div { class: if off { "faint" }, title: "Trái: ngả vàng, phải: ngả hồng", Row { i: SKIN + 2, name: "Hồng", groove: "linear-gradient(90deg,#d9b45f,#e58fa0)" } }
-            div { class: if off { "faint" }, title: "Màu da nhạt đi hoặc đậm lên", Row { i: SKIN + 3, name: "Đậm", groove: "linear-gradient(90deg,#777,#e04040)" } }
+        div { title: "Độ mạnh: hoà ảnh gốc với da đã chỉnh. 0 là tắt, 100 là trọn vẹn", Row { i: SKIN, name: "Mức" } }
+        div { class: if off { "faint" }, title: "Da sáng hơn hoặc tối hơn mức app chọn", Row { i: SKIN + 1, name: "Sáng" } }
+        div { class: if off { "faint" }, title: "Trái: ngả vàng, phải: ngả hồng", Row { i: SKIN + 2, name: "Hồng", groove: "linear-gradient(90deg,#d9b45f,#e58fa0)" } }
+        div { class: if off { "faint" }, title: "Màu da nhạt đi hoặc đậm lên", Row { i: SKIN + 3, name: "Đậm", groove: "linear-gradient(90deg,#777,#e04040)" } }
+    }
+}
+
+/// Khối Da người ở Culling (Quick Develop): kiểu da, thanh Mức và các thanh Sáng, Hồng, Đậm.
+#[component]
+pub fn SkinBox() -> Element {
+    let (look, say) = (seen().skin.look as usize, skin_say());
+    rsx! {
+        div { class: if targets().is_empty() { "skin off" } else { "skin" },
+            div { class: "tabs3", for (i, n) in ["Tự nhiên", "Beauty", "Trắng sáng"].into_iter().enumerate() { button { key: "{n}", class: if look == i { "on" }, onclick: move |_| skin_look(i as u8), "{n}" } } }
+            SkinRows {}
             if !say.is_empty() { p { class: "hint", role: "status", "{say}" } }
         }
     }
 }
 
 /// Nút Auto trắng da: bật mức tự nhiên cho các ảnh đang chọn; ảnh đang xem đã bật thì tắt.
-fn auto_skin() {
+pub fn auto_skin() {
     let on = seen().skin.amt <= 0.0;
     let look = SETTINGS.peek().skin_look;
-    acts::apply(targets(), if on { "Auto trắng da" } else { "Tắt Auto trắng da" }, move |old| { let mut e = old.clone(); e.skin.amt = if on { 100.0 } else { 0.0 }; if on { e.skin.look = look } e });
+    acts::apply(targets(), if on { "Auto trắng da" } else { "Tắt Auto trắng da" }, move |old| {
+        let mut e = old.clone();
+        e.skin.amt = if on { 100.0 } else { 0.0 };
+        if on {
+            e.skin.look = look;
+            let i = ces_core::more::SWITCHES.iter().position(|s| s.0 == "mixer").unwrap_or(0);
+            e[Dial::Off] = (e[Dial::Off] as u32 & !(1 << i)) as f32; // mục Color Mixer đang tắt thì bật lại để thấy kết quả
+        }
+        e
+    });
 }
 
 /// Tốc độ, khẩu độ, ISO, tiêu cự dưới biểu đồ sáng.
@@ -126,16 +152,9 @@ pub fn Taken() -> Element {
     rsx! { p { class: "shot mid", for s in v { span { "{s}" } } } }
 }
 
-/// Nút xem ảnh gốc, trên thanh dưới ảnh.
-#[component]
-pub fn Before(name: &'static str) -> Element {
-    let on = *BEFORE.read();
-    rsx! { button { class: if on { "on" }, title: "Bấm để so trước và sau (\\)", onclick: move |_| *BEFORE.write() = !on, "{name}" kbd { "\\" } } }
-}
-
 #[component]
 pub fn Develop() -> Element {
-    let Some(p) = current() else { return rsx! {} };
+    if NOW.read().is_none() { return rsx! {} }
     // dừng lại ở một ảnh thì dò nháy đèn của loạt đó
     use_effect(|| {
         let id = *NOW.read();
@@ -145,60 +164,42 @@ pub fn Develop() -> Element {
         });
     });
     let busy = BUSY.read().is_some();
-    let now = seen();
+    let n = targets().len();
     rsx! {
-        div { class: "dev",
-            Left {}
-            main {
-                Stage {}
-                Bar {
-                    Before { name: "Ảnh gốc" }
-                    button { class: if *SPLIT.read() > 0 { "on" }, title: "Ảnh gốc và ảnh đã chỉnh cạnh nhau (Y; Alt+Y trên dưới, Shift+Y chia đôi)", onclick: |_| { let now = *SPLIT.peek(); *SPLIT.write() = (now == 0) as u8; js("cesFit()".into()) }, "So cạnh nhau" kbd { "Y" } }
-                    button { class: if *BURNT.read() { "on" }, title: "Tô đỏ chỗ cháy sáng, tô xanh chỗ mất vùng tối (J)", onclick: |_| { let now = *BURNT.peek(); *BURNT.write() = !now }, "Báo cháy" kbd { "J" } }
+        Room { face: false,
+            match *TOOL.read() { Tool::Crop => rsx! { CropBox {} }, Tool::Spot => rsx! { SpotBox {} }, Tool::Eye => rsx! { EyeBox {} }, Tool::Mask => rsx! { MaskBox {} }, Tool::Shape => rsx! { ShapeBox {} }, _ => rsx! {} }
+            div { class: "fullbox", button { class: "main full", disabled: busy, title: "Khử nháy, AI Auto Tone, Auto màu, trắng da nhẹ, Smart Denoise nếu ảnh nhiễu. Áp cho mọi ảnh đang chọn, mỗi ảnh đo riêng (Ctrl+Alt+U)", onclick: |_| acts::auto(3), if n > 1 { "FULL AUTO  ·  {n} ảnh" } else { "FULL AUTO" } } }
+            Panel { id: "basic", title: "Basic",
+                Treatment {}
+                Balance {}
+                Row { i: 0, name: "Temp", groove: TEMP }
+                Row { i: 1, name: "Tint", groove: TINT }
+                h2 { "Tone" }
+                div { class: "line2 aitone",
+                    button { class: "smart", disabled: busy, title: "1 click (Ctrl+U): AI đo sáng theo da người, nền theo phong cách CES, cộng phong cách riêng bạn đã dạy, rồi tự đặt Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance. Chỉnh lại theo ý bạn: AI ghi nhớ để lần sau làm giống bạn hơn", onclick: |_| acts::auto(1), Spark {} "AI Auto Tone" }
+                    button { class: "tiny habit", title: "Phong cách AI đã học từ bạn: xem, bật / tắt học, quên", "aria-label": "Phong cách AI đã học", onclick: |_| *SHEET.write() = Some(Sheet::Habits), "⋯" }
                 }
-                super::tether::TetherBar {}
-                Film {}
+                if Some(SAID.read().0) == *NOW.read() && !SAID.read().1.is_empty() { p { class: "hint said", "{SAID.read().1}" } }
+                Row { i: 2, name: "Exposure", groove: "linear-gradient(90deg,#111,#eee)" }
+                Row { i: 3, name: "Contrast" }
+                div { class: "gap2" }
+                for (i, name) in [(4, "Highlights"), (5, "Shadows"), (6, "Whites"), (7, "Blacks")] { Row { key: "{i}", i, name } }
+                div { class: "gap2" }
+                div { title: "Dựng lại vùng cháy sáng của ảnh JPG: AI đoán phần sáng và màu đã mất từ các điểm xung quanh. Chỗ trắng xoá hoàn toàn thì chỉ có lại mảng sáng tối và màu, không có lại vân vải hay nét chữ. Ảnh RAW không cần thanh này: kéo Highlights xuống là lấy lại được", Row { i: at(Dial::Burn), name: "Vùng cháy (AI)" } }
+                h2 { "Presence" }
+                for (i, name) in [(8, "Texture"), (9, "Clarity"), (at(Dial::Dehaze), "Dehaze")] { Row { key: "{i}", i, name } }
+                div { class: "gap2" }
+                Row { i: 10, name: "Vibrance", groove: "linear-gradient(90deg,#777,#e040a0)" }
+                Row { i: 11, name: "Saturation", groove: "linear-gradient(90deg,#777,#e04040)" }
             }
-            aside { class: "side panels",
-                Histogram {}
-                super::panels::Vectorscope {}
-                Taken {}
-                Strip {}
-                match *TOOL.read() { Tool::Crop => rsx! { CropBox {} }, Tool::Spot => rsx! { SpotBox {} }, Tool::Eye => rsx! { EyeBox {} }, Tool::Mask => rsx! { MaskBox {} }, Tool::Shape => rsx! { ShapeBox {} }, _ => rsx! {} }
-                button { class: "main full", disabled: busy, title: "AI Auto Tone, Auto màu, trắng da nhẹ (Ctrl+Alt+U)", onclick: |_| acts::auto(3), "FULL AUTO" }
-                button { class: "line", title: "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto", onclick: |_| *SHEET.write() = Some(Sheet::Habits), span { "Thói quen AI đã học" } em { "{taste::MEMORY.read().samples.len()} ảnh" } }
-                div { class: "pair",
-                    button { disabled: busy, title: "AI nhận cảnh, đo sáng theo da (Ctrl+U)", onclick: |_| acts::auto(1), "AI Auto Tone" }
-                    button { disabled: p.edit.is_plain(), title: "Bỏ mọi chỉnh sửa (Ctrl+Shift+R)", onclick: |_| acts::reset(), "Reset" }
-                }
-                Panel { id: "basic", title: "Basic",
-                    Treatment {}
-                    h2 { "Cân bằng trắng" }
-                    Balance {}
-                    Row { i: 0, name: "Temp", groove: TEMP }
-                    Row { i: 1, name: "Tint", groove: TINT }
-                    h2 { "Sáng tối" }
-                    for (i, name) in [(2, "Exposure"), (3, "Contrast"), (4, "Highlights"), (5, "Shadows"), (6, "Whites"), (7, "Blacks")] {
-                        Row { key: "{i}", i, name }
-                    }
-                    div { title: "Dựng lại vùng cháy sáng của ảnh JPG: AI đoán phần sáng và màu đã mất từ các điểm xung quanh. Vân vải, nét chữ đã mất thì không lấy lại được", Row { i: at(Dial::Burn), name: "Vùng cháy" } }
-                    h2 { "Chi tiết và màu" }
-                    for (i, name) in [(8, "Texture"), (9, "Clarity"), (at(Dial::Dehaze), "Dehaze"), (10, "Vibrance"), (11, "Saturation")] {
-                        Row { key: "{i}", i, name }
-                    }
-                }
-                Panel { id: "white", title: "Da người", extra: rsx! { button { class: if now.skin.amt > 0.0 { "tiny on" } else { "tiny" }, title: "AI tìm da của từng người, đưa màu da về đúng màu rồi làm trắng hồng. Bấm lần nữa để tắt", onclick: |_| auto_skin(), "Auto trắng da" } },
-                    SkinBox {}
-                }
-                Curve {}
-                Mixer { busy }
-                Grading {}
-                Detail {}
-                LensPart {}
-                TransformPart {}
-                Effects {}
-                Calibration {}
-            }
+            Curve {}
+            Mixer { busy }
+            Grading {}
+            Detail {}
+            LensPart {}
+            TransformPart {}
+            Effects {}
+            Calibration {}
         }
     }
 }

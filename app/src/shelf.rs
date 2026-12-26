@@ -224,6 +224,10 @@ pub struct Line {
     gaze: Vec<f32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     snaps: Vec<(String, Vec<f32>)>,
+    /// History: tên bước và chỗ khác với bước trước, xem `thin`; past_at là bước đang đứng.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    past: Vec<(String, Vec<f32>)>,
+    past_at: usize,
     #[serde(skip_serializing_if = "none")]
     sent: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -251,6 +255,27 @@ struct Book {
 
 pub static NEXT: GlobalSignal<u32> = Signal::global(|| 1); // số cho ảnh kế tiếp, không dùng lại số cũ
 
+/// Các bước History viết gọn: bước nào cũng ghi đủ thì sổ của vài nghìn ảnh phình ra. Số đầu là 1: theo sau là từng cặp (chỗ thứ mấy, số mới)
+/// so với bước trước; là 0: theo sau là đủ mọi số.
+fn thin(past: &[(String, Edit)]) -> Vec<(String, Vec<f32>)> {
+    let mut old: Vec<f32> = vec![];
+    past.iter().map(|(name, e)| {
+        let new = e.pack();
+        let v = if new.len() == old.len() { std::iter::once(1.0).chain((0..new.len()).filter(|i| new[*i] != old[*i]).flat_map(|i| [i as f32, new[i]])).collect() } else { std::iter::once(0.0).chain(new.iter().copied()).collect() };
+        old = new;
+        (name.clone(), v)
+    }).collect()
+}
+
+fn thick(past: &[(String, Vec<f32>)]) -> Option<Vec<(String, Edit)>> {
+    let mut now: Vec<f32> = vec![];
+    past.iter().map(|(name, v)| {
+        let (kind, v) = v.split_first()?;
+        if *kind == 0.0 { now = v.to_vec() } else { for q in v.chunks_exact(2) { *now.get_mut(q[0] as usize)? = q[1] } }
+        Some((name.clone(), Edit::unpack(&now)?))
+    }).collect()
+}
+
 /// Những gì cần nhớ của một ảnh.
 pub fn line(p: &Photo) -> Line {
     Line {
@@ -262,6 +287,7 @@ pub fn line(p: &Photo) -> Line {
         moment: p.moment.map(|m| m.pack().to_vec()).unwrap_or_default(),
         ai: p.ai.clone(),
         snaps: p.snaps.iter().map(|(n, e)| (n.clone(), e.pack())).collect(),
+        past: thin(&p.past), past_at: p.at,
         sent: p.sent,
         quick: p.quick, head: p.head, cols: p.cols.clone(), pile: p.pile,
     }
@@ -297,7 +323,10 @@ pub fn recall(p: &mut Photo, l: &Line) {
     p.sent = l.sent;
     (p.quick, p.head, p.cols, p.pile) = (l.quick, l.head, l.cols.clone(), l.pile);
     let edit = Edit::unpack(&l.edit).unwrap_or_default();
-    if !edit.is_plain() {
+    // sổ của bản cũ không có các bước, hoặc các bước không khớp với thiết lập đang có: chỉ còn một bước
+    if let Some(past) = thick(&l.past).filter(|v| v.get(l.past_at).is_some_and(|s| s.1 == edit)) {
+        (p.edit, p.past, p.at) = (edit, past, l.past_at);
+    } else if !edit.is_plain() {
         p.step("Lần trước", edit);
     }
 }
@@ -355,5 +384,26 @@ mod tests {
         assert_eq!(faces(900002), Some(vec![]));
         drop_files(&[900002]);
         assert!(faces(900002).is_none());
+    }
+
+    #[test]
+    fn history_survives_closing() {
+        let mut p = Photo::default();
+        for (n, d, v) in [("Exposure", 2, 0.35), ("Contrast", 3, 12.0), ("Shadows", 5, -40.0)] {
+            let mut e = p.edit.clone();
+            e.set(d, v);
+            p.step(n, e);
+        }
+        let mut e = p.edit.clone();
+        e.curves[0] = vec![[0.0, 0.0], [90.0, 120.0], [255.0, 255.0]]; // số của bước này dài hơn bước trước
+        p.step("Đường cong", e);
+        p.at = 2;
+        p.edit = p.past[2].1.clone();
+        let l: Line = serde_json::from_slice(&serde_json::to_vec(&line(&p)).unwrap()).unwrap();
+        let mut q = Photo::default();
+        recall(&mut q, &l);
+        assert_eq!((q.at, q.past.len()), (2, 5));
+        assert!(q.past.iter().zip(&p.past).all(|(a, b)| a.0 == b.0 && a.1 == b.1) && q.edit == p.edit);
+        assert!(l.past[2].1.len() == 3, "một thanh đổi thì chỉ ghi một cặp số");
     }
 }

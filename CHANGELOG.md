@@ -2,6 +2,30 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.2.0 (26/12/2026)
+
+### Develop, Retouch, Export trở lại như bản 1.15.1
+
+- **Develop đúng bố cục cũ.** Thanh menu File, Edit, Develop, Photo, Settings, Tools, View, Window, Help ở trên cùng. Cột phải cao hết cửa sổ: Histogram, Vectorscope, dải công cụ, FULL AUTO, rồi Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration; dưới cùng là Auto Sync, Sync, Reset. Dưới ảnh là thanh Loupe, Trước / Sau, cờ, sao, Zoom. Kéo mép để đổi bề rộng hai cột.
+- **Phím tắt Develop, Retouch, Export khớp bản 1.15.1.** Khác bản 2.1: `Ctrl+Y` ở Develop lại là chép, chuyển ảnh (làm lại là `Ctrl+Shift+Z`); `Esc` đóng công cụ, không rời Develop; `Ctrl+Alt+S` là Quick Sync, `Ctrl+Alt+V` dán thiết lập ảnh vừa chỉnh; `Alt` + chữ gạch chân mở menu.
+- **Đang chọn nhiều ảnh** thì cờ, sao, FULL AUTO, AI Auto Tone, preset, dán, Reset áp cho tất cả ảnh đó. Thanh kéo chỉ áp cho ảnh đang xem, trừ khi bật Auto Sync.
+- **Trở lại từ bản 1.15.1:** Auto màu (Mặc định, Sân cỏ đêm); kéo ngang trên Histogram để chỉnh sáng tối; ba tay nắm chia vùng của Tone Curve; ba vòng màu của Color Grading; so trước sau kiểu chia đôi; Solo Mode; menu chuột phải của Preset và Snapshot; tự áp preset cho ảnh mới; dòng giải thích sau AI Auto Tone; xem thử crop Thường hoặc AI.
+- **History còn đủ từng bước** sau khi đóng mở lại app.
+
+### Dải ảnh phía dưới
+
+- **Mọi ảnh đang chọn đều sáng lên**, ở cả Develop, Retouch và Export. `Ctrl` + bấm, `Shift` + bấm, `Shift` + mũi tên, `Ctrl+A` đều thấy ngay trên dải; phía trên dải ghi số ảnh đang chọn.
+- Ảnh to hơn 10 %. Kéo mép trên để phóng to nữa, nhấp đúp mép để về cỡ ban đầu.
+- Cuộn được hết thư mục. Mỗi ô hiện cờ, sao, nhãn màu, dấu đã chỉnh, đã crop.
+
+### Export
+
+- Hình bên phải là **đúng ảnh sẽ xuất**: đủ crop, màu, làm nét, logo. Bấm vào để xem 100 % của file thật.
+- Biết trước dung lượng mỗi ảnh, cả lượt, và chỗ trống của ổ đĩa. **Dựng thử** cho dung lượng chính xác.
+- Nút **Dừng** khi đang xuất. Bỏ qua Smart Denoise cho riêng lần xuất. Chọn có áp chỉnh màu, Smart Denoise, crop hay không.
+- **Retouch khi xuất** có nút Cài đặt: mở tab Retouch để đặt mức riêng cho lần xuất, ảnh thật không bị đổi.
+- Upload FTP ngay sau khi xuất; hệ màu "Như ảnh gốc"; TIFF nén LZW, ZIP hoặc không nén; tích "Ctrl+Shift+E mở tab này". Mục đang gập hiện tóm tắt thiết lập.
+
 ## 2.1.1 (26/12/2026)
 
 ### Sửa lỗi

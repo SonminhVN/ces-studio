@@ -78,6 +78,9 @@ pub fn edit(m: &Old, lut: impl Fn(&str) -> Option<u32>) -> Edit {
     }
     e[Off] = off as f32;
     let marks = |k: &str| list(all, k).iter().filter_map(|m| Some((by_name(m.get(0)?.as_str()?).filter(|i| *i < 36)? as u8, m.get(1)?.as_f64()? as f32, m.get(2)?.as_f64()? as f32))).collect();
+    if m.get("auto").and_then(Value::as_bool) == Some(true) {
+        e[ces_core::more::Dial::Cast] = if m.get("preset").and_then(Value::as_str) == Some("@san_co_dem") { 2.0 } else { 1.0 };
+    }
     (e.auto_mix, e.auto_lum) = (marks("auto_mix"), marks("auto_lum"));
     let l = &mut e.local;
     l.spots = list(all, "spots").iter().map(|s| Spot { at: [num(s, "x", 0.5), num(s, "y", 0.5)], from: [num(s, "sx", 0.5), num(s, "sy", 0.5)], r: num(s, "r", 0.01), heal: text(s, "mode") != "clone", feather: num(s, "feather", 50.0), opacity: num(s, "opacity", 100.0) }).collect();
@@ -201,7 +204,8 @@ mod book {
                 (p.pile, p.head) = (*all.entry((path.parent().unwrap_or(&path).to_path_buf(), g.clone())).or_insert(next), i.extra.stack_top);
             }
             let old = i.edit.as_ref();
-            Some(old.is_some_and(|e| e.get("auto").and_then(Value::as_bool) == Some(true) || e.get("profile").and_then(Value::as_str).is_some_and(|k| k.starts_with("lut:") && lut(k).is_none())))
+            Some(old.is_some_and(|e| e.get("profile").and_then(Value::as_str).is_some_and(|k| k.starts_with("lut:") && lut(k).is_none())
+                || e.get("auto").and_then(Value::as_bool) == Some(true) && e.get("preset").and_then(Value::as_str).is_some_and(|k| !k.starts_with('@')))) // Preset màu tự đo
         }
     }
 
@@ -252,7 +256,7 @@ mod book {
             std::fs::create_dir_all(top.join(".autoedit")).unwrap();
             let put = |d: &Path, s: &str| std::fs::write(d.join(".autoedit").join("catalog.json"), s).unwrap();
             put(&top, r#"{"saved": 2.5, "version": 2, "ignored": [], "items": [
-                {"path": "E:\\cu\\CamA\\1.JPG", "name": "CamA\\1.JPG", "rating": 4, "tag": true, "color": 2, "crop": [0.1, 0.2, 0.5, 0.6], "export_path": "x.jpg", "edit": {"exposure": 0.5, "auto": true}, "extra": {"cols": ["Bìa"], "quick": true, "group": "a", "stack_top": true, "snaps": [{"n": "đậm", "e": {"contrast": 20}, "c": null, "t": 1}], "hist": [1]}},
+                {"path": "E:\\cu\\CamA\\1.JPG", "name": "CamA\\1.JPG", "rating": 4, "tag": true, "color": 2, "crop": [0.1, 0.2, 0.5, 0.6], "export_path": "x.jpg", "edit": {"exposure": 0.5, "auto": true, "preset": "Sân nhà"}, "extra": {"cols": ["Bìa"], "quick": true, "group": "a", "stack_top": true, "snaps": [{"n": "đậm", "e": {"contrast": 20}, "c": null, "t": 1}], "hist": [1]}},
                 {"name": "2.NEF", "rating": 5, "edit": null}, {"name": "3.JPG", "auto_reject": true, "tag": true, "extra": {"group": "a"}}, {"name": "4.JPG", "auto_reject": true}, {"name": "5.JPG"}, {"name": 7}]}"#);
             put(&top.join("CamA"), r#"{"saved": 1.0, "items": [{"name": "1.JPG", "rating": 1}, {"name": "9.JPG", "rating": 3, "export_path": null, "extra": {"group": null, "cols": null}}]}"#);
             let of = |name: &str| Photo { path: top.join(name).to_string_lossy().into(), ext: name.rsplit('.').next().unwrap().to_lowercase(), ..Default::default() };
@@ -261,6 +265,7 @@ mod book {
             let got = all.each_mut().map(|p| b.give(p));
             assert_eq!(got, [Some(true), Some(false), Some(false), Some(false), None, Some(false), None]);
             let a = &all[0];
+            assert_eq!(a.edit[ces_core::more::Dial::Cast], 1.0, "Auto màu sang theo, dùng đích mặc định");
             assert_eq!((a.stars, a.label, a.flag, a.edit.exposure, a.edit.crop(), a.quick, a.cols.join(","), a.head, a.sent), (4, 2, Flag::Tag, 0.5, Some([0.1, 0.2, 0.5, 0.6]), true, "Bìa".into(), true, a.mark()));
             assert_eq!((a.snaps[0].0.as_str(), a.snaps[0].1.contrast, a.past.last().unwrap().0.as_str()), ("đậm", 20.0, "Từ bản 1.x"));
             assert_eq!([1, 2, 3, 4, 5].map(|i| (all[i].stars, all[i].flag)), [(5, Flag::None), (0, Flag::Tag), (0, Flag::Reject), (0, Flag::None), (3, Flag::None)]);

@@ -344,6 +344,16 @@ fn Filters() -> Element {
 /// Bộ lọc đang tạm tắt, để Ctrl+L bật lại.
 static PAUSED: GlobalSignal<Option<(Show, u8, u8, String)>> = Signal::global(|| None);
 
+/// Đang có bộ lọc nào không.
+pub fn filtering() -> bool {
+    (*SHOW.peek(), *LEAST.peek(), *HUE.peek()) != (Show::All, 0, 0) || !FIND.peek().is_empty()
+}
+
+pub fn clear_filters() {
+    all_shown();
+    *PAUSED.write() = None;
+}
+
 /// Ctrl+L: tạm tắt mọi bộ lọc, bấm lần nữa thì bật lại như cũ.
 pub fn pause_filters() {
     let now = (*SHOW.peek(), *LEAST.peek(), *HUE.peek(), FIND.peek().clone());
@@ -414,19 +424,13 @@ struct CellProps {
     y: f32,
 }
 
-fn click(id: u32, e: MouseEvent) {
+/// Bấm một ảnh ở lưới hay dải ảnh: Shift chọn cả dãy, Ctrl thêm bớt từng ảnh.
+pub fn click(id: u32, e: MouseEvent) {
     let m = e.modifiers();
     if m.shift() {
-        let v = shown();
-        let from = NOW.peek().and_then(|n| v.iter().position(|i| *i == n)).unwrap_or(0);
-        let to = v.iter().position(|i| *i == id).unwrap_or(0);
-        *PICKED.write() = v[from.min(to)..=from.max(to)].iter().copied().collect();
+        reach(id);
     } else if m.ctrl() || m.meta() {
-        let had = !PICKED.write().insert(id);
-        if had {
-            PICKED.write().remove(&id);
-        }
-        *NOW.write() = Some(id);
+        also(id);
     } else if *PAGE.peek() != Page::Grid && PICKED.peek().len() > 1 && PICKED.peek().contains(&id) {
         *NOW.write() = Some(id); // đang chọn nhiều ảnh: chỉ đổi ảnh đang xem, như Lightroom
     } else {
@@ -525,39 +529,6 @@ fn Grid() -> Element {
     }
 }
 
-/// Dải ảnh nhỏ dưới ảnh lớn (Culling xem lớn và Develop): vài chục ảnh quanh ảnh đang xem.
-#[component]
-pub fn Film() -> Element {
-    const SIDE: usize = 40;
-    let ids = use_memo(shown);
-    let (all, now) = (PHOTOS.read(), *NOW.read());
-    use_effect(move || {
-        let _ = (*NOW.read(), ids.read().len());
-        js("requestAnimationFrame(cesFilm)".into());
-    });
-    let ids = ids.read();
-    let at = ids.iter().position(|i| Some(*i) == now).unwrap_or(0);
-    let near = &ids[at.saturating_sub(SIDE)..(at + SIDE).min(ids.len())];
-    folder::wish(ids[at.min(ids.len().saturating_sub(1))..(at + 12).min(ids.len())].iter().chain(near).copied().collect());
-    rsx! {
-        div { class: "film",
-            for p in near.iter().filter_map(|i| all.iter().find(|p| p.id == *i)) {
-                button {
-                    key: "{p.id}",
-                    class: match (now == Some(p.id), p.out()) { (true, _) => "now", (_, true) => "reject", _ => "" },
-                    title: "{p.name}",
-                    style: "--r:{p.ratio()}",
-                    onclick: { let id = p.id; move |e| click(id, e) },
-                    img { src: url("t", p.id, p.ver), alt: "{p.name}", draggable: "false" }
-                    if p.flag == Flag::Tag {
-                        i { class: "tagged" }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// Ảnh lớn. Bấm vào ảnh để xem 100 % đúng chỗ bấm, bấm lần nữa để thu về (desk.js).
 #[component]
 fn Loupe() -> Element {
@@ -588,7 +559,7 @@ fn Loupe() -> Element {
                 span { class: "badge stars", {"★".repeat(p.stars as usize)} }
             }
         }
-        Film {}
+        super::film::Film {}
     }
 }
 
