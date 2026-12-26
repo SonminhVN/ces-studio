@@ -137,12 +137,12 @@ pub fn use_stage() {
         if before && face.is_some() {
             (edit.retouch, before) = (Default::default(), false);
         }
-        let split = if tool != Tool::None { 0 } else { *SPLIT.read() };
+        let two = tool == Tool::None && *SPLIT.read() > 0;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let (mask, dust) = (crate::desk::local::veiled(&edit), *crate::desk::local::DUST.read());
         #[cfg(any(target_os = "android", target_os = "ios"))]
         let (mask, dust) = (None, false);
-        Some((p.id, p.skin, stage::Ask { edit, before, moving: DRAFT.read().is_some(), face, uncut: tool == Tool::Crop, clip: if tool == Tool::None { *BURNT.read() } else { 0 }, mask, dust, split }))
+        Some((p.id, p.skin, stage::Ask { edit, before, moving: DRAFT.read().is_some(), face, uncut: tool == Tool::Crop, clip: if tool == Tool::None { *BURNT.read() } else { 0 }, mask, dust, two }))
     });
     use_effect(move || {
         if let Some((id, _, how)) = want() {

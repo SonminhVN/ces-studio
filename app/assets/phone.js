@@ -118,7 +118,7 @@ document.addEventListener("touchmove", e => {
   if (!grip || !zoom.el) return;
   const [a, b] = e.touches;
   if (grip.two && b) {
-    const [x, y] = spot(zoom.el, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2), s = Math.min(MOST, Math.max(1, grip.s * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / grip.d));
+    const [x, y] = spot(zoom.el, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2), s = Math.min(most(zoom.el), Math.max(1, grip.s * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / grip.d));
     place(zoom.el, s, x - grip.px * s, y - grip.py * s);
     e.preventDefault();
   } else if (!grip.two) {

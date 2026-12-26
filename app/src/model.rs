@@ -279,6 +279,30 @@ impl Photo {
         }
         self
     }
+
+    /// Ảnh "trước" khi so hai ảnh: chưa chỉnh gì mà vẫn khung cắt và hình học của ảnh sau, để hai bên trùng nhau từng điểm.
+    /// face: ở tab Retouch thì là ảnh đã chỉnh màu mà chưa retouch.
+    pub fn as_before(mut self, face: bool) -> Photo {
+        use ces_core::more::{at, Dial};
+        if face {
+            self.edit.retouch = Default::default();
+        } else {
+            let old = std::mem::take(&mut self.edit).live();
+            self.edit.take(&old, &[(at(Dial::FixCa), at(Dial::CropH))]);
+        }
+        self.ver |= if face { FACE_VER } else { BEFORE_VER };
+        self
+    }
+}
+
+/// Như ORIGIN_VER, cho hai kiểu ảnh "trước" của as_before.
+const BEFORE_VER: u32 = 1 << 30;
+const FACE_VER: u32 = 1 << 29;
+
+/// Hai bản này (ảnh, bản) là ảnh trước và ảnh sau của cùng một ảnh.
+pub fn pair(a: (u32, u32), b: (u32, u32)) -> bool {
+    let was = |v: u32| v & (BEFORE_VER | FACE_VER) > 0;
+    a.0 == b.0 && was(a.1) != was(b.1)
 }
 
 pub static BEFORE: GlobalSignal<bool> = Signal::global(|| false);
@@ -412,4 +436,26 @@ pub fn walk(step: isize) {
     }
     let at = NOW.peek().and_then(|n| v.iter().position(|i| *i == n));
     pick(v[at.map_or(0, |a| (a as isize + step).clamp(0, v.len() as isize - 1) as usize)]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ces_core::{lens, more::{at, Dial}};
+
+    #[test]
+    fn before_lies_on_after() {
+        let mut p = Photo { id: 7, ver: 5, ..Default::default() };
+        (at(Dial::FixCa)..=at(Dial::CropH)).for_each(|i| p.edit.set(i, 0.25));
+        (p.edit.exposure, p.edit.retouch.heal) = (1.0, 40.0);
+        let (was, face) = (p.clone().as_before(false), p.clone().as_before(true));
+        assert_eq!((lens::stamp(&was.edit), was.edit.crop()), (lens::stamp(&p.edit), p.edit.crop()));
+        assert_eq!((was.edit.exposure, was.edit.retouch.on(), face.edit.exposure, face.edit.retouch.on()), (0.0, false, 1.0, false));
+        let k = |p: &Photo| (p.id, p.ver);
+        assert!(pair(k(&p), k(&was)) && pair(k(&face), k(&p)) && !pair(k(&was), k(&face)) && !pair(k(&p), k(&p)));
+        // mục Transform đang tắt bằng công tắc thì ảnh trước cũng không uốn
+        let i = ces_core::more::SWITCHES.iter().position(|s| s.0 == "transform").unwrap();
+        p.edit[Dial::Off] = (1u32 << i) as f32;
+        assert_eq!(lens::stamp(&p.clone().as_before(false).edit), lens::stamp(&p.edit.live()));
+    }
 }

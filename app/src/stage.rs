@@ -37,7 +37,7 @@ pub struct Ask {
     pub clip: u8,           // báo mất vùng tối (1), cháy sáng (2)
     pub dust: bool,          // Spot Removal: chỉ còn đường nét, để thấy vết bụi
     pub mask: Option<usize>, // tô đỏ vùng của mask thứ mấy
-    pub split: u8,          // trước và sau cùng lúc: 1 trái phải, 2 trên dưới, 3 chia đôi trái phải, 4 chia đôi trên dưới
+    pub two: bool,          // cần cả ảnh trước lẫn ảnh sau
 }
 
 #[derive(Clone)]
@@ -72,7 +72,7 @@ struct Base {
 pub static SPENT: AtomicU32 = AtomicU32::new(0);
 /// Ảnh nào, bao nhiêu khuôn mặt, bao nhiêu đốm đã xoá, ở khung hình mới nhất.
 pub static FOUND: Mutex<Option<(u32, usize, usize, Option<usize>)>> = Mutex::new(None);
-/// Khung hình mới nhất: số thứ tự, và 8 byte cỡ (rộng, cao) rồi tới RGBA.
+/// Khung hình mới nhất: số thứ tự, và 8 byte cỡ (rộng, cao) rồi tới RGBA. Đang so hai ảnh thì có hai ảnh cỡ đó nối nhau: trước, rồi sau.
 static FRAME: Mutex<(u32, Vec<u8>)> = Mutex::new((0, Vec::new()));
 static WANT: Mutex<Option<Want>> = Mutex::new(None);
 static CALL: Condvar = Condvar::new();
@@ -411,7 +411,7 @@ fn show(b: &mut Base, w: &Want, size: usize) {
         }
         out
     };
-    let mut p = if how.before && how.split == 0 { old(b) } else { new(b, e) };
+    let mut p = if how.before && !how.two { old(b) } else { new(b, e) };
     let hist = histogram(&Pic::from(&p), if size == 0 { 7 } else { 2 });
     if how.clip > 0 && !how.before {
         for q in p.v.chunks_exact_mut(3) {
@@ -433,15 +433,13 @@ fn show(b: &mut Base, w: &Want, size: usize) {
             q.fill(1.0 - (k.abs() * 12.0).min(1.0));
         }
     }
-    if how.split > 0 {
-        // ở Retouch thì "trước" là ảnh đã chỉnh màu mà chưa retouch
-        let was = if how.face.is_some() { new(b, &Edit { retouch: Retouch::default(), ..e.clone() }) } else { old(b) };
-        p = beside(&was, &p, how.split);
+    // ở Retouch thì "trước" là ảnh đã chỉnh màu mà chưa retouch
+    let was = how.two.then(|| if how.face.is_some() { new(b, &Edit { retouch: Retouch::default(), ..e.clone() }) } else { old(b) });
+    let mut out = Vec::with_capacity(8 + p.w * p.h * if how.two { 8 } else { 4 });
+    out.extend([p.w as u32, p.h as u32].iter().flat_map(|v| v.to_le_bytes()));
+    for p in was.iter().chain([&p]) {
+        Pic::from(p).rgb.chunks_exact(3).for_each(|q| out.extend([q[0], q[1], q[2], 255]));
     }
-    let pic = Pic::from(&p);
-    let mut out = Vec::with_capacity(8 + pic.w * pic.h * 4);
-    out.extend([pic.w as u32, pic.h as u32].iter().flat_map(|v| v.to_le_bytes()));
-    pic.rgb.chunks_exact(3).for_each(|q| out.extend([q[0], q[1], q[2], 255]));
     let n = {
         let mut f = FRAME.lock().unwrap();
         *f = (f.0 + 1, out);
@@ -449,23 +447,6 @@ fn show(b: &mut Base, w: &Want, size: usize) {
     };
     if let Some(t) = TELL.get() {
         let _ = t.send((n, hist));
-    }
-}
-
-/// Đặt ảnh trước và ảnh sau cạnh nhau: 1 trái phải, 2 trên dưới, 3 mỗi nửa một bên.
-fn beside(a: &Plane, b: &Plane, how: u8) -> Plane {
-    let row = a.w * 3;
-    match how {
-        1 => Plane::new(a.w * 2, a.h, 3, a.v.chunks_exact(row).zip(b.v.chunks_exact(row)).flat_map(|(a, b)| a.iter().chain(b)).copied().collect()),
-        2 => Plane::new(a.w, a.h * 2, 3, a.v.iter().chain(&b.v).copied().collect()),
-        4 => {
-            let half = a.h / 2 * row;
-            Plane::new(a.w, a.h, 3, a.v[..half].iter().copied().chain(std::iter::repeat_n(1.0, row)).chain(b.v[(half + row).min(b.v.len())..].iter().copied()).take(b.v.len()).collect())
-        }
-        _ => {
-            let half = a.w / 2 * 3;
-            Plane::new(a.w, a.h, 3, a.v.chunks_exact(row).zip(b.v.chunks_exact(row)).flat_map(|(a, b)| a[..half].iter().chain(&[1.0; 3]).chain(&b[(half + 3).min(row)..])).copied().collect())
-        }
     }
 }
 
@@ -478,7 +459,7 @@ pub fn large(k: Key) -> Option<Arc<Vec<u8>>> {
     LARGE.lock().unwrap().iter().find(|t| t.0 == k).map(|t| t.1.clone())
 }
 
-/// Dựng sẵn ảnh lớn đã chỉnh. Ảnh đủ cỡ thì chỉ giữ một tấm.
+/// Dựng sẵn ảnh lớn đã chỉnh. Ảnh đủ cỡ thì chỉ giữ một tấm, kèm bản trước khi chỉnh của nó.
 pub fn ready(p: &Photo, whole: bool) -> bool {
     let k = (p.id, p.ver, whole);
     if large(k).is_some() {
@@ -491,7 +472,7 @@ pub fn ready(p: &Photo, whole: bool) -> bool {
     let Ok(b) = made else { return false };
     let mut all = LARGE.lock().unwrap();
     if whole {
-        all.retain(|t| !t.0 .2);
+        all.retain(|t| !t.0 .2 || pair((t.0 .0, t.0 .1), (p.id, p.ver)));
     }
     all.push_back((k, Arc::new(b)));
     while all.len() > KEPT {
