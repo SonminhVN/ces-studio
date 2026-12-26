@@ -161,7 +161,9 @@ pub fn name(o: &Out, p: &Photo, at: usize, total: usize) -> String {
                 let camera = if p.info.camera.is_empty() { "may" } else { &p.info.camera };
                 let vals = [&base, &own, &seq, &four, &all, &when[..8], &when[..4], &when[4..6], &when[6..8], &when[8..14], camera, &w, &h];
                 let t = VARS.iter().zip(vals).fold(o.template.clone(), |t, (v, x)| t.replace(v.0, x));
-                let t = t.trim_matches(['_', '-', ' ']).to_string();
+                // biến trống để lại dấu nối thừa ở hai đầu thì cắt; tên gốc bắt đầu bằng _ (_DSC1234) thì giữ
+                let t = t.trim_end_matches(['_', '-', ' ']);
+                let t = if o.template.starts_with("{ten}") { t } else { t.trim_start_matches(['_', '-', ' ']) }.to_string();
                 if t.is_empty() { base } else { t }
             }
             _ => base,
