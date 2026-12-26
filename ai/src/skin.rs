@@ -24,8 +24,8 @@ const FACES_SCAN: usize = 1600;
 /// Bộ mô hình để tìm da, môi, mốc mặt và răng.
 pub struct Finder {
     people: Net,
-    face: Net,
-    skin: Net,
+    pub(crate) face: Net,
+    pub(crate) skin: Net,
     pub(crate) points: Net,
     teeth: Net,
 }
@@ -85,7 +85,7 @@ fn tile(rgb: &Plane, l: &Look) -> Plane {
 }
 
 /// Xác suất từng lớp của mỗi điểm: SIZE x SIZE x 6.
-fn classes(net: &Net, t: &Plane, many: bool) -> Res<Vec<f32>> {
+pub(crate) fn classes(net: &Net, t: &Plane, many: bool) -> Res<Vec<f32>> {
     let mut out = net.go([1, SIZE, SIZE, 3], t.v.clone(), &["Identity"], many)?.remove(0);
     for p in out.chunks_exact_mut(6) {
         let top = p.iter().copied().fold(f32::MIN, f32::max);

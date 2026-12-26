@@ -228,6 +228,10 @@ pub fn auto_for(ids: Vec<u32>, how: u8) {
     }
     let (known, asked) = (taste::known(), ids.len() == 1);
     spawn_forever(async move {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if how == 3 {
+            crate::flick::remove(&ids, ids.len() > 1).await;
+        }
         let (bad, shots) = (Cell::new(0), RefCell::new(vec![]));
         let done = crew::each(&ids, name, || true, |id| {
             let (bad, shots, known) = (&bad, &shots, known.clone());
@@ -406,7 +410,7 @@ pub fn pile() {
         *NOTE.write() = "Chọn từ hai ảnh trở lên để gộp thành stack".into();
         return;
     }
-    let n = PHOTOS.peek().iter().map(|p| p.pile).max().unwrap_or(0) + 1;
+    let n = PHOTOS.peek().iter().map(|p| p.pile).filter(|n| *n < TEAMS).max().unwrap_or(0) + 1;
     let top = NOW.peek().filter(|n| ids.contains(n)).unwrap_or(ids[0]);
     change(&ids, |p| (p.pile, p.head) = (n, p.id == top));
     lead();

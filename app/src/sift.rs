@@ -43,6 +43,11 @@ fn waits(p: &Photo, moments: bool) -> bool {
 /// Còn mấy ảnh AI chưa xem đủ những gì các tiêu chí đang bật cần.
 pub fn left() -> usize {
     let moments = WANT.read().on;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let team = crate::team::TEAM.read().on;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    return PHOTOS.read().iter().filter(|p| waits(p, moments) || team && crate::team::waits(p)).count();
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     PHOTOS.read().iter().filter(|p| waits(p, moments)).count()
 }
 
@@ -74,8 +79,14 @@ pub fn run() {
             });
         })
         .await;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if crate::team::TEAM.peek().on {
+            crate::team::run(|| !STOP.load(Relaxed)).await;
+        }
         ces_ai::crowd(false);
         judge();
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        crate::team::stack();
         *LOOKING.write() = false;
         let all = PHOTOS.read();
         let (seen, out) = (all.iter().filter(|p| p.report.is_some()).count(), all.iter().filter(|p| p.flag == Flag::None && p.auto.is_some()).count());
@@ -104,6 +115,10 @@ pub fn judge() {
     let plus = |p: &Photo| if want.on { bonus(p.moment.filter(|_| !plain)) } else { 0.0 };
     if rules.best {
         twins(&mut all, &plus, want.on);
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if crate::team::TEAM.peek().on && !crate::team::WHO.peek().is_empty() {
+        return crate::team::share(&mut all, &plus, rules.whole);
     }
     if want.on && want.most > 0 {
         few(&mut all, &plus, want.most);
@@ -144,7 +159,7 @@ fn finest(all: &[Photo], team: &[usize], plus: &dyn Fn(&Photo) -> f32, tie: bool
 /// Gom các ảnh trùng thành stack, tấm đẹp nhất đứng đầu. Ảnh đang nằm trong một stack thì để yên. -> số stack mới.
 pub fn pile_twins() -> usize {
     let mut all = PHOTOS.write();
-    let mut n = all.iter().map(|p| p.pile).max().unwrap_or(0);
+    let mut n = all.iter().map(|p| p.pile).filter(|n| *n < TEAMS).max().unwrap_or(0);
     let first = n;
     for team in alike(&all) {
         let team: Vec<usize> = team.into_iter().filter(|i| all[*i].pile == 0).collect();

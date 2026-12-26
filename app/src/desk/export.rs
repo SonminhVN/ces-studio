@@ -81,6 +81,8 @@ fn go(ids: Vec<u32>, runs: Vec<(String, Out)>, top: PathBuf) {
     *SHEET.write() = None;
     taste::learn(&ids, 1.0); // ảnh đem giao là ảnh đã ưng
     spawn_forever(async move {
+        *BUSY.write() = Some(("Chuẩn bị xuất".into(), 0, 0));
+        crate::flick::fill(&ids).await; // ảnh đã bật khử nháy phải có số đo
         let (total, taken) = (ids.len(), Arc::new(Mutex::new(BTreeSet::<PathBuf>::new())));
         let (done, skip, bad, files, dirs) = (Cell::new(0), Cell::new(0), RefCell::new(String::new()), RefCell::new(vec![]), RefCell::new(BTreeSet::new()));
         for (name, o) in &runs {

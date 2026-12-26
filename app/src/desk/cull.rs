@@ -1,7 +1,7 @@
 //! Tab Culling. Trái: Thao tác nhanh, Quick Develop, Lọc tự động. Trên lưới: chọn nhóm ảnh nào được hiện. Giữa: lưới hoặc ảnh lớn. Dưới: phân
 //! loại các ảnh đang chọn (Tag, Loại, sao, nhãn màu). Phải: ảnh đang xem.
 use super::{boxes::Capt, cell, develop::SkinBox, panels::SmartBox, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
-use crate::{acts, crew, dials::*, folder, look, model::*, pics::Pic, serve::url, settings::{tweak, SETTINGS}, sift, stage, take::{self, CARDS}};
+use crate::{acts, crew, dials::*, folder, look, model::*, pics::Pic, serve::url, settings::{tweak, SETTINGS}, sift, team, stage, take::{self, CARDS}};
 use ces_core::{cull::Why, moment::{KINDS, OTHER}};
 use dioxus::prelude::*;
 
@@ -177,7 +177,7 @@ fn Sift() -> Element {
     let r = sift::RULES.read().clone();
     let left = sift::left();
     rsx! {
-        Rule { name: "Cắt đầu, cắt chân", why: Why::Cut, on: r.whole, set: |v| sift::rule(|r| r.whole = v), tip: "Loại ảnh mà chủ thể bị mép khung cắt. Chụp chân dung nửa người thì bỏ tick." }
+        Rule { name: "Cắt đầu, cắt chân", why: Why::Cut, on: r.whole, set: |v| { sift::rule(|r| r.whole = v); team::regroup() }, tip: "Loại ảnh mà chủ thể bị mép khung cắt. Chụp chân dung nửa người thì bỏ tick." }
         Rule { name: "Chủ thể mờ", why: Why::Subject, on: r.subject.is_some(), set: |v: bool| sift::rule(|r| r.subject = v.then_some(30.0)), tip: "Đo độ nét trên người chính, không tính nền." }
         if let Some(v) = r.subject {
             Least { value: v, set: |v| sift::rule(|r| r.subject = Some(v)) }
@@ -189,11 +189,55 @@ fn Sift() -> Element {
         Rule { name: "Không có mặt người", why: Why::NoFace, on: r.need_face, set: |v| sift::rule(|r| r.need_face = v) }
         Rule { name: "Cháy sáng, quá tối", why: Why::Light, on: r.light, set: |v| sift::rule(|r| r.light = v) }
         Rule { name: "Trùng, giữ tấm đẹp", why: Why::Twin, on: r.best, set: |v| sift::rule(|r| r.best = v), tip: "Các ảnh chụp liền nhau, giống nhau: chỉ giữ tấm nét và đủ người nhất." }
+        Players {}
         Moments {}
         if *sift::LOOKING.read() {
             button { class: "wide", onclick: |_| sift::stop(), "Dừng" }
         } else {
             button { class: "wide main", disabled: left == 0 || BUSY.read().is_some(), onclick: |_| sift::run(), if left > 0 { "Lọc {left} ảnh" } else if PHOTOS.read().is_empty() { "Lọc ảnh" } else { "Đã lọc xong" } }
+        }
+    }
+}
+
+/// Nhận dạng cầu thủ: gom ảnh của mỗi người thành một stack, chọn ảnh chia đều cho mọi người.
+#[component]
+fn Players() -> Element {
+    let (t, show) = (team::TEAM.read().clone(), *SHOW.read());
+    let extra = PHOTOS.read().iter().filter(|p| Show::Why(Why::Extra).takes(p)).count();
+    let n = team::count();
+    rsx! {
+        div { class: "rule",
+            title: "Bật rồi bấm Lọc: AI nhận ra từng cầu thủ và gom ảnh của mỗi người thành một stack, ảnh đẹp nhất lên đầu. Mỗi ảnh tính cho người chính: to, gần giữa, nét. AI nhìn mặt, tóc, áo, quần; người quay lưng hay mặt nhoè có thể bị lẫn với đồng đội. Chạy ngay trên máy, không gửi ảnh đi đâu và không gắn tên ai.",
+            label {
+                input { r#type: "checkbox", checked: t.on, onchange: |e| team::set(|t| t.on = e.checked()) }
+                "Nhận dạng cầu thủ (bóng đá)"
+            }
+        }
+        if t.on {
+            div { class: "kinds",
+                label { class: "most", title: "Chỉ giữ bấy nhiêu ảnh đẹp nhất, chia đều cho mọi cầu thủ. Mỗi pha bóng lấy một tấm trước rồi mới tới tấm kế tiếp. Ảnh đã Tag luôn được giữ. Để trống: lấy hết.",
+                    "Chỉ lấy"
+                    input { r#type: "number", min: 0, max: 99999, step: 10, placeholder: "tất cả", value: if t.most > 0 { "{t.most}" } else { "" }, "aria-label": "Chỉ lấy mấy ảnh, chia đều cho cầu thủ",
+                        onchange: |e| team::set(|t| t.most = e.value().trim().parse().unwrap_or(0)) }
+                    "ảnh"
+                    if extra > 0 {
+                        button { class: if show == Show::Why(Why::Extra) { "on" }, title: "Xem các ảnh không được chọn", onclick: move |e| { e.prevent_default(); *SHOW.write() = if show == Show::Why(Why::Extra) { Show::All } else { Show::Why(Why::Extra) } }, "{extra}" }
+                    }
+                }
+                div { class: "line2", title: "Mỗi cầu thủ không quá bấy nhiêu ảnh. Đang đặt Chỉ lấy mà không đủ người thì app lấy thêm cho đủ số.",
+                    label { r#for: "each", "Mỗi người" }
+                    select { id: "each", onchange: |e| team::set(|t| t.each = e.value().parse().unwrap_or(0)),
+                        for k in [0, 1, 2, 3, 4, 5, 8, 10] { option { key: "{k}", value: "{k}", selected: k == t.each, if k == 0 { "Không giới hạn" } else { "Tối đa {k} ảnh" } } }
+                    }
+                }
+                div { class: "line2", title: "Gộp mạnh: ít stack hơn, dễ lẫn người hơn. Tách kỹ: ít lẫn người hơn, một cầu thủ có thể thành vài stack.",
+                    label { r#for: "tight", "Mức tách" }
+                    select { id: "tight", onchange: |e| team::set(|t| t.tight = e.value().parse().unwrap_or(1)),
+                        for (i, (name, _)) in ces_core::squad::TIGHT.iter().enumerate() { option { key: "{i}", value: "{i}", selected: i == t.tight, "{name}" } }
+                    }
+                }
+                if n > 0 { p { class: "hint", role: "status", "{n} cầu thủ, mỗi người một stack. Bấm S trên một ảnh để mở stack." } }
+            }
         }
     }
 }
@@ -214,7 +258,7 @@ fn Moments() -> Element {
         }
         if want.on {
             div { class: "kinds",
-                label { class: "most", title: "Chọn một bộ đủ cảnh theo tỉ lệ của album mẫu, mỗi pha lấy một tấm trước. Ảnh đã Tag luôn được giữ. Để trống: lấy hết.",
+                if team::TEAM.read().on { p { class: "hint", "Số ảnh muốn lấy: đặt ở mục Cầu thủ." } } else { label { class: "most", title: "Chọn một bộ đủ cảnh theo tỉ lệ của album mẫu, mỗi pha lấy một tấm trước. Ảnh đã Tag luôn được giữ. Để trống: lấy hết.",
                     "Chỉ lấy"
                     input { r#type: "number", min: 0, max: 99999, step: 10, placeholder: "tất cả", value: if want.most > 0 { "{want.most}" } else { "" }, "aria-label": "Chỉ lấy mấy ảnh",
                         onchange: |e| sift::want(|w| w.most = e.value().trim().parse().unwrap_or(0)) }
@@ -222,7 +266,7 @@ fn Moments() -> Element {
                     if extra > 0 {
                         button { class: if show == Show::Why(Why::Extra) { "on" }, title: "Xem các ảnh không được chọn", onclick: move |e| { e.prevent_default(); *SHOW.write() = if show == Show::Why(Why::Extra) { Show::All } else { Show::Why(Why::Extra) } }, "{extra}" }
                     }
-                }
+                } }
                 if plain {
                     p { class: "hint", "Bộ ảnh này không giống bóng đá, nên không xét khoảnh khắc." }
                 } else {

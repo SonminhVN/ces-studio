@@ -11,6 +11,7 @@
 //!   region.rs   chủ thể, bầu trời cho Masking
 //!   skin.rs     vùng da của mọi người, cho trắng da (ces_core::white)
 //!   burn.rs     đoán phần sáng đã mất ở chỗ cháy
+//!   squad.rs    tả từng cầu thủ, để gom ảnh theo người
 //!   lips.rs     vùng môi, theo 478 điểm trên mặt
 //!
 //! Mô hình là chính các file .onnx trong autoedit/models, chạy bằng rten (Rust thuần) nên dùng được cả trên máy tính lẫn trong trình duyệt.
@@ -26,6 +27,7 @@ mod pose;
 mod region;
 mod salient;
 mod skin;
+pub mod squad;
 mod taste;
 mod tune;
 
@@ -62,7 +64,7 @@ impl Net {
             }
         }
         // chỉ mang theo các phép tính mà mô hình của app dùng: gói tải về của bản web nhẹ đi hơn nửa
-        let ops = op_registry!(Add, Cast, Clip, Concat, Conv, ConvTranspose, GlobalAveragePool, Flatten, MaxPool, Mul, Pad, PRelu, ReduceSum, Relu, Reshape, Resize, Sigmoid, Slice, Softmax, Softplus, Transpose);
+        let ops = op_registry!(Add, BatchNormalization, Cast, Clip, Concat, Conv, ConvTranspose, Gemm, GlobalAveragePool, Flatten, MaxPool, Mul, Pad, PRelu, ReduceSum, Relu, Reshape, Resize, Sigmoid, Slice, Softmax, Softplus, Sub, Transpose);
         ModelOptions::with_ops(ops).load(data).map(Net::Slow).map_err(|e| e.to_string())
     }
 

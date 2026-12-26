@@ -22,6 +22,8 @@ pub struct Info {
     pub aperture: String,
     pub iso: String,
     pub focal: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flash: bool,
 }
 
 /// Vùng da của ảnh, cho trắng da.
@@ -214,6 +216,8 @@ pub fn desk() -> bool {
 /// Stack đang mở ra; ALL_PILES: mở tất cả.
 pub static PILES: GlobalSignal<BTreeSet<u32>> = Signal::global(BTreeSet::new);
 pub static ALL_PILES: GlobalSignal<bool> = Signal::global(|| false);
+/// Stack của từng cầu thủ (team.rs) mang số từ đây trở lên; stack người dùng tự gom thì nhỏ hơn.
+pub const TEAMS: u32 = 1_000_000;
 /// Auto Sync: chỉnh một ảnh thì mọi ảnh đang chọn cùng đổi.
 pub static TOGETHER: GlobalSignal<bool> = Signal::global(|| false);
 

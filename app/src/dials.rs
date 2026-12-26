@@ -21,14 +21,14 @@ pub fn seen() -> Edit {
 /// (nhỏ nhất, lớn nhất, bước) của một thanh. Số thứ tự thanh: xem more.rs trong lõi.
 pub fn span(i: usize) -> (f32, f32, f32) {
     const ANGLE: [Dial; 4] = [ShadowHue, MidHue, HighHue, AllHue];
-    const FULL: [Dial; 26] = [Clean, CleanSharp, CleanTex, CropAmt, CropFrom, Burn, ShadowSat, MidSat, HighSat, AllSat, Blending, NrLight, NrLightDetail, NrLightContrast, NrColour, NrColourDetail, NrColourSmooth, LensVigMid, SharpDetail, SharpMask, VigMid, VigFeather, VigKeep, Grain, GrainSize, GrainRough];
+    const FULL: [Dial; 27] = [Even, Clean, CleanSharp, CleanTex, CropAmt, CropFrom, Burn, ShadowSat, MidSat, HighSat, AllSat, Blending, NrLight, NrLightDetail, NrLightContrast, NrColour, NrColourDetail, NrColourSmooth, LensVigMid, SharpDetail, SharpMask, VigMid, VigFeather, VigKeep, Grain, GrainSize, GrainRough];
     let is = |d: Dial| i == at(d);
     match i {
         2 => (-5.0, 5.0, 0.01),
         SKIN | 40..MORE => (0.0, 100.0, 1.0),
         _ if ANGLE.map(at).contains(&i) => (0.0, 360.0, 1.0),
         _ if FULL.map(at).contains(&i) => (0.0, 100.0, 1.0),
-        _ if is(ProfileAmount) => (0.0, 200.0, 1.0),
+        _ if is(ProfileAmount) || is(Flick) => (0.0, 200.0, 1.0),
         _ if is(Sharp) => (0.0, 150.0, 1.0),
         _ if is(SharpRadius) => (0.5, 3.0, 0.1),
         _ if is(FringePurple) || is(FringeGreen) => (0.0, 20.0, 1.0),
@@ -160,7 +160,7 @@ pub fn preset_for(ids: Vec<u32>, name: &str, e: Edit) {
 /// Preset đè lên ảnh: phần gắn với riêng tấm ảnh (trắng da, retouch, khung cắt, ống kính, dựng thẳng, khử nhiễu, vùng cháy) giữ nguyên.
 pub fn over(old: &Edit, preset: &Edit) -> Edit {
     let mut e = preset.clone();
-    e.take(old, &[(SKIN, BW - 1), (BW + 1, 55), LENS[0], TRANSFORM[0], CROP[0], (at(Clean), at(Burn))]);
+    e.take(old, &[(SKIN, BW - 1), (BW + 1, 55), LENS[0], TRANSFORM[0], CROP[0], (at(Clean), at(Even))]);
     e.local = old.local.clone();
     e
 }

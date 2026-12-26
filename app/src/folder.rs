@@ -153,6 +153,7 @@ fn leave() -> u32 {
     taste::new_folder();
     let me = TURN.fetch_add(1, Relaxed) + 1;
     PHOTOS.write().clear();
+    crate::team::clear();
     PICKED.write().clear();
     *NOW.write() = None;
     *PAGE.write() = Page::Grid;
@@ -223,6 +224,7 @@ pub fn open(dir: PathBuf) {
         *NOTE.write() = if all.is_empty() { "Không thấy ảnh nào trong thư mục này".into() } else { format!("{} ảnh", all.len()) };
         let left: BTreeSet<u32> = all.iter().filter(|p| !p.1).map(|p| p.0.id).collect();
         let stale: Vec<u32> = all.iter().filter(|p| !p.0.edit.is_plain() && !shelf::file(p.0.id, "_e.jpg").exists()).map(|p| p.0.id).collect();
+        crate::team::clear();
         *PHOTOS.write() = all.into_iter().map(|p| p.0).collect();
         crate::sift::judge();
         let start = shown().first().copied();

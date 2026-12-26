@@ -35,7 +35,7 @@ pub fn eyes() -> Res<&'static Eyes> {
     K.get_or_init(|| Eyes::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/pose_mediapipe.onnx"))).as_ref().map_err(String::clone)
 }
 
-fn judge() -> Res<&'static Judge> {
+pub fn judge() -> Res<&'static Judge> {
     static K: Kit<Judge> = OnceLock::new();
     K.get_or_init(|| Judge::new(model!("ai/models/scene_lite0.onnx"), &model!("ai/models/moment.bin"))).as_ref().map_err(String::clone)
 }
@@ -134,6 +134,15 @@ pub fn faces(p: &Photo) -> Res<Vec<Face>> {
     Ok(f)
 }
 
+/// Tả từng cầu thủ trong ảnh. boxes: khung người lúc chấm ảnh.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn players(p: &Photo, boxes: &[[f32; 4]]) -> Res<Vec<ces_core::squad::Seen>> {
+    use ces_ai::squad::{look, Marker, SIDE};
+    static K: Kit<Marker> = OnceLock::new();
+    let marker = K.get_or_init(|| Marker::new(model!("ai/models/face_mark.onnx"))).as_ref().map_err(String::clone)?;
+    look(judge()?, finder()?, marker, &open(p, SIDE)?.small(SIDE), boxes)
+}
+
 /// Dựng ảnh theo thiết lập, đủ mọi bước. Retouch, trắng da chỉ có khi đã tìm khuôn mặt, vùng da (xem faces, find_skin).
 pub fn develop(plane: Plane, p: &Photo, e: &Edit) -> Plane {
     let faces = e.retouch.on().then(|| shelf::faces(p.id)).flatten();
@@ -179,7 +188,10 @@ pub type Rest = Option<(Seen, Pull, Vec<i8>)>;
 
 /// how: 1 Auto Tone, 2 Auto màu, 3 FULL AUTO (cả hai, và trắng da nhẹ; vùng da tìm sau, ở nền). known: thói quen đã học
 pub fn tune(p: &Photo, how: u8, known: &[Sample]) -> Res<(Edit, Rest)> {
-    let rgb = open(p, TUNE)?.small(TUNE);
+    #[allow(unused_mut)]
+    let mut rgb = open(p, TUNE)?.small(TUNE);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::flick::apply(&mut rgb, p.id, &p.edit.live()); // đo trên ảnh đã khử nháy đèn
     let (mut new, seen) = if how == 2 { (colour(&rgb, &p.edit), None) } else { tuner()?.tune(&rgb, &p.edit, how == 3, known).map(|t| (t.edit, Some((t.seen, t.own, t.look))))? };
     if how == 3 {
         new.skin = photo::Skin { amt: 30.0, ..Default::default() };

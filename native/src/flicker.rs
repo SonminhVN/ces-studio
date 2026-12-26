@@ -55,8 +55,8 @@ fn logs() -> &'static [f32; 256] {
     T.get_or_init(|| std::array::from_fn(|i| (to_linear(i as f32 / 255.0) + 1e-3).log2()))
 }
 
-/// Giải hệ phương trình n ẩn, ba vế phải.
-fn solve(mut a: Vec<f64>, n: usize, mut b: Vec<[f64; 3]>) -> Vec<[f64; 3]> {
+/// Giải hệ phương trình n ẩn, R vế phải.
+pub(crate) fn solve<const R: usize>(mut a: Vec<f64>, n: usize, mut b: Vec<[f64; R]>) -> Vec<[f64; R]> {
     for i in 0..n {
         let p = (i..n).max_by(|x, y| a[x * n + i].abs().total_cmp(&a[y * n + i].abs())).unwrap();
         if p != i { (0..n).for_each(|k| a.swap(i * n + k, p * n + k)); b.swap(i, p) }
@@ -68,11 +68,11 @@ fn solve(mut a: Vec<f64>, n: usize, mut b: Vec<[f64; 3]>) -> Vec<[f64; 3]> {
             let k = row[i] / d;
             if k == 0.0 { continue }
             (i..n).for_each(|c| row[c] -= k * pivot[c]);
-            (0..3).for_each(|c| b[i + 1 + j][c] -= k * own[c]);
+            (0..R).for_each(|c| b[i + 1 + j][c] -= k * own[c]);
         }
     }
     for i in (0..n).rev() {
-        for c in 0..3 {
+        for c in 0..R {
             let s: f64 = (i + 1..n).map(|k| a[i * n + k] * b[k][c]).sum();
             b[i][c] = (b[i][c] - s) / if a[i * n + i].abs() < 1e-300 { 1e-300 } else { a[i * n + i] };
         }

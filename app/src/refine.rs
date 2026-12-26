@@ -212,12 +212,13 @@ pub fn advise(p: &Photo) -> f32 {
 
 // ------------------------------------------------------------ dùng khi dựng ảnh
 /// Những con số làm đổi ảnh nền, để biết khi nào phải làm lại.
-pub type Mark = [f32; 6];
+pub type Mark = [f32; 9];
 
 pub fn mark(id: u32, e: &Edit) -> Option<Mark> {
     let clean = e[Dial::Clean] > 0.0 && clean_file(id).is_some();
     let burn = e[Dial::Burn] > 0.0 && shelf::file(id, BURN).exists();
-    (clean || burn).then(|| [if clean { e[Dial::Clean] } else { 0.0 }, e[Dial::CleanSharp], e[Dial::CleanTex], if burn { e[Dial::Burn] } else { 0.0 }, clean as u8 as f32, burn as u8 as f32])
+    let flick = crate::flick::mark(id, e);
+    (clean || burn || flick.is_some()).then(|| { let f = flick.unwrap_or_default(); [if clean { e[Dial::Clean] } else { 0.0 }, e[Dial::CleanSharp], e[Dial::CleanTex], if burn { e[Dial::Burn] } else { 0.0 }, clean as u8 as f32, burn as u8 as f32, f[0], f[1], f[2]] })
 }
 
 /// Bản đã khử nhiễu ở đúng cỡ w x h.
@@ -234,6 +235,7 @@ pub fn lay(raw: &Plane, clean: Option<&Plane>, p: &Photo, e: &Edit) -> Plane {
         Some(c) => smart::mix(raw, c, e[Dial::Clean] / 100.0, e[Dial::CleanSharp] / 100.0, e[Dial::CleanTex] / 100.0, f),
         None => raw.clone(),
     };
+    crate::flick::apply(&mut out, p.id, e);
     if e[Dial::Burn] > 0.0 {
         if let Some(m) = fs::read(shelf::file(p.id, BURN)).ok().and_then(|d| pics::decode(&d, 1).ok()) {
             smart::unburn(&mut out, &m.plane(), e[Dial::Burn]);

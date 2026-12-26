@@ -46,7 +46,10 @@ pub fn use_both(save: fn(), note: u64) {
                 save();
                 acts::find_skin();
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                crate::refine::start();
+                {
+                    crate::refine::start();
+                    crate::flick::start();
+                }
             }
         });
     });

@@ -136,6 +136,14 @@ pub fn Before(name: &'static str) -> Element {
 #[component]
 pub fn Develop() -> Element {
     let Some(p) = current() else { return rsx! {} };
+    // dừng lại ở một ảnh thì dò nháy đèn của loạt đó
+    use_effect(|| {
+        let id = *NOW.read();
+        spawn(async move {
+            crate::both::pause(600).await;
+            if *NOW.peek() == id { crate::flick::start() }
+        });
+    });
     let busy = BUSY.read().is_some();
     let now = seen();
     rsx! {

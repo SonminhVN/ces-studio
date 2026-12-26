@@ -35,6 +35,8 @@ dials! {
     Off 0.0,
     // Smart Denoise: mức khử, phục hồi nét, vân mịn; phục hồi nét sau crop: độ mạnh, cắt từ bao nhiêu %; vùng cháy
     Clean 0.0, CleanSharp 50.0, CleanTex 35.0, CropAmt 0.0, CropFrom 50.0, Burn 0.0,
+    // Smart Deflicker: mức khử nháy, mức đều sáng
+    Flick 0.0, Even 0.0,
 }
 
 pub const COUNT: usize = REST.len();
@@ -184,7 +186,7 @@ pub type Span = (usize, usize);
 pub const CURVES: [Span; 2] = [(at(Dial::CurveHighlights), at(Dial::Split3)), (CURVE, CURVE + 3)];
 pub const MIXER: [Span; 2] = [(12, 35), (at(Dial::BwRed), at(Dial::BwMagenta))];
 pub const GRADING: [Span; 1] = [(at(Dial::ShadowHue), at(Dial::Balance))];
-pub const DETAIL: [Span; 3] = [(at(Dial::Sharp), at(Dial::SharpMask)), (at(Dial::NrLight), at(Dial::NrColourSmooth)), (at(Dial::Clean), at(Dial::CleanTex))];
+pub const DETAIL: [Span; 4] = [(at(Dial::Flick), at(Dial::Even)), (at(Dial::Sharp), at(Dial::SharpMask)), (at(Dial::NrLight), at(Dial::NrColourSmooth)), (at(Dial::Clean), at(Dial::CleanTex))];
 pub const LENS: [Span; 1] = [(at(Dial::FixCa), at(Dial::Distort))];
 pub const TRANSFORM: [Span; 1] = [(at(Dial::Upright), at(Dial::Constrain))];
 pub const EFFECTS: [Span; 1] = [(at(Dial::VigStyle), at(Dial::GrainRough))];
@@ -207,7 +209,7 @@ pub const PARTS: [Part; 45] = [
     ("pcurve", "Parametric Curve", &[CURVES[0]]), ("pointcurve", "Point Curve", &[CURVES[1]]),
     ("hsl", "Mixer (HSL)", &[MIXER[0]]), ("bwmix", "B&W Mix", &[MIXER[1]]), ("skin_tone", "Auto trắng da", &[(SKIN, SKIN + 3), (LOOK, LOOK)]), ("grading", "Color Grading", &GRADING),
     ("sharpen", "Sharpening", &[(at(Dial::Sharp), at(Dial::SharpMask))]), ("smart_dn", "Smart Denoise", &[(at(Dial::Clean), at(Dial::CleanTex))]), ("nr_lum", "Luminance Noise Reduction", &[(at(Dial::NrLight), at(Dial::NrLightContrast))]),
-    ("nr_color", "Color Noise Reduction", &[(at(Dial::NrColour), at(Dial::NrColourSmooth))]), ("flicker_rm", "Smart Deflicker (khử nháy, đều sáng)", &[]),
+    ("nr_color", "Color Noise Reduction", &[(at(Dial::NrColour), at(Dial::NrColourSmooth))]), ("flicker_rm", "Smart Deflicker (khử nháy, đều sáng)", &[(at(Dial::Flick), at(Dial::Even))]),
     ("lens_ca", "Remove Chromatic Aberration", &[(at(Dial::FixCa), at(Dial::FringeGreen))]), ("lens_distort", "Manual Distortion", &[(at(Dial::Distort), at(Dial::Distort))]), ("lens_vig", "Manual Vignetting", &[(at(Dial::LensVig), at(Dial::LensVigMid))]),
     ("upright_mode", "Upright Mode", &[(at(Dial::Upright), at(Dial::Upright))]), ("upright_tr", "Upright Transforms", &[(at(Dial::UpRotate), at(Dial::UpHorizontal))]), ("manual_tr", "Manual Transform", &[(at(Dial::Vertical), at(Dial::Constrain))]),
     ("pc_vignette", "Post-Crop Vignetting", &[(at(Dial::VigStyle), at(Dial::VigKeep))]), ("grain", "Grain", &[(at(Dial::Grain), at(Dial::GrainRough))]),

@@ -342,6 +342,7 @@ pub fn shot(d: &[u8]) -> (Info, u16, f64) {
         aperture: unit(ratio(Tag::FNumber), "f/", ""),
         iso: unit(text(Tag::PhotographicSensitivity), "ISO ", ""),
         focal: unit(ratio(Tag::FocalLength), "", " mm"),
+        flash: x.get_field(Tag::Flash, In::PRIMARY).and_then(|f| f.value.get_uint(0)).is_some_and(|v| v & 1 == 1),
     };
     let n: Vec<f64> = i.taken.split(|c: char| !c.is_ascii_digit()).filter_map(|s| s.parse().ok()).collect();
     let part: f64 = format!("0.{}", text(Tag::SubSecTimeOriginal).trim()).parse().unwrap_or(0.0);

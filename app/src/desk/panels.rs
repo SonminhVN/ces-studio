@@ -1,7 +1,7 @@
 //! Các mục ở cột phải của Develop, cùng thứ tự với bản 1.x: Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects,
 //! Calibration. Mục nào cũng có công tắc tắt tạm và nút Reset.
-use super::{develop::Row, tools::{self, hold, toggle}, Panel};
-use crate::{acts, dials::*, model::*, refine, settings::{tweak, SETTINGS}};
+use super::{develop::{Row, Slide}, js, tools::{self, hold, toggle}, Panel};
+use crate::{acts, dials::*, flick, model::*, refine, settings::{tweak, SETTINGS}};
 use ces_core::{lens::{Up, UPS}, more::{at, monotone, straight, Dial::{self, *}, MONO, SWITCHES}, photo::{Edit, HUE, LUM, SAT}};
 use dioxus::prelude::*;
 
@@ -293,6 +293,61 @@ pub fn SmartBox(brief: bool) -> Element {
             div { title: "Hoà ảnh gốc với bản đã khử nhiễu: 0 là ảnh gốc, 100 là khử hết", Row { i: at(Clean), name: "Mức khử" } }
             div { class: if !on { "faint" }, title: "Độ gọn của cạnh sau khi khử nhiễu. 50: đúng như AI dựng lại; thấp: mềm như ảnh gốc; cao: sắc hơn", Row { i: at(CleanSharp), name: "Phục hồi nét" } }
             div { class: if !on { "faint" }, title: "Trả lại hạt mịn của ảnh gốc cho da, vải khỏi bệt như sáp. 0: nhẵn hết, 35: tự nhiên, cao: có chất phim", Row { i: at(CleanTex), name: "Vân mịn" } }
+            }
+            FlickBox { brief }
+        }
+    }
+}
+
+/// Smart Deflicker: ô bật tắt, hai thanh, và các lệnh cho cả loạt.
+#[component]
+fn FlickBox(brief: bool) -> Element {
+    let (e, p) = (seen(), current());
+    let on = e[Flick] > 0.0 || e[Even] > 0.0;
+    let say = p.as_ref().map(flick::describe).unwrap_or_default();
+    let set = |d: Dial, name: &'static str| move |(v, last): (f32, bool)| {
+        if !last {
+            let mut n = seen();
+            n[d] = v;
+            *DRAFT.write() = Some(n);
+            return;
+        }
+        *DRAFT.write() = None;
+        let ids = targets();
+        acts::apply(ids.clone(), &format!("{}: {name}", flick::NAME), move |old| { let mut e = old.clone(); e[d] = v; e });
+        if d == Flick && v > 0.0 { flick::deeper(ids) }
+    };
+    let burst = flick::burst();
+    let (some, auto) = (PHOTOS.read().iter().filter(|p| flick::flagged(p)).count(), !SETTINGS.read().no_flick);
+    let run = move |e: FormEvent| {
+        match e.value().as_str() {
+            "burst" => flick::remove_all(flick::burst()),
+            "scan" => flick::scan(),
+            "all" => flick::remove_all(PHOTOS.peek().iter().filter(|p| flick::flagged(p)).map(|p| p.id).collect()),
+            "auto" => tweak(|s| s.no_flick = !s.no_flick),
+            _ => {}
+        }
+        js("document.querySelectorAll('.flick select').forEach(s => s.value = '')".into());
+    };
+    rsx! {
+        div { class: "flick",
+            div { class: "line2",
+                label { class: "check", title: "Làm đều ánh sáng đèn sân, trước khi khử nhiễu. Khử nháy: đưa cả loạt chụp về một độ sáng, một màu, san phẳng sọc đèn LED; app tự dò, ảnh không nháy thì bỏ qua. Đều sáng: trong từng ảnh, chỗ tối được nâng lên, chỗ chói dịu xuống",
+                    input { r#type: "checkbox", checked: on, onchange: |e| { let on = e.checked(); acts::apply(targets(), &if on { flick::NAME.to_string() } else { format!("Tắt {}", flick::NAME) }, move |old| { let mut e = old.clone(); (e[Flick], e[Even]) = if on { (100.0, flick::EVEN) } else { (0.0, 0.0) }; e }) } }
+                    "Smart Deflicker"
+                }
+                select { title: "Khử cả loạt, dò cả thư mục, tự dò khi mở ảnh", "aria-label": "Lệnh khác của Smart Deflicker", onchange: run,
+                    option { value: "", selected: true, "▾" }
+                    option { value: "burst", disabled: burst.len() < 2, "Khử nháy cả loạt chụp này ({burst.len()} ảnh)" }
+                    option { value: "scan", "Dò mọi ảnh trong thư mục" }
+                    option { value: "all", disabled: some == 0, "Khử mọi ảnh đã dò thấy nháy ({some} ảnh)" }
+                    option { value: "auto", if auto { "✓ Tự dò khi mở ảnh" } else { "Tự dò khi mở ảnh (đang tắt)" } }
+                }
+            }
+            if !say.is_empty() { p { class: "hint", role: "status", "{say}" } }
+            if on || !brief {
+                div { title: "100: đúng mức đo được, thấp hơn: giữ lại một phần, cao hơn: bù mạnh tay. Kéo thanh ở ảnh chưa thấy nháy: app dò lại kỹ hơn", Slide { name: "Khử nháy", v: e[Flick], max: 200.0, on: set(Flick, "Khử nháy") } }
+                div { title: "Cân ánh sáng trong từng ảnh: sân bên sáng bên tối, bên xanh bên vàng thì về gần nhau. So cỏ với cỏ, tường với tường, áo với áo. Nền trời đêm giữ nguyên", Slide { name: "Đều sáng", v: e[Even], max: 100.0, on: set(Even, "Đều sáng") } }
             }
         }
     }
