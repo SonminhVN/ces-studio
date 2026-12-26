@@ -1,5 +1,5 @@
 //! Thư viện preset của Develop: có sẵn (assets/preset.json, dựng bằng tools/goi_preset.py) và của người dùng (home()/preset.json).
-use crate::{acts, host, model::*, settings::SETTINGS};
+use crate::{acts, host, model::*};
 use ces_core::{more::{at, by_name, rest, Dial::*, BW, COUNT, CROP, CURVE, LENS, LOOK, MORE, OWN, PARTS, SKIN, TRANSFORM}, photo::Edit};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -85,8 +85,18 @@ fn file() -> PathBuf {
 
 pub static MINE: GlobalSignal<Vec<Preset>> = Signal::global(|| {
     fs::read(file()).ok().and_then(|d| serde_json::from_slice(&d).ok())
-        .unwrap_or_else(|| SETTINGS.peek().presets.iter().map(|(n, e)| Preset { name: n.clone(), edit: e.clone(), ..Default::default() }).collect()) // các bản thử cũ cất trong cài đặt
+        .unwrap_or_else(old)
 });
+
+/// Preset lưu từ các bản thử cũ, nằm trong cài đặt.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn old() -> Vec<Preset> {
+    crate::settings::SETTINGS.peek().presets.iter().map(|(n, e)| Preset { name: n.clone(), edit: e.clone(), ..Default::default() }).collect()
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn old() -> Vec<Preset> {
+    vec![]
+}
 
 /// Sửa danh sách preset của tôi rồi ghi ra đĩa.
 pub fn tweak(f: impl FnOnce(&mut Vec<Preset>)) {
