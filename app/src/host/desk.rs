@@ -8,6 +8,10 @@ pub fn home() -> PathBuf {
     if let Some(p) = of("CES_KHO") {
         return p;
     }
+    // có thư mục này cạnh file chạy: mọi thứ nằm trong đó, app chạy từ USB không để lại gì trên máy
+    if let Some(d) = env::current_exe().ok().and_then(|e| Some(e.parent()?.join("Du lieu"))).filter(|d| d.is_dir()) {
+        return d;
+    }
     if cfg!(windows) {
         return of("LOCALAPPDATA").unwrap_or_default().join("CES Studio 2");
     }

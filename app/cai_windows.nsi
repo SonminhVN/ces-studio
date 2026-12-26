@@ -1,4 +1,4 @@
-; File cài CES Studio 2 (bản thử) cho Windows. Cài cho tài khoản hiện tại, không cần quyền Admin, nằm cạnh bản 1.x chứ không thay nó.
+; File cài CES Studio 2 cho Windows. Cài cho tài khoản hiện tại, không cần quyền Admin, nằm cạnh bản 1.x chứ không thay nó.
 ; Biên dịch: app/dung_windows.sh
 Unicode true
 SetCompressor /SOLID lzma
@@ -25,7 +25,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "© ${WHO}"
 !define MUI_UNICON "..\autoedit\assets\app.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "..\tools\installer\res\wizard.bmp"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "${APP}, bản thử ${VERSION}"
+!define MUI_WELCOMEPAGE_TITLE "${APP} (${VERSION})"
 !define MUI_WELCOMEPAGE_TEXT "Bản viết lại hoàn toàn của CES Studio, nhẹ và nhanh hơn.$\r$\n$\r$\nBản này nằm riêng, không đụng tới CES Studio 1.x đang có trong máy. Ảnh gốc không bao giờ bị sửa.$\r$\n$\r$\nBấm Tiếp để tiếp tục."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY

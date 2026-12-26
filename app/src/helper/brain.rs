@@ -131,6 +131,9 @@ const DOWN: &str = r"\b(giam|ha|bot|keo xuong|thap hon|nhat hon|toi hon|toi di|d
 const ASK: &str = r"(\?|\b(lam sao|lam the nao|the nao|cach|kieu gi|la gi|de lam gi|dung lam gi|tai sao|vi sao|sao (lai|no|app|anh)|co (the|the nao)|duoc khong|khong vay|nghia la|co .* khong|khac gi|khi nao|bao nhieu)\b)";
 const WHERE: &str = r"\b(o dau|cho nao|nam dau|nam o|chi (toi|minh|em|cho)|dan (toi|minh|em)|tim .* o|mo cho|den cho|toi cho|vao dau|bam vao dau|nut nao)\b";
 
+// "tất cả", "toàn bộ", "cả bộ", "bộ lọc" viết không dấu thì lẫn với "tắt", "bỏ"
+const OFF: &str = r"\b(tat(?! ca\b)|(?<!toan )(?<!ca )bo(?! (loc|suu|anh)\b)|huy|go|ngung|dung lai|thoi)\b";
+
 /// Một câu đã đọc: văn bản không dấu và các chi tiết tìm được trong đó.
 #[derive(Clone, Debug)]
 pub struct Said {
@@ -158,7 +161,7 @@ impl Said {
             all: h(ALL), tagged: h(TAGGED), place: h(WHERE), ask: text.contains('?') || h(ASK),
             up: match (h(UP), h(DOWN)) { (_, true) => -1, (true, _) => 1, _ => 0 },
             much: if h(r"\b(chut|xiu|ti|nhe|hoi|mot it)\b") { 0.5 } else if h(r"\b(nhieu|manh|han|that|rat|hon nua)\b") { 2.0 } else { 1.0 },
-            off: h(r"\b(tat|bo|huy|go|ngung|dung lai|thoi)\b") && !h(r"\b(bat|tat ca)\b"),
+            off: h(OFF) && !h(r"\bbat\b"),
             num: regex(r"(?<![\w.])[+\-]?\d+(?:[.,]\d+)?").find(&t).ok().flatten().and_then(|m| m.as_str().replace(',', ".").parse().ok()),
             signed: h(r"(?<!\w)[+\-]\d"), to: h(r"\b(len|ve|toi|den|muc|bang|la|=) \d"),
             stars: star.or(h(r"\bnam sao\b").then_some(5)),
@@ -253,6 +256,7 @@ mod tests {
         let s = Said::new("giảm tương phản 10 cho tất cả ảnh");
         assert!(s.all && s.up == -1 && s.num == Some(10.0) && !s.signed && !s.ask);
         assert_eq!(Said::new("highlights -30").num, Some(-30.0));
+        for (t, off) in [("bỏ tag tất cả ảnh", true), ("tắt trắng da", true), ("chọn toàn bộ ảnh", false), ("tag tất cả ảnh", false), ("bỏ ảnh mờ", false), ("bỏ chọn", true)] { assert_eq!(Said::new(t).off, off, "{t}") }
         assert!(book().find("máy ảnh gửi ảnh qua wifi").first().is_some_and(|f| f.2 > 5.0));
     }
 }

@@ -1,5 +1,6 @@
 //! Giao diện máy tính: bốn tab Culling, Develop, Retouch, Export, làm bằng chuột và phím tắt như bản 1.x.
 mod boxes;
+pub mod brand;
 mod cull;
 mod develop;
 pub mod export;
@@ -60,6 +61,7 @@ async fn listen() {
             "print" => show::go(),
             "hand" => match w.s.as_str() {
                 "curve" => panels::curve_hand(&w.k, w.a, w.b),
+                "mark" => brand::hand(&w.k, &w.h, w.a, w.b),
                 "wheel" => panels::wheel_hand(&w.k, w.a, w.b),
                 "tag" => if w.k == "down" { form::choose(w.h.parse().ok()) },
                 "tint" => local::tint_hand(&w.k, w.a, w.b),
@@ -151,6 +153,7 @@ fn Studio() -> Element {
     use_neighbours();
     prefs::use_prefs();
     second::use_second();
+    brand::use_brand();
     tools::use_tools();
     // nhớ ảnh vừa xem trước ảnh này, cho lệnh dán thiết lập của ảnh trước
     let mut last = use_signal(|| None::<u32>);
@@ -204,7 +207,7 @@ fn Studio() -> Element {
                 Some(Sheet::Menu) => rsx! { menu::Menu {} },
                 Some(Sheet::Take) => rsx! { ingest::Ingest {} },
                 Some(Sheet::Clash) => rsx! { export::Clash {} },
-                Some(Sheet::Mark) => rsx! { export::MarkBox {} },
+                Some(Sheet::Mark) => rsx! { brand::MarkBox {} },
                 Some(Sheet::Sync(all)) => rsx! { boxes::SyncBox { all } },
                 Some(Sheet::Rename) => rsx! { boxes::RenameBox {} },
                 Some(Sheet::Send(away)) => rsx! { boxes::SendBox { away } },

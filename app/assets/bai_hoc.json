@@ -245,7 +245,7 @@
     "text": "Bắt đầu từ một mức có sẵn, rồi tick hoặc kéo từng công cụ.",
     "at": {
      "page": "retouch",
-     "sel": ".panels",
+     "sel": ".side.retouch",
      "open": []
     }
    },
@@ -289,7 +289,7 @@
     "text": "Ảnh đang chọn, đã Tag, đang hiện ở lưới, hay mọi ảnh đạt.",
     "at": {
      "page": "export",
-     "sel": ".exp .left, .exp aside",
+     "sel": ".ship .rail",
      "open": []
     }
    },

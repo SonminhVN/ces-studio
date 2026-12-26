@@ -91,6 +91,10 @@ ASK = r"(\?|\b(lam sao|lam the nao|the nao|cach|kieu gi|la gi|de lam gi|dung lam
 WHERE = r"\b(o dau|cho nao|nam dau|nam o|chi (toi|minh|em|cho)|dan (toi|minh|em)|tim .* o|mo cho|den cho|toi cho|vao dau|bam vao dau|nut nao)\b"
 
 
+# "tất cả", "toàn bộ", "cả bộ", "bộ lọc" viết không dấu thì lẫn với "tắt", "bỏ"
+OFF = r"\b(tat(?! ca\b)|(?<!toan )(?<!ca )bo(?! (loc|suu|anh)\b)|huy|go|ngung|dung lai|thoi)\b"
+
+
 class Said:
     """Một câu đã đọc: văn bản không dấu và các chi tiết tìm được trong đó."""
 
@@ -102,7 +106,7 @@ class Said:
         self.where, self.ask = has(WHERE), "?" in text or has(ASK)
         self.up = 1 if has(UP) and not has(DOWN) else -1 if has(DOWN) else 0
         self.much = .5 if has(SMALL) else 2.0 if has(BIG) else 1.0
-        self.off = has(r"\b(tat|bo|huy|go|ngung|dung lai|thoi)\b") and not has(r"\b(bat|tat ca)\b")
+        self.off = has(OFF) and not has(r"\bbat\b")
         self.nums = [float(x.replace(",", ".")) for x in re.findall(r"(?<![\w.])[+\-]?\d+(?:[.,]\d+)?", t)]
         self.signed = re.search(r"(?<!\w)[+\-]\d", t) is not None
         self.to = has(r"\b(len|ve|toi|den|muc|bang|la|=) \d")

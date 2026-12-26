@@ -101,6 +101,9 @@ pub fn Ingest() -> Element {
                     Field { name: "", Check { on: p.rename_on, text: "Đổi tên ảnh thành", set: |v| put(|p| p.rename_on = v) } }
                     Field { name: "Mẫu tên", input { r#type: "text", disabled: !p.rename_on, value: "{p.rename}", "aria-label": "Mẫu tên ảnh", oninput: |e| put(|p| p.rename = e.value()) } if p.rename_on { {vars("Chèn biến vào tên ảnh", |p, v| p.rename += v)} } }
                     Field { name: "Số bắt đầu", Count { value: p.start as f32, min: 0.0, max: 999999.0, unit: "", off: !p.rename_on, set: |v| put(|p| p.start = v as u32), label: "Số bắt đầu" } }
+                    Field { name: "Caption", select { "aria-label": "Mẫu caption ghi vào ảnh", title: "Ghi người chụp, bản quyền, địa điểm... vào ảnh ngay lúc chép. Tạo mẫu trong hộp Caption (phím I)", disabled: SETTINGS.read().captions.is_empty(), onchange: |e| put(|p| p.words = e.value()),
+                        option { value: "", selected: p.words.is_empty(), if SETTINGS.read().captions.is_empty() { "Chưa có mẫu nào (tạo ở hộp Caption, phím I)" } else { "(không ghi caption)" } }
+                        for (n, _) in SETTINGS.read().captions.iter() { option { key: "{n}", value: "{n}", selected: *n == p.words, "{n}" } } } }
                     Field { name: "Áp cho ảnh mới",
                         select { "aria-label": "Áp cho ảnh mới", onchange: |e| put(|p| p.then = e.value()),
                             option { value: "", selected: p.then.is_empty(), "(để nguyên ảnh)" }

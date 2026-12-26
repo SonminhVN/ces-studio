@@ -148,7 +148,7 @@ pub fn label_to(n: u8) {
 
 /// Phím P, U ở Develop: chọn hẳn hoặc bỏ đánh dấu, không lật qua lật lại như T, X. Ảnh đang bị loại thì được lấy lại.
 pub fn flag_to(f: Flag) {
-    change(&targets(), |p| (p.flag, p.auto, p.spare) = (f, None, true));
+    change(&targets(), |p| { let back = p.spare || p.out(); (p.flag, p.auto, p.spare) = (f, None, back) }); // ảnh chưa bị loại thì lần lọc sau vẫn xét như thường
 }
 
 pub fn stars(n: u8) {

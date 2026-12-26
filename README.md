@@ -6,7 +6,20 @@ Phần mềm cho Windows, macOS và Linux, làm trọn một buổi chụp sự 
 
 ## Chọn bản nào
 
-### Windows
+### Windows: CES Studio 2 (mới)
+
+| | Cài vào máy | Chạy từ USB |
+|---|---|---|
+| File | `CES_Studio_2_Setup_<phiên bản>.exe` | `CES_Studio_2_<phiên bản>_Portable.zip` |
+| Cách dùng | Nhấp đúp để cài, không cần quyền Admin | Giải nén rồi chạy `CES Studio 2.exe` |
+| Tab | Culling, Develop, Retouch, Export | như bản cài |
+| Nơi lưu cài đặt | Trong máy | Thư mục `Du lieu` cạnh file chạy |
+
+Viết lại toàn bộ bằng Rust, giao diện mới. Nằm riêng, không thay bản 1.x: hai bản dùng song song được. Cờ, sao, chỉnh màu của bản 1.x không tự chuyển sang, nên buổi chụp đang làm dở thì làm nốt bằng bản cũ. Mã nguồn và cách dựng: [app/README.md](app/README.md).
+
+### Windows: bản 1.x
+
+File ở trang của [bản 1.15.1](https://github.com/SonminhVN/ces-studio/releases/tag/v1.15.1).
 
 | | Bản đầy đủ | CES Studio Lite |
 |---|---|---|
@@ -17,7 +30,9 @@ Phần mềm cho Windows, macOS và Linux, làm trọn một buổi chụp sự 
 
 Cần Windows 10 hoặc 11, 64 bit, RAM từ 4 GB (nên có 8 GB trở lên). File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**. Cài đè bản mới lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
 
-### macOS và Linux (từ bản 1.9.1)
+### macOS và Linux
+
+Các máy này dùng [bản 1.15.1](https://github.com/SonminhVN/ces-studio/releases/tag/v1.15.1); CES Studio 2 hiện mới có cho Windows.
 
 | Máy | File | Cách cài |
 |---|---|---|
@@ -127,6 +142,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **2.0.0** | Viết lại toàn bộ bằng Rust, giao diện mới, loại ảnh nhắm mắt, cửa sổ cho màn hình thứ hai, bản Portable đủ bốn tab (Windows) |
 | **1.15.1** | Làm trắng răng nhận cả khuôn mặt quay nghiêng |
 | **1.15.0** | Làm trắng răng ở tab Retouch và vùng Răng trong Masking |
 | **1.14.0** | Lọc theo khoảnh khắc: AI nhận tranh bóng, xử lý bóng, thủ môn, ăn mừng, nghi thức, khán giả; ưu tiên khoảnh khắc đẹp và chọn giúp một bộ ảnh đủ cảnh |

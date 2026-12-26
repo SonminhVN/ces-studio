@@ -369,7 +369,7 @@
    "act": true,
    "at": {
     "page": "grid",
-    "sel": ".filters [aria-label='Sắp xếp']"
+    "sel": ".tools select"
    }
   },
   {
@@ -380,7 +380,7 @@
    "act": true,
    "at": {
     "page": "grid",
-    "sel": ".filters input[type=range]"
+    "sel": ".tools .size"
    }
   },
   {
@@ -517,7 +517,7 @@
    "act": true,
    "at": {
     "page": "retouch",
-    "sel": ".panels"
+    "sel": ".side.retouch"
    }
   },
   {
@@ -867,7 +867,7 @@
    "act": true,
    "at": {
     "page": "retouch",
-    "sel": ".panels"
+    "sel": ".side.retouch"
    }
   },
   {

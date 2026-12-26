@@ -48,6 +48,8 @@ png = "0.18"
 tiff = "0.11"
 webp = { version = "0.3", default-features = false }
 ab_glyph = "0.2"
+ttf-parser = "0.25" # tên phông trong Watermark Editor
+ravif = "0.13"      # xuất AVIF
 sha2 = "0.10"
 fancy-regex = "0.14" # trợ lý: mẫu chữ có nhìn trước, nhìn sau như bản 1.x
 roxmltree = "0.20" # preset Lightroom: XML, zip, bảng màu nén

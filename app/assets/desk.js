@@ -38,10 +38,18 @@ addEventListener("keydown", e => {
   if (/Tab$/.test(k) && !$(".dev")) return;
   e.preventDefault();                                                   // kể cả phím không dùng: F5, Ctrl+R, Ctrl++ của khung web sẽ tải lại hay phóng cả giao diện
   if (e.repeat && !HOLD.has(k)) return;
-  if (!/^(Shift\+)?[=-]$/.test(k)) settle();
   if (on?.matches("button, input[type=text], input[type=search], textarea")) on.blur();       // Space, Enter không bấm lại nút vừa bấm; rời ô gõ thì hộp vừa mở nhận được Esc
-  tell({ t: "key", k });
+  line = line.then(() => send(k));
 });
+// Phím + và - đi một vòng qua Rust rồi mới về tới thanh. Phím bấm ngay sau đó (sang ảnh khác...) phải chờ các nấc còn đang đi tới nơi, không thì số rơi sang ảnh kế
+let line = Promise.resolve(), due = 0;
+async function send(k) {
+  if (/^(Shift\+)?[=-]$/.test(k)) { due++; return tell({ t: "key", k }); }
+  for (let n = 0; due > 0 && n < 25; n++) await wait(10);
+  due = 0;
+  settle();
+  tell({ t: "key", k });
+}
 // ------------------------------------------------------------ chỉnh thanh bằng phím: hình đổi ngay, ngừng tay mới ghi một bước vào History
 let late = null;
 function nudge(i, d) {
@@ -63,11 +71,12 @@ function settle() {
 }
 document.addEventListener("pointerdown", settle, true);
 /// + và - : thanh thứ i ở cột phải của Develop. Mục Basic vừa được mở ra thì chờ nó hiện.
-async function cesNudge(i, d) {
+async function cesNudge(i, d, id) {
+  due = Math.max(0, due - 1);
   const find = () => $(`.side .row[data-i="${i}"] input[type=range]`);
   let e = find();
   for (let n = 0; !e && n < 30; n++) { await wait(16); e = find(); }
-  if (e) nudge(e, d);
+  if (e && viewed()?.dataset.id == id) nudge(e, d);
 }
 // Esc trong ô chữ: về như lúc mới bấm vào
 document.addEventListener("focusin", e => { if (e.target.matches("input[type=text], textarea")) e.target.dataset.old = e.target.value; });
@@ -228,7 +237,7 @@ function cesSpot(sel) {
   const el = () => spotAt && [...document.querySelectorAll(spotAt)].find(e => e.getClientRects().length && !e.closest(".coach"));
   el()?.scrollIntoView({ block: "center", behavior: "instant" });
   const put = () => {
-    const s = $("#spot"), c = $("#coach"), e = el();
+    const s = $("#lit"), c = $("#coach"), e = el();
     if (!s || !c) return;
     const W = innerWidth, H = innerHeight, w = c.offsetWidth, h = c.offsetHeight, r = e?.getBoundingClientRect();
     s.classList.toggle("none", !r);

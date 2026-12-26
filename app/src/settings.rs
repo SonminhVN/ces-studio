@@ -47,6 +47,7 @@ pub struct Settings {
     pub captions: Vec<(String, crate::caption::Words)>, // mẫu caption
     // tab Export
     pub out: Out,
+    pub marks: Vec<(String, crate::mark::Mark)>, // các bộ watermark đã lưu
     pub out_mine: Vec<(String, Out)>,
     pub out_ticked: Vec<String>,
     pub out_each: bool,       // mỗi preset một thư mục con
@@ -76,7 +77,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             no_flick: false, prefs: Default::default(), helper_known: vec![], learned: vec![], pledged: Default::default(), tone: Default::default(), sync_even: false, tether: Default::default(), vector: Default::default(),
-            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], skip_copy: ces_core::more::OWN.map(String::from).to_vec(), skip_sync: ces_core::more::OWN.map(String::from).to_vec(), clean_level: 80.0, skin_look: 0, no_next: false, editor: String::new(), copy_to: vec![], copy_how: "both".into(), name_as: "{ngay}_{so}".into(), ftp_get: Default::default(), ftp_put: Default::default(), ftp_put_dir: "/".into(), cam: Default::default(), save_dir: String::new(), slide: Default::default(), paper: Default::default(), captions: vec![], out: Out::default(), out_mine: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
+            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], skip_copy: ces_core::more::OWN.map(String::from).to_vec(), skip_sync: ces_core::more::OWN.map(String::from).to_vec(), clean_level: 80.0, skin_look: 0, no_next: false, editor: String::new(), copy_to: vec![], copy_how: "both".into(), name_as: "{ngay}_{so}".into(), ftp_get: Default::default(), ftp_put: Default::default(), ftp_put_dir: "/".into(), cam: Default::default(), save_dir: String::new(), slide: Default::default(), paper: Default::default(), captions: vec![], out: Out::default(), out_mine: vec![], marks: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
             take: Plan::default(), take_sets: vec![],
         }
     }

@@ -28,6 +28,7 @@ pub struct Plan {
     pub rename_on: bool,
     pub rename: String,
     pub start: u32,
+    pub words: String, // tên mẫu caption ghi vào ảnh, rỗng: không ghi
     pub then: String, // rỗng: để nguyên; full: FULL AUTO; còn lại: tên preset
     pub open: bool,
     pub popup: bool, // cắm thẻ là bật cửa sổ này
@@ -38,7 +39,7 @@ impl Default for Plan {
     fn default() -> Self {
         Plan {
             from: "disks".into(), remote: "/".into(), folders: vec![], keep_tree: false, into: "dated_named".into(), date: "%Y-%m-%d".into(), name: String::new(), dest: String::new(), dest2_on: false, dest2: String::new(), lock: "all".into(),
-            kind: "all".into(), only_new: true, rename_on: false, rename: "{ngay}_{so}".into(), start: 1, then: String::new(), open: true, popup: true, auto: false,
+            kind: "all".into(), only_new: true, rename_on: false, rename: "{ngay}_{so}".into(), start: 1, words: String::new(), then: String::new(), open: true, popup: true, auto: false,
         }
     }
 }
@@ -350,6 +351,13 @@ pub fn free(dir: &Path, want: &str, files: &[One], used: &mut HashSet<PathBuf>) 
     unreachable!()
 }
 
+/// Mẫu caption điền theo từng ảnh: {ngay}, {gio}, {file}, {may}, {stt}.
+fn fill_words(t: &crate::caption::Words, s: &Shot, name: &str, n: usize) -> crate::caption::Words {
+    let mut p = Photo { name: format!("{name}.jpg"), ..Default::default() };
+    (p.info.taken, p.info.camera) = (s.taken.clone(), s.camera.clone());
+    t.iter().map(|(k, v)| (k.clone(), crate::caption::expand(v, &p, n).trim().to_string())).filter(|w| !w.1.is_empty()).collect()
+}
+
 /// Chép một file: ghi ra tên tạm, đủ dung lượng mới đổi tên.
 pub fn copy(f: &One, out: &Path) -> std::io::Result<()> {
     if fs::metadata(out).is_ok_and(|m| m.len() == f.bytes) {
@@ -426,11 +434,15 @@ pub fn run() {
             let (name, had) = free(&dir, &stem(s, &p, i, all), &s.files, &mut used);
             let second = (p.dest2_on && !p.dest2.is_empty()).then(|| PathBuf::from(&p.dest2).join(sub(s, &p)));
             let (one, to, what) = (s.clone(), dir.clone(), name.clone());
+            let words = SETTINGS.peek().captions.iter().find(|c| c.0 == p.words).map(|c| fill_words(&c.1, s, &name, i + 1)).filter(|w| !w.is_empty() && !had);
             let made = crew::run(move || -> std::io::Result<()> {
                 for to in [Some(to), second].into_iter().flatten() {
                     fs::create_dir_all(&to)?;
                     for f in &one.files {
-                        copy(f, &to.join(format!("{what}.{}", f.path.extension().unwrap_or_default().to_string_lossy())))?;
+                        let out = to.join(format!("{what}.{}", f.path.extension().unwrap_or_default().to_string_lossy()));
+                        copy(f, &out)?;
+                        // ghi xong thì file to thêm; nhập lại đúng thẻ này mà bỏ tick "chưa nhập lần nào" thì ra thêm một bản
+                        if let Some(w) = words.as_ref().filter(|_| f.ext != "xmp") { if pics::is_raw(&f.ext) || matches!(f.ext.as_str(), "jpg" | "jpeg") { crate::caption::write(&out, pics::is_raw(&f.ext), w).map_err(std::io::Error::other)?; } }
                     }
                 }
                 Ok(())

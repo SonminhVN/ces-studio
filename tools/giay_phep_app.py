@@ -13,10 +13,16 @@ HEAD = """CES Studio 2 dùng các thành phần mở sau. Bản quyền thuộc 
 MÔ HÌNH AI
 YOLOX-Nano, Megvii: Apache-2.0. https://github.com/Megvii-BaseDetection/YOLOX
 YuNet, Shiqi Yu: BSD-3-Clause. https://github.com/ShiqiYu/libfacedetection
-MediaPipe Pose, Face Landmarker, Selfie Multiclass, EfficientNet-Lite0, Google: Apache-2.0. https://ai.google.dev/edge/mediapipe
+MediaPipe Pose, Face Landmarker (kèm mô hình biểu cảm), Selfie Multiclass, EfficientNet-Lite0, Google: Apache-2.0. https://ai.google.dev/edge/mediapipe
+U²-Net (tách người), Xuebin Qin và cộng sự: Apache-2.0. https://github.com/xuebinqin/U-2-Net
+SFace (so khuôn mặt khi nhận dạng cầu thủ), OpenCV Zoo: Apache-2.0. https://github.com/opencv/opencv_zoo
 Image-Adaptive 3D LUT, Hui Zeng và cộng sự: Apache-2.0. https://github.com/HuiZeng/Image-Adaptive-3DLUT
 Bộ chỉnh sáng của AI Auto Tone (tone.bin): trọng số của CES Studio. Phần nhận ảnh trong nhà học từ Open Images Dataset (Google): nhãn CC BY 4.0,
 ảnh CC BY 2.0 của từng tác giả; app chỉ chứa trọng số, không chứa ảnh. https://storage.googleapis.com/openimages/web/index.html
+Khử nhiễu, phục hồi nét, dựng vùng cháy sáng, tìm răng, nhận khoảnh khắc, trợ lý: mô hình của CES Studio.
+
+PRESET
+EmulsionPresets: MIT. OpenPresets: CC0. Toàn văn nằm trong app, ở phần giới thiệu của từng bộ. Bộ tải thêm ở Get more: giấy phép của từng tác giả, ghi trong app.
 
 HÌNH
 Đầu của linh vật sói: Fluent Emoji, Copyright (c) Microsoft Corporation: MIT. Phần thân, áo, máy ảnh: vẽ riêng cho CES Studio.
@@ -65,8 +71,10 @@ if __name__ == "__main__":
         who = ", ".join(a.split(" <")[0] for a in p["authors"][:3])
         out.append(f"{p['name']} {p['version']}: {p['license'] or 'xem trang của thư viện'}{'. ' + who if who else ''}{'. ' + p['repository'] if p['repository'] else ''}\n")
     for title, names in (("Apache License 2.0", ("Apache License", "TERMS AND CONDITIONS FOR USE")), ("MIT License", ("Permission is hereby granted, free of charge",)), ("BSD 3-Clause License", ("Redistributions in binary form", "Neither the name")),
-                         ("BSD 2-Clause License", ("Redistributions in binary form",))):
+                         ("BSD 2-Clause License", ("Redistributions in binary form",)), ("Mozilla Public License 2.0", ("Mozilla Public License Version 2.0", "Source Code Form")),
+                         ("GNU Lesser General Public License 2.1 (rawler)", ("GNU LESSER GENERAL PUBLIC LICENSE", "Version 2.1"))):
         out.append(f"\n{'-' * 60}\n{title}\n\n{text(names, all_)}\n")
+    out.append("\nrawler được dùng nguyên bản. Toàn bộ mã nguồn của app ở https://github.com/SonminhVN/ces-studio: ai cũng có thể thay bản rawler khác rồi dựng lại.\n")
     out.append("\nThis software is based in part on the work of the Independent JPEG Group.\n")
     path = os.path.join(APP, "giay_phep.txt")
     with open(path, "w", encoding="utf-8", newline="\n") as f:

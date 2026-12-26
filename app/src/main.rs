@@ -61,6 +61,8 @@ mod folder;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod settings;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod mark;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod ship;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod take;

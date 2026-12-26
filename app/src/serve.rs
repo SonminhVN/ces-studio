@@ -41,13 +41,13 @@ fn fused() -> Option<Vec<u8>> {
     None
 }
 
-/// Logo cho hình xem trước ở tab Export.
+/// Ảnh xem thử đã gắn logo, cho tab Export và Watermark Editor.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn logo() -> Vec<u8> {
-    crate::desk::export::LOGO_PNG.lock().unwrap().clone()
+fn branded() -> Vec<u8> {
+    crate::desk::brand::JPG.lock().unwrap().clone()
 }
 #[cfg(any(target_os = "android", target_os = "ios"))]
-fn logo() -> Vec<u8> {
+fn branded() -> Vec<u8> {
     vec![]
 }
 
@@ -68,7 +68,7 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
             "o" => match part.get(1).copied() {
                 Some("in") => ("image/jpeg", ink(num(2))),
                 Some("ghep") => ("image/jpeg", fused()),
-                Some("logo") => ("image/png", Some(logo())),
+                Some("dau") => ("image/jpeg", Some(branded())),
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 Some("chao") => ("image/jpeg", crate::desk::splash::picture(num(2))),
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]

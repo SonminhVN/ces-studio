@@ -103,7 +103,7 @@ pub fn Tour() -> Element {
     let s = &t.steps[t.at];
     let (n, last) = (t.steps.len(), t.at + 1 == t.steps.len());
     rsx! {
-        div { class: "spot", id: "spot", "aria-hidden": "true" }
+        div { class: "lit", id: "lit", "aria-hidden": "true" }
         section { class: "coach", id: "coach", role: "dialog", "aria-label": "Hướng dẫn: {s.title}",
             b { "{s.title}" }
             p { dangerous_inner_html: "{s.text}" }

@@ -347,7 +347,7 @@ fn bump(k: &str) {
     let (small, large) = match i { 0 | 1 => (2.0, 10.0), 2 => (0.1, 0.33), _ => (5.0, 20.0) };
     let d = if k.starts_with("Shift") { large } else { small } * if k.ends_with('=') { 1.0 } else { -1.0 };
     unfold("basic");
-    js(format!("cesNudge({i},{d})"));
+    js(format!("cesNudge({i},{d},{})", NOW.peek().unwrap_or(0)));
 }
 
 // ------------------------------------------------------------ việc riêng của vài phím
