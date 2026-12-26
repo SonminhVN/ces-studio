@@ -142,6 +142,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **2.0.1** | Sửa lỗi mất cờ, sao, chỉnh màu khi mở lại thư mục trên ổ chậm; màn hình khởi động như bản 1.x |
 | **2.0.0** | Viết lại toàn bộ bằng Rust, giao diện mới, loại ảnh nhắm mắt, cửa sổ cho màn hình thứ hai, bản Portable đủ bốn tab (Windows) |
 | **1.15.1** | Làm trắng răng nhận cả khuôn mặt quay nghiêng |
 | **1.15.0** | Làm trắng răng ở tab Retouch và vùng Răng trong Masking |

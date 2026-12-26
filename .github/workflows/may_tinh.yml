@@ -91,10 +91,30 @@ jobs:
         run: |
           Remove-Item Env:CES_KHO -ErrorAction SilentlyContinue
           $d = Join-Path $env:RUNNER_TEMP "Ổ USB thử\CES Studio 2"
-          $p = Start-Process "$d\CES Studio 2.exe" -PassThru
-          foreach ($i in 1..60) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { throw "App tự thoát, mã $($p.ExitCode)" }; if ($p.MainWindowTitle -match "CES Studio") { break } }
-          Start-Sleep 5; $p.Refresh(); "Cửa sổ: $($p.MainWindowTitle), RAM $([math]::Round($p.WorkingSet64 / 1MB)) MB"
-          if ($p.HasExited -or $p.MainWindowTitle -notmatch "CES Studio") { throw "Không thấy cửa sổ app" }
+          Add-Type -TypeDefinition @"
+          using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+          public static class Man {
+            delegate bool Each(IntPtr w, IntPtr l); [StructLayout(LayoutKind.Sequential)] struct R { public int a, b, c, d; }
+            [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w); [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr w);
+            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out int p); [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out R r); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+            public static string Seen(int pid) { var o = new List<string>(); EnumWindows((w, l) => { int p; GetWindowThreadProcessId(w, out p); if (p == pid && IsWindowVisible(w)) { R r; GetWindowRect(w, out r); var s = new StringBuilder(99); GetWindowText(w, s, 99);
+              if (s.Length > 0 && r.c > r.a) o.Add((IsZoomed(w) ? "LON " : "NHO ") + (r.c - r.a) + "x" + (r.d - r.b) + " tai " + r.a + "," + r.b); } return true; }, IntPtr.Zero); o.Sort(); return string.Join(" + ", o); }
+          }
+          "@
+          $t = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process "$d\CES Studio 2.exe" -PassThru; $last = ""; $first = $null; $main = $null
+          # màn hình chào phải hiện một mình, vài giây sau mới tới cửa sổ chính
+          while ($t.Elapsed.TotalSeconds -lt 90) {
+            Start-Sleep -Milliseconds 60; if ($p.HasExited) { throw "App tự thoát, mã $($p.ExitCode)" }
+            $now = [Man]::Seen($p.Id); if ($now -eq $last) { if ($main -and $t.Elapsed.TotalSeconds -gt $main + 5) { break }; continue }
+            "{0,6:n2} s: {1}" -f $t.Elapsed.TotalSeconds, $now; $last = $now
+            if ($now -and -not $first) { $first = $t.Elapsed.TotalSeconds; if ($now -notmatch "^NHO \d+x\d+ tai \d+,\d+$") { throw "Giao diện chính hiện trước màn hình chào" } }
+            if ($now -match "LON" -and -not $main) { $main = $t.Elapsed.TotalSeconds }
+          }
+          if (-not $main) { throw "Không thấy cửa sổ chính" }
+          if ($main - $first -lt 4) { throw "Màn hình chào chỉ hiện $($main - $first) giây" }
+          if ($last -notmatch "^LON [^+]+$") { throw "Màn hình chào không rút: $last" }
+          $p.Refresh(); "Cửa sổ: $($p.MainWindowTitle), RAM $([math]::Round($p.WorkingSet64 / 1MB)) MB"
+          if ($p.MainWindowTitle -notmatch "CES Studio") { throw "Không thấy cửa sổ app" }
           $p.Kill($true); Start-Sleep 2
           Get-ChildItem "$d\Du lieu" | Select-Object Name
           if (-not (Test-Path "$d\Du lieu\web")) { throw "Bản chạy từ USB không ghi vào thư mục Du lieu" }

@@ -199,7 +199,7 @@ pub fn faces(id: u32) -> Option<Vec<Face>> {
 }
 
 // ------------------------------------------------------------ sổ ghi công việc
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(default)]
 pub struct Line {
     id: u32,

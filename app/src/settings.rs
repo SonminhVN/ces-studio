@@ -87,7 +87,12 @@ fn file() -> PathBuf {
     host::home().join("cai_dat.json")
 }
 
-pub static SETTINGS: GlobalSignal<Settings> = Signal::global(|| fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+/// Đọc thẳng từ đĩa: dùng được cả khi chưa có cửa sổ nào.
+pub fn read() -> Settings {
+    fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub static SETTINGS: GlobalSignal<Settings> = Signal::global(read);
 
 /// Các mục ban đầu gập sẵn. Trong sổ thì mở ra được ghi là "+tên".
 const SHUT: [&str; 7] = ["curve", "grading", "detail", "lens", "transform", "effects", "calibration"];

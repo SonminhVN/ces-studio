@@ -1,6 +1,6 @@
 [package]
 name = "ces_app"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2021"
 description = "CES Studio 2 chạy thẳng trên máy: máy tính và điện thoại"
 publish = false
