@@ -1,6 +1,7 @@
 //! Dựng một ảnh từ thiết lập Develop, gọi thẳng từ Rust (giao diện 2.0, thư mục web/). Cùng công thức, cùng kết quả với apply_global và
 //! auto_tone trong autoedit/engine/develop.py; Python vẫn gọi các bước rời qua ctypes.
 use crate::dev::{ces_dev, ces_dev_dark, ces_dev_lum, Params};
+use crate::local::Local;
 use crate::fit::{ces_tone_fit, guided_parts};
 use crate::more::{Curves, Dial, More};
 use crate::noise::{ces_nr_colour, ces_nr_light};
@@ -42,6 +43,8 @@ pub struct Edit {
     /// Mọi mục còn lại (more.rs), gọi bằng e[Dial::...].
     pub more: More,
     pub curves: Curves,
+    /// Masking, Spot Removal, Red Eye.
+    pub local: Local,
 }
 
 /// Trắng da (white.rs). amt 0: tắt.
@@ -146,6 +149,7 @@ impl Edit {
             v.push(c.len() as f32);
             v.extend(c.iter().flatten());
         }
+        self.local.pack(&mut v);
         v
     }
 
@@ -174,6 +178,7 @@ impl Edit {
                 *c = p.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
                 at += 1 + p.len();
             }
+            e.local = v.get(at..).and_then(Local::unpack).unwrap_or_default();
         }
         Some(e)
     }

@@ -1,8 +1,8 @@
 //! Smart Denoise, dựng lại vùng cháy, phục hồi nét sau crop. AI chạy một lần cho mỗi ảnh ở nền rồi cất kết quả vào kho; kéo thanh không phải chạy
 //! lại. Ảnh gốc trên đĩa không bị sửa. Cách tính nằm ở ces_core::smart.
 use crate::{crew, model::*, pics::{self, Pic, Res}, shelf, stage};
-use ces_ai::Burn;
-use ces_core::{measure, more::Dial, photo::Edit, plane::{Bytes, Plane}, smart::{self, Crisp, Ctl, Net}, whole};
+use ces_ai::{Burn, Cutter, SKIN};
+use ces_core::{local::{fitted, Kind, Map, Part}, measure, more::Dial, photo::Edit, plane::{Bytes, Plane}, smart::{self, Crisp, Ctl, Net}, whole};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::{collections::HashMap, fs, path::PathBuf, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Mutex, OnceLock}, time::Duration};
 
@@ -20,6 +20,59 @@ fn nets() -> &'static (Net, Net) {
 fn burner() -> Res<&'static Burn> {
     static K: OnceLock<Res<Burn>> = OnceLock::new();
     K.get_or_init(|| Burn::new(include_bytes!("../../autoedit/models/highlight.onnx").to_vec())).as_ref().map_err(String::clone)
+}
+
+/// Mô hình tách người chiếm khoảng 200 MB bộ nhớ: hết việc thì bỏ ra.
+static CUTTER: Mutex<Option<Arc<Cutter>>> = Mutex::new(None);
+
+fn cutter() -> Res<Arc<Cutter>> {
+    let mut c = CUTTER.lock().unwrap_or_else(|e| e.into_inner());
+    if c.is_none() {
+        *c = Some(Arc::new(Cutter::new(include_bytes!("../../ai/models/person.onnx").to_vec(), include_bytes!("../../autoedit/models/yolox_nano.onnx").to_vec())?));
+    }
+    Ok(c.clone().unwrap())
+}
+
+pub fn rest() {
+    *CUTTER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+// ------------------------------------------------------------ vùng AI của Masking
+/// Tên file của một vùng. Đổi cách tìm thì đổi số trong tên.
+fn map_file(k: Kind) -> &'static str {
+    match k { Kind::Skin => "_a.bin", Kind::Teeth => "_v1r.bin", Kind::Sky => "_v1t.bin", _ => "_v1n.bin" }
+}
+
+fn make_map(p: &Photo, k: Kind) -> Res<()> {
+    if k == Kind::Skin {
+        return crew::find_skin(p);
+    }
+    let s = crew::open(p, SKIN)?.small(SKIN);
+    let m = match k { Kind::Teeth => crew::finder()?.teeth(&s)?, Kind::Sky => ces_ai::sky(&s), _ => cutter()?.subject(&s)? };
+    shelf::put_map(p.id, map_file(k), &m).map_err(|e| e.to_string())
+}
+
+fn map(id: u32, k: Kind) -> Option<Arc<Map>> {
+    type Kept = ((u32, Kind), Arc<Map>);
+    static LAST: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+    let k = k.source();
+    if let Some(m) = LAST.lock().unwrap().iter().find(|m| m.0 == (id, k)) {
+        return Some(m.1.clone());
+    }
+    let m = Arc::new(if k == Kind::Skin { let a = shelf::area(id)?; Map { w: a.w, h: a.h, v: a.skin } } else { shelf::map(id, map_file(k))? });
+    let mut all = LAST.lock().unwrap();
+    if all.len() >= 8 { all.remove(0); }
+    all.push(((id, k), m.clone()));
+    Some(m)
+}
+
+/// Vùng AI của một thành phần, ở cỡ đang dựng.
+pub fn region(id: u32, part: &Part, e: &Edit, w: usize, h: usize) -> Option<Arc<Plane>> {
+    map(id, part.kind).map(|m| Arc::new(fitted(&m, part, e, w, h)))
+}
+
+fn lost_maps(p: &Photo, e: &Edit) -> Vec<Kind> {
+    e.local.needs().into_iter().filter(|k| !shelf::file(p.id, map_file(*k)).exists()).collect()
 }
 
 fn has(id: u32, a: &str, b: &str) -> bool {
@@ -45,7 +98,7 @@ fn layer(p: &Photo, e: &Edit) -> String {
 /// Còn việc gì AI chưa làm cho ảnh này.
 pub fn lacks(p: &Photo) -> bool {
     let e = &p.edit.live();
-    e[Dial::Clean] > 0.0 && !has(p.id, CLEAN, CALM) || e[Dial::Burn] > 0.0 && !p.raw && !has(p.id, BURN, COLD) || smart::crisps(e) && !shelf::file(p.id, &layer(p, e)).exists()
+    e[Dial::Clean] > 0.0 && !has(p.id, CLEAN, CALM) || e[Dial::Burn] > 0.0 && !p.raw && !has(p.id, BURN, COLD) || smart::crisps(e) && !shelf::file(p.id, &layer(p, e)).exists() || !lost_maps(p, e).is_empty()
 }
 
 /// Làm mọi việc còn thiếu của một ảnh. -> false nếu bị dừng
@@ -54,6 +107,9 @@ pub fn make(p: &Photo, ctl: &Ctl, step: &(dyn Fn(f32) + Sync)) -> Res<bool> {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let e = &p.edit.live();
     let put = |part: &str, d: &[u8]| shelf::put(p.id, part, d).map_err(|e| e.to_string());
+    for k in lost_maps(p, e) {
+        make_map(p, k)?;
+    }
     if e[Dial::Burn] > 0.0 && !p.raw && !has(p.id, BURN, COLD) {
         match burner()?.map(&crew::proxy(p)?.plane())? {
             Some(m) => put(BURN, &pics::encode(&Pic::from(&m), 96, None)?)?,
@@ -209,10 +265,12 @@ pub fn start() {
                 Ok(Err(e)) => { SKIP.write().insert(id, e); }
                 Err(_) => { SKIP.write().insert(id, "hết bộ nhớ".into()); }
             }
+            change(&[id], |p| if p.skin == Skin::Unknown && shelf::file(id, "_a.bin").exists() { p.skin = Skin::Found });
             crew::refresh(vec![id]).await;
             stage::again();
         }
         *AT.write() = None;
+        rest();
     });
 }
 
@@ -237,6 +295,11 @@ pub fn describe(p: &Photo) -> String {
         return "✓ Đã khử nhiễu.".into();
     }
     waiting(p.id)
+}
+
+/// Câu báo của Masking khi vùng AI chưa có. Rỗng: đã đủ.
+pub fn describe_masks(p: &Photo) -> String {
+    if lost_maps(p, &p.edit).is_empty() { String::new() } else { waiting(p.id) }
 }
 
 fn waiting(id: u32) -> String {

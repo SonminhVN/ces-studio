@@ -6,6 +6,7 @@ pub mod export;
 mod home;
 mod ingest;
 mod keys;
+pub mod local;
 mod left;
 mod login;
 mod menu;
@@ -52,6 +53,7 @@ async fn listen() {
             "hand" => match w.s.as_str() {
                 "curve" => panels::curve_hand(&w.k, w.a, w.b),
                 "wheel" => panels::wheel_hand(&w.k, w.a, w.b),
+                "tint" => local::tint_hand(&w.k, w.a, w.b),
                 _ => tools::hand(&w.k, &w.h, w.a, w.b, w.c),
             },
             _ => {}

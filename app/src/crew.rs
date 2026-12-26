@@ -45,7 +45,7 @@ fn tuner() -> Res<&'static Tuner> {
     K.get_or_init(|| Tuner::new(model!("autoedit/models/face_detection_yunet.onnx"), model!("ai/models/scene_lite0.onnx"), &model!("ai/models/tone.bin"))).as_ref().map_err(String::clone)
 }
 
-fn finder() -> Res<&'static Finder> {
+pub fn finder() -> Res<&'static Finder> {
     static K: Kit<Finder> = OnceLock::new();
     K.get_or_init(|| Finder::new(model!("autoedit/models/yolox_nano.onnx"), model!("autoedit/models/face_detection_yunet.onnx"), model!("autoedit/models/skin_multiclass.onnx"), model!("ai/models/face_landmarks.onnx"), model!("autoedit/models/teeth.onnx"))).as_ref().map_err(String::clone)
 }
@@ -141,7 +141,13 @@ pub fn develop(plane: Plane, p: &Photo, e: &Edit) -> Plane {
     let scale = plane.long() as f32 / p.w.max(p.h).max(1) as f32;
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let plane = crate::refine::ground(plane, p, &e.live());
-    whole::build(plane, e, With { faces: faces.as_deref(), area: area.as_ref(), scale, seed: p.id })
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let live = e.live();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let find: Option<ces_core::local::Find> = Some(&|q, w, h| crate::refine::region(p.id, q, &live, w, h));
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let find = None;
+    whole::build(plane, e, With { faces: faces.as_deref(), area: area.as_ref(), find, scale, seed: p.id })
 }
 
 /// Như develop, thêm lớp nét sau crop nếu ảnh có dùng. to: cỡ muốn có, lớn hơn thì phóng to cùng lúc.

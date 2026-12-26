@@ -1,7 +1,7 @@
 //! Các hộp thoại làm việc với ảnh ở Culling: Copy / Sync từng mục, đổi tên, chép và chuyển, xoá, caption, bộ sưu tập.
 use super::export::{Check, Field, Pick};
 use crate::{acts, caption::{self, Words, FIELDS}, crew, files, model::*, settings::{tweak, SETTINGS}, shelf, take::VARS};
-use ces_core::more::{COLUMNS, OWN, PARTS};
+use ces_core::more::{ready, COLUMNS, OWN, PARTS};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::path::{Path, PathBuf};
 
@@ -37,7 +37,7 @@ const SUBSETS: [(&str, &str); 7] = [("default", "Default (mặc định)"), ("al
 
 /// Tính năng đã có ở bản này.
 fn made(id: &str) -> bool {
-    PARTS.iter().any(|p| p.0 == id && !p.2.is_empty())
+    PARTS.iter().any(|p| p.0 == id && ready(p))
 }
 
 #[component]
@@ -46,7 +46,7 @@ pub fn SyncBox(all: bool) -> Element {
     let mut skip = use_signal(|| if all { SETTINGS.peek().skip_sync.clone() } else { SETTINGS.peek().skip_copy.clone() });
     let mut only = move |on: Vec<&'static str>| skip.set(PARTS.iter().map(|p| p.0).filter(|p| !on.contains(p)).map(String::from).collect());
     let off = |id: &str| skip.read().iter().any(|s| s == id);
-    let which = SUBSETS.iter().map(|s| s.0).find(|k| { let on = subset(k); PARTS.iter().filter(|p| !p.2.is_empty()).all(|p| off(p.0) != on.contains(&p.0)) }).unwrap_or("custom");
+    let which = SUBSETS.iter().map(|s| s.0).find(|k| { let on = subset(k); PARTS.iter().filter(|p| ready(p)).all(|p| off(p.0) != on.contains(&p.0)) }).unwrap_or("custom");
     let to = if n == 1 { PICKED.read().iter().copied().find(|i| Some(*i) != *NOW.read()).and_then(photo).map(|p| p.name).unwrap_or_default() } else { format!("{n} ảnh") };
     let title = if all { format!("Đồng bộ thiết lập: {} → {to}", current().map(|p| p.name).unwrap_or_default()) } else { "Copy Settings: sao chép thiết lập".into() };
     let done = move |_| {

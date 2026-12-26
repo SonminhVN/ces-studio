@@ -102,6 +102,7 @@ let held = null;
 const pad = e => e.target.closest?.(".grip, [data-pad]");
 function handTell(k, e, el, h) {
   const r = (el.dataset.pad ? el : el.closest(".zoom")).getBoundingClientRect();
+  if (!h && e.altKey) h = "!";                                           // Alt: cọ thành tẩy
   tell({ t: "hand", s: el.dataset.pad || "", k, h, a: (e.clientX - r.left) / r.width, b: (e.clientY - r.top) / r.height, c: r.height });
 }
 document.addEventListener("pointerdown", e => {
@@ -117,6 +118,19 @@ addEventListener("pointermove", e => {
   if (!held.last) setTimeout(() => { if (held?.last) { handTell("move", held.last, held.el, held.h); held.last = null; } }, 14);
   held.last = e;
 });
+// vòng cỡ cọ đi theo chuột; lăn chuột thì đổi cỡ
+document.addEventListener("pointermove", e => {
+  const c = e.target.closest?.(".grip")?.querySelector(".ring");
+  if (!c) return;
+  const r = c.parentElement.getBoundingClientRect();
+  Object.assign(c.style, { left: (e.clientX - r.left) / r.width * 100 + "%", top: (e.clientY - r.top) / r.height * 100 + "%", opacity: 1 });
+});
+document.addEventListener("wheel", e => {
+  if (e.ctrlKey || e.metaKey || !e.target.closest?.(".grip")?.querySelector(".ring")) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  tell({ t: "key", k: e.deltaY < 0 ? "]" : "[" });
+}, { passive: false });
 addEventListener("pointerup", e => { if (held) { const g = held; held = null; handTell("up", e, g.el, g.h); } });
 document.addEventListener("dblclick", e => { const el = pad(e); if (el) handTell("twice", e, el, ""); });
 document.addEventListener("contextmenu", e => { const el = pad(e); if (el) { e.preventDefault(); handTell("right", e, el, ""); } });

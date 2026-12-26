@@ -7,6 +7,7 @@
 //!   salient.rs  vùng nổi bật của ảnh không có người
 //!   taste.rs    gu chỉnh sáng: đoán độ sáng đích theo cảnh
 //!   tune.rs     AI Auto Tone, Auto màu
+//!   region.rs   chủ thể, bầu trời cho Masking
 //!   skin.rs     vùng da của mọi người, cho trắng da (ces_core::white)
 //!   burn.rs     đoán phần sáng đã mất ở chỗ cháy
 //!   lips.rs     vùng môi, theo 478 điểm trên mặt
@@ -20,6 +21,7 @@ mod lips;
 mod moment;
 mod people;
 mod pose;
+mod region;
 mod salient;
 mod skin;
 mod taste;
@@ -27,6 +29,7 @@ mod tune;
 
 pub use ces_core::{cull::Report, moment::Moment};
 pub use burn::Burn;
+pub use region::{sky, Cutter};
 pub use skin::{Finder, FACES, SIDE as SKIN};
 pub use tune::{colour, Tuner, SIDE as TUNE};
 use ces_core::{cull, plane::{Bytes, Plane}};

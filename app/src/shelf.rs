@@ -1,8 +1,11 @@
 //! Kho của app trên máy: bản sao ảnh gốc, các bản nhỏ và sổ ghi công việc. App bị hệ điều hành đóng giữa chừng thì mở lại vẫn còn nguyên.
 //!   <id>.<đuôi>  file gốc     <id>_m.jpg  bản vừa để xem và chỉnh     <id>_s.jpg  ảnh nhỏ chưa chỉnh     <id>_e.jpg  ảnh nhỏ đã chỉnh
+//!   <id>_v1n.bin, _v1t.bin, _v1r.bin  chủ thể, bầu trời, răng (Masking)
 //!   <id>_a.bin   vùng da, môi     <id>_g.bin  khuôn mặt (Retouch)     so.json  sổ
 use crate::model::*;
 use ces_core::{cull::Report, moment::Moment, photo::Edit, retouch::Face, teeth::{Side, GRID}, white::Area};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use ces_core::local::Map;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::PathBuf, sync::{Arc, OnceLock, RwLock}};
@@ -29,7 +32,7 @@ pub fn link(id: u32, path: &str, bytes: u64, changed: u64) {
 
 /// File ảnh vừa đổi chỗ: các bản nhỏ đã làm được đổi tên theo.
 pub fn moved(id: u32, path: &std::path::Path, bytes: u64) {
-    const PARTS: [&str; 5] = ["_s.jpg", "_e.jpg", "_m.jpg", "_a.bin", "_g.bin"];
+    const PARTS: [&str; 8] = ["_s.jpg", "_e.jpg", "_m.jpg", "_a.bin", "_g.bin", "_v1n.bin", "_v1t.bin", "_v1r.bin"];
     let old = PARTS.map(|p| file(id, p));
     let changed = fs::metadata(path).ok().and_then(|m| m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
     link(id, &path.to_string_lossy(), bytes, changed);
@@ -97,10 +100,10 @@ pub fn drop_files(ids: &[u32]) {
     }
 }
 
-// ------------------------------------------------------------ vùng da: gần như toàn số 0 nên ghi theo khoảng
-pub fn put_area(id: u32, a: &Area) -> std::io::Result<()> {
-    let mut out: Vec<u8> = [a.w as u32, a.h as u32].iter().flat_map(|v| v.to_le_bytes()).collect();
-    for side in [&a.skin, &a.lips] {
+// ------------------------------------------------------------ vùng da và các vùng AI khác: gần như toàn số 0 nên ghi theo khoảng
+fn put_areas(id: u32, part: &str, (w, h): (usize, usize), all: &[&[u8]]) -> std::io::Result<()> {
+    let mut out: Vec<u8> = [w as u32, h as u32].iter().flat_map(|v| v.to_le_bytes()).collect();
+    for side in all {
         let mut i = 0;
         while i < side.len() {
             let gap = side[i..].iter().take_while(|v| **v == 0).count();
@@ -111,7 +114,47 @@ pub fn put_area(id: u32, a: &Area) -> std::io::Result<()> {
             i = from + run;
         }
     }
-    put(id, "_a.bin", &out)
+    put(id, part, &out)
+}
+
+fn areas<const N: usize>(id: u32, part: &str) -> Option<(usize, usize, [Vec<u8>; N])> {
+    let d = fs::read(file(id, part)).ok()?;
+    let mut at = 0;
+    let num = |at: &mut usize| -> Option<usize> {
+        let v = d.get(*at..*at + 4)?;
+        *at += 4;
+        Some(u32::from_le_bytes(v.try_into().ok()?) as usize)
+    };
+    let (w, h) = (num(&mut at)?, num(&mut at)?);
+    let mut out = [const { vec![] }; N];
+    for v in &mut out {
+        while v.len() < w * h {
+            let (gap, run) = (num(&mut at)?, num(&mut at)?);
+            if gap + run > w * h - v.len() { return None; } // file hỏng
+            v.resize(v.len() + gap, 0);
+            v.extend(d.get(at..at + run)?);
+            at += run;
+        }
+    }
+    Some((w, h, out))
+}
+
+pub fn put_area(id: u32, a: &Area) -> std::io::Result<()> {
+    put_areas(id, "_a.bin", (a.w, a.h), &[&a.skin, &a.lips])
+}
+
+pub fn area(id: u32) -> Option<Area> {
+    areas(id, "_a.bin").map(|(w, h, [skin, lips])| Area { w, h, skin, lips })
+}
+
+/// Một vùng AI của Masking.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn put_map(id: u32, part: &str, m: &Map) -> std::io::Result<()> {
+    put_areas(id, part, (m.w, m.h), &[&m.v])
+}
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn map(id: u32, part: &str) -> Option<Map> {
+    areas(id, part).map(|(w, h, [v])| Map { w, h, v })
 }
 
 /// Khuôn mặt đã tìm cho Retouch: số mặt, rồi mỗi mặt là khung, bề ngang, số mốc, các mốc.
@@ -144,28 +187,6 @@ pub fn faces(id: u32) -> Option<Vec<Face>> {
         };
         Some(Face { at: [x, y, w, h], wide, points, side })
     }).collect()
-}
-
-pub fn area(id: u32) -> Option<Area> {
-    let d = fs::read(file(id, "_a.bin")).ok()?;
-    let mut at = 0;
-    let num = |at: &mut usize| -> Option<usize> {
-        let v = d.get(*at..*at + 4)?;
-        *at += 4;
-        Some(u32::from_le_bytes(v.try_into().ok()?) as usize)
-    };
-    let (w, h) = (num(&mut at)?, num(&mut at)?);
-    let mut side = || {
-        let mut v = Vec::with_capacity(w * h);
-        while v.len() < w * h {
-            let (gap, run) = (num(&mut at)?, num(&mut at)?);
-            v.resize(v.len() + gap, 0);
-            v.extend(d.get(at..at + run)?);
-            at += run;
-        }
-        (v.len() == w * h).then_some(v)
-    };
-    Some(Area { w, h, skin: side()?, lips: side()? })
 }
 
 // ------------------------------------------------------------ sổ ghi công việc
@@ -308,6 +329,9 @@ mod tests {
         put_area(900001, &a).unwrap();
         let b = area(900001).unwrap();
         assert!((a.w, a.h) == (b.w, b.h) && a.skin == b.skin && a.lips == b.lips);
+        let m = Map { w: 7, h: 5, v: a.skin.clone() };
+        put_map(900001, "_v1n.bin", &m).unwrap();
+        assert_eq!(map(900001, "_v1n.bin"), Some(m));
         drop_files(&[900001]);
         assert!(area(900001).is_none());
         let seen = Face { at: [0.1, 0.2, 0.3, 0.4], wide: 0.25, points: vec![[0.5, 0.6]; 478], side: None };

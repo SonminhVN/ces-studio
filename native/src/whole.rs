@@ -7,12 +7,15 @@ use crate::plane::Plane;
 use crate::retouch::{Canvas, Face};
 use crate::white::{develop_in, Area, Cover};
 use crate::lens;
+use crate::local::{self, Find};
 
 /// Những thứ đi kèm thiết lập: AI đã tìm được gì trong ảnh này.
 #[derive(Clone, Copy, Default)]
 pub struct With<'a> {
     pub faces: Option<&'a [Face]>,
     pub area: Option<&'a Area>,
+    /// Vùng AI của Masking.
+    pub find: Option<Find<'a>>,
     /// Cỡ ảnh đang dựng so với ảnh gốc.
     pub scale: f32,
     /// Để hạt phim của mỗi ảnh một khác.
@@ -31,7 +34,14 @@ pub fn before(p: Plane, e: &Edit, faces: Option<&[Face]>) -> Plane {
         Some(f) => Canvas::new(&p, f).apply(&p, &e.retouch),
         None => p,
     };
-    lens::before(&p, e).unwrap_or(p)
+    mended(lens::before(&p, e).unwrap_or(p), e)
+}
+
+/// Spot Removal, Red Eye: sau khi uốn hình, trước chỉnh màu.
+pub fn mended(mut p: Plane, e: &Edit) -> Plane {
+    local::heal(&mut p, &e.local.spots);
+    local::unred(&mut p, &e.local.eyes);
+    p
 }
 
 /// Cắt khung. on: false thì để nguyên cả ảnh.
@@ -55,5 +65,7 @@ pub fn build(p: Plane, e: &Edit, with: With) -> Plane {
     let p = before(p, e, with.faces);
     let (w, h) = (p.w, p.h);
     let cover = with.area.filter(|_| e.skin.amt > 0.0).map(|a| cover(a, w, h, e));
-    after(Plane::new(w, h, 3, develop_in(p.v, w, h, e, cover.as_ref(), with.scale)), e, true, with.scale, with.seed)
+    let mut p = Plane::new(w, h, 3, develop_in(p.v, w, h, e, cover.as_ref(), with.scale));
+    local::masks(&mut p, &e.local.masks, with.scale, with.find.unwrap_or(&|_, _, _| None));
+    after(p, e, true, with.scale, with.seed)
 }

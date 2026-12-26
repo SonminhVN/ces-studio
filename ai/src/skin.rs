@@ -2,7 +2,7 @@
 //! autoedit/engine/automask.py.
 use rayon::prelude::*;
 use crate::{face, lips, people, warp, Net, Res};
-use ces_core::cull::Box4;
+use ces_core::{cull::Box4, local::Map};
 use ces_core::plane::{percentile, Plane};
 use ces_core::retouch;
 use ces_core::teeth::{self, Side, CELL, GRID};
@@ -97,7 +97,7 @@ fn classes(net: &Net, t: &Plane, many: bool) -> Res<Vec<f32>> {
 }
 
 /// Mỗi mảng liền nhau của mask: số thứ tự từng điểm (từ 1), khung (x0, y0, x1, y1) của từng mảng.
-fn blobs(mask: &[bool], w: usize) -> (Vec<u32>, Vec<[usize; 4]>) {
+pub(crate) fn blobs(mask: &[bool], w: usize) -> (Vec<u32>, Vec<[usize; 4]>) {
     let h = mask.len() / w;
     let (mut id, mut box_, mut todo) = (vec![0u32; mask.len()], vec![], vec![]);
     for i in 0..mask.len() {
@@ -127,7 +127,7 @@ fn blobs(mask: &[bool], w: usize) -> (Vec<u32>, Vec<[usize; 4]>) {
 }
 
 /// Co rồi nở một điểm: bỏ các chấm lẻ.
-fn open(mask: &[bool], w: usize) -> Vec<bool> {
+pub(crate) fn open(mask: &[bool], w: usize) -> Vec<bool> {
     let h = mask.len() / w;
     let near = |m: &[bool], all: bool| -> Vec<bool> {
         (0..m.len())
@@ -298,6 +298,11 @@ impl Finder {
         Ok(found[..found.len().min(40)].par_iter().map(one).collect::<Res<Vec<_>>>()?.into_iter().flatten().collect())
     }
 
+    /// Vùng răng của mọi người, cho Masking. rgb: cạnh dài SIDE, chưa chỉnh.
+    pub fn teeth(&self, rgb: &Plane) -> Res<Map> {
+        Ok(retouch::Canvas::new(rgb, &self.faces(rgb)?).teeth(rgb))
+    }
+
     /// Vùng da và môi của ảnh. rgb: cạnh dài SIDE, chưa chỉnh.
     pub fn find(&self, rgb: &Plane) -> Res<Area> {
         let (w, h) = (rgb.w as f32, rgb.h as f32);
@@ -346,17 +351,11 @@ fn edge(rgb: &Plane, m: &[f32]) -> Vec<f32> {
     let [x0, y0, x1, y1] = [b[0].saturating_sub(4 * r), b[1].saturating_sub(4 * r), (b[2] + 4 * r).min(rgb.w), (b[3] + 4 * r).min(rgb.h)];
     let c = rgb.cut(x0, y0, x1, y1);
     let (w, h) = (c.w, c.h);
-    let plane = |v: Vec<f32>| Plane::new(w, h, 1, v);
-    let i = plane(c.v.chunks_exact(3).map(|p| (p[0] - (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2])) * 0.713 + 0.5).collect());
-    let p = Plane::new(rgb.w, rgb.h, 1, m.to_vec()).cut(x0, y0, x1, y1);
-    let mul = |a: &Plane, b: &Plane| plane(a.v.iter().zip(&b.v).map(|(a, b)| a * b).collect()).boxed(r);
-    let (mi, mp, ip, ii) = (i.boxed(r), p.boxed(r), mul(&i, &p), mul(&i, &i));
-    let a: Vec<f32> = (0..w * h).map(|k| (ip.v[k] - mi.v[k] * mp.v[k]) / (ii.v[k] - mi.v[k] * mi.v[k] + 2e-5)).collect();
-    let b: Vec<f32> = (0..w * h).map(|k| mp.v[k] - a[k] * mi.v[k]).collect();
-    let (a, b) = (plane(a).boxed(r), plane(b).boxed(r));
+    let i = Plane::new(w, h, 1, c.v.chunks_exact(3).map(|p| (p[0] - (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2])) * 0.713 + 0.5).collect());
+    let g = crate::region::guided(&i, &Plane::new(rgb.w, rgb.h, 1, m.to_vec()).cut(x0, y0, x1, y1), r, 2e-5);
     let mut out = m.to_vec();
     for k in 0..w * h {
-        out[(y0 + k / w) * rgb.w + x0 + k % w] = ((a.v[k] * i.v[k] + b.v[k]) * 1.25 - 0.12).clamp(0.0, 1.0);
+        out[(y0 + k / w) * rgb.w + x0 + k % w] = (g.v[k] * 1.25 - 0.12).clamp(0.0, 1.0);
     }
     out
 }

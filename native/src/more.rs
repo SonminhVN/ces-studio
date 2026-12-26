@@ -152,6 +152,16 @@ impl Edit {
         }
     }
 
+    /// Lấy từ `from` một mục của hộp Copy, Sync.
+    pub fn take_part(&mut self, from: &Edit, part: &Part) {
+        match part.0 {
+            "spots" => self.local.spots = from.local.spots.clone(),
+            "redeye" => self.local.eyes = from.local.eyes.clone(),
+            "masks" => self.local.masks = from.local.masks.clone(),
+            _ => self.take(from, part.2),
+        }
+    }
+
     /// Thiết lập thật sự dùng để dựng: mục nào tắt công tắc thì coi như chưa chỉnh.
     pub fn live(&self) -> Edit {
         let (mut e, off) = (self.clone(), self[Dial::Off] as u32);
@@ -185,7 +195,7 @@ pub const SWITCHES: [(&str, &[Span]); 8] = [
     ("curve", &CURVES), ("mixer", &MIXER), ("grading", &GRADING), ("detail", &DETAIL), ("lens", &LENS), ("transform", &TRANSFORM), ("effects", &EFFECTS), ("calibration", &CALIBRATION),
 ];
 
-/// Một mục chép được trong hộp Copy / Sync: (mã, tên, gồm những gì). Rỗng: tính năng đó bản này chưa có, hộp không hiện.
+/// Một mục chép được trong hộp Copy / Sync: (mã, tên, gồm những gì). Rỗng: không phải là thanh (xem take_part), hay bản này chưa có (xem ready).
 pub type Part = (&'static str, &'static str, &'static [Span]);
 
 pub const PARTS: [Part; 45] = [
@@ -204,6 +214,10 @@ pub const PARTS: [Part; 45] = [
     ("masks", "Masking", &[]), ("shape", "Nắn dáng", &[]),
     ("rt_heal", "Heal", &[(TOUCH, TOUCH + 2), (MOLE, MOLE)]), ("rt_db", "Dodge & Burn", &[(TOUCH + 3, TOUCH + 5)]), ("rt_vol", "Portrait Volumes", &[(TOUCH + 6, TOUCH + 8)]), ("rt_teeth", "Làm trắng răng", &[(TOUCH + 9, TOUCH + 10)]), ("rt_area", "Vùng da", &[(BODY, HALT)]),
 ];
+/// Mục này đã làm ở bản này chưa.
+pub fn ready(p: &Part) -> bool {
+    !p.2.is_empty() || matches!(p.0, "spots" | "redeye" | "masks")
+}
 /// Mặc định không chép: những mục gắn với riêng từng tấm.
 pub const OWN: [&str; 8] = ["upright_mode", "upright_tr", "manual_tr", "spots", "redeye", "crop", "masks", "shape"];
 

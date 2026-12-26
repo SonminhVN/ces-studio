@@ -42,8 +42,7 @@ pub fn span(i: usize) -> (f32, f32, f32) {
 }
 
 /// Số hiện cạnh thanh.
-pub fn text(i: usize, v: f32) -> String {
-    let (min, _, step) = span(i);
+pub fn say(min: f32, step: f32, v: f32) -> String {
     match v {
         0.0 => "0".into(),
         v if step < 0.1 => format!("{v:+.2}"),
@@ -162,6 +161,7 @@ pub fn preset_for(ids: Vec<u32>, name: &str, e: Edit) {
 pub fn over(old: &Edit, preset: &Edit) -> Edit {
     let mut e = preset.clone();
     e.take(old, &[(SKIN, BW - 1), (BW + 1, 55), LENS[0], TRANSFORM[0], CROP[0], (at(Clean), at(Burn))]);
+    e.local = old.local.clone();
     e
 }
 
@@ -187,7 +187,11 @@ pub fn use_stage() {
             (edit.retouch, before) = (Default::default(), false);
         }
         let split = if face.is_some() || tool != Tool::None { 0 } else { *SPLIT.read() };
-        Some((p.id, p.skin, stage::Ask { edit, before, moving: DRAFT.read().is_some(), face, uncut: tool == Tool::Crop, clip: *BURNT.read() && tool == Tool::None, split }))
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let (mask, dust) = (crate::desk::local::veiled(&edit), *crate::desk::local::DUST.read());
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let (mask, dust) = (None, false);
+        Some((p.id, p.skin, stage::Ask { edit, before, moving: DRAFT.read().is_some(), face, uncut: tool == Tool::Crop, clip: *BURNT.read() && tool == Tool::None, mask, dust, split }))
     });
     use_effect(move || {
         if let Some((id, _, how)) = want() {

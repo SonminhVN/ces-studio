@@ -1,6 +1,6 @@
 //! Dựng ảnh đang chỉnh. Một luồng riêng luôn nhận yêu cầu mới nhất: đang kéo thanh thì dựng bản nhỏ cho kịp tay, dừng tay thì dựng bản nét.
 use crate::{crew, model::*, pics::Pic, shelf};
-use ces_core::{lens, photo::Edit, plane::Plane, retouch::{Canvas, Face, Retouch}, white::{self, Cover}, whole};
+use ces_core::{lens, local::{self, Eye, Spot}, photo::Edit, plane::Plane, retouch::{Canvas, Face, Retouch}, white::{self, Cover}, whole};
 use std::{collections::VecDeque, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Condvar, Mutex, OnceLock}, time::{Duration, Instant}};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
@@ -35,6 +35,8 @@ pub struct Ask {
     pub face: Option<bool>, // Some: đang mở phần Retouch; true: phủ đỏ lên vùng da
     pub uncut: bool,        // đang mở công cụ Crop: thấy cả ảnh
     pub clip: bool,         // báo cháy sáng, mất vùng tối
+    pub dust: bool,          // Spot Removal: chỉ còn đường nét, để thấy vết bụi
+    pub mask: Option<usize>, // tô đỏ vùng của mask thứ mấy
     pub split: u8,          // trước và sau cùng lúc: 1 trái phải, 2 trên dưới, 3 chia đôi
 }
 
@@ -45,7 +47,10 @@ struct Want {
 }
 
 /// Thiết lập quyết định các bước trước chỉnh màu: giống nhau thì dùng lại bản cũ.
-type Early = (Retouch, [f32; 17]);
+type Early = (Retouch, [f32; 17], Vec<Spot>, Vec<Eye>);
+
+/// Các vùng AI đã uốn hình, đổi cỡ: (loại, co nở, mềm mép, cỡ), theo hình học.
+type Maps = std::collections::HashMap<[u32; 4], ([f32; 17], Arc<Plane>)>;
 
 struct Base {
     id: u32,
@@ -58,6 +63,7 @@ struct Base {
     ground: [Option<(crate::refine::Mark, Arc<Plane>)>; 2], // ảnh gốc đã khử nhiễu, dựng lại vùng cháy
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     clean: [Option<Arc<Plane>>; 2],
+    maps: [Maps; 2],
     early: [Option<(Early, Arc<Plane>)>; 2], // ảnh đã retouch, uốn hình: chỉnh màu thì không phải làm lại
 }
 
@@ -145,7 +151,7 @@ fn needed(p: &Photo, side: usize) -> [usize; 2] {
 
 fn open(p: &Photo, side: usize) -> Option<Base> {
     let [large, fast] = needed(p, if side == 0 { sides().1 } else { side });
-    crew::sizes(p, large, fast).ok().map(|s| Base { id: p.id, large, sizes: s.map(Arc::new), cover: [None, None], faces: None, canvas: [None, None], early: [None, None], #[cfg(not(any(target_os = "android", target_os = "ios")))] ground: [None, None], #[cfg(not(any(target_os = "android", target_os = "ios")))] clean: [None, None] })
+    crew::sizes(p, large, fast).ok().map(|s| Base { id: p.id, large, sizes: s.map(Arc::new), cover: [None, None], faces: None, canvas: [None, None], early: [None, None], maps: Default::default(), #[cfg(not(any(target_os = "android", target_os = "ios")))] ground: [None, None], #[cfg(not(any(target_os = "android", target_os = "ios")))] clean: [None, None] })
 }
 
 fn keep(b: Base) {
@@ -248,6 +254,7 @@ impl Base {
     /// Bỏ những gì tính từ ảnh cỡ này.
     fn forget(&mut self, i: usize) {
         (self.canvas[i], self.early[i], self.cover[i]) = (None, None, None);
+        self.maps[i].clear();
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
             (self.ground[i], self.clean[i]) = (None, None);
@@ -282,15 +289,17 @@ impl Base {
     /// Ảnh đã retouch, uốn hình.
     fn early(&mut self, size: usize, photo: &Photo, e: &Edit) -> Arc<Plane> {
         let p = &self.ground(size, photo, e);
-        let key = (if self.faces.is_some() { e.retouch } else { Retouch::default() }, lens::stamp(e));
+        let key = (if self.faces.is_some() { e.retouch } else { Retouch::default() }, lens::stamp(e), e.local.spots.clone(), e.local.eyes.clone());
         if let Some((_, p)) = self.early[size].as_ref().filter(|s| s.0 == key) {
             return p.clone();
         }
         let soft = if e.retouch.on() { self.canvas[size].as_mut().map(|c| c.apply(p, &e.retouch)) } else { None };
         let out = match (lens::before(soft.as_ref().unwrap_or(p), e), soft) {
-            (Some(p), _) | (None, Some(p)) => Arc::new(p),
-            (None, None) => return p.clone(),
+            (Some(p), _) | (None, Some(p)) => p,
+            (None, None) if e.local.spots.is_empty() && e.local.eyes.is_empty() => return p.clone(),
+            _ => (**p).clone(),
         };
+        let out = Arc::new(whole::mended(out, e));
         self.early[size] = Some((key, out.clone()));
         out
     }
@@ -341,11 +350,31 @@ fn show(b: &mut Base, w: &Want, size: usize) {
             b.cover[size] = shelf::area(id).map(|a| (lens::stamp(e), whole::cover(&a, p.w, p.h, e)));
         }
         let mut out = Plane::new(p.w, p.h, 3, white::develop_in(p.v.clone(), p.w, p.h, e, b.cover[size].as_ref().map(|c| &c.1), scale));
-        if let (Some(true), Some(c)) = (how.face, &mut b.canvas[size]) {
-            let mut m = Plane::new(p.w, p.h, 1, c.area(p.w, p.h, r));
-            if lens::bends(e) {
-                m = lens::bend(&m, e, 0.0);
+        let mut veil = None;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let (maps, stamp) = (Mutex::new(&mut b.maps[size]), lens::stamp(e));
+            let find = |q: &local::Part, w: usize, h: usize| {
+                let key = [q.kind as u32, q.q[0].to_bits(), q.q[1].to_bits(), w as u32];
+                if let Some(m) = maps.lock().unwrap().get(&key).filter(|m| m.0 == stamp) {
+                    return Some(m.1.clone());
+                }
+                let m = crate::refine::region(id, q, e, w, h)?;
+                let mut all = maps.lock().unwrap();
+                if all.len() > 7 { all.clear() }
+                all.insert(key, (stamp, m.clone()));
+                Some(m)
+            };
+            if let Some(m) = how.mask.and_then(|i| e.local.masks.get(i)) {
+                veil = local::raster(m, &out, &find);
             }
+            local::masks(&mut out, &e.local.masks, scale, &find);
+        }
+        if let (Some(true), Some(c)) = (how.face, &mut b.canvas[size]) {
+            let m = Plane::new(p.w, p.h, 1, c.area(p.w, p.h, r));
+            veil = Some(if lens::bends(e) { lens::bend(&m, e, 0.0) } else { m });
+        }
+        if let Some(m) = veil {
             for (q, m) in out.v.chunks_exact_mut(3).zip(&m.v) {
                 q.iter_mut().zip([1.0, 0.16, 0.16]).for_each(|(v, red)| *v += (red - *v) * m * 0.47);
             }
@@ -368,6 +397,16 @@ fn show(b: &mut Base, w: &Want, size: usize) {
             } else if top >= 0.995 {
                 q.copy_from_slice(&[1.0, 0.16, 0.16]);
             }
+        }
+    }
+    if how.dust {
+        let g = p.gray().blur(1.0);
+        let at = |x: usize, y: usize| g.v[y.min(g.h - 1) * g.w + x.min(g.w - 1)];
+        for (i, q) in p.v.chunks_exact_mut(3).enumerate() {
+            let (x, y) = (i % g.w, i / g.w);
+            let (l, r, u, d) = (x.saturating_sub(1), x + 1, y.saturating_sub(1), y + 1);
+            let k = 2.0 * (at(l, u) + at(r, u) + at(l, d) + at(r, d)) - 8.0 * at(x, y);
+            q.fill(1.0 - (k.abs() * 12.0).min(1.0));
         }
     }
     if how.split > 0 {

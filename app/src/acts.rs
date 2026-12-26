@@ -326,7 +326,7 @@ fn skipped(_: bool) -> Vec<String> {
 /// Lấy từ `from` các mục được tick, phần còn lại giữ của `old`.
 pub fn mixed(old: &Edit, from: &Edit, skip: &[String]) -> Edit {
     let mut e = old.clone();
-    PARTS.iter().filter(|p| !skip.iter().any(|s| s == p.0)).for_each(|p| e.take(from, p.2));
+    PARTS.iter().filter(|p| !skip.iter().any(|s| s == p.0)).for_each(|p| e.take_part(from, p));
     e
 }
 

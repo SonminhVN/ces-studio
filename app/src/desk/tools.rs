@@ -1,6 +1,6 @@
 //! Công cụ trên ảnh ở Develop: Crop, ống hút cân bằng trắng, kẻ đường cho Upright, kéo màu trên ảnh. desk.js gửi chỗ chuột theo tỉ lệ của ảnh (0..1,
 //! ra ngoài ảnh thì vượt khoảng đó) kèm tên phần vừa nắm.
-use super::{develop::Row, js, panels::{LINE, MIX}};
+use super::{develop::Row, js, local, panels::{LINE, MIX}};
 use crate::{acts, crew, dials::*, model::*, stage};
 use ces_core::{lens::{self, Up}, measure, more::{at, Dial::*}, photo::Edit, plane::Plane};
 use dioxus::{core::spawn_forever, prelude::*};
@@ -98,6 +98,7 @@ pub fn hold(t: Tool) {
         super::keys::unfold(if part < 3 { "mixer" } else { "curve" });
     }
     LINES.write().clear();
+    local::reset();
     *TOOL.write() = t;
     if was == Tool::Crop || t == Tool::Crop {
         js("if (zoom.el) place(zoom.el, 1, 0, 0); cesFit()".into());
@@ -106,6 +107,10 @@ pub fn hold(t: Tool) {
 
 /// Esc: bỏ những gì đang làm dở.
 pub fn drop_tool() {
+    if local::cancel() {
+        *DRAFT.write() = None;
+        return;
+    }
     *CUT.write() = None;
     LINES.write().clear();
     hold(Tool::None);
@@ -170,6 +175,7 @@ pub fn hand(what: &str, part: &str, x: f32, y: f32, tall: f32) {
             }
         }
         Tool::Pull(part) => pull_hand(what, part, x, y, tall),
+        Tool::Spot | Tool::Eye | Tool::Mask => local::hand(what, part == "!", x, y, tall),
     }
 }
 
@@ -205,7 +211,7 @@ fn crop_hand(what: &str, part: &str, x: f32, y: f32) {
 }
 
 /// Điểm trên ảnh đang hiện -> điểm trên ảnh chưa cắt.
-fn uncut(e: &Edit, x: f32, y: f32) -> (f32, f32) {
+pub fn uncut(e: &Edit, x: f32, y: f32) -> (f32, f32) {
     let [cx, cy, cw, ch] = e.crop().unwrap_or(FULL);
     (cx + x * cw, cy + y * ch)
 }
@@ -219,7 +225,7 @@ fn around(p: &Plane, x: f32, y: f32) -> [f32; 3] {
 }
 
 /// Bản nhỏ của ảnh đang xem, đã uốn hình, chưa chỉnh màu.
-async fn small() -> Option<(u32, Edit, Plane)> {
+pub async fn small() -> Option<(u32, Edit, Plane)> {
     let p = current()?;
     crew::run(move || {
         let e = p.edit.live();
@@ -364,6 +370,7 @@ pub fn Over() -> Element {
     let say = match t {
         Tool::None => return rsx! {},
         Tool::Crop => "",
+        Tool::Spot | Tool::Eye | Tool::Mask => local::say(),
         Tool::Pipette => "Bấm vào chỗ đáng lẽ màu xám hoặc trắng",
         Tool::Lines => "Kẻ 2 tới 4 đường dọc theo những cạnh phải thẳng, Enter để xong",
         Tool::Pull(0) => "Hue: kéo lên, xuống trên màu muốn đổi",
@@ -379,6 +386,8 @@ pub fn Over() -> Element {
                 for k in 0..4 { i { key: "{k}", class: "third t{k}" } }
                 for h in ["t", "b", "l", "r", "tl", "tr", "bl", "br"] { b { key: "{h}", class: "h {h}", "data-h": h } }
             }
+        } else if matches!(t, Tool::Spot | Tool::Eye | Tool::Mask) {
+            local::Shapes {}
         } else {
             div { class: "grip",
                 if t == Tool::Lines {
@@ -396,7 +405,13 @@ pub fn Over() -> Element {
 #[component]
 pub fn Strip() -> Element {
     let now = *TOOL.read();
-    rsx! { div { class: "pair strip", button { class: if now == Tool::Crop { "on" }, title: "Cắt khung và xoay (R)", onclick: |_| toggle(Tool::Crop), "Crop" kbd { "R" } } } }
+    rsx! {
+        div { class: "strip",
+            for (t, name, tip) in [(Tool::Crop, "Crop", "Cắt khung và xoay (R)"), (Tool::Spot, "Vết bụi", "Spot Removal: xoá vết bụi, mụn (Q)"), (Tool::Eye, "Mắt đỏ", "Red Eye: khử mắt đỏ"), (Tool::Mask, "Masking", "Chỉnh màu, ánh sáng riêng từng vùng; nắn dáng (Shift+W)")] {
+                button { key: "{name}", class: if now == t || t == Tool::Mask && now == Tool::Shape { "on" }, title: tip, onclick: move |_| toggle(t), "{name}" }
+            }
+        }
+    }
 }
 
 /// Hộp của công cụ Crop, trên cùng cột phải.

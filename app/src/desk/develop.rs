@@ -1,40 +1,26 @@
 //! Tab Develop. Trái: Navigator, Presets, Snapshots, History (left.rs). Giữa: ảnh, phân loại, dải ảnh. Phải: biểu đồ sáng, các nút Auto, các thanh.
-use super::{cull::{Bar, Film}, keys::AIM, left::Left, js, panels::*, tools::{CropBox, Over, Strip}, Panel};
+use super::{cull::{Bar, Film}, keys::AIM, left::Left, js, local::{EyeBox, MaskBox, SpotBox}, panels::*, tools::{CropBox, Over, Strip}, Panel};
 use crate::{acts, dials::*, look, model::*, serve::url, settings::{tweak, SETTINGS}, taste};
 use ces_core::more::{at, rest, Dial, SKIN};
 use dioxus::prelude::*;
 
-/// Một thanh: kéo, phím mũi tên khi đang chọn, bấm vào số để gõ, nhấp đúp vào tên để về 0.
+/// Thanh kéo: kéo, phím mũi tên khi đang chọn, bấm vào số để gõ, nhấp đúp vào tên để về mức ban đầu. on: (số, đã thả tay chưa).
 #[component]
-pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> Element {
-    let v = seen().get(i);
-    let (min, max, step) = span(i);
+pub fn Slide(name: &'static str, v: f32, #[props(default)] min: f32, max: f32, #[props(default = 1.0)] step: f32, #[props(default)] rest: f32, #[props(default)] groove: String, #[props(default)] tag: Option<usize>, on: EventHandler<(f32, bool)>) -> Element {
     let mut typing = use_signal(|| false);
-    let commit = move |v: f32| {
-        *DRAFT.write() = None;
-        let v = v.clamp(min, max);
-        acts::pull(targets(), name, move |old| {
-            let mut e = old.clone();
-            e.set(i, v);
-            e
-        });
-    };
+    let commit = move |v: f32| on.call((v.clamp(min, max), true));
     rsx! {
-        div { class: if *AIM.read() == Some(i) { "row aim" } else { "row" }, "data-i": "{i}",
-            span { title: "Nhấp đúp để về mức ban đầu", ondoubleclick: move |_| commit(rest(i)), "{name}" }
+        div { class: if tag.is_some() && *AIM.read() == tag { "row aim" } else { "row" }, "data-i": tag.map(|i| i.to_string()),
+            span { title: "Nhấp đúp để về mức ban đầu", ondoubleclick: move |_| commit(rest), "{name}" }
             input {
                 r#type: "range", min: "{min}", max: "{max}", step: "{step}", value: "{v}",
                 class: if !groove.is_empty() { "tinted" },
-                style: "--g:{groove};--p:{(v - min) / (max - min)};--z:{(rest(i) - min) / (max - min)}",
+                style: "--g:{groove};--p:{(v - min) / (max - min)};--z:{(rest - min) / (max - min)}",
                 "aria-label": "{name}",
-                "data-n": if i == 2 { "0.05" }, // một nấc của phím mũi tên
-                oninput: move |e| if let Ok(v) = e.value().parse() {
-                    let mut d = seen();
-                    d.set(i, v);
-                    *DRAFT.write() = Some(d);
-                },
+                "data-n": if tag == Some(2) { "0.05" }, // một nấc của phím mũi tên
+                oninput: move |e| if let Ok(v) = e.value().parse() { on.call((v, false)) },
                 onchange: move |e| if let Ok(v) = e.value().parse() { commit(v) },
-                ondoubleclick: move |_| commit(rest(i)),
+                ondoubleclick: move |_| commit(rest),
             }
             if typing() {
                 input {
@@ -44,10 +30,27 @@ pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> El
                     onblur: move |_| typing.set(false),
                 }
             } else {
-                output { title: "Bấm để gõ số", onclick: move |_| typing.set(true), "{text(i, v)}" }
+                output { title: "Bấm để gõ số", onclick: move |_| typing.set(true), "{say(min, step, v)}" }
             }
         }
     }
+}
+
+/// Thanh của thiết lập thứ `i`.
+#[component]
+pub fn Row(i: usize, name: &'static str, #[props(default)] groove: String) -> Element {
+    let (min, max, step) = span(i);
+    let on = move |(v, last)| {
+        if last {
+            *DRAFT.write() = None;
+            acts::pull(targets(), name, move |old| { let mut e = old.clone(); e.set(i, v); e });
+        } else {
+            let mut d = seen();
+            d.set(i, v);
+            *DRAFT.write() = Some(d);
+        }
+    };
+    rsx! { Slide { name, v: seen().get(i), min, max, step, rest: rest(i), groove, tag: Some(i), on } }
 }
 
 /// Khung vẽ ảnh đang xem với thiết lập hiện tại. Phóng to thì chờ một nhịp, bản đủ cỡ phủ lên.
@@ -57,7 +60,7 @@ pub fn Stage() -> Element {
     let Some(p) = current() else { return rsx! {} };
     let (before, tool, split) = (*BEFORE.read(), *TOOL.read(), *SPLIT.read());
     let split = if tool == Tool::None && !*FACING.read() { split } else { 0 };
-    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before && !*VEIL.read() && !*BURNT.read() && split == 0 && !matches!(tool, Tool::Crop | Tool::Lines);
+    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before && !*VEIL.read() && !*BURNT.read() && split == 0 && !matches!(tool, Tool::Crop | Tool::Lines) && super::local::veiled(&seen()).is_none() && !*super::local::DUST.read();
     let own = if tool == Tool::Crop { p.w.max(1) as f32 / p.h.max(1) as f32 } else { let mut q = p.clone(); q.edit = seen(); q.ratio() };
     let wide = p.size().0 * if split == 1 { 2 } else { 1 };
     let ratio = match split { 1 => own * 2.0, 2 => own / 2.0, _ => own };
@@ -151,7 +154,7 @@ pub fn Develop() -> Element {
                 Histogram {}
                 Taken {}
                 Strip {}
-                if *TOOL.read() == Tool::Crop { CropBox {} }
+                match *TOOL.read() { Tool::Crop => rsx! { CropBox {} }, Tool::Spot => rsx! { SpotBox {} }, Tool::Eye => rsx! { EyeBox {} }, Tool::Mask => rsx! { MaskBox {} }, _ => rsx! {} }
                 button { class: "main full", disabled: busy, title: "AI Auto Tone, Auto màu, trắng da nhẹ (Ctrl+Alt+U)", onclick: |_| acts::auto(3), "FULL AUTO" }
                 button { class: "line", title: "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto", onclick: |_| *SHEET.write() = Some(Sheet::Habits), span { "Thói quen AI đã học" } em { "{taste::MEMORY.read().samples.len()} ảnh" } }
                 div { class: "pair",
