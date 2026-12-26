@@ -22,11 +22,7 @@ pub fn any_size(mut data: Vec<u8>) -> Vec<u8> {
     data
 }
 
-/// -> tối đa 8 khung (x, y, rộng, cao) theo điểm ảnh của rgb, làm tròn, to trước.
-pub fn detect(net: &Net, rgb: &Plane, sure: f32) -> Res<Vec<[f32; 4]>> {
-    Ok(boxes(&find(net, rgb, sure)?))
-}
-
+/// -> tối đa 8 khung (x, y, rộng, cao) theo điểm ảnh, làm tròn, to trước.
 pub fn boxes(all: &[Face]) -> Vec<[f32; 4]> {
     all.iter().take(8).map(|f| f.at.map(f32::round_ties_even)).collect()
 }

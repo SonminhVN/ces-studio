@@ -193,56 +193,64 @@ fn work() {
             let mut g = CALL.wait_while(WANT.lock().unwrap(), |w| w.is_none()).unwrap();
             g.take().unwrap()
         };
-        let id = w.p.id;
-        BUILDING.store(1, Relaxed);
-        let _done = Done;
-        let most = needed(&w.p, 1)[0];
-        if base.as_ref().is_none_or(|b| b.id != id || b.large < most) {
-            if let Some(old) = base.take() {
-                let mut old = old;
-                (0..2).for_each(|i| old.forget(i));
-                keep(old);
-            }
-            let mut all = READY.lock().unwrap();
-            let had = all.iter().position(|b| b.id == id && b.large >= most).and_then(|i| all.remove(i));
-            drop(all);
-            let Some(b) = had.or_else(|| open(&w.p, side)) else { continue };
-            if side == 0 {
-                side = sides().1;
-            }
-            base = Some(b);
+        // một ảnh dựng hỏng không được làm luồng này chết theo: Develop sẽ đen tới khi mở lại app
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| turn(&mut base, &mut side, w))).is_err() {
+            base = None;
         }
-        let b = base.as_mut().unwrap();
-        if b.large > most * 5 / 4 {
-            // vừa bỏ crop: khung to thừa, dựng chậm
-            (b.sizes[0], b.large) = (Arc::new(b.sizes[0].fit(most)), most);
-            b.forget(0);
-        }
-        let fast = needed(&w.p, side)[1];
-        if b.sizes[1].long() > fast {
-            b.quick(fast);
-        }
-        if b.faces.is_none() && (w.p.edit.retouch.on() || w.how.face.is_some()) {
-            show(b, &w, 1); // hiện ảnh ngay, tìm khuôn mặt mất nửa giây
-            b.faces = Some(crew::faces(&w.p).unwrap_or_default());
-        }
-        if w.how.moving {
-            let t = Instant::now();
-            show(b, &w, 1);
-            let took = t.elapsed();
-            SPENT.store(took.as_millis() as u32, Relaxed);
-            if took > SMOOTH && side > LEAST {
-                side = (side * 4 / 5).max(LEAST);
-                b.quick(needed(&w.p, side)[1]);
-            }
-            let g = WANT.lock().unwrap();
-            let (g, _) = CALL.wait_timeout_while(g, Duration::from_millis(160), |w| w.is_none()).unwrap();
-            if g.is_some() {
-                continue; // tay vẫn đang kéo
-            }
-        }
-        show(b, &w, 0);
     }
+}
+
+/// Dựng một yêu cầu.
+fn turn(base: &mut Option<Base>, side: &mut usize, w: Want) {
+    let id = w.p.id;
+    BUILDING.store(1, Relaxed);
+    let _done = Done;
+    let most = needed(&w.p, 1)[0];
+    if base.as_ref().is_none_or(|b| b.id != id || b.large < most) {
+        if let Some(old) = base.take() {
+            let mut old = old;
+            (0..2).for_each(|i| old.forget(i));
+            keep(old);
+        }
+        let mut all = READY.lock().unwrap();
+        let had = all.iter().position(|b| b.id == id && b.large >= most).and_then(|i| all.remove(i));
+        drop(all);
+        let Some(b) = had.or_else(|| open(&w.p, *side)) else { return };
+        if *side == 0 {
+            *side = sides().1;
+        }
+        *base = Some(b);
+    }
+    let b = base.as_mut().unwrap();
+    if b.large > most * 5 / 4 {
+        // vừa bỏ crop: khung to thừa, dựng chậm
+        (b.sizes[0], b.large) = (Arc::new(b.sizes[0].fit(most)), most);
+        b.forget(0);
+    }
+    let fast = needed(&w.p, *side)[1];
+    if b.sizes[1].long() > fast {
+        b.quick(fast);
+    }
+    if b.faces.is_none() && (w.p.edit.retouch.on() || w.how.face.is_some()) {
+        show(b, &w, 1); // hiện ảnh ngay, tìm khuôn mặt mất nửa giây
+        b.faces = Some(crew::faces(&w.p).unwrap_or_default());
+    }
+    if w.how.moving {
+        let t = Instant::now();
+        show(b, &w, 1);
+        let took = t.elapsed();
+        SPENT.store(took.as_millis() as u32, Relaxed);
+        if took > SMOOTH && *side > LEAST {
+            *side = (*side * 4 / 5).max(LEAST);
+            b.quick(needed(&w.p, *side)[1]);
+        }
+        let g = WANT.lock().unwrap();
+        let (g, _) = CALL.wait_timeout_while(g, Duration::from_millis(160), |w| w.is_none()).unwrap();
+        if g.is_some() {
+            return; // tay vẫn đang kéo
+        }
+    }
+    show(b, &w, 0);
 }
 
 impl Base {
