@@ -12,7 +12,7 @@
 //!   helper/     trợ lý (F2): hiểu câu hỏi, chỉ chỗ, làm thay
 //!   desk/       giao diện máy tính, cùng folder.rs (mở thư mục ảnh), take.rs (nhập từ thẻ nhớ), ship.rs (xuất ảnh), settings.rs (cài đặt)
 #![cfg_attr(all(windows, not(feature = "tu_thu")), windows_subsystem = "windows")]
-#![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))] // có những hàm chỉ giao diện máy tính gọi
+#![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code, unused_imports))] // có những hàm chỉ giao diện máy tính gọi
 mod acts;
 mod both;
 mod crew;
