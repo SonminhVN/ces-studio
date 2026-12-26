@@ -1,8 +1,9 @@
 //! Phím tắt của bản máy tính, cùng phím với bản 1.x. Bảng KEYS vừa là nơi tra phím, vừa là nội dung hộp "Phím tắt" (Ctrl+/).
 //! Phím của 1.x mà việc của nó chưa có ở đây (crop, masking, stack, caption, gửi FTP...) thì để trống, không gán cho việc khác.
 //! desk.js đọc phím ra tên như "Ctrl+Shift+E" rồi gửi sang.
-use super::{cull, export, go, home, js, left};
-use crate::{acts, dials::{apply_level, seen, VEIL}, folder, host, model::*, settings::{tweak, SETTINGS}, take};
+use super::{cull, export, form, fuse::{self, Fuse}, go, home, js, left, library, local, second, show, tether, tools, tour, wire};
+use ces_core::local::Kind;
+use crate::{acts, tones, dials::{apply_level, seen, VEIL}, files, folder, host, model::*, settings::{is_open, set_open, tweak, SETTINGS}, take};
 use dioxus::prelude::*;
 use std::path::Path;
 
@@ -33,7 +34,7 @@ const fn many(on: &'static str, show: &'static str, at: u8, name: &'static str, 
     Key { on, show, at, name, run }
 }
 
-const KEYS: [(&str, &[Key]); 8] = [
+const KEYS: [(&str, &[Key]); 9] = [
     ("Mở, nhập, xuất", &[
         key("Ctrl+O", ALL | FREE, "Mở thư mục", |_| home::ask()),
         key("Ctrl+G", ALL | FREE, "Ingest: nhập ảnh từ thẻ nhớ", |_| if BUSY.peek().is_none() { take::ask() }),
@@ -43,6 +44,9 @@ const KEYS: [(&str, &[Key]); 8] = [
         many("Ctrl+Alt+X Ctrl+Alt+Shift+E", "Ctrl+Alt+X", ALL, "Mở tab Export cho các ảnh đang chọn", |_| go(Page::Export)),
         key("Ctrl+Shift+E", ALL, "Xuất ngay theo thiết lập đang có", |_| export::run()),
         key("Ctrl+Alt+Shift+X", ALL, "Xuất mọi ảnh đã Tag", |_| export::tagged()),
+        key("Ctrl+U", CULL, "Gửi ảnh đang chọn lên máy chủ FTP", |_| wire::send_now()),
+        key("Ctrl+S", WORK, "Lưu ảnh đang chọn thành file mới", |_| show::save_as()),
+        many("Ctrl+P Ctrl+Shift+P", "Ctrl+P", WORK, "In ảnh, lưu thành PDF", |_| if !targets().is_empty() { *SHEET.write() = Some(Sheet::Print) }),
         key("Ctrl+Q", ALL | FREE, "Thoát", |_| quit()),
     ]),
     ("Chuyển tab", &[
@@ -89,9 +93,24 @@ const KEYS: [(&str, &[Key]); 8] = [
         many("Z Space", "Z / Space", D | R, "Vừa khung ↔ 100 % (Culling: Z)", |_| js("cesOne()".into())),
         many("Ctrl+= Ctrl+Shift+= Ctrl+-", "Ctrl+= / Ctrl+-", V | D | R, "Phóng to, thu nhỏ một nấc", |k| js(format!("cesStep({})", if k.ends_with('=') { 1 } else { -1 }))),
         many("Ctrl+= Ctrl+Shift+= Ctrl+-", "Ctrl+= / Ctrl+-", G, "Ở lưới: cỡ ô", |k| tweak(|s| s.cell = if k.ends_with('=') { s.cell + 20 } else { s.cell.saturating_sub(20) }.clamp(110, 420))),
+        key("E", CULL, "Culling: xem ảnh gốc / bản đã chỉnh", |_| {
+            let now = !*ORIGIN.peek();
+            *ORIGIN.write() = now;
+            *NOTE.write() = if now { "Đang xem ảnh gốc, E để về bản đã chỉnh" } else { "Đang xem bản đã chỉnh" }.into();
+        }),
         key("\\", D | R, "Trước / sau", |_| {
             let now = *BEFORE.peek();
             *BEFORE.write() = !now;
+        }),
+        key("J", D, "Báo cháy sáng (đỏ), mất vùng tối (xanh)", |_| {
+            let now = *BURNT.peek();
+            *BURNT.write() = !now;
+        }),
+        many("Y Alt+Y Shift+Y", "Y / Alt+Y / Shift+Y", D, "Trước và sau: trái phải, trên dưới, chia đôi", |k| {
+            let how = match k { "Y" => 1, "Alt+Y" => 2, _ => 3 };
+            let now = *SPLIT.peek();
+            *SPLIT.write() = if now == how { 0 } else { how };
+            js("if (zoom.el) place(zoom.el, 1, 0, 0); cesFit()".into());
         }),
         key("P", CULL, "Culling: ẩn / hiện cột ảnh bên phải", |_| tweak(|s| s.no_side = !s.no_side)),
         key("Tab", D | R, "Ẩn / hiện hai cột bên", |_| bare(SIDES)),
@@ -101,6 +120,8 @@ const KEYS: [(&str, &[Key]); 8] = [
             let now = *LIGHTS.peek();
             *LIGHTS.write() = (now + 1) % 3;
         }),
+        key("Ctrl+Alt+L", ALL, "Trình chiếu toàn màn hình, ảnh mới vào hiện ngay", |_| show::start()),
+        key("Ctrl+F11", ALL, "Cửa sổ xem ảnh riêng, cho màn hình thứ hai", |_| second::flip()),
         key("F11", ALL | FREE, "Toàn màn hình", |_| {
             let on = !*WIDE.peek();
             *WIDE.write() = on;
@@ -117,13 +138,37 @@ const KEYS: [(&str, &[Key]); 8] = [
             let on = !seen().bw;
             acts::apply(targets(), if on { "Đen trắng" } else { "Bỏ đen trắng" }, move |old| ces_core::photo::Edit { bw: on, ..old.clone() });
         }),
-        many("Ctrl+Shift+C Ctrl+Shift+V", "Ctrl+Shift+C / V", WORK, "Chép, dán thiết lập", |k| if k.ends_with('C') { acts::copy() } else { acts::paste() }),
+        many("Ctrl+Shift+C Ctrl+Shift+V", "Ctrl+Shift+C / V", WORK, "Chép, dán thiết lập", |k| if k.ends_with('V') { acts::paste() } else if !targets().is_empty() { *SHEET.write() = Some(Sheet::Sync(false)) }),
+        key("Ctrl+Shift+S", WORK, "Sync: chọn mục rồi đồng bộ các ảnh đang chọn", |_| *SHEET.write() = Some(Sheet::Sync(true))),
+        key("Ctrl+Alt+S", WORK, "Quick Sync: đồng bộ ngay theo ảnh đang xem", |_| acts::sync()),
+        key("Ctrl+Alt+V", WORK, "Dán thiết lập của ảnh xem trước đó", |_| acts::paste_previous()),
+        key("Ctrl+Alt+M", WORK, "Đồng bộ màu theo ảnh đang xem, bù từng góc máy", |_| tones::together()),
+        key("Ctrl+Alt+Shift+M", WORK, "Cân sáng các ảnh đang chọn theo ảnh đang xem", |_| acts::match_light()),
         key("Ctrl+Shift+R", CULL | D, "Reset (ở Retouch: chỉ bỏ retouch)", |_| acts::reset()),
         key("Ctrl+Shift+R", R, "", |_| apply_level("Bỏ retouch", Default::default())),
         key("Ctrl+Z", G, "", |_| acts::unbatch()),
         many("Ctrl+Z", "Ctrl+Z", V | D | R, "Hoàn tác", |_| acts::undo(-1)),
         key("Ctrl+Shift+Z", V | D | R, "Làm lại", |_| acts::undo(1)),
         key("Ctrl+Y", D | R, "", |_| acts::undo(1)),
+        key("Ctrl+Shift+U", D, "Auto White Balance", |_| tools::auto_wb()),
+        key("W", D, "Ống hút cân bằng trắng", |_| tools::toggle(Tool::Pipette)),
+        key("R", D, "Crop và xoay; Enter để xong, Esc để bỏ", |_| tools::toggle(Tool::Crop)),
+        key("C", CULL, "Culling: sang Crop", |_| { go(Page::Develop); tools::hold(Tool::Crop) }),
+        key("Ctrl+Alt+R", D, "Bỏ crop", |_| tools::uncrop()),
+        many("Ctrl+Alt+Shift+H Ctrl+Alt+Shift+S Ctrl+Alt+Shift+L Ctrl+Alt+Shift+N", "Ctrl+Alt+Shift+H / S / L", D, "Kéo trên ảnh để đổi Hue, Saturation, Luminance; N để thôi", |k| match k.as_bytes()[k.len() - 1] {
+            b'H' => tools::hold(Tool::Pull(0)),
+            b'S' => tools::hold(Tool::Pull(1)),
+            b'L' => tools::hold(Tool::Pull(2)),
+            _ => tools::hold(Tool::None),
+        }),
+        key("Enter", D, "", |_| if !local::cancel() && !form::cancel() && *TOOL.peek() != Tool::Mask { tools::hold(Tool::None) }),
+        key("Q", D, "Spot Removal: xoá vết bụi, mụn", |_| tools::toggle(Tool::Spot)),
+        key("Shift+W", D, "Masking: chỉnh riêng từng vùng", |_| tools::toggle(Tool::Mask)),
+        many("K M Shift+M", "K / M / Shift+M", D, "Mask bằng cọ, Linear, Radial", |k| local::begin(match k { "K" => Kind::Brush, "M" => Kind::Linear, _ => Kind::Radial }, None)),
+        many("[ ]", "[ / ]", D, "Cỡ cọ, cỡ chấm", |k| if *TOOL.peek() == Tool::Shape { form::size(k == "]") } else { local::size(k == "]") }),
+        key("O", D, "Masking: ẩn, hiện lớp phủ đỏ", |_| local::flip_red()),
+        key("H", D, "Ẩn, hiện hình vẽ của mask, của chấm", |_| local::flip_pins()),
+        many("Delete Backspace", "Delete", D, "Bỏ mask, chấm đang chọn", |_| local::delete()),
         key("O", R, "Retouch: hiện vùng da được chỉnh", |_| {
             let now = *VEIL.peek();
             *VEIL.write() = !now;
@@ -131,24 +176,55 @@ const KEYS: [(&str, &[Key]); 8] = [
     ]),
     ("Snapshot, preset", &[
         key("Ctrl+N", D | R, "Tạo Snapshot", |_| left::snapshot()),
-        key("Ctrl+Shift+N", D | R, "Tạo preset mới", |_| left::new_preset()),
+        key("Ctrl+Shift+N", D | R, "Tạo preset mới", |_| library::new()),
     ]),
     ("Mở, đóng các mục ở Develop", &[
-        many("Ctrl+1 Ctrl+3", "Ctrl+1, Ctrl+3", D, "Basic, Color Mixer", |k| {
+        many("Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 Ctrl+5 Ctrl+6 Ctrl+7 Ctrl+8 Ctrl+9", "Ctrl+1 … 9", D, "Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens, Transform, Effects, Calibration", |k| {
             sides();
-            flip(if k == "Ctrl+1" { "basic" } else { "mixer" });
+            flip(RIGHT[(k.as_bytes()[k.len() - 1] - b'1') as usize]);
         }),
-        key("Ctrl+0", D, "Đóng hết các mục bên phải", |_| ["basic", "white", "mixer"].into_iter().for_each(fold)),
+        key("Ctrl+0", D, "Đóng hết các mục bên phải", |_| RIGHT.iter().chain(&["white"]).for_each(|id| set_open(id, false))),
         many("Ctrl+Shift+0 Ctrl+Shift+1 Ctrl+Shift+2 Ctrl+Shift+3", "Ctrl+Shift+0 … 3", D, "Navigator, Presets, Snapshots, History", |k| {
             sides();
             flip(["nav", "presets", "snaps", "history"][(k.as_bytes()[k.len() - 1] - b'0') as usize]);
         }),
     ]),
-    ("Trợ giúp", &[key("Ctrl+/", ALL | FREE, "Bảng phím tắt này", |_| *SHEET.write() = Some(Sheet::Keys))]),
+    ("File, stack, bộ sưu tập", &[
+        key("Ctrl+T", ALL | FREE, "Tethered Capture: bắt đầu, hoặc ẩn hiện thanh buổi chụp", |_| tether::ask()),
+        key("Ctrl+H", WORK, "Photo Merge: HDR", |_| fuse::ask(Fuse::Hdr)),
+        key("Ctrl+M", D, "Photo Merge: Panorama", |_| fuse::ask(Fuse::Pano)),
+        key("Ctrl+M", CULL, "Đổi tên ảnh", |_| if BUSY.peek().is_none() { *SHEET.write() = Some(Sheet::Rename) }),
+        key("Ctrl+Y", CULL, "Chép ảnh sang thư mục khác", |_| *SHEET.write() = Some(Sheet::Send(false))),
+        many("Ctrl+Delete", "Ctrl+Delete", WORK, "Bỏ ảnh đang chọn vào Thùng rác", |_| if !targets().is_empty() { *SHEET.write() = Some(Sheet::Trash(false)) }),
+        many("Delete Ctrl+Backspace", "Delete", CULL, "Bỏ các ảnh bị loại vào Thùng rác", |_| *SHEET.write() = Some(Sheet::Trash(true))),
+        key("Ctrl+E", WORK, "Mở ảnh bằng app khác (Photoshop...)", |_| files::outside(targets(), false)),
+        key("Ctrl+Alt+E", WORK, "Dựng bản đã chỉnh rồi mở bằng app khác", |_| files::edited(targets())),
+        key("I", CULL, "Caption và thông tin ảnh", |_| if !targets().is_empty() { *SHEET.write() = Some(Sheet::Caption) }),
+        key("Ctrl+I", CULL, "Sửa nhanh caption ở cột phải", |_| js("$('.capt')?.focus()".into())),
+        key("S", WORK, "Mở / gộp stack", |_| acts::flip_pile()),
+        many("Ctrl+K Ctrl+Shift+K", "Ctrl+K / Ctrl+Shift+K", CULL, "Gộp ảnh đang chọn thành stack, tách stack", |k| if k == "Ctrl+K" { acts::pile() } else { acts::unpile() }),
+        key("B", WORK, "Đưa vào / bỏ khỏi Quick Collection", |_| acts::quick()),
+        many("Ctrl+B Ctrl+Alt+B Ctrl+Shift+B", "Ctrl+B", WORK, "Chỉ hiện Quick Collection (Alt: lưu lại, Shift: bỏ hết ảnh)", |k| match k { "Ctrl+B" => acts::show_quick(), "Ctrl+Alt+B" => *SHEET.write() = Some(Sheet::Gather), _ => acts::clear_quick() }),
+    ]),
+    ("Trợ giúp", &[
+        key("F1", ALL | FREE, "Sách hướng dẫn", |_| tour::help("")),
+        key("F2", ALL | FREE, "Trợ lý: hỏi, hoặc bảo làm luôn", |_| crate::helper::toggle()),
+        key("Ctrl+,", ALL | FREE, "Cài đặt", |_| *SHEET.write() = Some(Sheet::Prefs)),
+        key("Ctrl+/", ALL | FREE, "Bảng phím tắt này", |_| *SHEET.write() = Some(Sheet::Keys))
+    ]),
 ];
+
+/// Các mục ở cột phải, theo phím Ctrl+1 … 9.
+const RIGHT: [&str; 9] = ["basic", "curve", "mixer", "grading", "detail", "lens", "transform", "effects", "calibration"];
 
 /// Một phím vừa nhấn. Đang mở hộp nào đó thì desk.js chỉ gửi Esc.
 pub fn press(k: &str) {
+    if show::on() {
+        return show::press(k);
+    }
+    if tour::on() {
+        return tour::press(k);
+    }
     if k == "Esc" {
         return escape();
     }
@@ -169,6 +245,10 @@ fn find(k: &str, at: u8) -> Option<&'static Key> {
 fn escape() {
     if SHEET.peek().is_some() {
         *SHEET.write() = None;
+    } else if *crate::helper::OPEN.peek() {
+        *crate::helper::OPEN.write() = false;
+    } else if *TOOL.peek() != Tool::None {
+        tools::drop_tool();
     } else if *BARE.peek() > 0 || *LIGHTS.peek() > 0 {
         if *BARE.peek() & FULL > 0 {
             fullscreen(*WIDE.peek());
@@ -188,9 +268,9 @@ static BARE: GlobalSignal<u8> = Signal::global(|| 0);
 /// Quanh ảnh: 0 bình thường, 1 tối bớt, 2 tắt hẳn.
 static LIGHTS: GlobalSignal<u8> = Signal::global(|| 0);
 /// Cửa sổ đang phủ kín màn hình vì phím F11.
-static WIDE: GlobalSignal<bool> = Signal::global(|| false);
+pub static WIDE: GlobalSignal<bool> = Signal::global(|| false);
 
-fn fullscreen(on: bool) {
+pub fn fullscreen(on: bool) {
     crate::shell::window().set_fullscreen(on);
 }
 
@@ -240,16 +320,11 @@ pub fn use_look() -> &'static str {
 
 // ------------------------------------------------------------ các mục gập mở được (Panel)
 pub fn unfold(id: &str) {
-    tweak(|s| s.closed.retain(|c| c != id));
-}
-
-fn fold(id: &str) {
-    unfold(id);
-    tweak(|s| s.closed.push(id.into()));
+    set_open(id, true);
 }
 
 fn flip(id: &str) {
-    if SETTINGS.peek().closed.iter().any(|c| c == id) { unfold(id) } else { fold(id) }
+    set_open(id, !is_open(id));
 }
 
 // ------------------------------------------------------------ chỉnh thanh Basic bằng , . + -
@@ -272,7 +347,7 @@ fn bump(k: &str) {
     let (small, large) = match i { 0 | 1 => (2.0, 10.0), 2 => (0.1, 0.33), _ => (5.0, 20.0) };
     let d = if k.starts_with("Shift") { large } else { small } * if k.ends_with('=') { 1.0 } else { -1.0 };
     unfold("basic");
-    js(format!("cesNudge({i},{d})"));
+    js(format!("cesNudge({i},{d},{})", NOW.peek().unwrap_or(0)));
 }
 
 // ------------------------------------------------------------ việc riêng của vài phím
@@ -292,6 +367,7 @@ fn quit() {
         *NOTE.write() = format!("{what}: xong rồi hãy thoát"); // câu này hiện khi việc xong
         return;
     }
+    wire::stop_all();
     folder::keep();
     crate::shell::window().close();
 }
@@ -337,10 +413,10 @@ mod tests {
     /// Các phím này của 1.x làm việc mà bản này chưa có: phải để trống.
     #[test]
     fn keys_of_missing_tools_stay_empty() {
-        for k in ["Ctrl+E", "Ctrl+Alt+E", "Ctrl+I", "I", "B", "Ctrl+B", "S", "Ctrl+K", "Ctrl+Shift+K", "C", "E", "Ctrl+M", "Ctrl+H", "Ctrl+S", "Ctrl+P", "Delete", "Ctrl+Delete", "Ctrl+Backspace", "W", "R", "Q", "M", "K", "H", "J", "Y", "Ctrl+T", "Ctrl+Shift+U", "Ctrl+Shift+S", "Ctrl+Alt+S", "Ctrl+Alt+V", "Ctrl+Alt+M", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
+        for k in ["F5", "Ctrl+C", "Ctrl+V"] {
             assert!([G, V, D, R, X, FREE].iter().all(|at| find(k, *at).is_none()), "{k}");
         }
-        assert!(find("Ctrl+U", G).is_none() && find("Ctrl+Y", G).is_none()); // ở Culling: gửi FTP, chép ảnh sang thư mục khác
+        assert!(find("Ctrl+U", G).is_some_and(|k| k.name.contains("FTP")) && find("Ctrl+U", D).is_some_and(|k| k.name.contains("Auto Tone")));
         assert!(find("Ctrl+R", D).is_some_and(|k| k.name == "Mở thư mục chứa ảnh"));
     }
 }

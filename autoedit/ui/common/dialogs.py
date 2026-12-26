@@ -1,7 +1,7 @@
 """Hộp thoại máy chủ FTP và các tiện ích dựng form dùng chung. Cửa sổ Cài đặt: ui/prefs/."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
                                QPushButton, QSpinBox)
 
 from autoedit import LITE
@@ -9,17 +9,6 @@ from autoedit.library import ftpup
 
 ASPECT_LABELS = [("original", "Theo ảnh gốc"), ("3:2", "3:2"), ("2:3", "2:3"), ("4:5", "4:5"), ("5:4", "5:4"),
                  ("1:1", "1:1"), ("16:9", "16:9"), ("4:3", "4:3"), ("3:4", "3:4"), ("free", "Tự do")]
-
-
-def dspin(v, lo, hi, step, dec=1, suffix=""):
-    s = QDoubleSpinBox()
-    s.setRange(lo, hi)
-    s.setSingleStep(step)
-    s.setDecimals(dec)
-    s.setValue(v)
-    if suffix:
-        s.setSuffix(suffix)
-    return s
 
 
 class FtpDialog(QDialog):

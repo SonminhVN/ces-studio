@@ -15,12 +15,16 @@ function combo(e) {
 addEventListener("keydown", e => {
   if (/^(Control|Shift|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(e.key)) return;
   const k = combo(e), on = document.activeElement, ctrl = e.ctrlKey || e.metaKey, plain = !ctrl && !e.altKey && !/^F\d+$/.test(e.key);
-  if (on?.matches("input[type=text], input[type=search]")) {
-    if (k === "Esc" || k === "Enter") return on.blur();
+  if ($(".coach")) { e.preventDefault(); return tell({ t: "key", k: k === "Tab" ? "Right" : k }); }      // đang chỉ chỗ: mũi tên, Enter, Esc
+  if (on?.closest(".helper") && (k === "Enter" || k === "Esc")) return;                                 // khung trợ lý tự lo
+  if (on?.matches("input[type=text], input[type=search], input[type=password], textarea")) {
+    if (k === "Esc") { on.value = on.dataset.old ?? on.value; return on.blur(); }
+    if (k === "Enter" || k === "Ctrl+Enter") { e.preventDefault(); return on.blur(); }
     if (plain || EDIT.test(k)) return;
   }
-  if (e.altKey && !ctrl && !/(Left|Right)$/.test(k)) return;            // Alt+F4 và các phím của hệ điều hành
+  if (e.altKey && !ctrl && !/(Left|Right|Y)$/.test(k)) return;          // Alt+F4 và các phím của hệ điều hành
   if ($(".dialog, .menu")) {                                            // đang mở một hộp: bàn phím thuộc về hộp đó
+    if (k === "Enter" && !on?.matches("button, select, a")) { e.preventDefault(); return $(".dialog footer .main:not(:disabled):not(.no)")?.click(); }      // Enter là nút chính của hộp, trừ nút xoá
     if (plain && k !== "Esc") return;
     e.preventDefault();
     return k === "Esc" ? tell({ t: "key", k }) : undefined;
@@ -34,10 +38,18 @@ addEventListener("keydown", e => {
   if (/Tab$/.test(k) && !$(".dev")) return;
   e.preventDefault();                                                   // kể cả phím không dùng: F5, Ctrl+R, Ctrl++ của khung web sẽ tải lại hay phóng cả giao diện
   if (e.repeat && !HOLD.has(k)) return;
-  if (!/^(Shift\+)?[=-]$/.test(k)) settle();
-  if (on?.matches("button, input[type=text], input[type=search]")) on.blur();       // Space, Enter không bấm lại nút vừa bấm; rời ô gõ thì hộp vừa mở nhận được Esc
-  tell({ t: "key", k });
+  if (on?.matches("button, input[type=text], input[type=search], textarea")) on.blur();       // Space, Enter không bấm lại nút vừa bấm; rời ô gõ thì hộp vừa mở nhận được Esc
+  line = line.then(() => send(k));
 });
+// Phím + và - đi một vòng qua Rust rồi mới về tới thanh. Phím bấm ngay sau đó (sang ảnh khác...) phải chờ các nấc còn đang đi tới nơi, không thì số rơi sang ảnh kế
+let line = Promise.resolve(), due = 0;
+async function send(k) {
+  if (/^(Shift\+)?[=-]$/.test(k)) { due++; return tell({ t: "key", k }); }
+  for (let n = 0; due > 0 && n < 25; n++) await wait(10);
+  due = 0;
+  settle();
+  tell({ t: "key", k });
+}
 // ------------------------------------------------------------ chỉnh thanh bằng phím: hình đổi ngay, ngừng tay mới ghi một bước vào History
 let late = null;
 function nudge(i, d) {
@@ -59,12 +71,15 @@ function settle() {
 }
 document.addEventListener("pointerdown", settle, true);
 /// + và - : thanh thứ i ở cột phải của Develop. Mục Basic vừa được mở ra thì chờ nó hiện.
-async function cesNudge(i, d) {
+async function cesNudge(i, d, id) {
+  due = Math.max(0, due - 1);
   const find = () => $(`.side .row[data-i="${i}"] input[type=range]`);
   let e = find();
   for (let n = 0; !e && n < 30; n++) { await wait(16); e = find(); }
-  if (e) nudge(e, d);
+  if (e && viewed()?.dataset.id == id) nudge(e, d);
 }
+// Esc trong ô chữ: về như lúc mới bấm vào
+document.addEventListener("focusin", e => { if (e.target.matches("input[type=text], textarea")) e.target.dataset.old = e.target.value; });
 // chọn xong bằng chuột ở một ô xổ xuống thì trả bàn phím về cho phím tắt
 let chose = null;
 document.addEventListener("pointerdown", e => { chose = e.target.closest?.("select"); });
@@ -92,12 +107,51 @@ function cesReveal(from, to) {
 function cesFilm() { $(".film .now")?.scrollIntoView({ block: "nearest", inline: "center" }); }
 document.addEventListener("wheel", e => { const f = e.target.closest?.(".film"); if (f && !e.deltaX) { f.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 
+// ------------------------------------------------------------ công cụ trên ảnh (crop, ống hút, kẻ đường...) và các ô kéo ở cột phải (đường cong, vòng màu)
+// gửi chỗ chuột theo tỉ lệ của ảnh hay của ô, kèm phần vừa nắm (data-h). Kéo thì mỗi 14 ms gửi một lần
+let held = null;
+const pad = e => e.target.closest?.(".grip, [data-pad]");
+function handTell(k, e, el, h) {
+  const r = (el.dataset.pad ? el : el.closest(".zoom")).getBoundingClientRect();
+  if (!h && e.altKey) h = "!";                                           // Alt: cọ thành tẩy
+  tell({ t: "hand", s: el.dataset.pad || "", k, h, a: (e.clientX - r.left) / r.width, b: (e.clientY - r.top) / r.height, c: r.height });
+}
+document.addEventListener("pointerdown", e => {
+  const el = pad(e);
+  if (!el || e.button) return;
+  e.preventDefault();
+  document.activeElement?.blur?.();
+  held = { el, h: e.target.closest("[data-h]")?.dataset.h || "", last: null };
+  handTell("down", e, el, held.h);
+});
+addEventListener("pointermove", e => {
+  if (!held) return;
+  if (!held.last) setTimeout(() => { if (held?.last) { handTell("move", held.last, held.el, held.h); held.last = null; } }, 14);
+  held.last = e;
+});
+// vòng cỡ cọ đi theo chuột; lăn chuột thì đổi cỡ
+document.addEventListener("pointermove", e => {
+  const c = e.target.closest?.(".grip")?.querySelector(".ring");
+  if (!c) return;
+  const r = c.parentElement.getBoundingClientRect();
+  Object.assign(c.style, { left: (e.clientX - r.left) / r.width * 100 + "%", top: (e.clientY - r.top) / r.height * 100 + "%", opacity: 1 });
+});
+document.addEventListener("wheel", e => {
+  if (e.ctrlKey || e.metaKey || !e.target.closest?.(".grip")?.querySelector(".ring")) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  tell({ t: "key", k: e.deltaY < 0 ? "]" : "[" });
+}, { passive: false });
+addEventListener("pointerup", e => { if (held) { const g = held; held = null; handTell("up", e, g.el, g.h); } });
+document.addEventListener("dblclick", e => { const el = pad(e); if (el) handTell("twice", e, el, ""); });
+document.addEventListener("contextmenu", e => { const el = pad(e); if (el) { e.preventDefault(); handTell("right", e, el, ""); } });
+
 // ------------------------------------------------------------ xem lớn: bấm để xem 100 % đúng chỗ bấm, kéo để dời, Ctrl + lăn để phóng
 let drag = null;
 const real = el => Math.max(1.5, +el.dataset.w / el.clientWidth / devicePixelRatio);    // mức phóng để một điểm ảnh bằng một điểm màn hình
 document.addEventListener("pointerdown", e => {
   const el = e.target.closest?.(".zoom");
-  if (!el || e.button) return;
+  if (!el || e.button || pad(e)) return;
   if (zoom.el !== el) Object.assign(zoom, { el, s: 1, x: 0, y: 0 });
   drag = { el, x: e.clientX, y: e.clientY, zx: zoom.x, zy: zoom.y, moved: false };
   e.preventDefault();
@@ -175,6 +229,29 @@ addEventListener("pointermove", e => { if (navDrag) navTo(e); });
 addEventListener("pointerup", () => { navDrag = false; });
 addEventListener("resize", () => cesFit());
 
+// ---------- chỉ chỗ: làm sáng một chỗ trên màn hình, thẻ giải thích nằm cạnh đó. sel rỗng: thẻ ở giữa; null: thôi
+let spotAt = null, spotTimer = 0;
+function cesSpot(sel) {
+  spotAt = sel; clearInterval(spotTimer);
+  if (sel === null) return;
+  const el = () => spotAt && [...document.querySelectorAll(spotAt)].find(e => e.getClientRects().length && !e.closest(".coach"));
+  el()?.scrollIntoView({ block: "center", behavior: "instant" });
+  const put = () => {
+    const s = $("#lit"), c = $("#coach"), e = el();
+    if (!s || !c) return;
+    const W = innerWidth, H = innerHeight, w = c.offsetWidth, h = c.offsetHeight, r = e?.getBoundingClientRect();
+    s.classList.toggle("none", !r);
+    if (!r) { c.style.left = (W - w) / 2 + "px"; c.style.top = (H - h) / 2 + "px"; return; }
+    const x = Math.max(4, r.left - 5), y = Math.max(4, r.top - 5), x2 = Math.min(W - 4, r.right + 5), y2 = Math.min(H - 4, r.bottom + 5);
+    Object.assign(s.style, { left: x + "px", top: y + "px", width: x2 - x + "px", height: y2 - y + "px" });
+    // bên nào đủ chỗ thì nằm bên đó: phải, trái, dưới, trên; không bên nào đủ thì đè lên góc dưới của vùng sáng
+    const at = x2 + 12 + w < W ? [x2 + 12, y] : x - 12 - w > 0 ? [x - 12 - w, y] : y2 + 12 + h < H ? [x, y2 + 12] : y - 12 - h > 0 ? [x, y - 12 - h] : [x2 - w - 12, y2 - h - 12];
+    c.style.left = Math.min(W - w - 8, Math.max(8, at[0])) + "px"; c.style.top = Math.min(H - h - 8, Math.max(8, at[1])) + "px";
+  };
+  put(); spotTimer = setInterval(put, 120);       // mục vừa mở còn đang giãn ra, cửa sổ đổi cỡ: bám theo
+  ($("#coach .main") || $("#coach button"))?.focus();
+}
+
 function cesBeep() {
   const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
   o.frequency.value = 880; g.gain.value = .12; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .18);
@@ -182,3 +259,34 @@ function cesBeep() {
 
 // đang phóng to mà ảnh vừa được chỉnh: xin lại bản đủ cỡ
 new MutationObserver(() => { const el = zoom.el; if (zoom.s > 1.4 && el?.isConnected && el.dataset.id) tell({ t: "zoom", n: +el.dataset.id }); }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-ver"] });
+
+/// Các trang in của lượt n đã có mặt và đủ ảnh: báo app mở hộp in.
+async function cesPrint(n) {
+  const all = () => [...document.querySelectorAll(".paperout img")];
+  for (let i = 0; i < 100 && !all()[0]?.src.endsWith("/" + n); i++) await wait(20);
+  await Promise.all(all().map(i => i.decode().catch(() => 0)));
+  tell({ t: "print" });
+}
+
+// ---------- Vectorscope: mật độ màu của khung hình đang hiện, theo Cb, Cr
+const SCOPE = { n: 128, full: .56, last: null };
+function cesScope(px, w, h) {
+  if (px instanceof Uint8Array) SCOPE.last = [px, w, h];
+  const c = $("#scope");
+  if (!c || !SCOPE.last) return;
+  const { n, full } = SCOPE, [d, W, H] = SCOPE.last, k = Math.ceil(Math.max(W, H) / 320), bin = new Float32Array(n * n), cc = (r, g, b) => { const y = .2126 * r + .7152 * g + .0722 * b; return [(b - y) / 1.8556, (r - y) / 1.5748]; };
+  for (let y = 0; y < H; y += k) for (let x = 0; x < W; x += k) { const i = (y * W + x) * 4, [cb, cr] = cc(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255), u = Math.floor((cb / full + 1) * n / 2), v = Math.floor((cr / full + 1) * n / 2); if (u >= 0 && v >= 0 && u < n && v < n) bin[v * n + u]++; }
+  const some = [...bin].filter(v => v > 0).sort((a, b) => a - b), top = Math.log1p(Math.max(1, some[Math.floor(some.length * .995)] || 1)), img = new ImageData(n, n);
+  for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+    const cb = ((u + .5) / n * 2 - 1) * full, cr = ((v + .5) / n * 2 - 1) * full, r = .58 + 1.5748 * cr, b = .58 + 1.8556 * cb, g = (.58 - .2126 * r - .0722 * b) / .7152, a = Math.min(1, Math.log1p(bin[v * n + u]) / top) ** .6, o = ((n - 1 - v) * n + u) * 4;
+    [r, g, b].forEach((x, j) => img.data[o + j] = 255 * Math.min(1, Math.max(.12, x))); img.data[o + 3] = 255 * a;
+  }
+  const q = devicePixelRatio, side = c.clientHeight * q; c.width = c.clientWidth * q; c.height = side;
+  const g = c.getContext("2d"), R = Math.min(c.width, side) / 2 - 4 * q, X = c.width / 2, Y = side / 2, zoom = c.dataset.near === "true" ? 2 : 1, tmp = new OffscreenCanvas(n, n), ring = r => { g.beginPath(); g.arc(X, Y, r, 0, 7); };
+  tmp.getContext("2d").putImageData(img, 0, 0); g.save(); ring(R); g.fillStyle = "#161616"; g.fill(); g.clip(); g.strokeStyle = "#ffffff1a"; g.lineWidth = q;
+  for (const t of [.25, .5, .75]) { ring(R * t); g.stroke(); } g.beginPath(); g.moveTo(X - R, Y); g.lineTo(X + R, Y); g.moveTo(X, Y - R); g.lineTo(X, Y + R); g.stroke(); g.drawImage(tmp, X - R * zoom, Y - R * zoom, 2 * R * zoom, 2 * R * zoom);
+  const s = 123 * Math.PI / 180; g.strokeStyle = "#ffcea0be"; g.setLineDash([4 * q, 3 * q]); g.beginPath(); g.moveTo(X, Y); g.lineTo(X + Math.cos(s) * R, Y - Math.sin(s) * R); g.stroke(); g.setLineDash([]); g.font = `${10 * q}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#ffcea0dc"; g.fillText("da", X + Math.cos(s) * R * .8 - 12 * q, Y - Math.sin(s) * R * .8);
+  for (const [t, p] of [["R", [.75, 0, 0]], ["M", [.75, 0, .75]], ["B", [0, 0, .75]], ["C", [0, .75, .75]], ["G", [0, .75, 0]], ["Y", [.75, .75, 0]]]) { const [cb, cr] = cc(...p), x = X + cb * R * zoom / full, y = Y - cr * R * zoom / full, l = Math.max(1, Math.hypot(x - X, y - Y)); g.strokeStyle = "#ffffff78"; g.strokeRect(x - 4 * q, y - 4 * q, 8 * q, 8 * q); g.fillStyle = "#e6e6e6be"; g.fillText(t, x - (x - X) / l * 13 * q, y - (y - Y) / l * 13 * q); }
+  g.restore(); g.strokeStyle = "#4a4a4a"; ring(R); g.stroke();
+}
+window.cesScope = cesScope;

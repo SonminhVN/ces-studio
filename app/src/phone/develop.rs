@@ -33,17 +33,17 @@ pub fn Dial(name: String, value: f32, min: f32, max: f32, step: f32, #[props(def
 fn Knob(i: usize, name: &'static str, #[props(default)] groove: String) -> Element {
     let (min, max, step) = span(i);
     rsx! {
-        Dial { name, value: get(&seen(), i), min, max, step, groove,
+        Dial { name, value: seen().get(i), min, max, step, groove,
             onmove: move |v| {
                 let mut e = seen();
-                set(&mut e, i, v);
+                e.set(i, v);
                 *DRAFT.write() = Some(e);
             },
             ondone: move |v| {
                 *DRAFT.write() = None;
                 acts::pull(targets(), name, move |old| {
                     let mut e = old.clone();
-                    set(&mut e, i, v);
+                    e.set(i, v);
                     e
                 });
             }
@@ -125,7 +125,7 @@ fn Panel(tool: usize) -> Element {
         4 => {
             let look = seen().skin.look as usize;
             rsx! {
-                Knob { i: SKIN, name: "Trắng da" }
+                Knob { i: ces_core::more::SKIN, name: "Trắng da" }
                 if seen().skin.amt > 0.0 {
                     div { class: "seg", role: "group", "aria-label": "Kiểu trắng da",
                         for (i, n) in ["Tự nhiên", "Beauty", "Trắng sáng"].into_iter().enumerate() {
@@ -157,8 +157,8 @@ fn Panel(tool: usize) -> Element {
         }
         6 => rsx! {
             div { class: "autos",
-                for (name, e) in presets() {
-                    button { key: "{name}", class: "big", onclick: move |_| apply_preset(name, e.clone()), "{name}" }
+                for p in crate::preset::builtin() {
+                    button { key: "{p.key()}", class: "big", onclick: move |_| crate::preset::apply(targets(), p), "{p.name}" }
                 }
             }
         },

@@ -1,0 +1,1137 @@
+{
+ "names": [
+  "open",
+  "ingest",
+  "live",
+  "cam_ftp",
+  "ftp_get",
+  "tether",
+  "raw",
+  "cull",
+  "cull_blur",
+  "cull_cut",
+  "cull_eyes",
+  "cull_dup",
+  "cull_face",
+  "players",
+  "moments",
+  "cull_clear",
+  "tag",
+  "reject",
+  "stars",
+  "label",
+  "select",
+  "filter",
+  "sort",
+  "thumbs",
+  "delete",
+  "copyto",
+  "rename",
+  "caption",
+  "slides",
+  "big",
+  "full",
+  "tone",
+  "mix",
+  "skin",
+  "teeth",
+  "denoise",
+  "flicker",
+  "burn",
+  "sharp",
+  "slider",
+  "wb",
+  "bw",
+  "preset",
+  "preset_new",
+  "undo",
+  "reset",
+  "sync",
+  "colormatch",
+  "before",
+  "crop",
+  "mask",
+  "spot",
+  "shape",
+  "curve",
+  "mixer",
+  "grading",
+  "lens",
+  "transform",
+  "effects",
+  "scope",
+  "merge",
+  "retouch",
+  "export",
+  "export_tag",
+  "ex_size",
+  "ex_name",
+  "ex_format",
+  "logo",
+  "ftp_up",
+  "ex_when",
+  "print",
+  "outside",
+  "tab",
+  "settings",
+  "speed",
+  "keys",
+  "learn",
+  "tour",
+  "book",
+  "saved",
+  "account",
+  "news",
+  "hello",
+  "who",
+  "thanks",
+  "dumb",
+  "other"
+ ],
+ "skills": [
+  {
+   "key": "open",
+   "name": "Mở thư mục ảnh",
+   "text": "Bấm <b>Mở thư mục</b> trong menu ☰ hoặc <b>Ctrl+O</b>, chọn thư mục có ảnh JPG hay RAW. App nhớ cờ, sao, chỉnh màu của từng thư mục.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=open]"
+   }
+  },
+  {
+   "key": "ingest",
+   "name": "Chép ảnh từ thẻ nhớ (Ingest)",
+   "text": "<b>Ingest</b> (<b>Ctrl+G</b>) chép ảnh từ thẻ nhớ, thư mục khác hoặc máy chủ FTP vào máy: chia thư mục theo ngày, đổi tên, tự áp preset. Cắm thẻ là cửa sổ tự mở.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=take]"
+   }
+  },
+  {
+   "key": "live",
+   "name": "Live Ingest",
+   "text": "<b>Live Ingest</b> (menu ☰, bật tắt nhanh bằng <b>Ctrl+Alt+G</b>) theo dõi thư mục: máy ảnh gửi ảnh vào là ảnh hiện lên lưới, kèm preset hoặc FULL AUTO nếu bạn đã chọn.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=live]"
+   }
+  },
+  {
+   "key": "cam_ftp",
+   "name": "Máy ảnh gửi ảnh qua Wi-Fi",
+   "text": "Menu ☰ → <b>Máy ảnh gửi ảnh qua Wi-Fi</b>: app hiện địa chỉ, cổng, tên đăng nhập, mật khẩu để bạn nhập vào mục FTP của máy ảnh. Hai máy cùng một mạng là chụp xong ảnh vào thẳng lưới.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=ftp_cam]"
+   }
+  },
+  {
+   "key": "ftp_get",
+   "name": "Nhận ảnh từ máy chủ FTP",
+   "text": "Menu ☰ → <b>Nhận ảnh từ máy chủ FTP</b>, điền máy chủ và chọn thư mục. Ảnh mới trên đó tự tải về suốt buổi chụp, app không xoá gì trên máy chủ.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=ftp_get]"
+   }
+  },
+  {
+   "key": "tether",
+   "name": "Chụp nối dây (Tethered)",
+   "text": "<b>Ctrl+T</b>, hoặc menu ☰ → <b>Tethered Capture</b>. Ảnh chụp ra hiện ngay trong Develop và được chỉnh như tấm chụp trước, hoặc theo preset bạn chọn.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=tether]"
+   }
+  },
+  {
+   "key": "raw",
+   "name": "Ảnh RAW",
+   "text": "App đọc được RAW của mọi hãng (Sony, Canon, Nikon, Fujifilm, DNG...). Xem và lọc dùng JPG có sẵn trong file cho nhẹ, chỉnh màu và xuất thì giải mã RAW thật. File gốc không bao giờ bị sửa.",
+   "order": false,
+   "act": false,
+   "at": null
+  },
+  {
+   "key": "cull",
+   "name": "Chạy lọc ảnh",
+   "text": "Mở mục <b>Lọc tự động</b> ở cột trái Culling, tick tiêu chí muốn dùng rồi bấm <b>Lọc</b>. Ảnh không đạt chỉ bị đánh dấu loại, không bị xoá; bỏ tick tiêu chí nào thì ảnh bị loại vì nó trở lại ngay.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "sift"
+    ],
+    "sel": "[data-id=sift]"
+   }
+  },
+  {
+   "key": "cull_blur",
+   "name": "Loại ảnh mờ",
+   "text": "Tick <b>Chủ thể mờ</b> rồi bấm <b>Lọc</b>. App đo từng mép trên đầu và thân người chính, không tính nền. Ngưỡng 30 là vừa, kéo lên 40 tới 50 nếu muốn khắt khe hơn.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "sift"
+    ],
+    "sel": "[data-rule=blur]"
+   }
+  },
+  {
+   "key": "cull_cut",
+   "name": "Loại ảnh cắt đầu, cắt chân",
+   "text": "Tick <b>Bị cắt đầu, cắt chân</b> rồi bấm <b>Lọc</b>: ảnh mà người chính bị mép khung cắt sẽ bị loại. Chụp chân dung, nửa người thì bỏ tick.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "sift"
+    ],
+    "sel": "[data-rule=whole]"
+   }
+  },
+  {
+   "key": "cull_eyes",
+   "name": "Ảnh nhắm mắt",
+   "text": "Khi chọn tấm đẹp nhất trong loạt ảnh trùng, app tự xếp tấm chớp mắt ra sau. Muốn loại hẳn thì tick <b>Nhắm mắt</b> trong mục <b>Lọc tự động</b>; người đang hét, cười to, cúi đầu thì không tính.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "sift"
+    ],
+    "sel": "[data-rule=eyes]"
+   }
+  },
+  {
+   "key": "cull_dup",
+   "name": "Gom ảnh trùng",
+   "text": "Tick <b>Ảnh trùng: chỉ giữ tấm đẹp nhất</b> rồi bấm <b>Lọc</b>. Muốn gom thành stack để xem lại thì vào menu ☰ → <b>Gom ảnh trùng thành stack</b>; phím <b>S</b> để mở stack.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "sift"
+    ],
+    "sel": "[data-rule=twins]"
+   }
+  },
+  {
+   "key": "cull_face",
+   "name": "Ảnh không có mặt",
+   "text": "Tick <b>Không có mặt người</b> rồi bấm <b>Lọc</b>.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "sift"
+    ],
+    "sel": "[data-rule=face]"
+   }
+  },
+  {
+   "key": "players",
+   "name": "Chọn ảnh theo cầu thủ",
+   "text": "Tick <b>Nhận dạng cầu thủ</b> trong mục Lọc tự động rồi bấm <b>Lọc</b>: ảnh của mỗi người gom thành một stack. Ở <b>Chỉ lấy</b>, đặt số ảnh muốn giữ, app chọn ảnh đẹp nhất chia đều cho mọi người.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "sift"
+    ],
+    "sel": "[data-rule=team]"
+   }
+  },
+  {
+   "key": "moments",
+   "name": "Lọc theo khoảnh khắc",
+   "text": "Tick <b>Khoảnh khắc</b> trong mục Lọc tự động rồi bấm <b>Lọc</b>: AI nhận từng ảnh là tranh bóng, xử lý bóng, thủ môn, ăn mừng, nghi thức, bên lề hay khán giả. Bấm số ảnh bên phải mỗi loại để chỉ xem loại đó, bỏ tick loại không cần, đặt <b>Chỉ lấy</b> để app chọn giúp một bộ đủ cảnh.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "sift"
+    ],
+    "sel": "[data-rule=moment]"
+   }
+  },
+  {
+   "key": "cull_clear",
+   "name": "Bỏ dấu loại",
+   "text": "Bỏ tick các tiêu chí ở mục Lọc tự động: dấu loại tự động biến mất ngay. Dấu loại bạn tự bấm (X) vẫn giữ.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "sift"
+    ],
+    "sel": "[data-id=sift]"
+   }
+  },
+  {
+   "key": "tag",
+   "name": "Tag ảnh",
+   "text": "Chọn ảnh rồi bấm <b>T</b> để gắn cờ, bấm lần nữa để bỏ. <b>Xuất tất cả ảnh đã Tag</b> xuất đúng những ảnh này.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": "#grid"
+   }
+  },
+  {
+   "key": "reject",
+   "name": "Loại ảnh bằng tay",
+   "text": "Chọn ảnh rồi bấm <b>X</b>. Ảnh mờ đi nhưng vẫn còn trên đĩa, bấm X lần nữa để lấy lại.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": "#grid"
+   }
+  },
+  {
+   "key": "stars",
+   "name": "Chấm sao",
+   "text": "Chọn ảnh rồi bấm phím <b>1</b> tới <b>5</b>, phím <b>0</b> để xoá sao.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": "#grid"
+   }
+  },
+  {
+   "key": "label",
+   "name": "Nhãn màu",
+   "text": "Phím <b>6 7 8 9</b>: đỏ, vàng, xanh lá, xanh dương. Phím <b>`</b> xoá nhãn.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": "#grid"
+   }
+  },
+  {
+   "key": "select",
+   "name": "Chọn ảnh",
+   "text": "<b>Ctrl+A</b> chọn hết; giữ <b>Ctrl</b> hoặc <b>Shift</b> khi bấm để chọn nhiều ảnh. Menu ☰ có Chọn các ảnh đã Tag, Đảo vùng chọn.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": "#grid"
+   }
+  },
+  {
+   "key": "filter",
+   "name": "Chỉ hiện một nhóm ảnh",
+   "text": "Dùng hàng nút trên lưới: Tất cả, Đã Tag, Chưa xem, Bị loại, Đã chỉnh, rồi sao và nhãn màu. Thấy thiếu ảnh thì thường là đang bật lọc: chọn <b>Tất cả</b>.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": ".filters"
+   }
+  },
+  {
+   "key": "sort",
+   "name": "Sắp xếp ảnh",
+   "text": "Ô <b>Sắp xếp</b> trên lưới: giờ chụp, mới nhất trước, tên file, điểm đẹp nhất.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": ".tools select"
+   }
+  },
+  {
+   "key": "thumbs",
+   "name": "Cỡ ô ảnh",
+   "text": "Kéo thanh trên lưới, hoặc <b>Ctrl+=</b> và <b>Ctrl+-</b>.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": ".tools .size"
+   }
+  },
+  {
+   "key": "delete",
+   "name": "Xoá ảnh bị loại",
+   "text": "Phím <b>Delete</b> xoá các ảnh bị loại, <b>Ctrl+Delete</b> xoá ảnh đang chọn. App luôn hỏi trước và chuyển vào Thùng rác.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=trash_out]"
+   }
+  },
+  {
+   "key": "copyto",
+   "name": "Chép ảnh sang thư mục khác",
+   "text": "<b>Ctrl+Y</b>: chép hoặc chuyển hẳn file gốc của ảnh đang chọn, ảnh đạt sau khi lọc, hoặc ảnh đã Tag.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=copy]"
+   }
+  },
+  {
+   "key": "rename",
+   "name": "Đổi tên hàng loạt",
+   "text": "<b>Ctrl+M</b> ở Culling: đổi tên theo mẫu có số thứ tự, ngày chụp. RAW, JPG cùng tên đổi theo. Hoàn tác được trong menu ☰.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=rename]"
+   }
+  },
+  {
+   "key": "caption",
+   "name": "Caption, bản quyền",
+   "text": "Phím <b>I</b> mở đủ thông tin: caption, từ khoá, người chụp, bản quyền, địa điểm, mẫu điền sẵn. <b>Ctrl+I</b> sửa nhanh caption ở cột phải.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": ".capt"
+   }
+  },
+  {
+   "key": "slides",
+   "name": "Trình chiếu",
+   "text": "<b>Ctrl+Alt+L</b>: chiếu toàn màn hình. Đang Live Ingest thì ảnh vừa chụp hiện lên ngay.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=slides]"
+   }
+  },
+  {
+   "key": "big",
+   "name": "Xem ảnh lớn",
+   "text": "<b>Space</b> xem ảnh lớn, <b>Z</b> hoặc nhấp đúp để xem 100 %.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "sel": "#grid"
+   }
+  },
+  {
+   "key": "full",
+   "name": "FULL AUTO",
+   "text": "<b>FULL AUTO</b> làm lần lượt: khử nháy đèn nếu có, AI Auto Tone, Auto của Color Mixer, trắng da mức 30 kiểu Tự nhiên. Chỉ đặt thông số, không xuất.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "open": [
+     "qd"
+    ],
+    "sel": "[data-id=qd] .main.full"
+   }
+  },
+  {
+   "key": "tone",
+   "name": "AI Auto Tone",
+   "text": "<b>AI Auto Tone</b> (Develop, <b>Ctrl+U</b>) đo sáng theo da người rồi tự đặt Exposure, Highlights, Shadows... Bấm trước để có điểm khởi đầu rồi sửa theo ý bạn.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "basic"
+    ],
+    "sel": ".panels .pair"
+   }
+  },
+  {
+   "key": "mix",
+   "name": "Auto của Color Mixer",
+   "text": "Nút <b>Auto</b> trong Color Mixer kéo màu da, cỏ, trời về màu tự nhiên, không đổi sáng tối.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "mixer"
+    ],
+    "sel": "[data-id=mixer]"
+   }
+  },
+  {
+   "key": "skin",
+   "name": "Trắng da",
+   "text": "FULL AUTO đã làm trắng da nhẹ (mức 30, Tự nhiên). Muốn chỉnh thêm: khối <b>Da người</b> ở Quick Develop hoặc ở cột phải Develop. Có thanh Mức, Sáng, Hồng, Đậm.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "white"
+    ],
+    "sel": "[data-id=white]"
+   }
+  },
+  {
+   "key": "teeth",
+   "name": "Làm trắng răng",
+   "text": "Tab <b>Retouch</b>, mục <b>Làm trắng răng</b>: AI tìm răng của từng người đang cười, bớt ngả vàng và làm sáng. Mức 30 đến 60 là tự nhiên. Muốn chỉnh màu răng theo ý riêng thì vào Develop → Masking, chọn <b>Răng</b>.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "retouch",
+    "sel": ".side.retouch"
+   }
+  },
+  {
+   "key": "denoise",
+   "name": "Khử nhiễu",
+   "text": "<b>Smart Denoise</b>: AI khử nhiễu và bù nét, chạy nền từng ảnh. Có ở Quick Develop và Develop → Detail. Ảnh sạch thì app tự bỏ qua.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "detail"
+    ],
+    "sel": "[data-id=detail]"
+   }
+  },
+  {
+   "key": "flicker",
+   "name": "Khử nháy đèn",
+   "text": "<b>Smart Deflicker</b> dò các ảnh chụp liền nhau, tấm nào bị nháy đèn LED thì được bù sáng cho đều. Có ở Develop → Detail và Quick Develop.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "detail"
+    ],
+    "sel": "[data-id=detail]"
+   }
+  },
+  {
+   "key": "burn",
+   "name": "Cứu vùng cháy sáng",
+   "text": "Kéo <b>Highlights</b> xuống trước. Ảnh JPG cháy trắng hẳn thì dùng <b>Vùng cháy (AI)</b> trong Develop → Basic: AI dựng lại phần đã mất. Ảnh RAW thường kéo Highlights là đủ.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "basic"
+    ],
+    "sel": "[data-id=basic]"
+   }
+  },
+  {
+   "key": "sharp",
+   "name": "Làm nét",
+   "text": "Develop → <b>Detail</b>: Sharpening cho nét viền, <b>Phục hồi nét</b> trong Smart Denoise cho ảnh ISO cao. Ảnh crop sâu thì dùng <b>Phục hồi nét sau crop</b> trong ngăn Crop.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "detail"
+    ],
+    "sel": "[data-id=detail]"
+   }
+  },
+  {
+   "key": "slider",
+   "name": "Kéo thanh chỉnh",
+   "text": "Các thanh sáng tối, màu nằm ở Develop → <b>Basic</b>. Bạn có thể bảo tôi luôn, ví dụ \"tăng sáng 0.5\", \"giảm bão hoà 10\", \"highlights -30 cho tất cả ảnh\".",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "basic"
+    ],
+    "sel": "[data-id=basic]"
+   }
+  },
+  {
+   "key": "wb",
+   "name": "Cân bằng trắng",
+   "text": "Develop → Basic: chọn kiểu WB, bấm <b>W</b> rồi nhấp vào chỗ trắng hoặc xám trong ảnh, hoặc để tôi bấm <b>Auto WB</b>.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "basic"
+    ],
+    "sel": "[data-id=basic]"
+   }
+  },
+  {
+   "key": "bw",
+   "name": "Ảnh đen trắng",
+   "text": "Phím <b>V</b> ở Develop đổi qua lại màu và đen trắng. Color Mixer khi đó thành B&W Mix.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "basic"
+    ],
+    "sel": "[data-id=basic]"
+   }
+  },
+  {
+   "key": "preset",
+   "name": "Áp preset màu",
+   "text": "Cây preset ở cột trái Develop: rê chuột để xem thử, bấm để áp. Ở Culling chọn trong ô <b>Preset</b> của Quick Develop. Bảo tôi \"áp preset\" kèm tên cũng được.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "presets"
+    ],
+    "sel": "[data-id=presets]"
+   }
+  },
+  {
+   "key": "preset_new",
+   "name": "Tạo, thêm preset",
+   "text": "Lưu preset: ở Develop bấm <b>+</b> cạnh Presets (<b>Ctrl+Shift+N</b>). Nhập của Lightroom (.xmp, .lrtemplate, .zip): bấm <b>Nhập</b> cạnh đó. Thêm bộ có sẵn: <b>Get more</b> ở cuối cây.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "presets"
+    ],
+    "sel": "[data-id=presets] .px"
+   }
+  },
+  {
+   "key": "undo",
+   "name": "Hoàn tác",
+   "text": "<b>Ctrl+Z</b>: ở Develop lùi một bước của ảnh đang xem, ở Culling lùi lần chỉnh gần nhất cho cả nhóm ảnh.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "open": [
+     "history"
+    ],
+    "sel": "[data-id=history]"
+   }
+  },
+  {
+   "key": "reset",
+   "name": "Xoá hết chỉnh sửa",
+   "text": "<b>Ctrl+Shift+R</b>, hoặc nút <b>Reset</b>. Ảnh gốc không bao giờ bị sửa nên lúc nào cũng quay lại được.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "sel": ".panels .pair"
+   }
+  },
+  {
+   "key": "sync",
+   "name": "Chép chỉnh màu sang ảnh khác",
+   "text": "Mở ảnh mẫu, giữ Ctrl chọn thêm các ảnh kia rồi <b>Ctrl+Shift+S</b> (Sync), chọn được từng mục. Hoặc <b>Ctrl+Shift+C</b>, <b>Ctrl+Shift+V</b>. Nhiều máy, nhiều góc chụp thì dùng <b>Đồng bộ màu</b> (<b>Ctrl+Alt+M</b>).",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=sync]"
+   }
+  },
+  {
+   "key": "colormatch",
+   "name": "Khớp màu theo ảnh mẫu",
+   "text": "Color Mixer → <b>Khớp màu theo ảnh mẫu</b>: bấm <b>+</b> để tạo hồ sơ từ ảnh có màu ưng ý, rồi áp cho ảnh khác.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "mixer"
+    ],
+    "sel": "[data-id=mixer]"
+   }
+  },
+  {
+   "key": "before",
+   "name": "So sánh trước và sau",
+   "text": "Develop: phím <b>\\</b> xem ảnh gốc, <b>Y</b> xem hai bản cạnh nhau. Culling: phím <b>E</b> bật tắt bản đã chỉnh.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "sel": ".bar"
+   }
+  },
+  {
+   "key": "crop",
+   "name": "Crop, xoay ảnh",
+   "text": "Phím <b>R</b> ở Develop, <b>C</b> ở Culling. Kéo góc để đổi cỡ, kéo ngoài khung để xoay, chọn tỉ lệ 3:2, 4:5, 1:1... Enter để áp dụng.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "sel": ".strip"
+   }
+  },
+  {
+   "key": "mask",
+   "name": "Masking",
+   "text": "<b>Masking</b> (<b>Shift+W</b>): chọn Chủ thể, Nền, Da, Răng, Bầu trời, hoặc tô bằng Brush, Gradient, rồi kéo các thanh cho riêng vùng đó.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "sel": ".strip"
+   }
+  },
+  {
+   "key": "spot",
+   "name": "Xoá vết, xoá vật thừa",
+   "text": "<b>Spot Removal</b> (<b>Q</b>): nhấp vào vết, kéo để tô vết dài. Mắt đỏ có công cụ riêng cạnh đó. Da mặt nhiều mụn thì dùng tab <b>Retouch</b>.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "sel": ".strip"
+   }
+  },
+  {
+   "key": "shape",
+   "name": "Nắn dáng",
+   "text": "<b>Nắn dáng</b> trong nhóm Masking: bóp mặt, thon eo, dài chân, thon tay cho từng người, nền được giữ thẳng.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "develop",
+    "sel": ".strip"
+   }
+  },
+  {
+   "key": "curve",
+   "name": "Tone Curve",
+   "text": "Develop → <b>Tone Curve</b>: kéo trên đường cong, có kênh riêng Đỏ, Lục, Lam.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "curve"
+    ],
+    "sel": "[data-id=curve]"
+   }
+  },
+  {
+   "key": "mixer",
+   "name": "Color Mixer",
+   "text": "Develop → <b>Color Mixer</b>: Hue, Saturation, Luminance cho 8 màu. Nút tròn cạnh tên mỗi mục cho phép kéo thẳng trên ảnh.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "mixer"
+    ],
+    "sel": "[data-id=mixer]"
+   }
+  },
+  {
+   "key": "grading",
+   "name": "Color Grading",
+   "text": "Develop → <b>Color Grading</b>: ba bánh xe màu cho vùng tối, giữa, sáng.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "grading"
+    ],
+    "sel": "[data-id=grading]"
+   }
+  },
+  {
+   "key": "lens",
+   "name": "Sửa méo, viền tím",
+   "text": "Develop → <b>Lens Corrections</b>: méo, tối góc, viền tím, viền xanh.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "lens"
+    ],
+    "sel": "[data-id=lens]"
+   }
+  },
+  {
+   "key": "transform",
+   "name": "Chỉnh phối cảnh",
+   "text": "Develop → <b>Transform</b>: Upright tự làm thẳng, hoặc kéo tay.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "transform"
+    ],
+    "sel": "[data-id=transform]"
+   }
+  },
+  {
+   "key": "effects",
+   "name": "Hiệu ứng",
+   "text": "Develop → <b>Effects</b>: Vignette và Grain.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "open": [
+     "effects"
+    ],
+    "sel": "[data-id=effects]"
+   }
+  },
+  {
+   "key": "scope",
+   "name": "Histogram, Vectorscope",
+   "text": "Trên cùng cột phải Develop. Phím <b>J</b> tô vùng cháy, vùng bệt đen. Bấm <b>Vectorscope</b> ngay dưới để mở: đường nét đứt là màu da đúng.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "develop",
+    "sel": ".scope"
+   }
+  },
+  {
+   "key": "merge",
+   "name": "Ghép HDR, Panorama",
+   "text": "Chọn các ảnh rồi menu ☰ → <b>Ghép ảnh</b>: HDR (<b>Ctrl+H</b>), Panorama (<b>Ctrl+M</b> ở Develop), HDR Panorama.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=hdr]"
+   }
+  },
+  {
+   "key": "retouch",
+   "name": "Làm da mặt (Retouch)",
+   "text": "Tab <b>Retouch</b>: chọn ảnh, chọn công cụ, AI làm từng khuôn mặt. Muốn áp cho cả loạt thì tích Retouch ở tab Export.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "retouch",
+    "sel": ".side.retouch"
+   }
+  },
+  {
+   "key": "export",
+   "name": "Xuất ảnh",
+   "text": "<b>Ctrl+Shift+E</b> xuất ngay ảnh đang chọn theo thiết lập lần trước. Muốn đổi cỡ, tên, logo thì mở tab <b>Export</b>. App chỉ xuất khi bạn bảo.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=export]"
+   }
+  },
+  {
+   "key": "export_tag",
+   "name": "Xuất ảnh đã Tag",
+   "text": "Menu ☰ hoặc Thao tác nhanh → <b>Xuất tất cả ảnh đã Tag</b>, phím <b>Ctrl+Alt+Shift+X</b>.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=export_tag]"
+   }
+  },
+  {
+   "key": "ex_size",
+   "name": "Cỡ ảnh, dung lượng khi xuất",
+   "text": "Tab Export → <b>Image Sizing</b>: đặt cạnh dài hoặc bấm <b>Cỡ hay dùng</b> (Facebook, Instagram, Zalo, in). Giới hạn số KB ở mục File Settings.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "export",
+    "open": [
+     "x-size"
+    ],
+    "sel": "[data-id=x-size]"
+   }
+  },
+  {
+   "key": "ex_name",
+   "name": "Tên file, nơi lưu khi xuất",
+   "text": "Tab Export: <b>Export Location</b> chọn nơi lưu, <b>File Naming</b> đặt tên theo mẫu.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "export",
+    "open": [
+     "x-place"
+    ],
+    "sel": "[data-id=x-place]"
+   }
+  },
+  {
+   "key": "ex_format",
+   "name": "Định dạng, chất lượng file",
+   "text": "Tab Export → <b>File Settings</b>. Đăng web thì JPEG, sRGB, chất lượng 85 tới 92 là vừa.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "export",
+    "open": [
+     "x-file"
+    ],
+    "sel": "[data-id=x-file]"
+   }
+  },
+  {
+   "key": "logo",
+   "name": "Logo, watermark",
+   "text": "Tab Export → <b>Watermarking</b>: bật tắt logo, chọn logo CES, hình khác hoặc chữ bản quyền, bấm <b>Sửa</b> để đổi vị trí, cỡ, độ mờ.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "export",
+    "open": [
+     "x-mark"
+    ],
+    "sel": "[data-id=x-mark]"
+   }
+  },
+  {
+   "key": "ftp_up",
+   "name": "Gửi ảnh lên FTP",
+   "text": "<b>Ctrl+U</b> ở Culling dựng ảnh đang chọn theo tab Export rồi gửi lên. Đổi máy chủ ở menu ☰ → <b>Gửi ảnh lên máy chủ FTP</b>.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=ftp_up]"
+   }
+  },
+  {
+   "key": "ex_when",
+   "name": "Khi nào app tự xuất",
+   "text": "App không bao giờ tự xuất. Chỉ khi bạn bấm Xuất, hoặc bấm nút xác nhận khi bảo tôi xuất, thì mới có file ra.",
+   "order": false,
+   "act": false,
+   "at": null
+  },
+  {
+   "key": "print",
+   "name": "In ảnh",
+   "text": "<b>Ctrl+P</b>: 1 tới 30 ảnh mỗi trang, hoặc lưu thành PDF.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=print]"
+   }
+  },
+  {
+   "key": "outside",
+   "name": "Mở bằng app khác",
+   "text": "<b>Ctrl+E</b> mở file gốc bằng Photoshop hay app bạn chọn. <b>Ctrl+Alt+E</b> dựng bản đã chỉnh rồi mở bản đó. Đổi app ở menu ☰ → <b>Mở bằng app khác</b>.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=outside]"
+   }
+  },
+  {
+   "key": "tab",
+   "name": "Chuyển tab",
+   "text": "Phím <b>G</b> về Culling, <b>D</b> sang Develop, hoặc bấm tên tab ở góc phải trên.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "",
+    "sel": "header nav"
+   }
+  },
+  {
+   "key": "settings",
+   "name": "Cài đặt",
+   "text": "<b>Ctrl+,</b> hoặc menu ☰ → <b>Cài đặt</b>.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=prefs]"
+   }
+  },
+  {
+   "key": "speed",
+   "name": "App chậm, GPU, RAM",
+   "text": "Cài đặt → <b>Hiệu năng</b>: giới hạn RAM, số ảnh làm cùng lúc, dọn kho ảnh xem trước. Đang chạy FULL AUTO hay Smart Denoise cho cả thư mục thì máy bận hơn, xem tiến độ ở thanh trên cùng.",
+   "order": false,
+   "act": true,
+   "at": null
+  },
+  {
+   "key": "keys",
+   "name": "Phím tắt",
+   "text": "<b>Ctrl+/</b> mở bảng phím tắt, hoặc menu ☰ → Phím tắt.",
+   "order": true,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=keys]"
+   }
+  },
+  {
+   "key": "learn",
+   "name": "Học dùng app",
+   "text": "Menu ☰ → <b>Learn</b> mở bài học từng bước trên ảnh mẫu, ảnh của bạn không bị đụng tới. Quy trình chung: mở thư mục → Lọc → FULL AUTO → xem lại → xuất.",
+   "order": false,
+   "act": true,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=learn]"
+   }
+  },
+  {
+   "key": "tour",
+   "name": "Giới thiệu nhanh",
+   "text": "Tôi dẫn bạn một vòng quanh tab đang mở.",
+   "order": true,
+   "act": true,
+   "at": null
+  },
+  {
+   "key": "book",
+   "name": "Sách hướng dẫn",
+   "text": "Phím <b>F1</b>.",
+   "order": true,
+   "act": true,
+   "at": null
+  },
+  {
+   "key": "saved",
+   "name": "Chỉnh sửa lưu ở đâu",
+   "text": "Ảnh gốc không bao giờ bị sửa. Cờ, sao, thông số chỉnh tự lưu theo từng thư mục, mở lại vẫn còn. Muốn có file mới thì xuất.",
+   "order": false,
+   "act": false,
+   "at": null
+  },
+  {
+   "key": "account",
+   "name": "Mã thành viên",
+   "text": "Mỗi thành viên có một mã do Ban điều hành cấp, nhập lần đầu mở app. Xem trong menu ☰ → <b>Tài khoản</b>. Đổi máy hay hết lượt máy thì nhắn Ban điều hành.",
+   "order": false,
+   "act": false,
+   "at": {
+    "page": "grid",
+    "menu": true,
+    "sel": "[data-act=account]"
+   }
+  },
+  {
+   "key": "news",
+   "name": "Có gì mới",
+   "text": "Mục <b>Có gì mới</b> ở đầu sách hướng dẫn. Bản mới tải ở trang Releases trên GitHub.",
+   "order": false,
+   "act": true,
+   "at": null
+  },
+  {
+   "key": "hello",
+   "name": "Chào",
+   "text": "Chào bạn! Bạn hỏi cách dùng app, hoặc bảo tôi làm luôn, ví dụ \"full auto tất cả ảnh\" hay \"tăng sáng 0.5\".",
+   "order": false,
+   "act": false,
+   "at": null
+  },
+  {
+   "key": "who",
+   "name": "Trợ lý là ai",
+   "text": "Tôi là trợ lý nhỏ của CES Studio, chạy ngay trên máy, không gửi câu hỏi hay ảnh đi đâu. Tôi trả lời về tính năng, chỉ đúng nút cần bấm, và làm thay được: lọc ảnh, FULL AUTO, kéo thanh, áp preset, xuất ảnh... Lệnh chỉnh ảnh nào cũng có nút Hoàn tác. Ngoài app thì tôi chịu.",
+   "order": false,
+   "act": false,
+   "at": null
+  },
+  {
+   "key": "thanks",
+   "name": "Cảm ơn",
+   "text": "Không có gì. Cần gì cứ hỏi tiếp nhé.",
+   "order": false,
+   "act": false,
+   "at": null
+  },
+  {
+   "key": "dumb",
+   "name": "Trợ lý hiểu sai",
+   "text": "Xin lỗi, tôi hiểu chưa đúng. Tôi chỉ là một mạng nhỏ chạy trên máy bạn, rành việc trong app thôi. Bạn thử nói <b>muốn ảnh ra sao</b>, ví dụ \"mặt tối quá\", \"cỏ vàng quá\", hoặc cả yêu cầu, ví dụ \"lọc 100 tấm đẹp nhất, mỗi người 2 tấm, da trắng\".",
+   "order": false,
+   "act": false,
+   "at": null
+  },
+  {
+   "key": "other",
+   "name": "Ngoài phạm vi",
+   "text": "",
+   "order": false,
+   "act": false,
+   "at": null
+  }
+ ]
+}

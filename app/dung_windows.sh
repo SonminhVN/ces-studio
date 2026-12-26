@@ -14,6 +14,7 @@ W=$(pwd)/target/thu_vien_windows; ./thu_vien_windows.sh "$W"
 
 mkdir -p "$OUT"
 makensis -V2 -INPUTCHARSET UTF8 "-DVERSION=$V" "-DBIN=$T/ces_app.exe" "-DLOADER=$L" "-DLIBS=$W" "-DOUT=$OUT/CES_Studio_2_Setup_$V.exe" cai_windows.nsi
-D=$(mktemp -d); mkdir "$D/CES Studio 2"; cp $T/ces_app.exe "$D/CES Studio 2/CES Studio 2.exe"; cp "$L" giay_phep.txt "$W"/*.dll "$W/GIAY_PHEP_ONNX.txt" "$D/CES Studio 2/"
-(cd "$D" && zip -qr -9 "$OUT/CES_Studio_2_$V.zip" "CES Studio 2")
+# có thư mục "Du lieu" cạnh file chạy thì app cất mọi thứ vào đó: mang theo USB được
+D=$(mktemp -d); mkdir -p "$D/CES Studio 2/Du lieu"; printf 'Cai dat, ma thanh vien, so ghi sao va chinh mau cua ban chay tu USB nam o day.\r\nXoa thu muc nay thi app dung cho luu chung cua may.\r\n' > "$D/CES Studio 2/Du lieu/DOC.txt"; cp $T/ces_app.exe "$D/CES Studio 2/CES Studio 2.exe"; cp "$L" giay_phep.txt "$W"/*.dll "$W/GIAY_PHEP_ONNX.txt" "$D/CES Studio 2/"
+(cd "$D" && zip -qr -9 "$OUT/CES_Studio_2_${V}_Portable.zip" "CES Studio 2")
 ls -la "$OUT" | grep "$V"

@@ -27,6 +27,26 @@ pub fn even(x: f64) -> usize {
     x.round_ties_even().max(0.0) as usize
 }
 
+/// o += k * v, dùng AVX2 nếu máy có. Phép tính như nhau nên kết quả không đổi.
+fn add(o: &mut [f32], v: &[f32], k: f32) {
+    #[inline(always)]
+    fn go(o: &mut [f32], v: &[f32], k: f32) {
+        o.iter_mut().zip(v).for_each(|(o, v)| *o += k * v);
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        #[target_feature(enable = "avx2")]
+        unsafe fn wide(o: &mut [f32], v: &[f32], k: f32) {
+            go(o, v, k)
+        }
+        if is_x86_feature_detected!("avx2") {
+            // SAFETY: vừa kiểm là máy có AVX2
+            return unsafe { wide(o, v, k) };
+        }
+    }
+    go(o, v, k)
+}
+
 /// Phân vị kiểu nội suy tuyến tính. v bị xáo trộn.
 pub fn percentile(v: &mut [f32], q: f64) -> f32 {
     let at = (v.len() - 1) as f64 * q / 100.0;
@@ -35,6 +55,16 @@ pub fn percentile(v: &mut [f32], q: f64) -> f32 {
     let a = *a;
     let b = rest.iter().copied().min_by(f32::total_cmp).unwrap_or(a);
     (a as f64 + (b as f64 - a as f64) * (at - i as f64)) as f32
+}
+
+/// Màu sRGB 0..1 của một điểm -> Lab.
+pub fn lab([r, g, b]: [f32; 3]) -> [f32; 3] {
+    let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let (r, g, b) = (lin(r), lin(g), lin(b));
+    let f = |t: f32| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+    let y = 0.212671 * r + 0.715160 * g + 0.072169 * b;
+    let (fx, fy, fz) = (f((0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.950456), f(y), f((0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.088754));
+    [if y > 0.008856 { 116.0 * fy - 16.0 } else { 903.3 * y }, 500.0 * (fx - fy), 200.0 * (fy - fz)]
 }
 
 impl Plane {
@@ -96,11 +126,20 @@ impl Plane {
                 })
                 .collect()
         };
-        self.mix(axis(self.w, w), axis(self.h, h))
+        let mut v = vec![0f32; w * h * self.n];
+        each_row(&mut v, w * self.n, w * self.n, self.mixed(axis(self.w, w), axis(self.h, h)));
+        Plane { w, h, n: self.n, v }
     }
 
     /// Đổi cỡ bằng nội suy hai chiều (INTER_LINEAR).
     pub fn linear(&self, w: usize, h: usize) -> Plane {
+        let mut v = vec![0f32; w * h * self.n];
+        each_row(&mut v, w * self.n, w * self.n, self.stretched(w, h));
+        Plane { w, h, n: self.n, v }
+    }
+
+    /// Như linear mà không dựng cả ảnh: hàm trả về ghi dòng thứ y của ảnh w x h.
+    pub(crate) fn stretched(&self, w: usize, h: usize) -> impl Fn(usize, &mut [f32]) + Sync + '_ {
         let axis = |src: usize, dst: usize| -> Vec<(usize, usize, f32)> {
             let k = src as f64 / dst as f64;
             (0..dst)
@@ -117,24 +156,22 @@ impl Plane {
                 })
                 .collect()
         };
-        self.mix(axis(self.w, w), axis(self.h, h))
+        self.mixed(axis(self.w, w), axis(self.h, h))
     }
 
     /// Mỗi điểm đích là hai điểm nguồn (số thứ tự, số thứ tự, phần của điểm sau) theo mỗi chiều.
-    fn mix(&self, ax: Vec<(usize, usize, f32)>, ay: Vec<(usize, usize, f32)>) -> Plane {
-        let (w, h, n) = (ax.len(), ay.len(), self.n);
-        let mut out = vec![0f32; w * h * n];
-        each_row(&mut out, w * n, w * n, |y, row| {
+    fn mixed(&self, ax: Vec<(usize, usize, f32)>, ay: Vec<(usize, usize, f32)>) -> impl Fn(usize, &mut [f32]) + Sync + '_ {
+        let (n, wide) = (self.n, self.w * self.n);
+        move |y, row| {
             let (y0, y1, fy) = ay[y];
+            let line: Vec<f32> = self.v[y0 * wide..][..wide].iter().zip(&self.v[y1 * wide..][..wide]).map(|(a, b)| a + (b - a) * fy).collect();
             for (o, &(x0, x1, fx)) in row.chunks_exact_mut(n).zip(&ax) {
                 for (c, o) in o.iter_mut().enumerate() {
-                    let p = |x: usize, y: usize| self.v[(y * self.w + x) * n + c];
-                    let (a, b) = (p(x0, y0) + (p(x1, y0) - p(x0, y0)) * fx, p(x0, y1) + (p(x1, y1) - p(x0, y1)) * fx);
-                    *o = a + (b - a) * fy;
+                    let a = line[x0 * n + c];
+                    *o = a + (line[x1 * n + c] - a) * fx;
                 }
             }
-        });
-        Plane { w, h, n, v: out }
+        }
     }
 
     /// Ảnh màu RGB -> xám.
@@ -159,37 +196,38 @@ impl Plane {
     fn sep(&self, kx: &[f32], ky: &[f32]) -> Plane {
         let (w, h, rx, ry) = (self.w, self.h, kx.len() / 2, ky.len() / 2);
         let mut mid = vec![0f32; w * h];
-        let mut line = vec![0f32; w + 2 * rx];
-        for (s, d) in self.v.chunks_exact(w).zip(mid.chunks_exact_mut(w)) {
-            for (x, o) in line.iter_mut().enumerate() {
-                *o = s[mirror(x as isize - rx as isize, w)];
-            }
+        each_row(&mut mid, w, w * kx.len(), |y, d| {
+            let s = &self.v[y * w..][..w];
+            let line: Vec<f32> = (0..w + 2 * rx).map(|x| s[mirror(x as isize - rx as isize, w)]).collect();
             for (i, k) in kx.iter().enumerate() {
-                for (o, v) in d.iter_mut().zip(&line[i..]) {
-                    *o += k * v;
-                }
+                add(d, &line[i..], *k);
             }
-        }
+        });
         let mut out = vec![0f32; w * h];
-        for (y, d) in out.chunks_exact_mut(w).enumerate() {
+        each_row(&mut out, w, w * ky.len(), |y, d| {
             for (i, k) in ky.iter().enumerate() {
                 let s = mirror(y as isize + i as isize - ry as isize, h);
-                for (o, v) in d.iter_mut().zip(&mid[s * w..][..w]) {
-                    *o += k * v;
-                }
+                add(d, &mid[s * w..][..w], *k);
             }
-        }
+        });
         Plane { w, h, n: 1, v: out }
     }
 
     /// Làm mờ Gauss (ảnh số thực: bán kính 4 sigma).
     pub fn blur(&self, sigma: f64) -> Plane {
-        let size = (sigma * 8.0 + 1.0).round_ties_even() as usize | 1;
-        let r = (size / 2) as f64;
-        let k: Vec<f64> = (0..size).map(|i| (-(i as f64 - r).powi(2) / (2.0 * sigma * sigma)).exp()).collect();
-        let s: f64 = k.iter().sum();
-        let k: Vec<f32> = k.iter().map(|v| (v / s) as f32).collect();
-        self.sep(&k, &k)
+        self.blur2(sigma, sigma)
+    }
+
+    /// Làm mờ Gauss, ngang và dọc khác nhau.
+    pub fn blur2(&self, x: f64, y: f64) -> Plane {
+        let kernel = |sigma: f64| -> Vec<f32> {
+            let size = (sigma * 8.0 + 1.0).round_ties_even() as usize | 1;
+            let r = (size / 2) as f64;
+            let k: Vec<f64> = (0..size).map(|i| (-(i as f64 - r).powi(2) / (2.0 * sigma * sigma)).exp()).collect();
+            let s: f64 = k.iter().sum();
+            k.iter().map(|v| (v / s) as f32).collect()
+        };
+        self.sep(&kernel(x), &kernel(y))
     }
 
     /// Làm mờ rất rộng: thu nhỏ rồi mới làm mờ, phóng lại. Sai khác không đáng kể so với blur mà nhẹ hơn hàng chục lần.
@@ -229,6 +267,13 @@ impl Plane {
             }
         }
         Plane { w, h, n: 1, v: out }
+    }
+
+    /// Làm mượt một thang của wavelet: nhân 1 4 6 4 1, các điểm cách nhau `step`.
+    pub fn wavelet(&self, step: usize) -> Plane {
+        let mut k = vec![0f32; 4 * step + 1];
+        [1.0, 4.0, 6.0, 4.0, 1.0].iter().enumerate().for_each(|(i, v)| k[i * step] = v / 16.0);
+        self.sep(&k, &k)
     }
 
     /// Trung bình ô 3 x 3.

@@ -2,6 +2,45 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.0.0 (26/12/2026)
+
+CES Studio viết lại toàn bộ bằng Rust, từ lõi chỉnh ảnh, AI tới giao diện. Bản này nằm riêng, không thay bản 1.x: hai bản dùng song song được.
+
+### Mới
+
+- **Giao diện mới** cho cả bốn tab. Culling: cột trái là thao tác nhanh, FULL AUTO và lọc; trên lưới chọn nhóm ảnh, dưới lưới gắn cờ, sao, nhãn. Menu ☰ gom mọi việc nhập, xuất; bấm ☆ để đưa việc hay dùng ra ngoài. Phím tắt giữ như bản 1.x.
+- **Nhẹ hơn**: file cài khoảng một phần tư bản 1.x, không kèm Python hay Qt.
+- **Nhắm mắt**: thêm tiêu chí loại hẳn ảnh nhắm mắt. Người đang hét, cười to, cúi đầu thì không tính.
+- **Cửa sổ xem ảnh cho màn hình thứ hai** (Ctrl+F11): luôn hiện ảnh đang chọn.
+- **Sách hướng dẫn mới** (F1), tìm được theo từ khoá; **Learn** với sáu bài đi qua từng công cụ.
+- **Mở bản đã chỉnh bằng app khác** (Ctrl+Alt+E): file dựng ra xếp chung stack với ảnh gốc, app kia lưu đè thì lưới tự cập nhật.
+- **Bản Portable** chạy từ USB nay đủ cả bốn tab.
+
+### Mang từ bản 1.x sang
+
+Ingest từ thẻ nhớ, thư mục, máy chủ FTP; Live Ingest; máy ảnh gửi thẳng qua Wi-Fi; Tethered Capture; lọc AI, nhận dạng cầu thủ, khoảnh khắc, ảnh trùng; FULL AUTO, AI Auto Tone, trắng da, Smart Denoise, phục hồi nét, Smart Deflicker, vùng cháy sáng; đủ các mục của Develop, Masking, Nắn dáng, Photo Merge, preset Lightroom, Get more, Khớp màu, Đồng bộ màu, Vectorscope; Retouch; Export với Watermark Editor nhiều logo, FTP; trợ lý; caption; in, trình chiếu; đọc RAW.
+
+### Khác bản 1.x
+
+- *Preset màu* và *Hiệu chỉnh màu theo máy* được thay bằng **Khớp màu theo ảnh mẫu** (tạo hồ sơ màu từ ảnh bạn ưng) và **Đồng bộ màu**.
+- AI chạy bằng CPU, chưa dùng card đồ hoạ. Máy có card mạnh thì Smart Denoise ở bản 1.x có thể nhanh hơn.
+- Cờ, sao, chỉnh màu đã làm ở bản 1.x **không tự chuyển sang**. Buổi chụp đang làm dở thì nên làm nốt bằng bản 1.x.
+- Chưa có bản macOS và Linux; các máy đó dùng tiếp bản 1.15.1.
+- Ảnh RAW mới thử trên file mẫu tự dựng, chưa thử hết file thật của từng máy ảnh. Gặp file không mở được hoặc màu lạ, nhờ báo ở [Issues](https://github.com/SonminhVN/ces-studio/issues).
+
+## 1.15.1 (26/12/2026)
+
+### Sửa lỗi
+
+- **Làm trắng răng nay nhận cả khuôn mặt quay nghiêng.** Trước đây app dựa vào 478 điểm mốc trên mặt; mặt nghiêng gần 90 độ thì không đặt được mốc nên bị bỏ qua, dù răng thấy rõ. Nay những khuôn mặt đó có một mô hình nhỏ riêng (234 KB, tự dạy từ ảnh của ban) khoanh răng quanh miệng. Áp dụng cho cả tab Retouch và vùng *Răng* trong Masking.
+  - Thử trên 93 khuôn mặt nghiêng, khuất mà mô hình chưa từng thấy: nhận 6 trên 7 người thấy răng; 2 trên 86 người còn lại bị nhận nhầm.
+  - Mặt nghiêng vẫn chưa làm được Heal, Dodge & Burn, Portrait Volumes, vì các mục đó cần đủ mốc mặt.
+- **Xoay ảnh không còn viền xám mảnh ở mép.** Khi xoay thẳng hoặc bật Constrain, app phóng ảnh vừa đủ để che chỗ trống nhưng hụt chừng một điểm ảnh.
+
+### Bên trong
+
+- Phần dựng ảnh bằng Rust gọn hơn và nhanh hơn: phép làm mượt của Highlights, Shadows không còn cộng lại cả ô cho từng dòng. Kết quả không đổi. Bỏ vài hàm không còn ai dùng.
+
 ## 1.15.0 (25/12/2026)
 
 ### Tính năng mới

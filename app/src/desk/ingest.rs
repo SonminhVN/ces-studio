@@ -1,6 +1,6 @@
 //! Cửa sổ Ingest, bố cục như bản 1.x và Photo Mechanic: trái là nguồn và cách đặt thư mục, phải là nơi lưu, lọc file, đổi tên, dưới là ảnh sẽ nằm ở đâu.
 use super::{export::{Check, Count, Field, Pick}, Ico, CARD, FOLDER};
-use crate::{dials::all_presets, folder, model::*, settings::{tweak, SETTINGS}, take::{self, Plan, CARDS, DATES, OFF, SHOTS, VARS}};
+use crate::{folder, model::*, preset, settings::{tweak, SETTINGS}, take::{self, Plan, CARDS, DATES, OFF, SHOTS, VARS}};
 use dioxus::{core::spawn_forever, prelude::*};
 
 fn put(f: impl FnOnce(&mut Plan)) {
@@ -18,7 +18,7 @@ fn size(b: u64) -> String {
 }
 
 /// Hộp chọn thư mục rồi giao kết quả cho f.
-fn choose(title: &'static str, f: impl FnOnce(String) + 'static) {
+pub fn choose(title: &'static str, f: impl FnOnce(String) + 'static) {
     spawn_forever(async move {
         if let Some(d) = rfd::AsyncFileDialog::new().set_title(title).pick_folder().await {
             f(d.path().to_string_lossy().into());
@@ -31,7 +31,8 @@ pub fn Ingest() -> Element {
     let p = take::plan();
     let all = SHOTS.read().clone();
     let mut picked = use_signal(|| None::<String>); // thư mục đang bấm trong danh sách, để nút Bỏ biết bỏ cái nào
-    let disks = p.from != "folders";
+    let (disks, away) = (!matches!(p.from.as_str(), "folders" | "ftp"), p.from == "ftp");
+    let on = use_signal(|| false);
     let n = all.as_ref().map_or(0, |a| a.0.len());
     let close = |_| *SHEET.write() = None;
     let dated = matches!(p.into.as_str(), "dated" | "dated_named");
@@ -49,9 +50,13 @@ pub fn Ingest() -> Element {
                     fieldset { class: "box", legend { "Nguồn" }
                         div { class: "radios",
                             label { class: "tick", input { r#type: "radio", name: "from", checked: disks, onchange: |_| recount(|p| p.from = "disks".into()) } "Thẻ nhớ" }
-                            label { class: "tick", input { r#type: "radio", name: "from", checked: !disks, onchange: |_| recount(|p| p.from = "folders".into()) } "Thư mục" }
+                            label { class: "tick", input { r#type: "radio", name: "from", checked: !disks && !away, onchange: |_| recount(|p| p.from = "folders".into()) } "Thư mục" }
+                            label { class: "tick", input { r#type: "radio", name: "from", checked: away, onchange: |_| put(|p| p.from = "ftp".into()) } "Máy chủ FTP" }
                         }
-                        div { class: "list",
+                        if away {
+                            super::wire::Server { host: SETTINGS.read().ftp_get.from.clone(), dir: p.remote.clone(), on, set: |h| tweak(|s| s.ftp_get.from = h), go: |d| recount(|p| p.remote = d) }
+                            if !take::FTP_SAY.read().is_empty() { p { class: "hint bad", role: "alert", "{take::FTP_SAY}" } }
+                        } else { div { class: "list",
                             if disks {
                                 for (d, name) in CARDS.read().iter() {
                                     label { key: "{d.display()}", class: "tick",
@@ -67,7 +72,7 @@ pub fn Ingest() -> Element {
                                 if p.folders.is_empty() { p { class: "hint", "Bấm Thêm để chọn thư mục đang chứa ảnh." } }
                             }
                         }
-                        if !disks {
+                        } if !disks && !away {
                             div { class: "radios",
                                 button { onclick: |_| choose("Lấy ảnh từ thư mục", |d| recount(|p| if !p.folders.contains(&d) { p.folders.push(d) })), "Thêm..." }
                                 button { disabled: picked.read().is_none(), onclick: move |_| { let d = picked.take(); recount(|p| p.folders.retain(|f| Some(f) != d.as_ref())) }, "Bỏ" }
@@ -96,11 +101,14 @@ pub fn Ingest() -> Element {
                     Field { name: "", Check { on: p.rename_on, text: "Đổi tên ảnh thành", set: |v| put(|p| p.rename_on = v) } }
                     Field { name: "Mẫu tên", input { r#type: "text", disabled: !p.rename_on, value: "{p.rename}", "aria-label": "Mẫu tên ảnh", oninput: |e| put(|p| p.rename = e.value()) } if p.rename_on { {vars("Chèn biến vào tên ảnh", |p, v| p.rename += v)} } }
                     Field { name: "Số bắt đầu", Count { value: p.start as f32, min: 0.0, max: 999999.0, unit: "", off: !p.rename_on, set: |v| put(|p| p.start = v as u32), label: "Số bắt đầu" } }
+                    Field { name: "Caption", select { "aria-label": "Mẫu caption ghi vào ảnh", title: "Ghi người chụp, bản quyền, địa điểm... vào ảnh ngay lúc chép. Tạo mẫu trong hộp Caption (phím I)", disabled: SETTINGS.read().captions.is_empty(), onchange: |e| put(|p| p.words = e.value()),
+                        option { value: "", selected: p.words.is_empty(), if SETTINGS.read().captions.is_empty() { "Chưa có mẫu nào (tạo ở hộp Caption, phím I)" } else { "(không ghi caption)" } }
+                        for (n, _) in SETTINGS.read().captions.iter() { option { key: "{n}", value: "{n}", selected: *n == p.words, "{n}" } } } }
                     Field { name: "Áp cho ảnh mới",
                         select { "aria-label": "Áp cho ảnh mới", onchange: |e| put(|p| p.then = e.value()),
                             option { value: "", selected: p.then.is_empty(), "(để nguyên ảnh)" }
                             option { value: "full", selected: p.then == "full", "FULL AUTO" }
-                            for (name, _) in all_presets() { option { key: "{name}", value: "{name}", selected: p.then == name, "Preset: {name}" } }
+                            preset::Options { now: p.then.clone() }
                         } }
                     Field { name: "Lưới ảnh", Pick { value: if p.open { "after" } else { "no" }, options: vec![("after", "Mở lưới sau khi chép xong"), ("no", "Không mở lưới")], set: |v: String| put(|p| p.open = v == "after"), label: "Lưới ảnh" } }
                 }
@@ -175,7 +183,7 @@ pub fn Live() -> Element {
                 select { "aria-label": "Tự làm cho ảnh mới", onchange: |e| tweak(|s| s.live_then = e.value()),
                     option { value: "", selected: s.live_then.is_empty(), "(để nguyên ảnh)" }
                     option { value: "full", selected: s.live_then == "full", "FULL AUTO" }
-                    for (n, _) in all_presets() { option { key: "{n}", value: "{n}", selected: s.live_then == n, "Preset: {n}" } }
+                    preset::Options { now: s.live_then.clone() }
                 } }
             if on { p { class: "hint", role: "status", "Đang chạy, đã nhận {folder::LIVED} ảnh từ lúc bật." } }
             footer {

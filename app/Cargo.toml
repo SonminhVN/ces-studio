@@ -1,6 +1,6 @@
 [package]
 name = "ces_app"
-version = "2.0.0-dev.9"
+version = "2.0.0"
 edition = "2021"
 description = "CES Studio 2 chạy thẳng trên máy: máy tính và điện thoại"
 publish = false
@@ -19,7 +19,7 @@ tokio = { version = "1", features = ["rt", "sync", "time"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 rayon = "1.10"
 base64 = "0.22"
-jpeg-encoder = { version = "0.6", features = ["simd"] }
+jpeg-encoder = { version = "0.7", features = ["simd"] }
 kamadak-exif = "0.6"
 moxcms = "0.7"
 serde = { version = "1", features = ["derive"] }
@@ -42,11 +42,23 @@ objc2-photos = { version = "0.3", features = ["PHAssetChangeRequest", "PHPhotoLi
 objc2-ui-kit = { version = "0.3", features = ["UIActivityViewController", "UIApplication", "UIImage", "UIResponder", "UIView", "UIViewController", "UIWindow", "UIPopoverPresentationController", "UIPresentationController", "block2"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+mimalloc = { version = "0.1", default-features = false } # giữ lại bộ nhớ giữa các lần dựng ảnh: xin mới mỗi lần chậm gấp đôi
 image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff"] }
 png = "0.18"
 tiff = "0.11"
 webp = { version = "0.3", default-features = false }
 ab_glyph = "0.2"
+ttf-parser = "0.25" # tên phông trong Watermark Editor
+ravif = "0.13"      # xuất AVIF
+sha2 = "0.10"
+fancy-regex = "0.14" # trợ lý: mẫu chữ có nhìn trước, nhìn sau như bản 1.x
+roxmltree = "0.20" # preset Lightroom: XML, zip, bảng màu nén
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+rawler = { version = "0.8", default-features = false }
+suppaftp = { version = "13", default-features = false, features = ["native-tls"] }
+if-addrs = "0.13"
+ureq = { version = "3", default-features = false, features = ["native-tls", "platform-verifier"] }
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 
 [profile.release]

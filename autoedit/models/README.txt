@@ -90,3 +90,8 @@ Dùng để: trợ lý, phím F2 (ai/helper.py). Thiếu file -> trợ lý chỉ
 moment.npz — bộ nhận khoảnh khắc ảnh bóng đá, tự huấn luyện (hồi quy logistic trên đặc trưng của scene_efficientnet_lite0.tflite và 46 số đo
 hình học: người, bóng, dáng, màu áo). Ảnh học: hai album futsal của giải, ảnh gốc sân đêm, một album sân cỏ và một giải chạy bộ của ban điều hành.
 File chỉ chứa trọng số, không chứa ảnh. Dùng để: mục Khoảnh khắc ở Lọc hỗ trợ (ai/moment.py). Thiếu file -> mục này bị khoá.
+
+teeth.onnx — mô hình khoanh răng quanh miệng, tự huấn luyện (U-Net nhỏ, 59.551 tham số). Ảnh học: ô miệng cắt từ ảnh của ban; nhãn của mặt thẳng lấy
+từ chính luật tìm răng trong ai/teeth.py, nhãn của mặt nghiêng được duyệt bằng mắt. File chỉ chứa trọng số, không chứa ảnh.
+Dùng để: làm trắng răng cho khuôn mặt quay nghiêng, khi bộ 478 điểm không đặt được mốc (ai/teeth.py, hàm side; bản 2.0: ai/src/skin.rs). Đầu vào
+1×3×96×96 (RGB trừ 0,5), đầu ra 1×1×48×48: độ chắc là răng. Thiếu file -> mặt nghiêng bị bỏ qua như trước.

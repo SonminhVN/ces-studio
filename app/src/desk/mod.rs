@@ -1,17 +1,32 @@
 //! Giao diện máy tính: bốn tab Culling, Develop, Retouch, Export, làm bằng chuột và phím tắt như bản 1.x.
+mod boxes;
+pub mod brand;
 mod cull;
 mod develop;
 pub mod export;
-mod home;
+pub mod form;
+pub mod fuse;
+pub mod home;
 mod ingest;
 mod keys;
+pub mod local;
 mod left;
+mod library;
+mod login;
 mod menu;
+mod panels;
+pub mod prefs;
 mod retouch;
+mod second;
+pub mod splash;
+pub mod show;
+pub mod tether;
+pub mod tools;
+pub mod tour;
+pub mod wire;
 
-use crate::{acts, dials::{FOUND, HIST}, folder, look, model::*, serve, settings::{tweak, SETTINGS}, sift, stage, take};
+use crate::{acts, both::js, folder, look, model::*, refine, settings::{is_open, set_open, SETTINGS}, sift, stage, take};
 use dioxus::{core::spawn_forever, document, html::HasFileData, prelude::*};
-use std::time::Duration;
 
 /// Phần lưới đang nhìn thấy: cuộn tới đâu, cao, rộng (điểm ảnh).
 static PORT: GlobalSignal<(f32, f32, f32)> = Signal::global(|| (0.0, 800.0, 1000.0));
@@ -22,6 +37,8 @@ struct Word {
     t: String,
     n: u64,
     k: String,
+    s: String,
+    h: String,
     a: f32,
     b: f32,
     c: f32,
@@ -41,19 +58,34 @@ async fn listen() {
             "zoom" => look::whole(w.n as u32),
             "stage" => stage::view(w.n as u32),
             "key" => keys::press(&w.k),
+            "print" => show::go(),
+            "hand" => match w.s.as_str() {
+                "curve" => panels::curve_hand(&w.k, w.a, w.b),
+                "mark" => brand::hand(&w.k, &w.h, w.a, w.b),
+                "wheel" => panels::wheel_hand(&w.k, w.a, w.b),
+                "tag" => if w.k == "down" { form::choose(w.h.parse().ok()) },
+                "tint" => local::tint_hand(&w.k, w.a, w.b),
+                _ => tools::hand(&w.k, &w.h, w.a, w.b, w.c),
+            },
             _ => {}
         }
     }
 }
 
+/// Tên mục (viết trong bài học, trợ lý) -> tên dùng trong app. Rỗng: không có mục này.
+pub fn panel_id(id: &str) -> &'static str {
+    const ALL: [&str; 21] = ["sift", "qd", "basic", "white", "curve", "mixer", "grading", "detail", "lens", "transform", "effects", "calibration", "nav", "presets", "snaps", "history", "x-place", "x-file", "x-size", "x-mark", "x-name"];
+    ALL.iter().find(|a| **a == id).copied().unwrap_or("")
+}
+
 /// Một mục gập mở được. Nhớ trạng thái giữa các lần mở app.
 #[component]
 pub fn Panel(id: &'static str, title: &'static str, #[props(default = rsx! {})] extra: Element, children: Element) -> Element {
-    let open = !SETTINGS.read().closed.iter().any(|c| c == id);
+    let open = is_open(id);
     rsx! {
         section { class: if open { "panel open" } else { "panel" }, "data-id": id,
             div { class: "ph",
-                button { class: "pt", "aria-expanded": open, onclick: move |_| tweak(|s| if open { s.closed.push(id.into()) } else { s.closed.retain(|c| c != id) }), "{title}" }
+                button { class: "pt", "aria-expanded": open, onclick: move |_| set_open(id, !open), "{title}" }
                 div { class: "px", {extra} }
             }
             if open { div { class: "pb", {children} } }
@@ -71,16 +103,8 @@ pub fn Ico(d: &'static str) -> Element {
     rsx! { svg { class: "ico", view_box: "0 0 24 24", "aria-hidden": "true", path { d } } }
 }
 
-pub fn js(code: String) {
-    let _ = document::eval(&code);
-}
-
-async fn pause(ms: u64) {
-    tokio::time::sleep(Duration::from_millis(ms)).await;
-}
-
 /// Sang màn hình khác, chưa chọn ảnh nào thì lấy ảnh đầu.
-fn go(p: Page) {
+pub fn go(p: Page) {
     if NOW.peek().is_none() {
         walk(0);
     }
@@ -94,75 +118,59 @@ fn use_neighbours() {
     use_effect(|| {
         let v = shown();
         let Some(at) = NOW.read().and_then(|n| v.iter().position(|i| *i == n)) else { return };
+        let _ = *ORIGIN.read();
         if *PAGE.read() == Page::View {
             look::prepare([0isize, 1, 2, -1].into_iter().filter_map(|d| at.checked_add_signed(d).and_then(|i| v.get(i)).copied()).collect());
         }
     });
 }
 
+/// Chưa có quyền thì chỉ thấy màn hình đăng nhập.
 #[component]
 pub fn App() -> Element {
+    #[cfg(feature = "tu_thu")]
+    use_hook(|| spawn_forever(crate::trial::run()));
+    crate::both::use_both(|| { folder::save(); }, 8000);
+    rsx! { splash::Splash {} if *login::IN.read() { Studio {} } else { login::Login {} } }
+}
+
+#[component]
+fn Studio() -> Element {
     use_hook(|| {
+        spawn_forever(login::renew());
+        spawn_forever(wire::watch());
         spawn_forever(listen());
         spawn_forever(take::watch());
         spawn_forever(folder::live());
-        let mut frames = stage::start();
-        spawn_forever(async move {
-            while let Some(mut f) = frames.recv().await {
-                while let Ok(newer) = frames.try_recv() {
-                    f = newer;
-                }
-                *HIST.write() = f.1;
-                let found = *stage::FOUND.lock().unwrap();
-                if *FOUND.peek() != found {
-                    *FOUND.write() = found;
-                }
-                js(format!("cesPaint({})", f.0));
-            }
-        });
-        std::thread::spawn(|| crate::shelf::trim(3 << 30));
+        std::thread::spawn(|| crate::shelf::trim(crate::shelf::MOST.load(std::sync::atomic::Ordering::Relaxed)));
         // mở thẳng một thư mục: kéo thư mục thả vào biểu tượng app, hoặc gõ ở dòng lệnh
         if let Some(d) = std::env::args_os().nth(1).map(std::path::PathBuf::from).filter(|d| d.is_dir()) {
             folder::open(d);
+        } else if let Some(d) = SETTINGS.peek().recent.first().map(std::path::PathBuf::from).filter(|d| SETTINGS.peek().prefs.last && !cfg!(feature = "tu_thu") && d.is_dir()) {
+            folder::open(d);
         }
-        #[cfg(feature = "tu_thu")]
-        spawn_forever(crate::trial::run());
     });
-    crate::shell::use_asset_handler("ces", |q, r| {
-        let id = q.uri().path().split('/').nth(3).and_then(|s| s.parse().ok()).unwrap_or(0);
-        let p = PHOTOS.peek().iter().find(|p| p.id == id).cloned();
-        serve::answer(q, r, p);
-    });
-    // gom các thay đổi liền nhau rồi mới ghi sổ
-    let mut turn = use_signal(|| 0u32);
-    use_effect(move || {
-        let _ = PHOTOS.read().len();
-        let me = turn.with_peek(|t| t + 1);
-        turn.set(me);
-        spawn(async move {
-            pause(700).await;
-            if *turn.peek() == me {
-                folder::save();
-                acts::find_skin();
-            }
-        });
-    });
-    use_effect(|| {
-        let now = NOTE.read().clone();
-        spawn(async move {
-            pause(8000).await;
-            if *NOTE.peek() == now && !now.is_empty() {
-                NOTE.write().clear();
-            }
-        });
-    });
-    use_effect(|| crate::taste::moved(NOW.read().filter(|_| *PAGE.read() != Page::Grid)));
     use_neighbours();
+    prefs::use_prefs();
+    second::use_second();
+    brand::use_brand();
+    tools::use_tools();
+    // nhớ ảnh vừa xem trước ảnh này, cho lệnh dán thiết lập của ảnh trước
+    let mut last = use_signal(|| None::<u32>);
+    use_effect(move || {
+        let now = *NOW.read();
+        if now.is_some() && *last.peek() != now {
+            *acts::BEFORE_THIS.write() = *last.peek();
+            last.set(now);
+        }
+    });
     // đóng cửa sổ ngay sau khi đánh dấu: ghi sổ xong mới thoát
     crate::shell::use_wry_event_handler(|e, _| {
         use crate::shell::tao::event::{Event, WindowEvent};
         if matches!(e, Event::WindowEvent { event: WindowEvent::CloseRequested, .. }) {
+            wire::stop_all();
             folder::keep();
+            second::close(); // còn cửa sổ nào thì app chưa thoát
         }
     });
     let look = keys::use_look();
@@ -189,6 +197,9 @@ pub fn App() -> Element {
             } else {
                 cull::Culling {}
             }
+            crate::helper::Helper {}
+            tour::Tour {}
+            if show::on() { show::Slides {} }
             match *SHEET.read() {
                 None => rsx! {},
                 Some(Sheet::Keys) => rsx! { keys::Help {} },
@@ -196,7 +207,27 @@ pub fn App() -> Element {
                 Some(Sheet::Menu) => rsx! { menu::Menu {} },
                 Some(Sheet::Take) => rsx! { ingest::Ingest {} },
                 Some(Sheet::Clash) => rsx! { export::Clash {} },
-                Some(Sheet::Mark) => rsx! { export::MarkBox {} },
+                Some(Sheet::Mark) => rsx! { brand::MarkBox {} },
+                Some(Sheet::Sync(all)) => rsx! { boxes::SyncBox { all } },
+                Some(Sheet::Rename) => rsx! { boxes::RenameBox {} },
+                Some(Sheet::Send(away)) => rsx! { boxes::SendBox { away } },
+                Some(Sheet::Trash(out)) => rsx! { boxes::TrashBox { out } },
+                Some(Sheet::Caption) => rsx! { boxes::CaptionBox {} },
+                Some(Sheet::FtpGet) => rsx! { wire::GetBox {} },
+                Some(Sheet::FtpCam) => rsx! { wire::CamBox {} },
+                Some(Sheet::FtpPut) => rsx! { wire::PutBox {} },
+                Some(Sheet::Print) => rsx! { show::PrintBox {} },
+                Some(Sheet::Account) => rsx! { login::Account {} },
+                Some(Sheet::Fuse(kind)) => rsx! { fuse::FuseBox { key: "{kind:?}", kind } },
+                Some(Sheet::Preset) => rsx! { library::PresetBox {} },
+                Some(Sheet::GetMore) => rsx! { library::GetMore {} },
+                Some(Sheet::Tether) => rsx! { tether::TetherBox {} },
+                Some(Sheet::Report) => rsx! { library::ReportBox {} },
+                Some(Sheet::Learn) => rsx! { tour::LearnBox {} },
+                Some(Sheet::Prefs) => rsx! { prefs::PrefsBox {} },
+                Some(Sheet::About) => rsx! { prefs::About {} },
+                Some(Sheet::Book) => rsx! { tour::HelpBox {} },
+                Some(Sheet::Gather) => rsx! { boxes::GatherBox {} },
                 Some(_) => rsx! { export::Habits {} },
             }
         }
@@ -220,6 +251,7 @@ fn Head() -> Element {
                 if let Some((name, _)) = &dir { "{name}" } else { "Mở thư mục" }
             }
             Job {}
+            button { class: "wolf", title: "Trợ lý (F2): hỏi cách dùng, hoặc bảo làm luôn", "aria-label": "Trợ lý", onclick: |_| crate::helper::toggle(), img { src: "/ces/o/soi_dau.png", alt: "" } }
             nav {
                 button { class: if matches!(page, Page::Grid | Page::View) { "on" }, disabled: !has, title: "Culling (G)", onclick: |_| *PAGE.write() = Page::Grid, "Culling" }
                 button { class: if page == Page::Develop { "on" }, disabled: !has, title: "Develop (D)", onclick: |_| go(Page::Develop), "Develop" }
@@ -237,6 +269,9 @@ fn Job() -> Element {
     let quiet = match (*folder::THUMBS.read(), *HUNT.read()) {
         (_, Some((a, b))) => Some(format!("Đang tìm da {a} / {b}")),
         (Some((a, b)), _) => Some(format!("Ảnh nhỏ {a} / {b}")),
+        _ if refine::AT.read().is_some() => { let (_, x, n) = refine::AT.read().unwrap_or_default(); Some(format!("AI đang làm {:.0} %{}", x * 100.0, if n > 1 { format!(", còn {n} ảnh") } else { String::new() })) }
+        _ if wire::pulling() => { let s = wire::PULLED.read(); Some(if s.done < s.all { format!("FTP {} / {}", s.done, s.all) } else { "FTP: chờ ảnh mới".into() }) }
+        _ if wire::listening() => { let s = wire::CAMS.read(); Some(if s.cams > 0 { format!("{} máy ảnh đang nối, {} ảnh", s.cams, s.n) } else { "Chờ máy ảnh nối vào".into() }) }
         _ => None,
     };
     rsx! {
@@ -257,6 +292,7 @@ fn Job() -> Element {
             }
             if let Some(q) = quiet {
                 em { "{q}" }
+                if refine::AT.read().is_some() { button { title: "Dừng ảnh đang chạy và bỏ các ảnh đang chờ", onclick: |_| refine::stop(), "Dừng" } }
             }
         }
     }

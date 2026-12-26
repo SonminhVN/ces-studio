@@ -1,7 +1,7 @@
 //! Ảnh bóng đá này là khoảnh khắc gì. Cùng cách đo với autoedit/ai/moment.py: đặc trưng cảnh 1280 số và 46 số đo hình học (người, bóng,
 //! dáng, màu áo), nhân ma trận ra xác suất từng loại. Tên loại, điểm cộng, cách chọn ảnh ở ces_core::moment.
 use crate::{face, people, pose, Net, Res};
-use ces_core::{moment::Moment, plane::Plane};
+use ces_core::{moment::Moment, plane::{self, Plane}};
 
 const LOOK: usize = 1280;
 const GEO: usize = 46;
@@ -57,16 +57,8 @@ fn lead(all: &[Thing]) -> Option<usize> {
 
 /// Màu một điểm ảnh theo Lab, thang 0..255 của ảnh 8 bit như OpenCV.
 fn lab(p: &[f32]) -> [f32; 3] {
-    let lin = |v: f32| {
-        let v = (v * 255.0).floor() / 255.0;
-        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-    };
-    let [r, g, b] = [lin(p[0]), lin(p[1]), lin(p[2])];
-    let f = |t: f32| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
-    let y = 0.212671 * r + 0.715160 * g + 0.072169 * b;
-    let (fx, fy, fz) = (f((0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.950456), f(y), f((0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.088754));
-    let l = if y > 0.008856 { 116.0 * fy - 16.0 } else { 903.3 * y };
-    [l * 2.55, 500.0 * (fx - fy) + 128.0, 200.0 * (fy - fz) + 128.0].map(f32::round)
+    let [l, a, b] = plane::lab([p[0], p[1], p[2]].map(|v| (v * 255.0).floor() / 255.0));
+    [l * 2.55, a + 128.0, b + 128.0].map(f32::round)
 }
 
 /// Dáng một người (9 số) và màu áo.

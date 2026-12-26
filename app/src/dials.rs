@@ -1,6 +1,6 @@
 //! Các thanh chỉnh, preset, biểu đồ sáng: phần chung của tab Develop trên máy tính và màn hình chỉnh trên điện thoại.
 use crate::{model::*, stage};
-use ces_core::{photo::Edit, retouch::Retouch};
+use ces_core::{more::{at, Dial::{self, *}, MORE, SKIN}, photo::Edit, retouch::Retouch};
 use dioxus::prelude::*;
 
 /// Thiết lập đang kéo dở của ảnh đang xem, chưa vào History.
@@ -18,53 +18,36 @@ pub fn seen() -> Edit {
     DRAFT.read().clone().or_else(|| current().map(|p| p.edit)).unwrap_or_default()
 }
 
-/// Các thanh ngoài 36 thanh của Edit::dials: trắng da (Mức, Sáng, Hồng, Đậm), rồi từ 40 là các thanh Retouch.
-pub const SKIN: usize = 36;
-
-/// Thanh Retouch thứ i - 40: Heal (Cường độ, Độ nhạy, Cỡ đốm), Dodge & Burn (Cường độ, Cỡ mảng, Đều màu da), Portrait Volumes (Cường độ,
-/// Vùng sáng, Vùng tối), Làm trắng răng (Cường độ, Độ sáng).
-fn touch(r: &mut Retouch, i: usize) -> &mut f32 {
-    match i - 40 { 0 => &mut r.heal, 1 => &mut r.sens, 2 => &mut r.size, 3 => &mut r.even, 4 => &mut r.patch, 5 => &mut r.tint, 6 => &mut r.form, 7 => &mut r.high, 8 => &mut r.low, 9 => &mut r.teeth, _ => &mut r.shine }
-}
-
-/// Mức nghỉ của một thanh: nhấp đúp là về đây.
-pub fn rest(i: usize) -> f32 {
-    if i >= 40 { get(&Edit::default(), i) } else { 0.0 }
-}
-
-pub fn get(e: &Edit, i: usize) -> f32 {
-    match i {
-        40.. => *touch(&mut e.retouch.clone(), i),
-        36 => e.skin.amt,
-        37 => e.skin.light,
-        38 => e.skin.pink,
-        39 => e.skin.sat,
-        _ => e.get(i),
-    }
-}
-
-pub fn set(e: &mut Edit, i: usize, v: f32) {
-    match i {
-        40.. => *touch(&mut e.retouch, i) = v,
-        36 => e.skin.amt = v,
-        37 => e.skin.light = v,
-        38 => e.skin.pink = v,
-        39 => e.skin.sat = v,
-        _ => e.set(i, v),
-    }
-}
-
-/// (nhỏ nhất, lớn nhất, bước) của một thanh.
+/// (nhỏ nhất, lớn nhất, bước) của một thanh. Số thứ tự thanh: xem more.rs trong lõi.
 pub fn span(i: usize) -> (f32, f32, f32) {
-    match i { 2 => (-5.0, 5.0, 0.01), SKIN | 40.. => (0.0, 100.0, 1.0), _ => (-100.0, 100.0, 1.0) }
+    const ANGLE: [Dial; 4] = [ShadowHue, MidHue, HighHue, AllHue];
+    const FULL: [Dial; 27] = [Even, Clean, CleanSharp, CleanTex, CropAmt, CropFrom, Burn, ShadowSat, MidSat, HighSat, AllSat, Blending, NrLight, NrLightDetail, NrLightContrast, NrColour, NrColourDetail, NrColourSmooth, LensVigMid, SharpDetail, SharpMask, VigMid, VigFeather, VigKeep, Grain, GrainSize, GrainRough];
+    let is = |d: Dial| i == at(d);
+    match i {
+        2 => (-5.0, 5.0, 0.01),
+        SKIN | 40..MORE => (0.0, 100.0, 1.0),
+        _ if ANGLE.map(at).contains(&i) => (0.0, 360.0, 1.0),
+        _ if FULL.map(at).contains(&i) => (0.0, 100.0, 1.0),
+        _ if is(ProfileAmount) || is(Flick) => (0.0, 200.0, 1.0),
+        _ if is(Sharp) => (0.0, 150.0, 1.0),
+        _ if is(SharpRadius) => (0.5, 3.0, 0.1),
+        _ if is(FringePurple) || is(FringeGreen) => (0.0, 20.0, 1.0),
+        _ if is(Rotate) => (-45.0, 45.0, 0.1),
+        _ if is(Scale) => (50.0, 150.0, 1.0),
+        _ if is(Split1) => (5.0, 45.0, 1.0),
+        _ if is(Split2) => (20.0, 80.0, 1.0),
+        _ if is(Split3) => (55.0, 95.0, 1.0),
+        _ => (-100.0, 100.0, 1.0),
+    }
 }
 
 /// Số hiện cạnh thanh.
-pub fn text(i: usize, v: f32) -> String {
-    let (min, _, step) = span(i);
+pub fn say(min: f32, step: f32, v: f32) -> String {
     match v {
         0.0 => "0".into(),
-        v if step < 1.0 => format!("{v:+.2}"),
+        v if step < 0.1 => format!("{v:+.2}"),
+        v if step < 1.0 && min < 0.0 => format!("{v:+.1}"),
+        v if step < 1.0 => format!("{v:.1}"),
         v if min < 0.0 => format!("{v:+.0}"),
         v => format!("{v:.0}"),
     }
@@ -82,36 +65,6 @@ pub fn groove(part: usize, i: usize) -> String {
         1 => format!("linear-gradient(90deg,#777,hsl({h} 80% 50%))"),
         _ => format!("linear-gradient(90deg,#000,hsl({h} 70% 50%),#fff)"),
     }
-}
-
-/// Preset có sẵn của bản 1.x dùng được với các thanh đã có ở đây.
-pub fn presets() -> [(&'static str, Edit); 11] {
-    let z = Edit::default;
-    [
-        ("Tươi sáng", Edit { vibrance: 25.0, clarity: 10.0, contrast: 10.0, ..z() }),
-        ("Ấm áp", Edit { temp: 15.0, vibrance: 10.0, ..z() }),
-        ("Mát", Edit { temp: -12.0, tint: 3.0, ..z() }),
-        ("Tương phản cao", Edit { contrast: 35.0, clarity: 15.0, blacks: -10.0, whites: 10.0, ..z() }),
-        ("Da mịn", Edit { texture: -20.0, clarity: -10.0, vibrance: 10.0, ..z() }),
-        ("Sáng da", Edit { exposure: 0.2, shadows: 20.0, lum: [0.0, 15.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], sat: [0.0, -8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], ..z() }),
-        ("Sân cỏ đêm", Edit {
-            hue: [0.0, -6.0, 14.0, -32.0, 4.0, 10.0, 0.0, 0.0], sat: [0.0, 0.0, 8.0, 28.0, 0.0, 6.0, 0.0, 0.0], lum: [0.0, 0.0, 0.0, 4.0, -4.0, -4.0, 0.0, 0.0], ..z()
-        }),
-        ("Đen trắng", Edit { bw: true, contrast: 14.0, ..z() }),
-        ("Đen trắng, tương phản", Edit { bw: true, contrast: 40.0, clarity: 20.0, blacks: -15.0, ..z() }),
-        ("Đen trắng, mềm", Edit { bw: true, contrast: -10.0, highlights: -20.0, shadows: 15.0, ..z() }),
-        ("Sạch tự nhiên", Edit { exposure: 0.1, highlights: -20.0, shadows: 20.0, whites: 8.0, texture: 10.0, vibrance: 12.0, ..z() }),
-    ]
-}
-
-/// Nhóm của các preset có sẵn, như cây Presets của bản 1.x: (tên nhóm, số thứ tự trong presets()).
-pub const GROUPS: [(&str, &[usize]); 4] = [("Màu", &[0, 1, 2, 3]), ("Đen trắng", &[7, 8, 9]), ("Chân dung", &[4, 5]), ("Thể thao / sự kiện", &[6, 10])];
-
-/// Preset có sẵn rồi tới preset của tôi.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub fn all_presets() -> Vec<(String, Edit)> {
-    let mine = crate::settings::SETTINGS.read().presets.iter().filter_map(|(n, e)| Some((n.clone(), Edit::unpack(e)?))).collect::<Vec<_>>();
-    presets().into_iter().map(|(n, e)| (n.to_string(), e)).chain(mine).collect()
 }
 
 const fn level(heal: f32, sens: f32, even: f32, tint: f32, form: f32, teeth: f32) -> Retouch {
@@ -158,20 +111,11 @@ pub fn Faces() -> Element {
         p { class: "faces", role: "status",
             match found {
                 None => rsx! { "Đang tìm khuôn mặt..." },
-                Some((_, 0, ..)) => rsx! { "Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." },
+                Some((_, 0, _, t)) if t.unwrap_or(0) == 0 => rsx! { "Không thấy khuôn mặt đủ lớn trong ảnh này, retouch sẽ không đổi gì." },
                 Some((_, n, s, t)) => rsx! { "{n} khuôn mặt" if on { ", xoá {s} đốm" } if let Some(t) = t { ", {t} người thấy răng" } },
             }
         }
     }
-}
-
-/// Áp một preset; trắng da và retouch đang có được giữ.
-pub fn apply_preset(name: &str, e: Edit) {
-    preset_for(targets(), name, e);
-}
-
-pub fn preset_for(ids: Vec<u32>, name: &str, e: Edit) {
-    crate::acts::apply(ids, name, move |old| Edit { skin: old.skin, retouch: old.retouch, ..e.clone() });
 }
 
 /// Theo ảnh đang xem mà yêu cầu dựng lại khung hình. Chỉ khi thứ nhìn thấy được thật sự đổi.
@@ -186,15 +130,28 @@ pub fn use_stage() {
     });
     let want = use_memo(|| {
         let p = current()?;
-        Some((p.id, seen(), p.skin, *BEFORE.read(), DRAFT.read().is_some(), FACING.read().then(|| *VEIL.read())))
+        let (face, tool) = (FACING.read().then(|| *VEIL.read()), *TOOL.read());
+        let mut edit = seen();
+        if tool == Tool::Lines {
+            [UpRotate, UpVertical, UpHorizontal].into_iter().for_each(|d| edit[d] = 0.0); // kẻ đường trên ảnh chưa dựng thẳng
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if *crate::desk::form::PEEK.read() { edit.local.shape = Default::default() }
+        let mut before = *BEFORE.read();
+        if before && face.is_some() {
+            (edit.retouch, before) = (Default::default(), false);
+        }
+        let split = if face.is_some() || tool != Tool::None { 0 } else { *SPLIT.read() };
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let (mask, dust) = (crate::desk::local::veiled(&edit), *crate::desk::local::DUST.read());
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let (mask, dust) = (None, false);
+        Some((p.id, p.skin, stage::Ask { edit, before, moving: DRAFT.read().is_some(), face, uncut: tool == Tool::Crop, clip: *BURNT.read() && tool == Tool::None, mask, dust, split }))
     });
     use_effect(move || {
-        if let Some((id, mut e, _, mut before, moving, face)) = want() {
+        if let Some((id, _, how)) = want() {
             if let Some(p) = PHOTOS.peek().iter().find(|p| p.id == id).cloned() {
-                if before && face.is_some() {
-                    (e.retouch, before) = (Default::default(), false);
-                }
-                stage::ask(p, e, before, moving, face);
+                stage::ask(p, how);
             }
         }
     });

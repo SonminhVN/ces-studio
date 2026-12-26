@@ -18,7 +18,7 @@ class Params(C.Structure):
     """Khớp với struct Params trong native/src/dev.rs."""
     _fields_ = [("m", _F * 9), ("plain", _I)] + [(k, _F) for k in ("dehaze", "air", "pull", "look_c", "look_s", "look_w", "look_g", "look_p")] + [
         ("look", _I)] + [(k, _F) for k in ("contrast", "highlights", "shadows", "whites", "blacks", "vib", "sat", "tint")] + [
-        ("cg", _F * 12), ("cg_mid", _F), ("cg_pow", _F), ("grade", _I), ("bw", _I), ("mix", _I), ("curves", C.c_void_p), ("table", C.c_void_p)]
+        ("cg", _F * 12), ("cg_mid", _F), ("cg_pow", _F), ("grade", _I), ("bw", _I), ("mix", _I), ("curves", C.c_void_p), ("table", C.c_void_p), ("lut", C.c_void_p), ("lut_k", _F)]
 
 
 LIGHT, COLOUR, COLOUR_LAB, ALL, ALL_LAB = range(5)               # việc của run()

@@ -11,6 +11,16 @@ type Spot = [f32; 2];
 
 /// 478 điểm trên mặt (toạ độ ảnh) và độ tin.
 pub fn points(net: &Net, rgb: &Plane, f: &Face, many: bool) -> Res<(Vec<Spot>, f32)> {
+    let (p, sure) = at(net, rgb, f, many)?;
+    Ok((p.into_iter().map(|p| [p[0], p[1]]).collect(), sure))
+}
+
+/// Như points, kèm chiều sâu của từng mốc.
+pub fn depth(net: &Net, rgb: &Plane, f: &Face) -> Res<(Vec<[f32; 3]>, f32)> {
+    at(net, rgb, f, false)
+}
+
+fn at(net: &Net, rgb: &Plane, f: &Face, many: bool) -> Res<(Vec<[f32; 3]>, f32)> {
     let [x, y, w, h] = f.at;
     let [a, b] = [f.points[0], f.points[1]];
     let (sin, cos) = (b[1] - a[1]).atan2(b[0] - a[0]).sin_cos();
@@ -20,7 +30,7 @@ pub fn points(net: &Net, rgb: &Plane, f: &Face, many: bool) -> Res<(Vec<Spot>, f
     let tile = warp(rgb, t, SIZE, SIZE);
     let planes = (0..3).flat_map(|c| tile.v.iter().skip(c).step_by(3).map(|v| v.clamp(0.0, 1.0)).collect::<Vec<_>>()).collect();
     let out = net.go([1, 3, SIZE, SIZE], planes, &["points", "sure"], many)?;
-    let p = out[0].chunks_exact(3).map(|p| [t[0] * p[0] + t[1] * p[1] + t[2], t[3] * p[0] + t[4] * p[1] + t[5]]).collect();
+    let p = out[0].chunks_exact(3).map(|p| [t[0] * p[0] + t[1] * p[1] + t[2], t[3] * p[0] + t[4] * p[1] + t[5], p[2]]).collect();
     Ok((p, 1.0 / (1.0 + (-out[1][0]).exp())))
 }
 

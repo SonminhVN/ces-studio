@@ -1,27 +1,11 @@
 //! Xuất ảnh: đặt tên, cỡ ảnh, làm nét, hệ màu, logo, metadata, ghi file. Cùng công thức với autoedit/library/exporter.py của bản 1.x.
-use crate::{crew, dials::LEVELS, model::*, pics::Res};
+use crate::{caption::{self, Words}, crew, dials::LEVELS, model::*, pics::Res};
 use ces_core::plane::Plane;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::{fs, io::Cursor, path::{Path, PathBuf}, sync::OnceLock};
+use std::{io::Cursor, path::{Path, PathBuf}};
 
-#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Mark {
-    pub kind: String, // logo | image | text
-    pub image: String,
-    pub text: String,
-    pub anchor: String, // t m b + l c r
-    pub size: f32,      // % bề rộng ảnh
-    pub inset: f32,     // % cạnh ngắn
-    pub opacity: f32,
-}
-
-impl Default for Mark {
-    fn default() -> Self {
-        Mark { kind: "logo".into(), image: String::new(), text: "© Ban điều hành Thể thao Nhân văn CES".into(), anchor: "tc".into(), size: 17.0, inset: 3.0, opacity: 100.0 }
-    }
-}
+pub use crate::mark::Mark;
 
 /// Thiết lập một lượt xuất. Tên và mặc định theo EXPORT_DEFAULTS của bản 1.x.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -38,7 +22,7 @@ pub struct Out {
     pub template: String,
     pub start: u32,
     pub upper: bool,
-    pub format: String, // jpg | webp | png | tif
+    pub format: String, // jpg | webp | avif | png | tif
     pub quality: u8,
     pub chroma: String, // auto | 444 | 420
     pub progressive: bool,
@@ -106,7 +90,30 @@ pub fn builtin(now: &Out) -> [(&'static str, Out); 4] {
     ]
 }
 
+impl Out {
+    /// Thiết lập gói trong một dòng, để hỏi lại trước khi xuất.
+    pub fn brief(&self) -> String {
+        let place = match self.place.as_str() { "folder" => format!("thư mục {}", self.folder), "same" => "cạnh ảnh gốc".into(), "desktop" => "Desktop".into(), _ => "thư mục Xuat".into() };
+        let side = if !self.resize_on { "cỡ gốc".into() } else { match self.resize.as_str() { "mp" => format!("{} MP", self.mp), "pct" => format!("{} %", self.pct), "wh" => format!("{} x {} px", self.wide, self.high), "short" => format!("cạnh ngắn {} px", self.wide), _ => format!("cạnh dài {} px", self.wide) } };
+        format!("{}, {side}, {}, lưu vào {place}", self.format.to_uppercase(), if self.mark_on { "có logo" } else { "không logo" })
+    }
+}
+
 // ------------------------------------------------------------ nơi lưu, tên file
+static NAMING: std::sync::Mutex<(bool, String)> = std::sync::Mutex::new((false, String::new()));
+/// Cách đặt tên file trong Cài đặt: bỏ dấu tiếng Việt, chữ thay khoảng trắng.
+pub fn naming(ascii: bool, space: &str) {
+    *NAMING.lock().unwrap() = (ascii, space.into());
+}
+
+/// Tên file, tên thư mục do người dùng đặt: bỏ ký tự hệ điều hành cấm, theo cách đặt tên trong Cài đặt.
+pub fn plain_name(s: &str) -> String {
+    let (ascii, space) = NAMING.lock().unwrap().clone();
+    let s = if ascii { s.chars().map(|c| { let p = crate::helper::brain::plain(&c.to_string()); if c.is_uppercase() { p.to_uppercase() } else { p } }).collect() } else { s.to_string() };
+    let s = tidy(&s);
+    if space.is_empty() || space == " " { s } else { s.replace(' ', &space) }
+}
+
 fn tidy(s: &str) -> String {
     s.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect::<String>().trim().trim_end_matches('.').to_string()
 }
@@ -119,7 +126,7 @@ pub fn dir(o: &Out, src: &str, top: &Path) -> PathBuf {
         "desktop" => std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map_or(top.to_path_buf(), |h| PathBuf::from(h).join("Desktop")),
         _ => top.join("Xuat"),
     };
-    if o.sub_on && !o.sub.trim().is_empty() { d.join(tidy(&o.sub)) } else { d }
+    if o.sub_on && !o.sub.trim().is_empty() { d.join(plain_name(&o.sub)) } else { d }
 }
 
 pub const NAMES: [(&str, &str); 7] = [
@@ -161,7 +168,7 @@ pub fn name(o: &Out, p: &Photo, at: usize, total: usize) -> String {
         };
     }
     let ext = if o.upper { o.format.to_uppercase() } else { o.format.clone() };
-    format!("{}.{ext}", tidy(&base))
+    format!("{}.{ext}", plain_name(&base))
 }
 
 /// Thêm -1, -2... tới khi chưa có trên đĩa và chưa ai dùng trong lượt này.
@@ -192,150 +199,18 @@ pub fn size(o: &Out, w: usize, h: usize) -> (usize, usize) {
 }
 
 // ------------------------------------------------------------ làm nét khi xuất
-/// Làm nét trên độ sáng L của Lab, màu giữ nguyên. Khác biệt nhỏ hơn 0,6 thì bỏ, để vùng phẳng không bị sần.
 fn sharpen(p: &mut Plane, o: &Out) {
     let (r, a) = match o.sharpen_for.as_str() { "matte" => (1.0, 0.65), "glossy" => (0.8, 0.55), _ => (0.6, 0.45) };
-    let a = a * match o.sharpen.as_str() { "low" => 0.6, "high" => 1.5, _ => 1.0f32 };
-    let light = |q: &[f32]| { let l = [linear(q[0]), linear(q[1]), linear(q[2])]; lift(0.212671 * l[0] + 0.71516 * l[1] + 0.072169 * l[2]) };
-    let l = Plane::new(p.w, p.h, 1, p.v.par_chunks_exact(3).map(light).collect());
-    let soft = l.blur(r);
-    p.v.par_chunks_exact_mut(3).zip(l.v.par_iter().zip(&soft.v)).for_each(|(q, (l, s))| {
-        let d = l - s;
-        if d.abs() < 0.6 {
-            return;
-        }
-        // cộng vào L mà giữ a, b: f(X), f(Y), f(Z) cùng dời một đoạn
-        let add = ((l + a * d).clamp(0.0, 100.0) - l) / 116.0;
-        let [r, g, b] = [linear(q[0]), linear(q[1]), linear(q[2])];
-        let xyz = [(0.412453 * r + 0.35758 * g + 0.180423 * b) / 0.950456, 0.212671 * r + 0.71516 * g + 0.072169 * b, (0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.088754];
-        let [x, y, z] = xyz.map(|v| back(bend(v) + add));
-        let (x, z) = (x * 0.950456, z * 1.088754);
-        let out = [3.240479 * x - 1.53715 * y - 0.498535 * z, -0.969256 * x + 1.875991 * y + 0.041556 * z, 0.055648 * x - 0.204043 * y + 1.057311 * z];
-        q.iter_mut().zip(out).for_each(|(q, v)| *q = gamma(v));
-    });
-}
-
-fn linear(v: f32) -> f32 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-}
-fn gamma(v: f32) -> f32 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
-}
-fn bend(v: f32) -> f32 {
-    if v > 0.008856 { v.cbrt() } else { 7.787 * v + 16.0 / 116.0 }
-}
-fn back(v: f32) -> f32 {
-    if v > 0.206893 { v * v * v } else { (v - 16.0 / 116.0) / 7.787 }
-}
-/// Y tuyến tính -> L 0..100
-fn lift(y: f32) -> f32 {
-    if y > 0.008856 { 116.0 * y.cbrt() - 16.0 } else { 903.3 * y }
-}
-
-// ------------------------------------------------------------ logo, chữ bản quyền
-pub const LOGO: &[u8] = include_bytes!("../../autoedit/assets/club_logo.png");
-
-/// Hình sẽ gắn, RGBA đã nhân trước với độ trong.
-fn stamp(m: &Mark) -> Option<Plane> {
-    if m.kind == "text" {
-        return write(&m.text);
-    }
-    let own = (m.kind == "image").then(|| fs::read(&m.image).ok()).flatten();
-    let i = image::load_from_memory(own.as_deref().unwrap_or(LOGO)).ok()?.to_rgba8();
-    let v = i.pixels().flat_map(|p| { let a = p[3] as f32 / 255.0; [p[0] as f32 / 255.0 * a, p[1] as f32 / 255.0 * a, p[2] as f32 / 255.0 * a, a] }).collect();
-    Some(Plane::new(i.width() as usize, i.height() as usize, 4, v))
-}
-
-/// Chữ trắng có bóng, bằng phông có sẵn của máy.
-fn write(text: &str) -> Option<Plane> {
-    use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
-    static FONT: OnceLock<Option<FontVec>> = OnceLock::new();
-    let font = FONT.get_or_init(|| {
-        let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
-        [format!("{win}\\Fonts\\segoeuib.ttf"), format!("{win}\\Fonts\\arialbd.ttf"), "/System/Library/Fonts/Supplemental/Arial Bold.ttf".into(), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf".into(),
-         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf".into(), "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf".into()].iter().find_map(|f| FontVec::try_from_vec(fs::read(f).ok()?).ok())
-    }).as_ref()?;
-    let f = font.as_scaled(PxScale::from(160.0));
-    let (mut x, mut last, mut glyphs) = (20.0f32, None, vec![]);
-    for c in text.trim().chars() {
-        let g = f.scaled_glyph(c);
-        x += last.map_or(0.0, |l| f.kern(l, g.id));
-        last = Some(g.id);
-        let mut g = g;
-        g.position = ab_glyph::point(x, 20.0 + f.ascent());
-        x += f.h_advance(last?);
-        glyphs.push(g);
-    }
-    if glyphs.is_empty() {
-        return None;
-    }
-    let (w, h) = (x as usize + 40, (f.height() + 60.0) as usize);
-    let mut ink = Plane::new(w, h, 1, vec![0.0; w * h]);
-    for g in glyphs {
-        if let Some(o) = font.outline_glyph(g) {
-            let b = o.px_bounds();
-            o.draw(|gx, gy, c| {
-                let (px, py) = (b.min.x as i32 + gx as i32, b.min.y as i32 + gy as i32);
-                if px >= 0 && py >= 0 && (px as usize) < w && (py as usize) < h {
-                    let v = &mut ink.v[py as usize * w + px as usize];
-                    *v = v.max(c);
-                }
-            });
-        }
-    }
-    let soft = ink.blur(6.0);
-    let shade = |i: usize| if i >= w * 8 { soft.v[i - w * 8] * 0.8 } else { 0.0 };
-    Some(Plane::new(w, h, 4, (0..w * h).flat_map(|i| { let a = ink.v[i].min(1.0); [a, a, a, a + shade(i) * (1.0 - a)] }).collect()))
-}
-
-/// Khung của logo trên ảnh w x h: x, y, rộng, cao. mw, mh: cỡ hình gốc.
-fn spot(m: &Mark, w: usize, h: usize, mw: usize, mh: usize) -> (i64, i64, usize, usize) {
-    let mut k = (w as f32 * m.size / 100.0).max(1.0) / mw as f32;
-    if mh as f32 * k > h as f32 {
-        k = h as f32 / mh as f32;
-    }
-    let (lw, lh) = (((mw as f32 * k) as usize).max(1), ((mh as f32 * k) as usize).max(1));
-    let gap = (w.min(h) as f32 * m.inset / 100.0) as i64;
-    let mut c = m.anchor.chars();
-    let (v, u) = (c.next().unwrap_or('t'), c.next().unwrap_or('c'));
-    let x = match u { 'l' => gap, 'r' => w as i64 - lw as i64 - gap, _ => (w as i64 - lw as i64) / 2 };
-    let y = match v { 'b' => h as i64 - lh as i64 - gap, 'm' => (h as i64 - lh as i64) / 2, _ => gap };
-    (x, y, lw, lh)
-}
-
-fn mark(p: &mut Plane, m: &Mark) {
-    let Some(s) = stamp(m) else { return };
-    let (x, y, lw, lh) = spot(m, p.w, p.h, s.w, s.h);
-    let s = if lw <= s.w && lh <= s.h { s.area(lw, lh) } else { grow(&s, lw, lh) };
-    for j in 0..lh {
-        let Some(py) = usize::try_from(y + j as i64).ok().filter(|v| *v < p.h) else { continue };
-        for i in 0..lw {
-            let Some(px) = usize::try_from(x + i as i64).ok().filter(|v| *v < p.w) else { continue };
-            let (a, k) = (&s.v[(j * lw + i) * 4..][..4], m.opacity / 100.0);
-            p.v[(py * p.w + px) * 3..][..3].iter_mut().zip(a).for_each(|(o, c)| *o = *o * (1.0 - a[3] * k) + c * k);
-        }
-    }
+    ces_core::photo::sharpen(p, r, a * match o.sharpen.as_str() { "low" => 0.6, "high" => 1.5, _ => 1.0 });
 }
 
 /// Phóng to.
-fn grow(p: &Plane, w: usize, h: usize) -> Plane {
+pub fn grow(p: &Plane, w: usize, h: usize) -> Plane {
     use image::{imageops::{resize, FilterType::Lanczos3}, ImageBuffer, Rgb, Rgba};
     let (sw, sh) = (p.w as u32, p.h as u32);
     let mut v = if p.n == 4 { resize(&ImageBuffer::<Rgba<f32>, _>::from_raw(sw, sh, p.v.clone()).unwrap(), w as u32, h as u32, Lanczos3).into_raw() } else { resize(&ImageBuffer::<Rgb<f32>, _>::from_raw(sw, sh, p.v.clone()).unwrap(), w as u32, h as u32, Lanczos3).into_raw() };
     v.iter_mut().for_each(|x| *x = x.clamp(0.0, 1.0));
     Plane::new(w, h, p.n, v)
-}
-
-/// Logo cho giao diện xem trước: PNG, tối đa 1000 px.
-pub fn sample(m: &Mark) -> Option<(Vec<u8>, usize, usize)> {
-    let s = stamp(m)?;
-    let s = if s.w > 1000 { let h = (s.h * 1000 / s.w).max(1); s.area(1000, h) } else { s };
-    let v: Vec<u8> = s.v.chunks_exact(4).flat_map(|q| { let a = q[3].max(1e-4); [q[0] / a, q[1] / a, q[2] / a, q[3]].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8) }).collect();
-    let mut out = vec![];
-    image::RgbaImage::from_raw(s.w as u32, s.h as u32, v)?.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png).ok()?;
-    Some((out, s.w, s.h))
 }
 
 // ------------------------------------------------------------ metadata
@@ -403,24 +278,14 @@ fn sixteen(p: &Plane) -> Vec<u16> {
 }
 
 fn jpg(rgb: &[u8], w: usize, h: usize, q: u8, o: &Out, exif: Option<&[u8]>, icc: Option<&[u8]>) -> Res<Vec<u8>> {
-    use jpeg_encoder::{ColorType, Density, Encoder, SamplingFactor};
-    if w > 65535 || h > 65535 {
-        return Err("ảnh lớn quá cỡ JPG cho phép".into());
-    }
-    let mut out = Vec::with_capacity(w * h / 3);
-    let mut e = Encoder::new(&mut out, q);
-    e.set_sampling_factor(if o.chroma == "444" || o.chroma == "auto" && q >= 90 { SamplingFactor::F_1_1 } else { SamplingFactor::F_2_2 });
-    e.set_progressive(o.progressive);
-    e.set_density(Density::Inch { x: o.ppi as u16, y: o.ppi as u16 });
-    let bad = |e: jpeg_encoder::EncodingError| e.to_string();
-    if let Some(x) = exif {
-        e.add_app_segment(1, x).map_err(bad)?;
-    }
-    if let Some(i) = icc {
-        e.add_icc_profile(i).map_err(bad)?;
-    }
-    e.encode(rgb, w as u16, h as u16, ColorType::Rgb).map_err(bad)?;
-    Ok(out)
+    use jpeg_encoder::{PixelDensity, SamplingFactor};
+    crate::pics::jpeg(rgb, w, h, q, !o.progressive, |e| {
+        e.set_sampling_factor(if o.chroma == "444" || o.chroma == "auto" && q >= 90 { SamplingFactor::F_1_1 } else { SamplingFactor::F_2_2 });
+        e.set_progressive(o.progressive);
+        e.set_density(PixelDensity::dpi(o.ppi as u16));
+        exif.map_or(Ok(()), |x| e.add_app_segment(1, x.to_vec()))?;
+        icc.map_or(Ok(()), |i| e.add_icc_profile(i))
+    })
 }
 
 fn webp(rgb: &[u8], w: usize, h: usize, q: u8) -> Vec<u8> {
@@ -458,7 +323,35 @@ impl<const KIND: u16> tiff::encoder::TiffValue for Raw<KIND> {
     }
 }
 
-fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>) -> Res<Vec<u8>> {
+/// Các mục caption được ghi vào file xuất, theo mục Metadata.
+fn words_for(o: &Out, mut w: Words) -> Words {
+    if o.strip_person { w.remove("creator"); }
+    for (k, v) in [("creator", &o.artist), ("copyright", &o.copyright)] {
+        if !v.trim().is_empty() { w.insert(k.into(), v.trim().into()); }
+    }
+    if o.metadata == "none" { w.clear() }
+    if o.metadata == "copyright" || o.strip_caption { w.retain(|k, _| k == "creator" || k == "copyright") }
+    w
+}
+
+/// Gắn hồ sơ màu, EXIF, caption vào file WebP: các khối RIFF quanh phần ảnh đã nén.
+fn webp_with(d: Vec<u8>, w: usize, h: usize, icc: Option<&[u8]>, exif: Option<&[u8]>, xmp: Option<&str>) -> Vec<u8> {
+    if icc.is_none() && exif.is_none() && xmp.is_none() || d.len() < 12 {
+        return d;
+    }
+    let chunk = |id: &[u8; 4], b: &[u8]| [&id[..], &(b.len() as u32).to_le_bytes(), b, &[0u8; 1][..b.len() % 2]].concat();
+    let size = |n: usize| ((n - 1) as u32).to_le_bytes()[..3].to_vec();
+    let flags = (icc.is_some() as u8) << 5 | (exif.is_some() as u8) << 3 | (xmp.is_some() as u8) << 2;
+    let mut body = chunk(b"VP8X", &[vec![flags, 0, 0, 0], size(w), size(h)].concat());
+    icc.into_iter().for_each(|i| body.extend(chunk(b"ICCP", i)));
+    body.extend(&d[12..]);
+    exif.into_iter().for_each(|x| body.extend(chunk(b"EXIF", &x[6..])));
+    xmp.into_iter().for_each(|x| body.extend(chunk(b"XMP ", x.as_bytes())));
+    [b"RIFF".to_vec(), (body.len() as u32 + 4).to_le_bytes().to_vec(), b"WEBP".to_vec(), body].concat()
+}
+
+fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>, words: &Words) -> Res<Vec<u8>> {
+    let xmp = (!words.is_empty()).then(|| caption::packet(words));
     let (w, h) = (p.w as u32, p.h as u32);
     match o.format.as_str() {
         "png" => {
@@ -473,6 +366,7 @@ fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>) -> Re
             let bad = |e: png::EncodingError| e.to_string();
             let mut e = png::Encoder::with_info(&mut out, info).map_err(bad)?;
             e.set_compression(png::Compression::Fast);
+            if let Some(x) = &xmp { e.add_itxt_chunk("XML:com.adobe.xmp".into(), x.clone()).map_err(bad)?; }
             let mut to = e.write_header().map_err(bad)?;
             if o.bits == 16 { to.write_image_data(&sixteen(p).iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>()) } else { to.write_image_data(&eight(p)) }.map_err(bad)?;
             to.finish().map_err(bad)?;
@@ -496,18 +390,33 @@ fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>) -> Re
                     i.resolution(ResolutionUnit::Inch, Rational { n: o.ppi, d: 1 });
                     for (n, s) in &words { i.encoder().write_tag(Tag::from_u16_exhaustive(*n), Raw::<2>([s.as_bytes(), &[0]].concat())).map_err(bad)?; }
                     if let Some(c) = &icc { i.encoder().write_tag(Tag::IccProfile, Raw::<7>(c.clone())).map_err(bad)?; }
+                    if let Some(x) = &xmp { i.encoder().write_tag(Tag::from_u16_exhaustive(700), Raw::<7>(x.clone().into_bytes())).map_err(bad)?; }
                     i.write_data(&$data).map_err(bad)?;
                 }};
             }
             if o.bits == 16 { put!(RGB16, sixteen(p)) } else { put!(RGB8, eight(p)) }
             Ok(b.into_inner())
         }
-        "webp" => { let rgb = eight(p); under(o, |q| Ok(webp(&rgb, p.w, p.h, q))) }
-        _ => { let rgb = eight(p); under(o, |q| jpg(&rgb, p.w, p.h, q, o, exif.as_deref(), icc.as_deref())) }
+        "avif" => {
+            let rgb: Vec<ravif::RGB8> = eight(p).chunks_exact(3).map(|q| ravif::RGB8::new(q[0], q[1], q[2])).collect();
+            under(o, |q| {
+                let mut e = ravif::Encoder::new().with_quality(q.clamp(1, 100) as f32).with_speed(8);
+                if let Some(x) = &exif { e = e.with_exif(x[6..].to_vec()) }
+                e.encode_rgb(ravif::Img::new(&rgb, p.w, p.h)).map(|f| f.avif_file).map_err(|e| e.to_string())
+            })
+        }
+        "webp" => { let rgb = eight(p); under(o, |q| Ok(webp_with(webp(&rgb, p.w, p.h, q), p.w, p.h, icc.as_deref(), exif.as_deref(), xmp.as_deref()))) }
+        _ => { let rgb = eight(p); under(o, |q| caption::embed(&jpg(&rgb, p.w, p.h, q, o, exif.as_deref(), icc.as_deref())?, words)) }
     }
 }
 
 /// Dựng một ảnh thành file theo thiết lập. -> nội dung file, cỡ ảnh
+/// Cỡ ảnh xuất ra. Ảnh được AI phục hồi nét sau crop thì to thêm.
+pub fn size_of(o: &Out, p: &Photo) -> (usize, usize) {
+    let ((w, h), k) = (p.size(), ces_core::smart::enlarge(&p.edit.live()) as f64);
+    size(o, (w as f64 * k).round() as usize, (h as f64 * k).round() as usize)
+}
+
 pub fn make(p: &Photo, o: &Out) -> Res<(Vec<u8>, usize, usize)> {
     let mut p = p.clone();
     if !o.edit {
@@ -518,26 +427,28 @@ pub fn make(p: &Photo, o: &Out) -> Res<(Vec<u8>, usize, usize)> {
         p.edit.retouch.off = o.retouch_off;
         p.edit.retouch.teeth = if o.retouch_teeth { p.edit.retouch.teeth.max(50.0) } else { 0.0 };
     }
-    let (w, h) = size(o, p.w as usize, p.h as usize);
-    let long = w.max(h);
-    let mut a = crew::built(&p, if long < p.w.max(p.h) as usize || p.w == 0 { long } else { 0 })?;
-    if p.w > 0 && a.w.max(a.h) < long && long > p.w.max(p.h) as usize {
+    let ((cw, ch), (w, h)) = (p.size(), size_of(o, &p));
+    let (long, most) = (w.max(h), cw.max(ch) as usize);
+    let mut a = crew::built(&p, if long < most || p.w == 0 { long } else { 0 }, Some((w, h)))?;
+    if p.w > 0 && a.w.max(a.h) < long && long > most {
         a = grow(&a, w, h);
     }
     if o.sharpen_on {
         sharpen(&mut a, o);
     }
     if o.mark_on {
-        mark(&mut a, &o.mark);
+        crate::mark::draw(&mut a, &o.mark, 1.0);
     }
-    let icc = convert(&mut a, &o.space);
-    let b = encode(&a, o, exif_for(o, crew::exif(&p)), icc)?;
+    let icc = convert(&mut a, if o.format == "avif" { "srgb" } else { &o.space }); // thư viện ghi AVIF không kèm được hồ sơ màu
+    let words = words_for(o, caption::read(Path::new(&p.path), p.raw));
+    let b = encode(&a, o, exif_for(o, crew::exif(&p)), icc, &words)?;
     Ok((b, a.w, a.h))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn photo() -> Photo {
         let mut p = Photo { name: "san/DSC_0042.ARW".into(), w: 6000, h: 4000, ..Default::default() };
@@ -569,14 +480,14 @@ mod tests {
     fn so_voi_ban_1x() {
         let (Ok(f), Ok(to)) = (std::env::var("CES_SO"), std::env::var("CES_RA")) else { return };
         let pic = crate::pics::decode(&fs::read(f).unwrap(), 1).unwrap().plane();
-        let save = |p: &Plane, n: &str| fs::write(Path::new(&to).join(n), encode(p, &Out { format: "png".into(), bits: 16, ..Default::default() }, None, None).unwrap()).unwrap();
+        let save = |p: &Plane, n: &str| fs::write(Path::new(&to).join(n), encode(p, &Out { format: "png".into(), bits: 16, ..Default::default() }, None, None, &Words::new()).unwrap()).unwrap();
         for (kind, much) in [("screen", "standard"), ("glossy", "high")] {
             let mut p = pic.clone();
             sharpen(&mut p, &Out { sharpen_for: kind.into(), sharpen: much.into(), ..Default::default() });
             save(&p, &format!("net_{kind}.png"));
         }
         let mut p = pic;
-        mark(&mut p, &Mark::default());
+        crate::mark::draw(&mut p, &Mark::default(), 1.0);
         save(&p, "logo.png");
     }
 
@@ -586,17 +497,20 @@ mod tests {
         let before = p.v.clone();
         sharpen(&mut p, &Out::default());
         assert!(p.v.iter().zip(&before).all(|(a, b)| (a - b).abs() < 0.2));
-        mark(&mut p, &Mark::default());
+        crate::mark::draw(&mut p, &Mark::default(), 1.0);
         assert!(p.v != before);
         for (f, bits, space) in [("jpg", 8, "srgb"), ("jpg", 8, "adobe"), ("webp", 8, "srgb"), ("png", 8, "p3"), ("png", 16, "srgb"), ("tif", 8, "adobe"), ("tif", 16, "srgb")] {
             let o = Out { format: f.into(), bits, space: space.into(), copyright: "© CES".into(), ..Default::default() };
             let mut q = p.clone();
             let icc = convert(&mut q, space);
-            let b = encode(&q, &o, exif_for(&o, None), icc).unwrap();
+            let b = encode(&q, &o, exif_for(&o, None), icc, &Words::from([("caption".to_string(), "Đội vô địch".to_string())])).unwrap();
             let i = if f == "jpg" { crate::pics::decode(&b, 1).unwrap() } else { crate::host::other(&b).unwrap() };
             assert_eq!((i.w, i.h), (300, 200), "{f} {bits}");
+            assert!(b.windows(14).any(|w| w == &"Đội vô địch".as_bytes()[..14]), "{f}: có caption");
         }
+        let b = encode(&p, &Out { format: "avif".into(), ..Default::default() }, None, None, &Words::new()).unwrap();
+        assert_eq!(&b[4..12], b"ftypavif");
         let big = Out { limit_on: true, limit_kb: 6, ..Default::default() };
-        assert!(encode(&p, &big, None, None).unwrap().len() <= 6 * 1024);
+        assert!(encode(&p, &big, None, None, &Words::new()).unwrap().len() <= 6 * 1024);
     }
 }

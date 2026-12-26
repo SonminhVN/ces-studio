@@ -1,7 +1,7 @@
 //! Tab Export, cùng bố cục với bản 1.x. Trái: ảnh nào được xuất, preset. Giữa: các mục thiết lập. Phải: xem trước, tên, cỡ, nơi lưu và nút Xuất.
 //! Chỉ xuất khi người dùng bấm nút hoặc phím.
 use super::{cull::Film, js, Panel};
-use crate::{acts, crew, dials::LEVELS, folder, host, look, model::*, serve::url, settings::{tweak, SETTINGS}, ship::{self, Mark, Out, NAMES, VARS}, taste};
+use crate::{acts, crew, dials::LEVELS, folder, host, look, mark, model::*, serve::url, settings::{tweak, SETTINGS}, ship::{self, Out, NAMES, VARS}, taste};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::{cell::{Cell, RefCell}, collections::BTreeSet, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
@@ -10,10 +10,8 @@ static WAIT: GlobalSignal<Option<(Vec<u32>, Vec<(String, Out)>, usize)>> = Signa
 /// Kết quả "Dựng thử" của ảnh đang xem: (ảnh, thiết lập, số byte, rộng, cao).
 static TRIED: GlobalSignal<Option<(u32, Out, usize, usize, usize)>> = Signal::global(|| None);
 /// Logo cho hình xem trước: số lần đổi, cỡ.
-static LOGO: GlobalSignal<(u32, usize, usize)> = Signal::global(|| (0, 0, 0));
-pub static LOGO_PNG: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
-fn put(f: impl FnOnce(&mut Out)) {
+pub fn put(f: impl FnOnce(&mut Out)) {
     tweak(|s| f(&mut s.out));
 }
 
@@ -56,6 +54,11 @@ pub fn tagged() {
     start(v, runs());
 }
 
+/// Lưu các ảnh này theo một thiết lập riêng (Save as).
+pub fn to(ids: Vec<u32>, o: Out) {
+    start(ids, vec![(String::new(), o)]);
+}
+
 fn start(ids: Vec<u32>, runs: Vec<(String, Out)>) {
     let Some(top) = top() else { return };
     if ids.is_empty() || BUSY.peek().is_some() {
@@ -76,6 +79,8 @@ fn go(ids: Vec<u32>, runs: Vec<(String, Out)>, top: PathBuf) {
     *SHEET.write() = None;
     taste::learn(&ids, 1.0); // ảnh đem giao là ảnh đã ưng
     spawn_forever(async move {
+        *BUSY.write() = Some(("Chuẩn bị xuất".into(), 0, 0));
+        crate::flick::fill(&ids).await; // ảnh đã bật khử nháy phải có số đo
         let (total, taken) = (ids.len(), Arc::new(Mutex::new(BTreeSet::<PathBuf>::new())));
         let (done, skip, bad, files, dirs) = (Cell::new(0), Cell::new(0), RefCell::new(String::new()), RefCell::new(vec![]), RefCell::new(BTreeSet::new()));
         for (name, o) in &runs {
@@ -211,20 +216,9 @@ pub fn Export() -> Element {
     let n = list.len();
     let runs = runs();
     let (busy, now) = (BUSY.read().is_some(), NOW.read().or(list.first().copied()));
-    let mp: f64 = list.iter().filter_map(|i| photo(*i)).map(|p| p.w as f64 * p.h as f64 / 1e6).sum();
-    // hình xem trước cần ảnh lớn và logo
+    let mp: f64 = list.iter().filter_map(|i| photo(*i)).map(|p| { let (w, h) = p.size(); w as f64 * h as f64 / 1e6 }).sum();
+    // hình xem trước cần ảnh lớn
     use_effect(|| if let Some(id) = *NOW.read() { look::prepare(vec![id]) });
-    let mark = use_memo(|| SETTINGS.read().out.mark.clone());
-    use_effect(move || {
-        let m = mark();
-        spawn(async move {
-            if let Some(Some((b, w, h))) = crew::run(move || ship::sample(&m)).await {
-                *LOGO_PNG.lock().unwrap() = b;
-                let k = LOGO.peek().0 + 1;
-                *LOGO.write() = (k, w, h);
-            }
-        });
-    });
     rsx! {
         div { class: "ship",
             div { class: "ship3",
@@ -277,24 +271,15 @@ fn Save() -> Element {
 fn Look(id: u32, o: Out, at: usize, total: usize) -> Element {
     let Some(p) = photo(id) else { return rsx! {} };
     let large = look::large_ready(&p);
-    let (w, h) = ship::size(&o, p.w as usize, p.h as usize);
-    let (k, lw, lh) = *LOGO.read();
-    let m = &o.mark;
-    // cùng cách đặt với ship::spot, tính theo phần trăm của khung ảnh
-    let wide = m.size.min(if lw > 0 { 100.0 * p.h.max(1) as f32 / p.w.max(1) as f32 * lw as f32 / lh.max(1) as f32 } else { 100.0 });
-    let (gx, gy) = (m.inset * p.ratio().recip().min(1.0), m.inset * p.ratio().min(1.0));
-    let mut c = m.anchor.chars();
-    let (v, u) = (c.next().unwrap_or('t'), c.next().unwrap_or('c'));
-    let place = format!("width:{wide}%;opacity:{};{}{}", m.opacity / 100.0, match u { 'l' => format!("left:{gx}%;"), 'r' => format!("right:{gx}%;"), _ => format!("left:{}%;", (100.0 - wide) / 2.0) },
-        match v { 'b' => format!("bottom:{gy}%"), 'm' => "top:50%;transform:translateY(-50%)".into(), _ => format!("top:{gy}%") });
+    let (w, h) = ship::size_of(&o, &p);
+    let shot = super::brand::SHOT.read().clone();
     let dir = top().map(|t| ship::dir(&o, &p.path, &t).to_string_lossy().to_string()).unwrap_or_default();
     let tried = TRIED.read().clone().filter(|t| t.0 == p.id && t.1 == o);
     let cm = |v: usize| v as f64 / o.ppi.max(1) as f64 * 2.54;
     rsx! {
         div { class: "shot2", style: "--r:{p.ratio()}",
             div {
-                img { src: if large { url("v", p.id, p.ver) } else { url("t", p.id, p.ver) }, alt: "{p.name}", draggable: "false" }
-                if o.mark_on && k > 0 { img { class: "logo", src: "/ces/o/logo/{k}", alt: "", style: "{place}", draggable: "false" } }
+                img { src: if o.mark_on && shot.id == p.id { format!("/ces/o/dau/{}", shot.n) } else if large { url("v", p.id, p.ver) } else { url("t", p.id, p.ver) }, alt: "{p.name}", draggable: "false" }
             }
         }
         dl {
@@ -326,7 +311,7 @@ fn measure(p: Photo, o: Out) {
 fn Form() -> Element {
     let o = SETTINGS.read().out.clone();
     let folder_name = if o.folder.is_empty() { "Chọn thư mục...".to_string() } else { o.folder.clone() };
-    let lossy = matches!(o.format.as_str(), "jpg" | "webp");
+    let lossy = matches!(o.format.as_str(), "jpg" | "webp" | "avif");
     let example = current().map(|p| ship::name(&o, &p, 0, ids().len().max(1))).unwrap_or_default();
     let level = LEVELS[o.retouch_level.min(3)].1;
     let two = o.resize == "wh";
@@ -349,8 +334,8 @@ fn Form() -> Element {
             Field { name: "Example", b { "{example}" } }
         }
         Panel { id: "x-file", title: "File Settings: định dạng",
-            Field { name: "Image Format", Pick { value: o.format.clone(), options: vec![("jpg", "JPEG"), ("webp", "WebP (nhẹ hơn JPEG, cho web)"), ("png", "PNG"), ("tif", "TIFF")], set: |v| put(|o| o.format = v), label: "Định dạng" } }
-            Field { name: "Color Space", Pick { value: o.space.clone(), options: vec![("srgb", "sRGB (web, điện thoại, tiệm in thường)"), ("adobe", "Adobe RGB (1998)"), ("p3", "Display P3")], off: o.format == "webp", set: |v| put(|o| o.space = v), label: "Hệ màu" } }
+            Field { name: "Image Format", Pick { value: o.format.clone(), options: vec![("jpg", "JPEG"), ("webp", "WebP (nhẹ hơn JPEG, cho web)"), ("avif", "AVIF (nhẹ nhất, xuất chậm)"), ("png", "PNG"), ("tif", "TIFF")], set: |v| put(|o| o.format = v), label: "Định dạng" } }
+            Field { name: "Color Space", Pick { value: o.space.clone(), options: vec![("srgb", "sRGB (web, điện thoại, tiệm in thường)"), ("adobe", "Adobe RGB (1998)"), ("p3", "Display P3")], off: matches!(o.format.as_str(), "webp" | "avif"), set: |v| put(|o| o.space = v), label: "Hệ màu" } }
             if lossy {
                 Field { name: "Quality", input { r#type: "range", min: 30, max: 100, value: "{o.quality}", style: "--p:{(o.quality as f32 - 30.0) / 70.0};--z:0", "aria-label": "Chất lượng", oninput: |e| if let Ok(v) = e.value().parse() { put(|o| o.quality = v) } } output { "{o.quality}" } }
                 Field { name: "File Size", Check { on: o.limit_on, text: "Giới hạn dung lượng", set: |v| put(|o| o.limit_on = v) } Count { value: o.limit_kb as f32, min: 20.0, max: 100000.0, unit: "KB", off: !o.limit_on, set: |v| put(|o| o.limit_kb = v as u32), label: "Giới hạn KB" } }
@@ -387,7 +372,10 @@ fn Form() -> Element {
         }
         Panel { id: "x-mark", title: "Watermarking: logo, chữ bản quyền",
             Field { name: "Watermark", Check { on: o.mark_on, text: "Gắn", set: |v| put(|o| o.mark_on = v) }
-                Pick { value: o.mark.kind.clone(), options: vec![("logo", "Logo CES"), ("image", "Hình khác (PNG)"), ("text", "Chữ bản quyền")], off: !o.mark_on, set: |v: String| { let ask = v == "image" && SETTINGS.peek().out.mark.image.is_empty(); put(|o| o.mark.kind = v); if ask { choose_mark() } }, label: "Loại watermark" }
+select { "aria-label": "Bộ watermark", disabled: !o.mark_on, onchange: |e| { let v = e.value(); let got = mark::builtin().into_iter().find(|b| b.0 == v).map(|b| b.1).or_else(|| SETTINGS.peek().marks.iter().find(|b| b.0 == v).map(|b| b.1.clone())); if let Some(m) = got { put(|o| o.mark = m) } },
+                    option { value: "", selected: !SETTINGS.read().marks.iter().any(|b| b.1 == o.mark) && !mark::builtin().iter().any(|b| b.1 == o.mark), if o.mark.count() > 1 { "Tự đặt ({o.mark.count()} logo, chữ)" } else { "Tự đặt" } }
+                    for (n, b) in mark::builtin() { option { key: "{n}", value: n, selected: b == o.mark, "{n}" } }
+                    for (n, b) in SETTINGS.read().marks.iter() { option { key: "+{n}", value: "{n}", selected: *b == o.mark, "★ {n}" } } }
                 button { disabled: !o.mark_on, onclick: |_| *SHEET.write() = Some(Sheet::Mark), "Sửa..." } }
         }
         Panel { id: "x-meta", title: "Metadata: thông tin ghi trong file",
@@ -404,41 +392,10 @@ fn Form() -> Element {
     }
 }
 
-/// Hộp sửa logo, chữ bản quyền. Xem kết quả ngay ở hình bên phải.
-#[component]
-pub fn MarkBox() -> Element {
-    let m = SETTINGS.read().out.mark.clone();
-    let set = |f: fn(&mut Mark, f32), v: f32| put(|o| f(&mut o.mark, v));
-    rsx! {
-        div { class: "veil clear", onclick: |_| *SHEET.write() = None }
-        section { class: "dialog left", role: "dialog", "aria-label": "Watermark",
-            h1 { "Watermark" }
-            match m.kind.as_str() {
-                "text" => rsx! { Field { name: "Chữ", Words { value: m.text.clone(), hint: "© tên bạn", set: |v| put(|o| o.mark.text = v), label: "Chữ bản quyền" } } },
-                "image" => rsx! { Field { name: "Hình", span { class: "path", if m.image.is_empty() { "Chưa chọn, đang dùng logo CES" } else { "{m.image}" } } button { onclick: |_| choose_mark(), "Chọn..." } } },
-                _ => rsx! { Field { name: "Hình", b { "Logo CES" } } },
-            }
-            Field { name: "Vị trí", div { class: "nine", for a in ["tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br"] { button { key: "{a}", class: if m.anchor == a { "on" }, "aria-label": "Vị trí {a}", onclick: move |_| put(|o| o.mark.anchor = a.into()) } } } }
-            for (name, v, min, max, unit, f) in [("Cỡ", m.size, 2.0f32, 100.0f32, "% bề rộng", (|m, v| m.size = v) as fn(&mut Mark, f32)), ("Cách mép", m.inset, 0.0, 25.0, "%", |m, v| m.inset = v), ("Độ đậm", m.opacity, 5.0, 100.0, "%", |m, v| m.opacity = v)] {
-                Field { key: "{name}", name, input { r#type: "range", min: "{min}", max: "{max}", step: 0.5, value: "{v}", style: "--p:{(v - min) / (max - min)};--z:0", "aria-label": name, oninput: move |e| if let Ok(v) = e.value().parse() { set(f, v) } } output { "{v:.1} {unit}" } }
-            }
-            footer { button { onclick: |_| put(|o| o.mark = Mark { kind: o.mark.kind.clone(), image: o.mark.image.clone(), text: o.mark.text.clone(), ..Default::default() }), "Về mặc định" } button { class: "main", onclick: |_| *SHEET.write() = None, "Xong" } }
-        }
-    }
-}
-
 fn choose() {
     spawn_forever(async {
         if let Some(d) = rfd::AsyncFileDialog::new().set_title("Lưu ảnh xuất vào").pick_folder().await {
             put(|o| (o.folder, o.place) = (d.path().to_string_lossy().into(), "folder".into()));
-        }
-    });
-}
-
-fn choose_mark() {
-    spawn_forever(async {
-        if let Some(d) = rfd::AsyncFileDialog::new().set_title("Hình logo").add_filter("Hình", &["png", "webp", "tif", "tiff"]).pick_file().await {
-            put(|o| (o.mark.image, o.mark.kind) = (d.path().to_string_lossy().into(), "image".into()));
         }
     });
 }

@@ -2,7 +2,7 @@
 //!
 //! Mỗi tấm (Shot) gồm mọi file cùng tên trong một thư mục (RAW, JPG, XMP): luôn đi cùng nhau và giữ chung một tên mới. Thẻ nhớ chỉ được đọc, không
 //! bao giờ bị ghi hay xoá.
-use crate::{acts, crew, dials, folder, host, model::*, pics, settings::{tweak, SETTINGS}};
+use crate::{acts, crew, folder, host, model::*, pics, settings::{tweak, SETTINGS}};
 use dioxus::{core::spawn_forever, prelude::*};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,8 @@ use std::{collections::{BTreeMap, BTreeSet, HashSet}, fs, io::Write, path::{Path
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Plan {
-    pub from: String, // disks | folders
+    pub from: String, // disks | folders | ftp
+    pub remote: String, // thư mục trên máy chủ FTP; địa chỉ máy chủ dùng chung với cửa sổ nhận ảnh từ FTP
     pub folders: Vec<String>,
     pub keep_tree: bool, // giữ nguyên thư mục con như ở nguồn
     pub into: String,    // direct | dated | named | dated_named
@@ -27,6 +28,7 @@ pub struct Plan {
     pub rename_on: bool,
     pub rename: String,
     pub start: u32,
+    pub words: String, // tên mẫu caption ghi vào ảnh, rỗng: không ghi
     pub then: String, // rỗng: để nguyên; full: FULL AUTO; còn lại: tên preset
     pub open: bool,
     pub popup: bool, // cắm thẻ là bật cửa sổ này
@@ -36,8 +38,8 @@ pub struct Plan {
 impl Default for Plan {
     fn default() -> Self {
         Plan {
-            from: "disks".into(), folders: vec![], keep_tree: false, into: "dated_named".into(), date: "%Y-%m-%d".into(), name: String::new(), dest: String::new(), dest2_on: false, dest2: String::new(), lock: "all".into(),
-            kind: "all".into(), only_new: true, rename_on: false, rename: "{ngay}_{so}".into(), start: 1, then: String::new(), open: true, popup: true, auto: false,
+            from: "disks".into(), remote: "/".into(), folders: vec![], keep_tree: false, into: "dated_named".into(), date: "%Y-%m-%d".into(), name: String::new(), dest: String::new(), dest2_on: false, dest2: String::new(), lock: "all".into(),
+            kind: "all".into(), only_new: true, rename_on: false, rename: "{ngay}_{so}".into(), start: 1, words: String::new(), then: String::new(), open: true, popup: true, auto: false,
         }
     }
 }
@@ -163,12 +165,60 @@ fn sources() -> Vec<PathBuf> {
     if p.take.from == "folders" { p.take.folders.iter().map(PathBuf::from).collect() } else { CARDS.peek().iter().filter(|c| !OFF.peek().contains(&c.0)).map(|c| c.0.clone()).collect() }
 }
 
+/// Câu báo khi chưa đọc được máy chủ FTP.
+pub static FTP_SAY: GlobalSignal<String> = Signal::global(String::new);
+
+/// Mọi tấm trong thư mục đang chọn trên máy chủ. Giờ chụp chưa biết, tạm lấy giờ file; chép về rồi mới đọc giờ thật.
+fn scan_ftp(h: &crate::ftp::Host, root: &str, p: &Plan) -> Result<Vec<Shot>, String> {
+    let mut f = crate::ftp::connect(h).map_err(|e| crate::ftp::friendly(&e))?;
+    let rows = crate::ftp::walk(&mut f, root, true, &|| true).map_err(|e| crate::ftp::friendly(&e))?;
+    let mut all: BTreeMap<(String, String), Shot> = BTreeMap::new();
+    for (sub, e) in rows {
+        let (stem, ext) = e.name.rsplit_once('.').map(|(s, x)| (s.to_string(), x.to_lowercase())).unwrap_or_default();
+        if !is_photo(&ext) || match p.kind.as_str() { "raw" => !pics::is_raw(&ext), "jpg" => pics::is_raw(&ext), _ => false } { continue }
+        let s = all.entry((sub.clone(), stem.to_lowercase())).or_insert_with(|| Shot { stem: crate::ftp::safe(&stem), sub: sub.split('/').map(crate::ftp::safe).collect::<Vec<_>>().join("/"), taken: folder::stamp(e.time), ..Default::default() });
+        s.files.push(One { path: PathBuf::from(crate::ftp::join(&crate::ftp::join(root, &sub), &e.name)), bytes: e.size, time: e.time, ext });
+    }
+    Ok(all.into_values().filter(|s| s.lead().is_some()).collect())
+}
+
+type Line = std::sync::Arc<std::sync::Mutex<Option<crate::ftp::Link>>>;
+/// Tải một tấm từ máy chủ về chỗ tạm. Đứt mạng thì nối lại, tải tiếp phần thiếu. -> tấm đó, file nằm trong máy
+fn pull(line: &Line, h: &crate::ftp::Host, s: &Shot) -> std::io::Result<Shot> {
+    let dir = host::home().join("tam_nhap").join(&s.sub);
+    fs::create_dir_all(&dir)?;
+    let mut line = line.lock().unwrap_or_else(|e| e.into_inner());
+    let mut out = s.clone();
+    for f in &mut out.files {
+        let to = dir.join(crate::ftp::safe(&f.path.file_name().unwrap_or_default().to_string_lossy()));
+        let mut last = String::new();
+        let mut ok = false;
+        for _ in 0..3 {
+            if STOP.load(Relaxed) { return Err(std::io::Error::other("đã dừng")) }
+            if line.is_none() { match crate::ftp::connect(h) { Ok(l) => *line = Some(l), Err(e) => { last = crate::ftp::friendly(&e); std::thread::sleep(Duration::from_secs(1)); continue } } }
+            match crate::ftp::fetch(line.as_mut().unwrap(), &f.path.to_string_lossy().replace('\\', "/"), &to, f.bytes, &|| !STOP.load(Relaxed)) {
+                Ok(()) => { ok = true; break }
+                Err(e) => { last = crate::ftp::friendly(&e); *line = None }
+            }
+        }
+        if !ok { return Err(std::io::Error::other(last)) }
+        f.path = to;
+    }
+    out.read();
+    Ok(out)
+}
+
 fn ledger() -> PathBuf {
     host::home().join("da_nhap.txt")
 }
 
 fn note(f: &One) -> String {
     format!("{}|{}|{}", f.path.file_name().unwrap_or_default().to_string_lossy().to_lowercase(), f.bytes, f.time)
+}
+
+/// Đuôi file đi cùng một tấm ảnh.
+pub fn is_photo(ext: &str) -> bool {
+    pics::is_raw(ext) || matches!(ext, "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "xmp")
 }
 
 /// Mọi tấm trong các nguồn, theo thứ tự thư mục rồi tên.
@@ -184,7 +234,7 @@ fn scan(tops: &[PathBuf], p: &Plan) -> Vec<Shot> {
                 continue;
             }
             let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if m.len() == 0 || !(pics::is_raw(&ext) || matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "xmp")) {
+            if m.len() == 0 || !is_photo(&ext) {
                 continue;
             }
             let time = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
@@ -213,25 +263,26 @@ pub async fn count() {
     let me = TURN.fetch_add(1, Relaxed) + 1;
     *SHOTS.write() = None;
     let (tops, p) = (sources(), SETTINGS.peek().take.clone());
+    let (server, say) = (SETTINGS.peek().ftp_get.from.clone(), std::sync::Arc::new(std::sync::Mutex::new(String::new())));
+    let tell = say.clone();
     let got = tokio::task::spawn_blocking(move || {
         let had: HashSet<String> = if p.only_new { fs::read_to_string(ledger()).unwrap_or_default().lines().map(str::to_string).collect() } else { HashSet::new() };
-        let mut v = scan(&tops, &p);
+        let mut v = if p.from != "ftp" { scan(&tops, &p) } else if server.host.trim().is_empty() { vec![] } else { scan_ftp(&server, &p.remote, &p).unwrap_or_else(|e| { *tell.lock().unwrap() = e; vec![] }) };
         let all = v.len();
         v.retain(|s| !s.files.iter().filter(|f| f.ext != "xmp").all(|f| had.contains(&note(f))));
         let old = all - v.len();
         // giờ chụp của tấm đầu, để hiện đúng tên thư mục và tên file sẽ ra
-        if let Some(s) = v.first_mut() { s.read() }
+        if let Some(s) = v.first_mut().filter(|_| p.from != "ftp") { s.read() }
         (v, old)
     }).await.unwrap_or_default();
     if TURN.load(Relaxed) == me {
         *SHOTS.write() = Some(got);
+        *FTP_SAY.write() = say.lock().unwrap().clone();
     }
 }
 
 // ------------------------------------------------------------ tên thư mục, tên file
-fn clean(s: &str) -> String {
-    s.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect::<String>().trim().trim_end_matches('.').to_string()
-}
+use crate::ship::plain_name as clean;
 
 fn fill(t: &str, s: &Shot, n: usize, width: usize) -> String {
     let d: String = s.taken.chars().filter(char::is_ascii_digit).chain(std::iter::repeat('0')).take(14).collect();
@@ -253,7 +304,7 @@ fn sub(s: &Shot, p: &Plan) -> PathBuf {
 }
 
 /// Tên mới, không đuôi, của tấm thứ i (từ 0).
-fn stem(s: &Shot, p: &Plan, i: usize, total: usize) -> String {
+pub fn stem(s: &Shot, p: &Plan, i: usize, total: usize) -> String {
     if !p.rename_on || p.rename.trim().is_empty() {
         return s.stem.clone();
     }
@@ -280,7 +331,7 @@ pub fn example() -> Option<(PathBuf, String)> {
 
 // ------------------------------------------------------------ chép
 /// Tên không đụng file có sẵn cho cả nhóm file của một tấm. -> (tên, đã có đủ file y hệt ở đích)
-fn free(dir: &Path, want: &str, files: &[One], used: &mut HashSet<PathBuf>) -> (String, bool) {
+pub fn free(dir: &Path, want: &str, files: &[One], used: &mut HashSet<PathBuf>) -> (String, bool) {
     for k in 0.. {
         let name = if k == 0 { want.to_string() } else { format!("{want}_{k}") };
         let outs: Vec<PathBuf> = files.iter().map(|f| dir.join(format!("{name}.{}", f.path.extension().unwrap_or_default().to_string_lossy()))).collect();
@@ -300,8 +351,15 @@ fn free(dir: &Path, want: &str, files: &[One], used: &mut HashSet<PathBuf>) -> (
     unreachable!()
 }
 
+/// Mẫu caption điền theo từng ảnh: {ngay}, {gio}, {file}, {may}, {stt}.
+fn fill_words(t: &crate::caption::Words, s: &Shot, name: &str, n: usize) -> crate::caption::Words {
+    let mut p = Photo { name: format!("{name}.jpg"), ..Default::default() };
+    (p.info.taken, p.info.camera) = (s.taken.clone(), s.camera.clone());
+    t.iter().map(|(k, v)| (k.clone(), crate::caption::expand(v, &p, n).trim().to_string())).filter(|w| !w.1.is_empty()).collect()
+}
+
 /// Chép một file: ghi ra tên tạm, đủ dung lượng mới đổi tên.
-fn copy(f: &One, out: &Path) -> std::io::Result<()> {
+pub fn copy(f: &One, out: &Path) -> std::io::Result<()> {
     if fs::metadata(out).is_ok_and(|m| m.len() == f.bytes) {
         return Ok(());
     }
@@ -348,9 +406,10 @@ pub fn run() {
     spawn_forever(async move {
         *COPYING.write() = true;
         *BUSY.write() = Some(("Đang đọc giờ chụp".into(), 0, 0));
+        let (away, server, line) = (p.from == "ftp", SETTINGS.peek().ftp_get.from.clone(), Line::default());
         let shots = tokio::task::spawn_blocking(move || {
             let mut v = shots;
-            v.par_iter_mut().for_each(Shot::read);
+            if !away { v.par_iter_mut().for_each(Shot::read) }
             v.sort_by(|a, b| (&a.taken, &a.stem).cmp(&(&b.taken, &b.stem))); // số thứ tự theo giờ chụp, kể cả khi có hai thẻ
             v
         }).await.unwrap_or_default();
@@ -362,15 +421,28 @@ pub fn run() {
             if STOP.load(Relaxed) {
                 break;
             }
+            let near; // bản đã tải về chỗ tạm, nếu nguồn là máy chủ
+            let from = s;
+            let s = if away {
+                let (line, server, one) = (line.clone(), server.clone(), s.clone());
+                match crew::run(move || pull(&line, &server, &one)).await {
+                    Some(Ok(n)) => { near = n; &near }
+                    e => { if !STOP.load(Relaxed) { bad.push(format!("{}: {}", s.stem, e.and_then(Result::err).map_or("hết bộ nhớ".into(), |e| e.to_string()))) } continue }
+                }
+            } else { s };
             let dir = base(&p).join(sub(s, &p));
             let (name, had) = free(&dir, &stem(s, &p, i, all), &s.files, &mut used);
             let second = (p.dest2_on && !p.dest2.is_empty()).then(|| PathBuf::from(&p.dest2).join(sub(s, &p)));
             let (one, to, what) = (s.clone(), dir.clone(), name.clone());
+            let words = SETTINGS.peek().captions.iter().find(|c| c.0 == p.words).map(|c| fill_words(&c.1, s, &name, i + 1)).filter(|w| !w.is_empty() && !had);
             let made = crew::run(move || -> std::io::Result<()> {
                 for to in [Some(to), second].into_iter().flatten() {
                     fs::create_dir_all(&to)?;
                     for f in &one.files {
-                        copy(f, &to.join(format!("{what}.{}", f.path.extension().unwrap_or_default().to_string_lossy())))?;
+                        let out = to.join(format!("{what}.{}", f.path.extension().unwrap_or_default().to_string_lossy()));
+                        copy(f, &out)?;
+                        // ghi xong thì file to thêm; nhập lại đúng thẻ này mà bỏ tick "chưa nhập lần nào" thì ra thêm một bản
+                        if let Some(w) = words.as_ref().filter(|_| f.ext != "xmp") { if pics::is_raw(&f.ext) || matches!(f.ext.as_str(), "jpg" | "jpeg") { crate::caption::write(&out, pics::is_raw(&f.ext), w).map_err(std::io::Error::other)?; } }
                     }
                 }
                 Ok(())
@@ -381,15 +453,16 @@ pub fn run() {
                     *into.entry(dir).or_default() += 1;
                     if s.locked { tagged.insert(name.to_lowercase()); }
                     if let Ok(mut l) = fs::File::options().create(true).append(true).open(ledger()) {
-                        for f in &s.files { let _ = writeln!(l, "{}", note(f)); }
+                        for f in &from.files { let _ = writeln!(l, "{}", note(f)); }
                     }
+                    if away { s.files.iter().for_each(|f| { let _ = fs::remove_file(&f.path); }) }
                 }
                 Some(Err(e)) => bad.push(format!("{}: {e}", s.stem)),
                 None => bad.push("hết bộ nhớ".into()),
             }
         }
         (*BUSY.write(), *COPYING.write()) = (None, false);
-        let mut say = if new == all { format!("Đã chép {new} ảnh. Rút thẻ được rồi.") } else { format!("Đã chép {new} / {all} ảnh") };
+        let mut say = if new == all { format!("Đã chép {new} ảnh.{}", if p.from == "disks" { " Rút thẻ được rồi." } else { "" }) } else { format!("Đã chép {new} / {all} ảnh") };
         if new < all && bad.is_empty() && !STOP.load(Relaxed) { say += ", phần còn lại đã có sẵn ở đích" }
         if into.len() > 1 { say += &format!(" Ảnh nằm trong {} thư mục theo ngày chụp.", into.len()) }
         if let Some(e) = bad.first() { say += &format!(" {} ảnh lỗi, {e}", bad.len()) }
@@ -417,8 +490,8 @@ fn after(then: &str) {
     *PICKED.write() = shown().into_iter().collect();
     if then == "full" {
         acts::auto(3);
-    } else if let Some((name, e)) = dials::all_presets().into_iter().find(|p| p.0 == then) {
-        dials::apply_preset(&name, e);
+    } else if let Some(p) = crate::preset::find(then) {
+        crate::preset::apply(targets(), &p);
     }
 }
 

@@ -6,7 +6,7 @@
 //!   Portrait Volumes  tăng sáng, tối theo khối có sẵn của mặt và theo mốc mặt
 //! Chạy trên ảnh gốc, trước mọi chỉnh màu. Kích thước tính theo bề ngang khuôn mặt nên bản xem và bản xuất cho cùng kết quả. Các bản đồ
 //! nằm lại trong Canvas, kéo thanh cường độ chỉ là nhân hệ số.
-use crate::{plane::{even, percentile, Plane}, teeth::{self, Teeth}};
+use crate::{local::Map, plane::{even, lab, percentile, Plane}, teeth::{self, Side, Teeth}};
 use rayon::prelude::*;
 
 /// Các thanh của tab Retouch, 0..100.
@@ -75,7 +75,8 @@ pub type Spot = [f32; 2];
 pub struct Face {
     pub at: [f32; 4], // khung x, y, rộng, cao
     pub wide: f32,    // bề ngang mặt
-    pub points: Vec<Spot>,
+    pub points: Vec<Spot>,  // 478 mốc; rỗng khi mặt quay nghiêng, không đặt được mốc
+    pub side: Option<Side>, // mặt quay nghiêng: chỉ làm trắng răng được
 }
 
 const OVAL: [usize; 36] = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
@@ -181,7 +182,7 @@ fn fill(on: &mut [bool], w: usize, h: usize, ring: &[Spot]) {
 }
 
 /// Nở vùng ra bằng hình tròn bán kính r.
-fn grow(on: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
+pub(crate) fn grow(on: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
     let half = |d: i32| { let q = r as f32; (q * (1.0 - (d as f32 / q).powi(2)).max(0.0).sqrt()).round_ties_even() as usize };
     let before: Vec<u32> = on.chunks_exact(w).flat_map(|row| std::iter::once(0).chain(row.iter().scan(0u32, |s, v| { *s += *v as u32; Some(*s) })).collect::<Vec<_>>()).collect();
     let mut out = vec![false; w * h];
@@ -200,7 +201,7 @@ fn grow(on: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
     out
 }
 
-fn shave(on: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
+pub(crate) fn shave(on: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
     let off: Vec<bool> = on.iter().map(|v| !v).collect();
     grow(&off, w, h, r).iter().map(|v| !v).collect()
 }
@@ -360,19 +361,9 @@ struct Patch {
     add: Plane,
 }
 
-fn luma(p: &Plane) -> Plane {
-    p.gray()
-}
-
 /// Độ sáng L và độ đỏ a của Lab, chia 100.
 fn lightness(p: &Plane) -> (Plane, Plane) {
-    let lin = |v: f32| { let v = v.clamp(0.0, 1.0); if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } };
-    let f = |t: f32| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
-    let (l, a) = p.v.chunks_exact(3).map(|q| {
-        let [r, g, b] = [lin(q[0]), lin(q[1]), lin(q[2])];
-        let (x, y) = ((0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.950456, 0.212671 * r + 0.715160 * g + 0.072169 * b);
-        (if y > 0.008856 { 1.16 * y.cbrt() - 0.16 } else { 9.033 * y }, 5.0 * (f(x) - f(y)))
-    }).unzip();
+    let (l, a) = p.v.chunks_exact(3).map(|q| { let [l, a, _] = lab([q[0], q[1], q[2]].map(|v| v.clamp(0.0, 1.0))); (l / 100.0, a / 100.0) }).unzip();
     (Plane { n: 1, v: l, ..*p }, Plane { n: 1, v: a, ..*p })
 }
 
@@ -484,7 +475,7 @@ fn heal(im: &Plane, m: &Plane, wide: f32, r: &Retouch) -> Vec<Patch> {
 // ------------------------------------------------------------ Dodge & Burn, khối sáng tối
 /// Bù sáng tối và bù màu: dải tần giữa vân da và khối mặt.
 fn dodge(sm: &Plane, m: &Plane, wide: f32, size: f32) -> (Plane, Plane) {
-    let l = luma(sm);
+    let l = sm.gray();
     let core = map(m, |v| (v * 1.2).clamp(0.0, 1.0));
     let press = |v: f32| v / (1.0 + v.abs() / 0.10);
     let band = zip(&inside(&l, &core, (0.009 * wide).max(0.7) as f64), &inside(&l, &core, (wide * (0.03 + 0.06 * size)) as f64), |a, b| a - b);
@@ -498,7 +489,7 @@ fn dodge(sm: &Plane, m: &Plane, wide: f32, size: f32) -> (Plane, Plane) {
 
 /// Khối có sẵn trên mặt cộng gợi ý theo mốc mặt (gò má, sống mũi, trán, cằm; hõm má, cạnh hàm).
 fn volumes(sm: &Plane, m: &Plane, wide: f32, pts: &[Spot]) -> Plane {
-    let l = luma(sm);
+    let l = sm.gray();
     let core = map(m, |v| (v * 1.2).clamp(0.0, 1.0));
     let form = zip(&inside(&l, &core, (0.055 * wide) as f64), &inside(&l, &core, (0.38 * wide) as f64), |a, b| { let v = a - b; v / (1.0 + v.abs() / 0.18) });
     let v = (0..l.v.len()).map(|i| {
@@ -527,6 +518,7 @@ struct Part {
     dodge: Option<(f32, bool, (Plane, Plane))>,
     form: Option<(bool, Plane)>,
     teeth: Option<Option<Teeth>>, // đã tìm chưa, có thấy không
+    side: Option<(f32, [Spot; 5], Vec<u8>)>, // mặt quay nghiêng: chiều cao mặt, năm điểm theo ô, bảng của mô hình
 }
 
 /// Khuôn mặt của một ảnh ở một cỡ, và mọi bản đồ đã tính cho nó.
@@ -537,6 +529,19 @@ const LEAST: f32 = 28.0; // mặt nhỏ hơn chừng này điểm ảnh thì b�
 const LEAST_HEAL: f32 = 48.0;
 
 impl Canvas {
+    /// Vùng răng của mọi người trong ảnh, cho Masking.
+    pub fn teeth(&mut self, rgb: &Plane) -> Map {
+        let mut m = Map { w: rgb.w, h: rgb.h, v: vec![0; rgb.w * rgb.h] };
+        for p in &mut self.0 {
+            let [x0, y0, ..] = p.at;
+            let Some(t) = p.teeth(rgb) else { continue };
+            for (y, row) in t.area.v.chunks_exact(t.area.w).enumerate() {
+                m.v[(y0 + t.y + y) * rgb.w + x0 + t.x..].iter_mut().zip(row).for_each(|(o, v)| *o = (*o).max((v * 255.0 + 0.5) as u8));
+            }
+        }
+        m
+    }
+
     pub fn new(rgb: &Plane, faces: &[Face]) -> Canvas {
         let (iw, ih) = (rgb.w as f32, rgb.h as f32);
         Canvas(faces.iter().filter_map(|f| {
@@ -547,19 +552,23 @@ impl Canvas {
             if w < LEAST || x1 < x0 + 8 || y1 < y0 + 8 {
                 return None;
             }
+            if let Some(s) = &f.side {
+                let side = Some((s.tall * ih, s.points.map(|p| [p[0] * iw - x0 as f32, p[1] * ih - y0 as f32]), s.sure.clone()));
+                return Some(Part { at: [x0, y0, x1, y1], wide, pts: vec![], small: Plane::new(0, 0, 3, vec![]), k: 1.0, others: vec![], open: [false; 4], skin: [None, None], heal: None, dodge: None, form: None, teeth: None, side });
+            }
             let im = rgb.cut(x0, y0, x1, y1);
             let k = (360.0 / wide).min(1.0);
             let small = if k < 1.0 { im.area(even((im.w as f32 * k) as f64).max(1), even((im.h as f32 * k) as f64).max(1)) } else { im };
             let here = |f: &Face| -> Vec<Spot> { f.points.iter().map(|p| [(p[0] * iw - x0 as f32) * k, (p[1] * ih - y0 as f32) * k]).collect() };
-            let others = faces.iter().filter(|o| *o != f).map(|o| (center(&here(o)), o.wide * iw * k)).collect();
+            let others = faces.iter().filter(|o| *o != f && o.side.is_none()).map(|o| (center(&here(o)), o.wide * iw * k)).collect();
             let (pts, open) = (here(f), [x0 > 0, y0 > 0, x1 < rgb.w, y1 < rgb.h]);
-            Some(Part { at: [x0, y0, x1, y1], wide, pts, small, k, others, open, skin: [None, None], heal: None, dodge: None, form: None, teeth: None })
+            Some(Part { at: [x0, y0, x1, y1], wide, pts, small, k, others, open, skin: [None, None], heal: None, dodge: None, form: None, teeth: None, side: None })
         }).collect())
     }
 
-    /// Số khuôn mặt đủ lớn để làm.
+    /// Số khuôn mặt đủ lớn để làm, không kể mặt quay nghiêng.
     pub fn faces(&self) -> usize {
-        self.0.len()
+        self.0.iter().filter(|p| p.side.is_none()).count()
     }
 
     /// Số đốm Heal đã xoá ở lần apply gần nhất.
@@ -591,9 +600,11 @@ impl Canvas {
         let mut out = vec![0f32; w * h];
         for p in &mut self.0 {
             let [x0, y0, x1, y1] = p.at;
-            let m = p.mask(r.body).linear(x1 - x0, y1 - y0);
-            for (row, y) in m.v.chunks_exact(m.w).zip(y0..) {
-                out[y * w + x0..][..m.w].iter_mut().zip(row).for_each(|(o, v)| *o = o.max(*v));
+            if p.side.is_none() {
+                let m = p.mask(r.body).linear(x1 - x0, y1 - y0);
+                for (row, y) in m.v.chunks_exact(m.w).zip(y0..) {
+                    out[y * w + x0..][..m.w].iter_mut().zip(row).for_each(|(o, v)| *o = o.max(*v));
+                }
             }
             if let (Some(Some(t)), true) = (&p.teeth, r.live().teeth > 0.0) {
                 for (row, y) in t.area.v.chunks_exact(t.area.w).zip(y0 + t.y..) {
@@ -611,16 +622,23 @@ impl Part {
         self.skin[body as usize].get_or_insert_with(|| skin(im, pts, wide, body.then(|| share(im.w, im.h, pts, wide, others, open)).as_deref())).clone()
     }
 
+    fn teeth(&mut self, rgb: &Plane) -> Option<&Teeth> {
+        let [x0, y0, x1, y1] = self.at;
+        let (k, pts, side, cut) = (self.k, &self.pts, &self.side, || rgb.cut(x0, y0, x1, y1));
+        self.teeth.get_or_insert_with(|| match side {
+            Some((tall, p, sure)) => teeth::side(&cut(), p, *tall, sure),
+            None => teeth::look(&cut(), &pts.iter().map(|p| p.map(|v| v / k)).collect::<Vec<_>>()),
+        }).as_ref()
+    }
+
     fn paint(&mut self, rgb: &Plane, out: &mut Plane, r: &Retouch) {
         let [x0, y0, x1, y1] = self.at;
         if r.teeth > 0.0 {
-            let (k, pts) = (self.k, &self.pts);
-            let seen = self.teeth.get_or_insert_with(|| teeth::look(&rgb.cut(x0, y0, x1, y1), &pts.iter().map(|p| p.map(|v| v / k)).collect::<Vec<_>>()));
-            if let Some(t) = seen {
+            if let Some(t) = self.teeth(rgb) {
                 t.whiten(out, x0, y0, (r.teeth / 100.0).min(1.0), r.shine / 100.0);
             }
         }
-        if !r.on_skin() {
+        if !r.on_skin() || self.side.is_some() {
             return;
         }
         let m = self.mask(r.body);

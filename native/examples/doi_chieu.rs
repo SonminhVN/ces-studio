@@ -1,5 +1,5 @@
 //! Đối chiếu photo.rs với bản Python: đọc vào.bin (w, h, ảnh f32), in Auto Tone, ghi ra ảnh đã dựng. Chạy bởi tools/doi_chieu_rust.py.
-use ces_core::photo::{auto_tone, render, Edit};
+use ces_core::{lens::{upright, Up}, measure, photo::{auto_tone, Edit}, plane::Plane, whole::{build, With}};
 use std::{env, fs, time::Instant};
 
 fn main() {
@@ -8,18 +8,19 @@ fn main() {
     let v = floats("vao.bin");
     let (w, h) = (v[0] as usize, v[1] as usize);
     let img = &v[2..];
-    for (i, q) in floats("sua.bin").chunks_exact(36).enumerate() {
-        let a = |k: usize| -> [f32; 8] { q[k..k + 8].try_into().unwrap() };
-        let e = Edit {
-            temp: q[0], tint: q[1], exposure: q[2], contrast: q[3], highlights: q[4], shadows: q[5], whites: q[6], blacks: q[7], texture: q[8], clarity: q[9],
-            vibrance: q[10], saturation: q[11], hue: a(12), sat: a(20), lum: a(28), bw: false,
-        };
+    let all = Plane::new(w, h, 3, img.to_vec());
+    for i in (0..).take_while(|i| fs::exists(format!("{dir}/sua{i}.bin")).unwrap()) {
+        let e = Edit::unpack(&floats(&format!("sua{i}.bin"))).expect("thiết lập");
         let t = Instant::now();
-        let out = render(img, w, h, &e);
+        let out = build(all.clone(), &e, With { scale: 1.0, ..Default::default() });
         eprintln!("{i}: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
-        fs::write(format!("{dir}/ra{i}.bin"), out.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>()).unwrap();
+        fs::write(format!("{dir}/ra{i}.bin"), out.v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>()).unwrap();
     }
     let s = floats("nho.bin");
     let e = auto_tone(&s[2..], s[0] as usize, s[1] as usize, &Edit::default());
     println!("{} {} {} {} {} {} {}", e.exposure, e.contrast, e.highlights, e.shadows, e.whites, e.blacks, e.vibrance);
+    let t = Instant::now();
+    println!("Upright: Rust {:?}", [Up::Level, Up::Vertical, Up::Full].map(|u| upright(&all, u)));
+    eprintln!("Upright x 3: {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    println!("Auto WB: Rust {:?} | nhiễu: Rust {:?}", measure::auto_wb(&all), measure::noise(&all));
 }

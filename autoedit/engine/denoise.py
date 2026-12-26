@@ -120,9 +120,6 @@ class _Guide:
     def sigma_lut(self, sig, scale=1.0):
         return (np.interp(self.qc, self.centers, sig) * scale).astype(np.float32)
 
-    def sigma_map(self, sig, scale=1.0):
-        return self.sigma_lut(sig, scale)[self.q]
-
 
 def _decompose(img, levels, start=0):
     det, cur = [], img

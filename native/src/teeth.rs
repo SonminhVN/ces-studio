@@ -2,8 +2,11 @@
 //!
 //! Lòng miệng lấy từ viền trong của môi (478 điểm trên mặt). Trong đó răng là phần sáng và nhạt màu; lưỡi, lợi thì đỏ, khoảng trống thì tối. Mọi
 //! ngưỡng so với da ngay quanh miệng của chính người đó nên ảnh tối, ảnh ám vàng vẫn đúng.
-use crate::plane::{percentile, Plane};
-use crate::retouch::{step, Spot};
+//!
+//! Mặt quay nghiêng: bộ 478 điểm chỉ biết mặt thấy cả hai bên, nên răng do mô hình riêng teeth.onnx khoanh (Side, chạy ở ai/src/skin.rs), ở đây chỉ
+//! lấy lại mép theo màu.
+use crate::plane::{lab, percentile, Plane};
+use crate::retouch::{grow, shave, step, Spot};
 
 pub const OUTER: [usize; 20] = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185];
 pub const INNER: [usize; 20] = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191];
@@ -22,16 +25,7 @@ pub struct Teeth {
     skin_b: f32,
 }
 
-fn lab([r, g, b]: [f32; 3]) -> [f32; 3] {
-    let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-    let (r, g, b) = (lin(r), lin(g), lin(b));
-    let f = |t: f32| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
-    let y = 0.212671 * r + 0.715160 * g + 0.072169 * b;
-    let (fx, fy, fz) = (f((0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.950456), f(y), f((0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.088754));
-    [if y > 0.008856 { 116.0 * fy - 16.0 } else { 903.3 * y }, 500.0 * (fx - fy), 200.0 * (fy - fz)]
-}
-
-fn rgb([l, a, b]: [f32; 3]) -> [f32; 3] {
+pub(crate) fn rgb([l, a, b]: [f32; 3]) -> [f32; 3] {
     let fy = (l + 16.0) / 116.0;
     let g = |f: f32| if f > 0.206893 { f * f * f } else { (f - 16.0 / 116.0) / 7.787 };
     let (x, y, z) = (g(fy + a / 500.0) * 0.950456, if l > 8.0 { fy * fy * fy } else { l / 903.3 }, g(fy - b / 200.0) * 1.088754);
@@ -156,6 +150,96 @@ pub fn look(im: &Plane, pts: &[Spot]) -> Option<Teeth> {
     let mut area = Plane::new(w, h, 1, m).blur((0.012 * wide).max(0.5) as f64);
     area.v.iter_mut().for_each(|v| *v = (*v * 1.12 - 0.06).clamp(0.0, 1.0));
     Some(Teeth { x: x0, y: y0, area, skin_b: sb })
+}
+
+pub const CELL: usize = 96; // cạnh ô quanh miệng đưa vào mô hình
+pub const GRID: usize = 48; // cạnh bảng kết quả
+const REACH: f32 = 0.30; // nửa cạnh ô theo chiều cao mặt
+
+/// Mặt quay nghiêng: mô hình đã khoanh răng trên ô vuông quanh miệng. Toạ độ chia theo cạnh ảnh.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Side {
+    pub tall: f32,         // chiều cao mặt theo chiều cao ảnh
+    pub points: [Spot; 5], // hai mắt, mũi, hai khoé miệng
+    pub sure: Vec<u8>,     // GRID x GRID, độ chắc là răng
+}
+
+/// Ô vuông quanh miệng: (giữa ô, cos, sin, một điểm của ảnh thành mấy điểm của ô). Hai mắt nằm ngang; mặt nghiêng hẳn thì hai mắt sát nhau, để nguyên.
+pub fn cell(p: &[Spot; 5], tall: f32) -> (Spot, f32, f32, f32) {
+    let (dx, dy) = (p[1][0] - p[0][0], p[1][1] - p[0][1]);
+    let turn = if dx.abs().max(dy.abs()) > 0.12 * tall { dy.atan2(dx) } else { 0.0 };
+    let (sin, cos) = if turn.abs() < 40f32.to_radians() { turn.sin_cos() } else { (0.0, 1.0) };
+    ([(p[3][0] + p[4][0]) / 2.0, (p[3][1] + p[4][1]) / 2.0], cos, sin, CELL as f32 / (2.0 * REACH * tall))
+}
+
+/// Như look, từ kết quả của mô hình. p, tall: năm điểm và chiều cao mặt theo điểm ảnh của im.
+pub fn side(im: &Plane, p: &[Spot; 5], tall: f32, sure: &[u8]) -> Option<Teeth> {
+    let (c, cos, sin, k) = cell(p, tall);
+    let (half, long) = (CELL as f32 / 2.0, 0.75 * CELL as f32 / k);
+    let low = |v: f32| (v - long).floor().max(0.0) as usize;
+    let (x0, y0, all) = (low(c[0]), low(c[1]), (2.0 * long).ceil() as usize + 1);
+    let (x1, y1) = ((x0 + all).min(im.w), (y0 + all).min(im.h));
+    if x1 < x0 + 8 || y1 < y0 + 8 {
+        return None;
+    }
+    let (w, h) = (x1 - x0, y1 - y0);
+    let sure: Vec<f32> = (0..w * h).map(|i| {
+        let (x, y) = (((i % w) + x0) as f32 - c[0], ((i / w) + y0) as f32 - c[1]);
+        let at = |v: f32| (k * v + half + 0.5) * GRID as f32 / CELL as f32 - 0.5;
+        let (u, v) = (at(cos * x + sin * y), at(cos * y - sin * x));
+        let g = |x: f32, y: f32| if x < 0.0 || y < 0.0 || x >= GRID as f32 || y >= GRID as f32 { 0.0 } else { sure[y as usize * GRID + x as usize] as f32 / 255.0 };
+        let (a, b, fx, fy) = (u.floor(), v.floor(), u - u.floor(), v - v.floor());
+        (g(a, b) * (1.0 - fx) + g(a + 1.0, b) * fx) * (1.0 - fy) + (g(a, b + 1.0) * (1.0 - fx) + g(a + 1.0, b + 1.0) * fx) * fy
+    }).collect();
+    let raw: Vec<[f32; 3]> = im.cut(x0, y0, x1, y1).v.chunks_exact(3).map(|p| lab([p[0], p[1], p[2]].map(|v| v.clamp(0.0, 1.0)))).collect();
+    let [l, a, b]: [Vec<f32>; 3] = std::array::from_fn(|c| Plane::new(w, h, 1, raw.iter().map(|p| p[c]).collect()).blur((0.25 / k).max(0.4) as f64).v);
+    let of = |v: &[f32], f: &dyn Fn(usize) -> bool, q: f64| { let mut v: Vec<f32> = v.iter().enumerate().filter(|(i, _)| f(*i)).map(|(_, v)| *v).collect(); (!v.is_empty()).then(|| percentile(&mut v, q)) };
+    // màu da: một mảng má phía sau khoé miệng
+    let mid = |i: usize, j: usize| [(p[i][0] + p[j][0]) / 2.0 - x0 as f32, (p[i][1] + p[j][1]) / 2.0 - y0 as f32];
+    let (eye, lip) = (mid(0, 1), mid(3, 4));
+    let back = (eye[0] + lip[0] - 2.0 * (p[2][0] - x0 as f32)).signum();
+    let (cx, cy, r) = ((eye[0] + 2.0 * lip[0]) / 3.0 + back * 0.12 * tall, (eye[1] + 2.0 * lip[1]) / 3.0, 0.05 * tall);
+    let cheek = |i: usize| ((i % w) as f32 - cx).abs() <= r && ((i / w) as f32 - cy).abs() <= r;
+    let skin = [of(&a, &cheek, 50.0).unwrap_or(14.0), of(&b, &cheek, 50.0).unwrap_or(SKIN_B)];
+    // mô hình chỉ khoanh chừng: mép thật lấy theo màu, bỏ kẽ tối, lợi và môi đỏ
+    let core = |i: usize| sure[i] > 0.7;
+    let (top, bar) = (of(&l, &core, 85.0)?, of(&l, &core, 50.0)?);
+    let clear = |i: usize| core(i) && l[i] >= bar;
+    let tone = [of(&a, &clear, 50.0)?, of(&b, &clear, 50.0)?];
+    let near = grow(&sure.iter().map(|v| *v > 0.5).collect::<Vec<_>>(), w, h, (2.5 / k).max(1.0) as usize);
+    let red = of(&a, &|i| near[i], 92.0)?.max(tone[0] + 6.0);
+    let far = |i: usize, c: [f32; 2]| ((a[i] - c[0]) / 9.0).hypot((b[i] - c[1]) / 13.0);
+    let fit: Vec<f32> = (0..w * h).map(|i| step(0.42, 0.68, l[i] / top.max(1.0)) * (1.0 - step(0.35, 0.8, (a[i] - tone[0]) / (red - tone[0]))) * (1.0 - step(1.0, 1.7, far(i, tone)))).collect();
+    let mut m: Vec<f32> = (0..w * h).map(|i| step(0.15, 0.5, sure[i]) * fit[i]).collect();
+    let seed: Vec<bool> = m.iter().map(|v| *v > 0.5).collect();
+    let mut todo: Vec<usize> = (0..w * h).filter(|i| seed[*i]).collect();
+    if todo.is_empty() {
+        return None;
+    }
+    // răng cửa nhô ra trước hay bị sót: lan về phía trước sang phần liền kề, giống màu răng hơn hẳn màu da. Vệt mảnh là viền môi bắt sáng, không
+    // phải răng. Lan quá rộng nghĩa là nền hay áo cũng màu đó: thôi
+    let (count, middle) = (todo.len(), todo.iter().map(|i| (i % w) as f32).sum::<f32>() / todo.len() as f32);
+    let near = grow(&seed, w, h, (0.085 * CELL as f32 / k).max(1.0) as usize);
+    let like: Vec<bool> = (0..w * h).map(|i| seed[i] || near[i] && ((i % w) as f32 - middle) * back < 0.0 && fit[i] > 0.6 && far(i, tone) < 0.8 && far(i, tone) + 0.5 < far(i, skin)).collect();
+    let r = (1.3 / k).round().max(1.0) as usize;
+    let like = grow(&shave(&like, w, h, r), w, h, r);
+    let mut seen = seed;
+    let mut more = vec![];
+    while let Some(i) = todo.pop() {
+        for j in [(i % w > 0).then(|| i - 1), (i % w + 1 < w).then_some(i + 1), i.checked_sub(w), (i + w < w * h).then_some(i + w)].into_iter().flatten() {
+            if like[j] && !seen[j] {
+                seen[j] = true;
+                more.push(j);
+                todo.push(j);
+            }
+        }
+    }
+    if (more.len() as f32) < 0.9 * count as f32 {
+        more.iter().for_each(|i| m[*i] = m[*i].max(fit[*i]));
+    }
+    let mut area = Plane::new(w, h, 1, m).blur((0.3 / k).max(0.5) as f64);
+    area.v.iter_mut().for_each(|v| *v = (*v * 1.12 - 0.06).clamp(0.0, 1.0));
+    Some(Teeth { x: x0, y: y0, area, skin_b: skin[1] })
 }
 
 impl Teeth {

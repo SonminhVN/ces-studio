@@ -357,6 +357,39 @@ pub fn groups(shots: &[(f64, &str, &Sign)], window: f64) -> Vec<Vec<usize>> {
 }
 
 // ------------------------------------------------------------ quyết định
+/// Mắt của các khuôn mặt chính, 0 nhắm hẳn, từ 50 là mở. None: không có mặt nào chấm được.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Gaze {
+    pub open: Option<f32>, // người nhắm nhất
+    pub calm: Option<f32>, // người nhắm nhất trong số không đang biểu cảm mạnh
+    pub smile: Option<f32>,
+}
+
+impl Gaze {
+    pub fn pack(&self) -> Vec<f32> {
+        [self.open, self.calm, self.smile].map(|v| v.unwrap_or(-1.0)).to_vec()
+    }
+    pub fn unpack(v: &[f32]) -> Option<Gaze> {
+        let [a, b, c] = *v else { return None };
+        let some = |v: f32| (v >= 0.0).then_some(v);
+        Some(Gaze { open: some(a), calm: some(b), smile: some(c) })
+    }
+    /// Số dùng để xét theo tiêu chí.
+    pub fn value(&self, r: &Rules) -> Option<f32> {
+        if !r.blink { None } else if r.emotion { self.calm } else { self.open }
+    }
+    pub fn fails(&self, r: &Rules) -> Option<(Why, String)> {
+        let (v, min) = (self.value(r)?, r.eyes?);
+        (v < min).then(|| (Why::Eyes, format!("mắt nhắm, lim dim (mở {v:.0}, cần {min:.0})")))
+    }
+}
+
+/// Tấm nào chớp mắt so với tấm mở mắt nhất trong nhóm.
+pub fn blinks(all: &[Option<f32>]) -> Vec<bool> {
+    let top = all.iter().flatten().copied().fold(0.0, f32::max);
+    all.iter().map(|v| top >= 25.0 && v.is_some_and(|v| v < 0.72 * top)).collect()
+}
+
 /// Các tiêu chí ở cột lọc.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rules {
@@ -366,11 +399,14 @@ pub struct Rules {
     pub need_face: bool,            // loại ảnh không có mặt người
     pub light: bool,                // loại ảnh cháy sáng, quá tối
     pub best: bool,                 // ảnh trùng: chỉ giữ tấm đẹp nhất
+    pub blink: bool,                // chọn tấm đẹp trong một nhóm: tấm chớp mắt xếp sau
+    pub emotion: bool,              // không xét mắt của người đang hét, cười to
+    pub eyes: Option<f32>,          // loại hẳn ảnh mắt mở ít hơn mức này
 }
 
 impl Default for Rules {
     fn default() -> Rules {
-        Rules { whole: true, subject: Some(30.0), face: None, need_face: false, light: true, best: false }
+        Rules { whole: true, subject: Some(30.0), face: None, need_face: false, light: true, best: false, blink: true, emotion: true, eyes: None }
     }
 }
 
@@ -381,6 +417,7 @@ pub enum Why {
     Cut,
     Face,
     Subject,
+    Eyes,
     Light,
     Twin,
     Kind,  // loại khoảnh khắc người dùng không lấy
