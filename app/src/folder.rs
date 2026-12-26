@@ -173,7 +173,7 @@ fn leave() -> u32 {
     *SHOW.write() = Show::All;
     FIND.write().clear();
     look::LARGE.write().clear();
-    *look::SHARP.write() = None;
+    look::SHARP.write().clear();
     *THUMBS.write() = None;
     shelf::unlink_all();
     *QUICK.lock().unwrap() = Some(HashMap::new());

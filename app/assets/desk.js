@@ -150,7 +150,7 @@ document.addEventListener("pointermove", e => {
   if (probe || !$(".histo")) return;
   probe = requestAnimationFrame(() => {
     probe = 0;
-    const c = $("#stage"), r = c?.getBoundingClientRect(), x = (e.clientX - r?.left) / r?.width, y = (e.clientY - r?.top) / r?.height;
+    const c = e.target.closest?.(".pane")?.querySelector("canvas"), r = c?.getBoundingClientRect(), x = (e.clientX - r?.left) / r?.width, y = (e.clientY - r?.top) / r?.height;
     if (!c || !e.target.closest?.(".stagebox") || !(x >= 0 && x < 1 && y >= 0 && y < 1)) return probed("");
     const p = c.getContext("2d").getImageData(x * c.width, y * c.height, 1, 1).data;
     probed(["R", "G", "B"].map((n, i) => `${n} ${(p[i] / 2.55).toFixed(1)}`).join("   ") + "  %");
@@ -246,10 +246,11 @@ document.addEventListener("contextmenu", e => { const el = pad(e); if (el) { e.p
 let drag = null;
 const real = el => Math.max(1.5, +el.dataset.w / el.clientWidth / devicePixelRatio);    // mức phóng để một điểm ảnh bằng một điểm màn hình
 document.addEventListener("pointerdown", e => {
-  const el = e.target.closest?.(".zoom");
-  if (!el || e.button || pad(e)) return;
+  const hit = e.target.closest?.(".zoom");
+  if (!hit || e.button || pad(e)) return;
+  const el = lead(hit);
   if (zoom.el !== el) Object.assign(zoom, { el, s: 1, x: 0, y: 0 });
-  drag = { el, x: e.clientX, y: e.clientY, zx: zoom.x, zy: zoom.y, moved: false };
+  drag = { el, hit, x: e.clientX, y: e.clientY, zx: zoom.x, zy: zoom.y, moved: false };
   e.preventDefault();
 });
 addEventListener("pointermove", e => {
@@ -263,20 +264,20 @@ addEventListener("pointerup", e => {
   drag = null;
   if (!d || d.moved) return;
   if (zoom.s > 1) return place(d.el, 1, 0, 0, true);
-  const [x, y] = spot(d.el, e.clientX, e.clientY), s = real(d.el);
+  const [x, y] = spot(d.hit, e.clientX, e.clientY), s = real(d.el);
   place(d.el, s, x - x * s, y - y * s, true);
 });
 document.addEventListener("wheel", e => {
-  const el = e.target.closest?.(".stagebox, .loupe")?.querySelector(".zoom");
+  const hit = e.target.closest?.(".pane, .loupe")?.querySelector(".zoom"), el = hit && lead(hit);
   if (!el || !(e.ctrlKey || e.metaKey || zoom.s > 1)) return;
   e.preventDefault();
   if (zoom.el !== el) Object.assign(zoom, { el, s: 1, x: 0, y: 0 });
   if (!(e.ctrlKey || e.metaKey)) return place(el, zoom.s, zoom.x - e.deltaX, zoom.y - e.deltaY);
-  const [x, y] = spot(el, e.clientX, e.clientY), s = Math.min(MOST, Math.max(1, zoom.s * Math.exp(-e.deltaY * .0022)));
+  const [x, y] = spot(hit, e.clientX, e.clientY), s = Math.min(most(el), Math.max(1, zoom.s * Math.exp(-e.deltaY * .0022)));
   place(el, s, x - (x - zoom.x) / zoom.s * s, y - (y - zoom.y) / zoom.s * s);
 }, { passive: false });
 // ------------------------------------------------------------ Navigator: khung vùng đang xem, bấm hoặc kéo để dời, các mức FIT, FILL, 1:1, 2:1
-const viewed = () => $(".stagebox .zoom, .loupe .zoom");
+const viewed = () => { const el = $(".pane .zoom, .loupe .zoom"); return el && lead(el); };
 const level = (el, k) => { const b = el.parentElement; return { fit: 1, fill: Math.max(b.clientWidth / el.clientWidth, b.clientHeight / el.clientHeight), one: real(el), two: 2 * real(el) }[k] ?? Math.max(1, +k * real(el)); };
 function cesNav() {
   const f = $("#navframe"), el = viewed();
@@ -309,7 +310,7 @@ function cesStep(d) {
   const el = viewed();
   if (!el) return;
   const on = zoom.el === el, s = on ? zoom.s : 1, one = real(el), w = el.clientWidth / 2, h = el.clientHeight / 2;
-  const all = [1, level(el, "fill"), one / 4, one / 2, one, 2 * one, 3 * one, 4 * one].filter(v => v >= 1).map(v => Math.min(MOST, v)).sort((a, b) => d * (a - b));
+  const all = [1, level(el, "fill"), one / 4, one / 2, one, 2 * one, 3 * one, 4 * one].filter(v => v >= 1).map(v => Math.min(most(el), v)).sort((a, b) => d * (a - b));
   const to = all.find(v => d * (v - s) > s * .01) ?? s;
   place(el, to, w - (w - (on ? zoom.x : 0)) / s * to, h - (h - (on ? zoom.y : 0)) / s * to, true);
 }

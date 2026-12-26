@@ -138,7 +138,7 @@ Trong dải công cụ, cạnh Masking. AI tìm từng người: bóp mặt, tho
 Kéo **Highlights** xuống trước. Ảnh JPG cháy trắng hẳn thì kéo **Vùng cháy**: AI dựng lại phần đã mất. Vân vải, nét chữ đã mất thì không lấy lại được. Phím `J` tô chỗ cháy.
 
 ## Trước và sau
-`\` xem ảnh gốc, `Y` hai bản trái phải, `Alt+Y` trên dưới, `Shift+Y` chia đôi. Snapshot (`Ctrl+N`) giữ lại một bản chỉnh, History quay lại bước bất kỳ, `Ctrl+Z` lùi một bước, `Ctrl+Shift+Z` làm lại (`Ctrl+Y` ở Develop là chép, chuyển ảnh).
+`\` xem ảnh gốc, `Y` hai bản trái phải, `Alt+Y` trên dưới, `Shift+Y` chia đôi. Phóng to hay dời thì hai ảnh đi cùng nhau, luôn cùng một chỗ. Snapshot (`Ctrl+N`) giữ lại một bản chỉnh, History quay lại bước bất kỳ, `Ctrl+Z` lùi một bước, `Ctrl+Shift+Z` làm lại (`Ctrl+Y` ở Develop là chép, chuyển ảnh).
 
 ## Photo Merge: HDR, Panorama
 Chọn các ảnh rồi `Ctrl+H` (HDR) hoặc `Ctrl+M` ở Develop (Panorama); HDR Panorama ở menu ☰. HDR gộp các tấm khác phơi sáng của cùng một khung hình, có khử bóng ma. Panorama cần các tấm chồng lên nhau khoảng 30 %. Ảnh ghép lưu cạnh ảnh đầu tiên.

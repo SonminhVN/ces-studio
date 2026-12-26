@@ -2,6 +2,14 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.2.2 (26/12/2026)
+
+### Sửa lỗi
+
+- **So sánh trước, sau ở Develop và Retouch: phóng to thì cả hai ảnh cùng phóng, cùng một chỗ.** Trước đây hai ảnh ghép thành một tấm nên phóng vào đâu chỉ còn thấy ảnh bên đó. Bấm, kéo, `Ctrl` + lăn chuột, phím `Z`, ô Zoom và Navigator đều chạy cho cả hai ảnh. Kiểu chia đôi thì vạch chia luôn ở giữa khung, phóng tới đâu cũng thấy đủ hai bên.
+- Ở 100 % ảnh trước cũng nét như ảnh sau, kể cả khi bấm `\` để xem ảnh gốc.
+- Ảnh lớn nằm trong khung nhỏ phóng được tới đủ 100 % và hơn nữa, đúng chỗ bấm.
+
 ## 2.2.1 (26/12/2026)
 
 - Bỏ dòng giải thích hiện ra sau khi chạy AI Auto Tone.

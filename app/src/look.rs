@@ -4,8 +4,8 @@ use dioxus::{core::spawn_forever, prelude::*};
 
 /// Ảnh lớn đã dựng xong: (ảnh, bản, đủ cỡ).
 pub static LARGE: GlobalSignal<Vec<(u32, u32, bool)>> = Signal::global(Vec::new);
-/// Ảnh đủ cỡ đang có sẵn: (ảnh, bản).
-pub static SHARP: GlobalSignal<Option<(u32, u32)>> = Signal::global(|| None);
+/// Ảnh đủ cỡ đang có sẵn: (ảnh, bản). Một tấm, thêm bản trước khi chỉnh của nó khi đang so hai ảnh.
+pub static SHARP: GlobalSignal<Vec<(u32, u32)>> = Signal::global(Vec::new);
 
 /// Có sẵn bản vừa trong kho để xem thẳng, khỏi dựng.
 fn stored(p: &Photo) -> bool {
@@ -18,7 +18,7 @@ pub fn large_ready(p: &Photo) -> bool {
 }
 
 pub fn sharp_ready(p: &Photo) -> bool {
-    *SHARP.read() == Some((p.id, p.ver))
+    SHARP.read().contains(&(p.id, p.ver))
 }
 
 /// File gốc xem thẳng được: chưa chỉnh, không phải xoay, trình xem nào cũng mở được.
@@ -28,17 +28,24 @@ fn direct(p: &Photo) -> bool {
 
 /// Đang phóng to: đưa bản đủ cỡ ra khi dựng xong.
 pub fn whole(id: u32) {
-    let Some(p) = photo(id).map(Photo::as_seen) else { return };
-    let k = (id, p.ver, true);
-    if sharp_ready(&p) || LARGE.peek().contains(&k) {
-        return;
-    }
-    LARGE.write().push(k);
+    let Some(p) = photo(id) else { return };
+    let page = *PAGE.peek();
+    let list = if !matches!(page, Page::Develop | Page::Retouch) { vec![p.as_seen()] } else {
+        let (before, two) = (*BEFORE.peek(), *SPLIT.peek() > 0);
+        [(two || !before).then(|| p.clone()), (two || before).then(|| p.as_before(page == Page::Retouch))].into_iter().flatten().collect()
+    };
+    let list: Vec<Photo> = list.into_iter().filter(|p| !sharp_ready(p) && !LARGE.peek().contains(&(id, p.ver, true))).collect();
+    LARGE.write().extend(list.iter().map(|p| (id, p.ver, true)));
     spawn_forever(async move {
-        let ok = direct(&p) || crew::run(move || stage::ready(&p, true)).await.unwrap_or(false);
-        LARGE.write().retain(|t| *t != k);
-        if ok {
-            *SHARP.write() = Some((k.0, k.1));
+        for p in list {
+            let new = (id, p.ver);
+            let ok = direct(&p) || crew::run(move || stage::ready(&p, true)).await.unwrap_or(false);
+            LARGE.write().retain(|t| *t != (new.0, new.1, true));
+            if ok {
+                let mut s = SHARP.write();
+                s.retain(|t| pair(*t, new));
+                s.push(new);
+            }
         }
     });
 }

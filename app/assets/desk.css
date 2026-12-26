@@ -108,7 +108,7 @@ dt { color:var(--dim) } dd { margin:0; overflow-wrap:anywhere }
 .dots button { display:grid; place-items:center; padding:5px }
 .dots button:disabled .dot { opacity:.35 }
 
-.loupe, .stagebox { flex:1; position:relative; overflow:hidden; display:grid; place-items:center; background:var(--ground, var(--pit)); min-height:0; container-type:size }
+.loupe, .stagebox, .pane { flex:1; position:relative; overflow:hidden; display:grid; place-items:center; background:var(--ground, var(--pit)); min-height:0; container-type:size }
 .zoom { position:relative; transform-origin:0 0; width:min(100cqw, calc(100cqh * var(--r))); aspect-ratio:var(--r); cursor:zoom-in; user-select:none } .stagebox .zoom { width:min(calc(100cqw - 28px), calc((100cqh - 28px) * var(--r))) } .zoomed .zoom { cursor:grab }
 .zoom img, .zoom canvas { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none }
 .badge { position:absolute; top:12px; left:12px; background:#f1f1f2; color:#1a1a1b; border-radius:4px; padding:3px 8px; font-size:12px; font-weight:600 } .badge.no { background:var(--red); color:#fff } .badge.stars { left:auto; right:12px; background:#0009; color:#ffd35c; letter-spacing:2px }
@@ -386,3 +386,8 @@ input[type=text] { background:var(--pit); border:1px solid #333337; border-radiu
 .ship .side .check, .ship .side > label { font-size:12.5px }
 .session { flex:none; display:flex; align-items:center; gap:10px; padding:7px 12px; background:#1f3b57; border-bottom:1px solid #16293c; color:#e6eef6 } .session p { flex:1; margin:0 } .lrc > .idle { grid-area:1 / 1; background:var(--panel) }
 .ship .group { margin:8px 0 2px; color:var(--dim); font-size:12px }
+/* Develop: một khung ảnh, hoặc hai khung trước sau (two1 trái phải, two2 trên dưới, two3 và two4 chia đôi: hai khung chồng lên nhau, mỗi khung hiện một nửa) */
+.panes { position:absolute; inset:0; display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr); gap:2px } .two1 { grid-template-columns:repeat(2, minmax(0,1fr)) } .two2 { grid-template-rows:repeat(2, minmax(0,1fr)) }
+.two3 .pane, .two4 .pane { position:absolute; inset:0 } .two3 > :first-child { clip-path:inset(0 50% 0 0) } .two3 > :last-child { clip-path:inset(0 0 0 50%) } .two4 > :first-child { clip-path:inset(0 0 50% 0) } .two4 > :last-child { clip-path:inset(50% 0 0 0) }
+.two3::after, .two4::after { content:""; position:absolute; background:#fff; pointer-events:none } .two3::after { left:50%; top:0; bottom:0; width:1px } .two4::after { top:50%; left:0; right:0; height:1px }
+.which { position:absolute; left:8px; bottom:6px; padding:1px 7px; border-radius:3px; background:#000a; color:#ddd; font-size:12px; pointer-events:none } .two3 > :last-child .which { left:auto; right:8px } .two4 > :first-child .which { bottom:auto; top:6px }

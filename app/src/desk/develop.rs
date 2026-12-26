@@ -62,22 +62,29 @@ pub fn Stage() -> Element {
     let Some(p) = current() else { return rsx! {} };
     let (before, tool, split) = (*BEFORE.read(), *TOOL.read(), *SPLIT.read());
     let split = if tool == Tool::None { split } else { 0 };
-    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && !before && !*VEIL.read() && *BURNT.read() == 0 && split == 0 && !matches!(tool, Tool::Crop | Tool::Lines) && super::local::veiled(&seen()).is_none() && !*super::local::DUST.read();
+    let was = p.clone().as_before(*FACING.read());
+    let calm = DRAFT.read().is_none() && SESSION.read().is_none() && tool == Tool::None;
+    let sharp = look::sharp_ready(&p) && DRAFT.read().is_none() && SESSION.read().is_none() && !*VEIL.read() && *BURNT.read() == 0 && !matches!(tool, Tool::Crop | Tool::Lines) && super::local::veiled(&seen()).is_none() && !*super::local::DUST.read();
     let own = if tool == Tool::Crop { p.w.max(1) as f32 / p.h.max(1) as f32 } else { let mut q = p.clone(); q.edit = seen(); q.ratio() };
-    let wide = p.size().0 * if split == 1 { 2 } else { 1 };
-    let ratio = match split { 1 => own * 2.0, 2 => own / 2.0, _ => own };
-    let was = if *FACING.read() { "chưa retouch" } else { "ảnh gốc" };
+    let (wide, base) = (p.size().0, if *FACING.read() { "chưa retouch" } else { "ảnh gốc" });
+    // một khung ảnh; old: ảnh trước khi chỉnh. Hai khung thì desk.js phóng và dời cùng nhau
+    let pane = |old: bool| {
+        let (q, full) = if old { (&was, calm && look::sharp_ready(&was)) } else { (&p, sharp) };
+        rsx! {
+            div { class: "zoom", "data-id": "{p.id}", "data-ver": "{q.ver}", "data-w": "{wide}", style: "--r:{own}",
+                canvas { id: if old && split > 0 { "was" } else { "stage" }, "aria-label": "{p.name}" }
+                if full { img { src: url("f", p.id, q.ver), alt: "", draggable: "false" } }
+                if split == 0 { Over {} }
+            }
+        }
+    };
     rsx! {
         div { class: if *PINS.read() == 0 { "stagebox soft" } else { "stagebox" }, onmounted: |_| js("cesFit()".into()),
-            div { class: "zoom", "data-id": "{p.id}", "data-ver": "{p.ver}", "data-w": "{wide}", style: "--r:{ratio}",
-                canvas { id: "stage", "aria-label": "{p.name}" }
-                if sharp {
-                    img { src: url("f", p.id, p.ver), alt: "", draggable: "false" }
-                }
-                Over {}
+            div { class: "panes two{split}",
+                if split > 0 { div { class: "pane", {pane(true)} span { class: "which", "Trước ({base})" } } }
+                div { class: "pane", {pane(split == 0 && before)} if split > 0 { span { class: "which", "Sau" } } }
             }
-            if split > 0 { span { class: "badge", if split % 2 == 0 { "Trên: {was}, dưới: đã chỉnh" } else { "Trái: {was}, phải: đã chỉnh" } } }
-            if before {
+            if before && split == 0 {
                 span { class: "badge", if *FACING.read() { "Chưa retouch" } else { "Ảnh gốc" } }
             }
         }
