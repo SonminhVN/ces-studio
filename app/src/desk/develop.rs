@@ -156,10 +156,12 @@ pub fn Develop() -> Element {
                     button { class: if *SPLIT.read() > 0 { "on" }, title: "Ảnh gốc và ảnh đã chỉnh cạnh nhau (Y; Alt+Y trên dưới, Shift+Y chia đôi)", onclick: |_| { let now = *SPLIT.peek(); *SPLIT.write() = (now == 0) as u8; js("cesFit()".into()) }, "So cạnh nhau" kbd { "Y" } }
                     button { class: if *BURNT.read() { "on" }, title: "Tô đỏ chỗ cháy sáng, tô xanh chỗ mất vùng tối (J)", onclick: |_| { let now = *BURNT.peek(); *BURNT.write() = !now }, "Báo cháy" kbd { "J" } }
                 }
+                super::tether::TetherBar {}
                 Film {}
             }
             aside { class: "side panels",
                 Histogram {}
+                super::panels::Vectorscope {}
                 Taken {}
                 Strip {}
                 match *TOOL.read() { Tool::Crop => rsx! { CropBox {} }, Tool::Spot => rsx! { SpotBox {} }, Tool::Eye => rsx! { EyeBox {} }, Tool::Mask => rsx! { MaskBox {} }, Tool::Shape => rsx! { ShapeBox {} }, _ => rsx! {} }

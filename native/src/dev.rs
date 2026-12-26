@@ -237,6 +237,8 @@ pub struct Params {
     pub(crate) mix: i32, // bit 0 có bảng hue, 1 sat, 2 lum, 3 đen trắng
     pub(crate) curves: *const f32, // 3 x 4096, rỗng = không có
     pub(crate) table: *const f32,  // 4 x 362: dịch hue, nhân sat, dịch sáng, dịch sáng đen trắng theo từng độ
+    pub(crate) lut: *const crate::lut::Lut, // bảng màu của profile, rỗng = không có
+    pub(crate) lut_k: f32,
 }
 unsafe impl Sync for Params {}
 
@@ -279,7 +281,14 @@ fn light(p: &Params, c: &mut [V; 3], dark: Option<&V>) {
         }
         each(c, |v| to_srgb(clip(v)));
     }
-    if p.look != 0 {
+    // SAFETY: rỗng hoặc trỏ tới bảng mà người gọi còn giữ
+    if let Some(t) = unsafe { p.lut.as_ref() } {
+        for i in 0..N {
+            let x = [c[0][i], c[1][i], c[2][i]].map(clip);
+            let y = t.at(x);
+            (0..3).for_each(|k| c[k][i] = clip(x[k] + (y[k] - x[k]) * p.lut_k));
+        }
+    } else if p.look != 0 {
         if p.look_c != 0.0 {
             let k = p.look_c * 0.9 / std::f32::consts::TAU;
             each(c, |v| {

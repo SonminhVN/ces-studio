@@ -1,6 +1,6 @@
 //! Các hộp thoại làm việc với ảnh ở Culling: Copy / Sync từng mục, đổi tên, chép và chuyển, xoá, caption, bộ sưu tập.
 use super::export::{Check, Field, Pick};
-use crate::{acts, caption::{self, Words, FIELDS}, crew, files, model::*, settings::{tweak, SETTINGS}, shelf, take::VARS};
+use crate::{acts, tones, caption::{self, Words, FIELDS}, crew, files, model::*, settings::{tweak, SETTINGS}, shelf, take::VARS};
 use ces_core::more::{ready, COLUMNS, OWN, PARTS};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ pub fn Frame(title: String, #[props(default)] class: &'static str, children: Ele
 
 // ------------------------------------------------------------ Copy, Sync: bố cục như Copy Settings của bản 1.x và Lightroom
 /// Bộ chọn sẵn: (tên, các mục được tick; None: tất cả).
-fn subset(k: &str) -> Vec<&'static str> {
+pub fn subset(k: &str) -> Vec<&'static str> {
     const TONE: [&str; 8] = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks", "pcurve", "pointcurve"];
     let of = |names: &[&str]| -> Vec<&'static str> { COLUMNS.iter().flat_map(|c| c.iter()).filter(|g| names.contains(&g.0)).flat_map(|g| g.1.iter().copied()).collect() };
     match k {
@@ -40,8 +40,42 @@ fn made(id: &str) -> bool {
     PARTS.iter().any(|p| p.0 == id && ready(p))
 }
 
+/// Các mục có thể chép, bốn cột. skip: các mục không tick.
+#[component]
+pub fn Parts(skip: Signal<Vec<String>>) -> Element {
+    let off = |id: &str| skip.read().iter().any(|s| s == id);
+    rsx! {
+        div { class: "cols4",
+            for (i, col) in COLUMNS.iter().enumerate() {
+                div { key: "{i}",
+                    for (name, kids) in col.iter().copied().filter(|g| g.1.iter().any(|k| made(k))) {
+                        { let kids: Vec<&'static str> = kids.iter().copied().filter(|k| made(k)).collect();
+                          let ticked = kids.iter().filter(|k| !off(k)).count();
+                          let (whole, some, one) = (ticked == kids.len(), ticked > 0 && ticked < kids.len(), kids.len() == 1 && PARTS.iter().any(|p| p.0 == kids[0] && p.1 == name));
+                          let list = kids.clone();
+                          rsx! {
+                            section { key: "{name}",
+                                label { class: if some { "parent some" } else { "parent" },
+                                    input { r#type: "checkbox", checked: whole, "aria-checked": if some { "mixed" } else if whole { "true" } else { "false" }, onchange: move |_| { let mut s = skip.write(); s.retain(|k| !list.contains(&k.as_str())); if whole { s.extend(list.iter().map(|k| k.to_string())) } } }
+                                    "{name}"
+                                }
+                                if !one {
+                                    for k in kids {
+                                        label { key: "{k}", class: "kid", input { r#type: "checkbox", checked: !off(k), onchange: move |e| { let mut s = skip.write(); s.retain(|x| x != k); if !e.checked() { s.push(k.into()) } } } {PARTS.iter().find(|p| p.0 == k).unwrap().1} }
+                                    }
+                                }
+                            }
+                        } }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[component]
 pub fn SyncBox(all: bool) -> Element {
+    let mut even = use_signal(|| SETTINGS.peek().sync_even);
     let n = PICKED.read().iter().filter(|i| Some(**i) != *NOW.read()).count();
     let mut skip = use_signal(|| if all { SETTINGS.peek().skip_sync.clone() } else { SETTINGS.peek().skip_copy.clone() });
     let mut only = move |on: Vec<&'static str>| skip.set(PARTS.iter().map(|p| p.0).filter(|p| !on.contains(p)).map(String::from).collect());
@@ -51,37 +85,16 @@ pub fn SyncBox(all: bool) -> Element {
     let title = if all { format!("Đồng bộ thiết lập: {} → {to}", current().map(|p| p.name).unwrap_or_default()) } else { "Copy Settings: sao chép thiết lập".into() };
     let done = move |_| {
         let s_ = skip.peek().clone();
-        tweak(|s| if all { s.skip_sync = s_ } else { s.skip_copy = s_ });
+        tweak(|s| if all { (s.skip_sync, s.sync_even) = (s_, *even.peek()) } else { s.skip_copy = s_ });
         close();
-        if all { acts::sync() } else { acts::copy() }
+        if !all { return acts::copy() }
+        acts::sync();
+        if let Some(p) = current().filter(|_| *even.peek()) { tones::even(p.id, PICKED.peek().iter().copied().filter(|i| *i != p.id).collect()) }
     };
     rsx! {
         Frame { title, class: "parts",
-            div { class: "cols4",
-                for (i, col) in COLUMNS.iter().enumerate() {
-                    div { key: "{i}",
-                        for (name, kids) in col.iter().copied().filter(|g| g.1.iter().any(|k| made(k))) {
-                            { let kids: Vec<&'static str> = kids.iter().copied().filter(|k| made(k)).collect();
-                              let ticked = kids.iter().filter(|k| !off(k)).count();
-                              let (whole, some, one) = (ticked == kids.len(), ticked > 0 && ticked < kids.len(), kids.len() == 1 && PARTS.iter().any(|p| p.0 == kids[0] && p.1 == name));
-                              let list = kids.clone();
-                              rsx! {
-                                section { key: "{name}",
-                                    label { class: if some { "parent some" } else { "parent" },
-                                        input { r#type: "checkbox", checked: whole, "aria-checked": if some { "mixed" } else if whole { "true" } else { "false" }, onchange: move |_| { let mut s = skip.write(); s.retain(|k| !list.contains(&k.as_str())); if whole { s.extend(list.iter().map(|k| k.to_string())) } } }
-                                        "{name}"
-                                    }
-                                    if !one {
-                                        for k in kids {
-                                            label { key: "{k}", class: "kid", input { r#type: "checkbox", checked: !off(k), onchange: move |e| { let mut s = skip.write(); s.retain(|x| x != k); if !e.checked() { s.push(k.into()) } } } {PARTS.iter().find(|p| p.0 == k).unwrap().1} }
-                                        }
-                                    }
-                                }
-                            } }
-                        }
-                    }
-                }
-            }
+            Parts { skip }
+            if all { Check { on: even(), off: n == 0, text: "Bù màu và ánh sáng riêng từng ảnh theo góc máy (cùng một chiếc áo ra cùng một màu)", set: move |v| even.set(v) } }
             if all && n == 0 { p { class: "hint", role: "status", "Chọn thêm ảnh ở Culling (Ctrl hoặc Shift + bấm) rồi mở lại hộp này." } }
             footer { class: "copyfoot",
                 button { onclick: move |_| only(subset("all")), "Check All" }

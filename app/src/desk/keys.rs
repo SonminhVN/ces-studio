@@ -1,9 +1,9 @@
 //! Phím tắt của bản máy tính, cùng phím với bản 1.x. Bảng KEYS vừa là nơi tra phím, vừa là nội dung hộp "Phím tắt" (Ctrl+/).
 //! Phím của 1.x mà việc của nó chưa có ở đây (crop, masking, stack, caption, gửi FTP...) thì để trống, không gán cho việc khác.
 //! desk.js đọc phím ra tên như "Ctrl+Shift+E" rồi gửi sang.
-use super::{cull, export, form, go, home, js, left, local, show, tools, wire};
+use super::{cull, export, form, fuse::{self, Fuse}, go, home, js, left, library, local, show, tether, tools, wire};
 use ces_core::local::Kind;
-use crate::{acts, dials::{apply_level, seen, VEIL}, files, folder, host, model::*, settings::{is_open, set_open, tweak, SETTINGS}, take};
+use crate::{acts, tones, dials::{apply_level, seen, VEIL}, files, folder, host, model::*, settings::{is_open, set_open, tweak, SETTINGS}, take};
 use dioxus::prelude::*;
 use std::path::Path;
 
@@ -141,6 +141,7 @@ const KEYS: [(&str, &[Key]); 9] = [
         key("Ctrl+Shift+S", WORK, "Sync: chọn mục rồi đồng bộ các ảnh đang chọn", |_| *SHEET.write() = Some(Sheet::Sync(true))),
         key("Ctrl+Alt+S", WORK, "Quick Sync: đồng bộ ngay theo ảnh đang xem", |_| acts::sync()),
         key("Ctrl+Alt+V", WORK, "Dán thiết lập của ảnh xem trước đó", |_| acts::paste_previous()),
+        key("Ctrl+Alt+M", WORK, "Đồng bộ màu theo ảnh đang xem, bù từng góc máy", |_| tones::together()),
         key("Ctrl+Alt+Shift+M", WORK, "Cân sáng các ảnh đang chọn theo ảnh đang xem", |_| acts::match_light()),
         key("Ctrl+Shift+R", CULL | D, "Reset (ở Retouch: chỉ bỏ retouch)", |_| acts::reset()),
         key("Ctrl+Shift+R", R, "", |_| apply_level("Bỏ retouch", Default::default())),
@@ -174,7 +175,7 @@ const KEYS: [(&str, &[Key]); 9] = [
     ]),
     ("Snapshot, preset", &[
         key("Ctrl+N", D | R, "Tạo Snapshot", |_| left::snapshot()),
-        key("Ctrl+Shift+N", D | R, "Tạo preset mới", |_| left::new_preset()),
+        key("Ctrl+Shift+N", D | R, "Tạo preset mới", |_| library::new()),
     ]),
     ("Mở, đóng các mục ở Develop", &[
         many("Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 Ctrl+5 Ctrl+6 Ctrl+7 Ctrl+8 Ctrl+9", "Ctrl+1 … 9", D, "Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens, Transform, Effects, Calibration", |k| {
@@ -188,6 +189,9 @@ const KEYS: [(&str, &[Key]); 9] = [
         }),
     ]),
     ("File, stack, bộ sưu tập", &[
+        key("Ctrl+T", ALL | FREE, "Tethered Capture: bắt đầu, hoặc ẩn hiện thanh buổi chụp", |_| tether::ask()),
+        key("Ctrl+H", WORK, "Photo Merge: HDR", |_| fuse::ask(Fuse::Hdr)),
+        key("Ctrl+M", D, "Photo Merge: Panorama", |_| fuse::ask(Fuse::Pano)),
         key("Ctrl+M", CULL, "Đổi tên ảnh", |_| if BUSY.peek().is_none() { *SHEET.write() = Some(Sheet::Rename) }),
         key("Ctrl+Y", CULL, "Chép ảnh sang thư mục khác", |_| *SHEET.write() = Some(Sheet::Send(false))),
         many("Ctrl+Delete", "Ctrl+Delete", WORK, "Bỏ ảnh đang chọn vào Thùng rác", |_| if !targets().is_empty() { *SHEET.write() = Some(Sheet::Trash(false)) }),
@@ -397,7 +401,7 @@ mod tests {
     /// Các phím này của 1.x làm việc mà bản này chưa có: phải để trống.
     #[test]
     fn keys_of_missing_tools_stay_empty() {
-        for k in ["Ctrl+Alt+E", "Ctrl+H", "Ctrl+T", "Ctrl+Alt+M", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
+        for k in ["Ctrl+Alt+E", "F1", "F2", "F5", "Ctrl+C", "Ctrl+V"] {
             assert!([G, V, D, R, X, FREE].iter().all(|at| find(k, *at).is_none()), "{k}");
         }
         assert!(find("Ctrl+U", G).is_some_and(|k| k.name.contains("FTP")) && find("Ctrl+U", D).is_some_and(|k| k.name.contains("Auto Tone")));

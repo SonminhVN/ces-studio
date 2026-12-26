@@ -1,6 +1,6 @@
 //! Menu chứa mọi việc nhập, xuất, kể cả những việc ít dùng. Bấm ngôi sao thì việc đó hiện ra ở Thao tác nhanh.
-use super::{export, go, home, show, wire, Ico, CARD, FLAG, FOLDER, OUT};
-use crate::{acts, files, folder, model::*, settings::{tweak, SETTINGS}, sift, take};
+use super::{export, fuse::{self, Fuse}, go, home, show, tether, wire, Ico, CARD, FLAG, FOLDER, OUT};
+use crate::{acts, files, folder, model::*, settings::{tweak, SETTINGS}, sift, take, tones};
 use dioxus::prelude::*;
 
 const LIVE: &str = "M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M6.3 17.7a8 8 0 0 1 0-11.4M17.7 6.3a8 8 0 0 1 0 11.4";
@@ -8,6 +8,7 @@ const WIFI: &str = "M4 9.5a12 12 0 0 1 16 0M7 13a7.5 7.5 0 0 1 10 0M10 16.5a3 3 
 const CLOUD: &str = "M7 18.5a4 4 0 0 1-.5-8 6 6 0 0 1 11.4 1.4 3.4 3.4 0 0 1-.4 6.6zM12 10.5v5M9.8 13.5l2.2 2.2 2.2-2.2";
 const MIND: &str = "M12 4.5v15M5.5 8h13M5.5 16h13M8 4.5h8M8 19.5h8";
 
+const CAMERA: &str = "M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM12 16.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6";
 const KEYS: &str = "M3.5 7h17v10.5h-17zM7 10.5h.01M10.3 10.5h.01M13.7 10.5h.01M17 10.5h.01M8 14h8";
 
 struct Act {
@@ -23,12 +24,13 @@ const fn act(key: &'static str, name: &'static str, icon: &'static str, hint: &'
 }
 
 /// Các nhóm trong menu. Việc có hint "đang làm" thì hiện mờ: bản 1.x có, bản này chưa.
-const GROUPS: [(&str, &[Act]); 5] = [
+const GROUPS: [(&str, &[Act]); 6] = [
     ("Nhập ảnh", &[
         act("open", "Mở thư mục...", FOLDER, "Ctrl+O", "Mở thư mục ảnh có sẵn trong máy"),
         act("take", "Nhập ảnh từ thẻ nhớ (Ingest)...", CARD, "Ctrl+G", "Chép ảnh từ thẻ nhớ hoặc thư mục khác vào máy"),
         act("live", "Live Ingest...", LIVE, "Ctrl+Alt+G", "Theo dõi một thư mục: ảnh mới nằm vào đó thì tự vào app. Ctrl+Alt+G: bật, tắt ngay theo thiết lập lần trước"),
         act("ftp_get", "Nhận ảnh từ máy chủ FTP...", CLOUD, "", "Ảnh mới gửi lên máy chủ thì tự về máy và hiện trong lưới"),
+        act("tether", "Tethered Capture...", CAMERA, "Ctrl+T", "Chụp nối máy tính: ảnh vừa chụp hiện ngay trong Develop, tự chỉnh màu như tấm trước hoặc theo preset"),
         act("ftp_cam", "Máy ảnh gửi ảnh qua Wi-Fi (FTP)...", WIFI, "", "Máy ảnh cùng Wi-Fi gửi ảnh thẳng vào app, không cần máy chủ ngoài"),
     ]),
     ("Xuất ảnh", &[
@@ -50,10 +52,16 @@ const GROUPS: [(&str, &[Act]); 5] = [
         act("trash", "Xoá ảnh đang chọn...", FOLDER, "Ctrl+Delete", "Bỏ vào Thùng rác của máy, hỏi trước khi làm"),
         act("trash_out", "Xoá các ảnh bị loại...", FOLDER, "Delete", "Bỏ vào Thùng rác của máy, hỏi trước khi làm"),
     ]),
+    ("Ghép ảnh (Photo Merge)", &[
+        act("hdr", "HDR: gộp các tấm khác phơi sáng...", MIND, "Ctrl+H", "Chọn 2 tấm trở lên của cùng một khung hình: ảnh ra giữ được cả vùng sáng và vùng tối"),
+        act("pano", "Panorama: ghép toàn cảnh...", MIND, "Ctrl+M ở Develop", "Chọn các tấm chụp xoay máy, chồng lên nhau khoảng 30 %"),
+        act("hdr_pano", "HDR Panorama...", MIND, "", "Mỗi góc chụp nhiều tấm khác phơi sáng: gộp HDR từng góc rồi ghép toàn cảnh"),
+    ]),
     ("Sắp xếp, đồng bộ", &[
         act("caption", "Caption và thông tin ảnh...", KEYS, "I", "Caption, từ khoá, người chụp, bản quyền; ghi vào file để app khác đọc được"),
         act("sync", "Sync thiết lập...", MIND, "Ctrl+Shift+S", "Các ảnh đang chọn theo ảnh đang xem, chọn được từng mục"),
         act("together", "Auto Sync: chỉnh một ảnh, cả nhóm đang chọn đổi theo", MIND, "", "Bật thì mọi thanh kéo ở Develop áp cho tất cả ảnh đang chọn"),
+        act("even", "Đồng bộ màu theo ảnh đang xem", MIND, "Ctrl+Alt+M", "Các ảnh đang chọn nhận màu và ánh sáng của ảnh đang xem, rồi từng ảnh được bù riêng để cùng một chiếc áo, cùng mặt sân ra cùng một màu"),
         act("light", "Cân sáng theo ảnh đang xem", MIND, "", "Match Total Exposures: tính từ tốc độ, khẩu độ, ISO của từng ảnh (Ctrl+Alt+Shift+M)"),
         act("pile", "Gộp ảnh đang chọn thành stack", FOLDER, "Ctrl+K", "S để mở, gộp; Ctrl+Shift+K để tách"),
         act("twins", "Gom ảnh trùng thành stack", FOLDER, "", "Các ảnh gần giống nhau, chụp liền nhau vào một stack, tấm đẹp nhất đứng đầu. Cần Chạy lọc trước để AI xem ảnh"),
@@ -79,6 +87,7 @@ fn run(key: &str) {
         "print" => *SHEET.write() = Some(Sheet::Print),
         "slides" => show::start(),
         "last" => export::open_last(),
+        "tether" => tether::ask(),
         "ftp_get" => *SHEET.write() = Some(Sheet::FtpGet),
         "ftp_cam" => *SHEET.write() = Some(Sheet::FtpCam),
         "ftp_up" => *SHEET.write() = Some(Sheet::FtpPut),
@@ -95,6 +104,10 @@ fn run(key: &str) {
         "caption" => *SHEET.write() = Some(Sheet::Caption),
         "sync" => *SHEET.write() = Some(Sheet::Sync(true)),
         "together" => { let on = *TOGETHER.peek(); *TOGETHER.write() = !on; *NOTE.write() = if on { "Đã tắt Auto Sync" } else { "Auto Sync đang bật: chỉnh ở Develop áp cho mọi ảnh đang chọn" }.into() }
+        "hdr" => fuse::ask(Fuse::Hdr),
+        "pano" => fuse::ask(Fuse::Pano),
+        "hdr_pano" => fuse::ask(Fuse::HdrPano),
+        "even" => tones::together(),
         "light" => acts::match_light(),
         "pile" => acts::pile(),
         "twins" => { let n = sift::pile_twins(); *NOTE.write() = if n > 0 { format!("Đã gom thành {n} stack, tấm đẹp nhất đứng đầu. S để mở ra") } else { "Không có nhóm ảnh trùng nào mới".into() } }
@@ -124,7 +137,8 @@ fn state(a: &Act) -> (bool, bool, String) {
         "undo_file" => (files::can_undo() && !busy, false, String::new()),
         "outside" | "trash" | "caption" | "save_as" | "print" => (!targets().is_empty(), false, a.hint.into()),
         "trash_out" => { let n = PHOTOS.read().iter().filter(|p| p.out()).count(); (n > 0 && !busy, false, n.to_string()) }
-        "sync" | "light" | "pile" => (PICKED.read().len() > 1, false, a.hint.into()),
+        "hdr" | "pano" | "hdr_pano" => (PICKED.read().len() > 1 && !busy, false, a.hint.into()),
+        "sync" | "even" | "light" | "pile" => (PICKED.read().len() > 1, false, a.hint.into()),
         "together" => { let on = *TOGETHER.read(); (true, on, if on { "đang bật".into() } else { String::new() }) }
         "piles" => (PHOTOS.read().iter().any(|p| p.pile > 0), *ALL_PILES.read(), String::new()),
         "quick" => { let n = PHOTOS.read().iter().filter(|p| p.quick).count(); (n > 0, *SHOW.read() == Show::Quick, if n > 0 { n.to_string() } else { a.hint.into() }) }

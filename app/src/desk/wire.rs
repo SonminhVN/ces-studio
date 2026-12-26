@@ -1,6 +1,6 @@
 //! Ba cửa sổ FTP: nhận ảnh từ máy chủ, máy ảnh gửi thẳng vào app, gửi ảnh lên máy chủ. Phần chạy: ftp.rs, camera.rs.
 use super::{boxes::Frame, export::{Check, Count, Field, Pick}, ingest::choose, js};
-use crate::{both::pause, camera::{self, networks, new_password, Cam}, crew, dials::all_presets, folder, ftp::{self, friendly, readable, Entry, Host, Link, Puller, Up}, model::*, settings::{tweak, SETTINGS}, ship, take};
+use crate::{both::pause, camera::{self, networks, new_password, Cam}, crew, folder, ftp::{self, friendly, readable, Entry, Host, Link, Puller, Up}, model::*, preset, settings::{tweak, SETTINGS}, ship, take};
 use dioxus::{core::spawn_forever, prelude::*};
 use std::{path::Path, sync::{Arc, Mutex}};
 
@@ -41,9 +41,15 @@ pub async fn watch() {
     }
 }
 
-pub fn stop_all() {
+pub fn stop_pull() {
     if let Some(p) = PULL.write().take() { p.stop() }
+}
+pub fn stop_cam() {
     if let Some(d) = DOOR.write().take() { d.stop() }
+}
+pub fn stop_all() {
+    stop_pull();
+    stop_cam();
 }
 
 // ------------------------------------------------------------ máy chủ và thư mục trên đó
@@ -131,7 +137,7 @@ fn Into(dest: String, set: EventHandler<String>, off: bool) -> Element {
         Field { name: "Ảnh mới", select { "aria-label": "Tự làm cho ảnh mới", onchange: |e| tweak(|s| s.live_then = e.value()),
             option { value: "", selected: then.is_empty(), "(để nguyên ảnh)" }
             option { value: "full", selected: then == "full", "FULL AUTO" }
-            for (n, _) in all_presets() { option { key: "{n}", value: "{n}", selected: then == n, "Preset: {n}" } }
+            preset::Options { now: then.clone() }
         } }
     }
 }

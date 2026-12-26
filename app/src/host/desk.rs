@@ -90,6 +90,11 @@ pub fn launch(app: &str, files: &[PathBuf]) -> Result<(), String> {
     c.args(files).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Mở một trang web bằng trình duyệt của máy.
+pub fn browse(url: &str) {
+    if url.starts_with("https://") { reveal(Path::new(url)) }
+}
+
 /// Mở thư mục trong trình quản lý file của máy.
 pub fn reveal(dir: &Path) {
     let tool = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };

@@ -4,16 +4,19 @@ mod cull;
 mod develop;
 pub mod export;
 pub mod form;
+pub mod fuse;
 mod home;
 mod ingest;
 mod keys;
 pub mod local;
 mod left;
+mod library;
 mod login;
 mod menu;
 mod panels;
 mod retouch;
 pub mod show;
+pub mod tether;
 mod tools;
 pub mod wire;
 
@@ -195,6 +198,11 @@ fn Studio() -> Element {
                 Some(Sheet::FtpPut) => rsx! { wire::PutBox {} },
                 Some(Sheet::Print) => rsx! { show::PrintBox {} },
                 Some(Sheet::Account) => rsx! { login::Account {} },
+                Some(Sheet::Fuse(kind)) => rsx! { fuse::FuseBox { key: "{kind:?}", kind } },
+                Some(Sheet::Preset) => rsx! { library::PresetBox {} },
+                Some(Sheet::GetMore) => rsx! { library::GetMore {} },
+                Some(Sheet::Tether) => rsx! { tether::TetherBox {} },
+                Some(Sheet::Report) => rsx! { library::ReportBox {} },
                 Some(Sheet::Gather) => rsx! { boxes::GatherBox {} },
                 Some(_) => rsx! { export::Habits {} },
             }

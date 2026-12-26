@@ -2,6 +2,7 @@
 //! đầu file ảnh (head.rs).
 //! Mọi hàm nhận con trỏ + bước dòng (byte) của mảng numpy, chạy song song nhiều nhân và cho cùng kết quả với bản numpy
 //! trong autoedit/design/compose.py (bản đó vẫn dùng khi máy không có thư viện này). Ảnh: RGBA float32 đã nhân alpha.
+pub mod alike;
 mod area;
 mod blend;
 mod burn;
@@ -14,6 +15,7 @@ pub mod habit;
 pub mod head;
 pub mod lens;
 pub mod local;
+pub mod lut;
 mod mask;
 pub mod merge;
 pub mod measure;
@@ -35,6 +37,7 @@ mod show;
 mod skin;
 pub mod smart;
 pub mod squad;
+pub mod sync;
 mod tone;
 pub mod white;
 pub mod whole;

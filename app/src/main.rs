@@ -41,6 +41,11 @@ mod flick;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod team;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod lrc;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod tones;
+mod preset;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod raw;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod refine;
@@ -75,6 +80,8 @@ macro_rules! page {
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    ces_core::lut::home(host::home().join("profiles"));
     let c = shell::Config::new().with_background_color((26, 26, 27, 255)).with_disable_context_menu(true);
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {

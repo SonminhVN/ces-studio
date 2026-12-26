@@ -1,6 +1,6 @@
 //! Cửa sổ Ingest, bố cục như bản 1.x và Photo Mechanic: trái là nguồn và cách đặt thư mục, phải là nơi lưu, lọc file, đổi tên, dưới là ảnh sẽ nằm ở đâu.
 use super::{export::{Check, Count, Field, Pick}, Ico, CARD, FOLDER};
-use crate::{dials::all_presets, folder, model::*, settings::{tweak, SETTINGS}, take::{self, Plan, CARDS, DATES, OFF, SHOTS, VARS}};
+use crate::{folder, model::*, preset, settings::{tweak, SETTINGS}, take::{self, Plan, CARDS, DATES, OFF, SHOTS, VARS}};
 use dioxus::{core::spawn_forever, prelude::*};
 
 fn put(f: impl FnOnce(&mut Plan)) {
@@ -100,7 +100,7 @@ pub fn Ingest() -> Element {
                         select { "aria-label": "Áp cho ảnh mới", onchange: |e| put(|p| p.then = e.value()),
                             option { value: "", selected: p.then.is_empty(), "(để nguyên ảnh)" }
                             option { value: "full", selected: p.then == "full", "FULL AUTO" }
-                            for (name, _) in all_presets() { option { key: "{name}", value: "{name}", selected: p.then == name, "Preset: {name}" } }
+                            preset::Options { now: p.then.clone() }
                         } }
                     Field { name: "Lưới ảnh", Pick { value: if p.open { "after" } else { "no" }, options: vec![("after", "Mở lưới sau khi chép xong"), ("no", "Không mở lưới")], set: |v: String| put(|p| p.open = v == "after"), label: "Lưới ảnh" } }
                 }
@@ -175,7 +175,7 @@ pub fn Live() -> Element {
                 select { "aria-label": "Tự làm cho ảnh mới", onchange: |e| tweak(|s| s.live_then = e.value()),
                     option { value: "", selected: s.live_then.is_empty(), "(để nguyên ảnh)" }
                     option { value: "full", selected: s.live_then == "full", "FULL AUTO" }
-                    for (n, _) in all_presets() { option { key: "{n}", value: "{n}", selected: s.live_then == n, "Preset: {n}" } }
+                    preset::Options { now: s.live_then.clone() }
                 } }
             if on { p { class: "hint", role: "status", "Đang chạy, đã nhận {folder::LIVED} ảnh từ lúc bật." } }
             footer {

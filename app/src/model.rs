@@ -154,6 +154,12 @@ pub enum Sheet {
     FtpGet,
     FtpCam,
     FtpPut,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    Fuse(crate::desk::fuse::Fuse), // Photo Merge
+    Preset, // tạo, sửa preset
+    GetMore, // tải thêm bộ preset
+    Tether, // chụp nối máy tính
+    Report, // bảng báo kết quả
     Gather, // lưu Quick Collection thành bộ sưu tập
 }
 

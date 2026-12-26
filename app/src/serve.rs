@@ -31,6 +31,16 @@ fn ink(_: u32) -> Option<Vec<u8>> {
     None
 }
 
+/// Bản xem trước của Photo Merge.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn fused() -> Option<Vec<u8>> {
+    Some(crate::desk::fuse::SHOW.lock().unwrap().clone())
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn fused() -> Option<Vec<u8>> {
+    None
+}
+
 /// Logo cho hình xem trước ở tab Export.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn logo() -> Vec<u8> {
@@ -57,6 +67,7 @@ pub fn answer(q: AssetRequest, r: RequestAsyncResponder, plain: Option<Photo>) {
             "s" => ("application/octet-stream", Some(stage::frame())),
             "o" => match part.get(1).copied() {
                 Some("in") => ("image/jpeg", ink(num(2))),
+                Some("ghep") => ("image/jpeg", fused()),
                 Some("logo") => ("image/png", Some(logo())),
                 Some("soi.png") => ("image/png", Some(include_bytes!("../../web/assets/soi.png").to_vec())),
                 _ => ("text/plain", None),

@@ -66,11 +66,11 @@ pub const SAT: usize = 20;
 pub const LUM: usize = 28;
 
 /// Bảng theo độ màu mà Params trỏ tới; phải sống lâu hơn Params.
-pub(crate) struct Tables(Box<[f32; 4 * 362]>, Vec<f32>);
+pub(crate) struct Tables(Box<[f32; 4 * 362]>, Vec<f32>, Option<std::sync::Arc<crate::lut::Lut>>);
 
 impl Tables {
     pub(crate) fn new() -> Tables {
-        Tables(Box::new([0f32; 4 * 362]), vec![])
+        Tables(Box::new([0f32; 4 * 362]), vec![], None)
     }
 }
 
@@ -91,6 +91,12 @@ impl Edit {
         if let Some(l) = self.look() {
             p.look = 1;
             [p.look_c, p.look_s, p.look_w, p.look_g, p.look_p] = l;
+        }
+        if self[Dial::Profile] as u32 >= crate::lut::FIRST {
+            t.2 = crate::lut::get(self[Dial::Profile] as u32);
+            if let Some(l) = &t.2 {
+                (p.look, p.lut, p.lut_k) = (1, std::sync::Arc::as_ptr(l), l.part(self[Dial::ProfileAmount] / 100.0));
+            }
         }
         (p.contrast, p.highlights, p.shadows) = (self.contrast / 100.0, self.highlights / 100.0, self.shadows / 100.0);
         (p.whites, p.blacks, p.vib, p.sat) = (self.whites / 100.0, self.blacks / 100.0, self.vibrance / 100.0, self.saturation / 100.0);

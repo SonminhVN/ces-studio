@@ -34,5 +34,6 @@ async function cesPaint(n) {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(b, 8), w, h), 0, 0);
   c.dataset.n = n;
+  window.cesScope?.(new Uint8Array(b, 8), w, h);
 }
 

@@ -1,7 +1,7 @@
 //! Tab Culling. Trái: Thao tác nhanh, Quick Develop, Lọc tự động. Trên lưới: chọn nhóm ảnh nào được hiện. Giữa: lưới hoặc ảnh lớn. Dưới: phân
 //! loại các ảnh đang chọn (Tag, Loại, sao, nhãn màu). Phải: ảnh đang xem.
 use super::{boxes::Capt, cell, develop::SkinBox, panels::SmartBox, home, js, menu::Pinned, Ico, Panel, CARD, FOLDER, PORT};
-use crate::{acts, crew, dials::*, folder, look, model::*, pics::Pic, serve::url, settings::{tweak, SETTINGS}, sift, team, stage, take::{self, CARDS}};
+use crate::{acts, crew, dials::*, folder, look, model::*, pics::Pic, preset, serve::url, settings::{tweak, SETTINGS}, sift, team, stage, take::{self, CARDS}};
 use ces_core::{cull::Why, moment::{KINDS, OTHER}};
 use dioxus::prelude::*;
 
@@ -111,9 +111,9 @@ fn Quick() -> Element {
         SkinBox {}
         SmartBox { brief: true }
         div { class: "opt", span { "Preset" }
-            select { disabled: off, "aria-label": "Áp preset", onchange: |ev| { let v = ev.value(); if let Some((n, e)) = all_presets().into_iter().find(|p| p.0 == v) { apply_preset(&n, e) } js("document.activeElement?.blur?.(); document.querySelectorAll('.opt select')[0].value = ''".into()) },
+            select { disabled: off, "aria-label": "Áp preset", onchange: |ev| { let v = ev.value(); if let Some(p) = preset::find(&v).filter(|_| !v.is_empty()) { preset::apply(targets(), &p) } js("document.activeElement?.blur?.(); document.querySelectorAll('.opt select')[0].value = ''".into()) },
                 option { value: "", selected: true, "Chọn preset" }
-                for (n, _) in all_presets() { option { key: "{n}", value: "{n}", "{n}" } }
+                preset::Options {}
             }
         }
         div { class: "opt", span { "White Balance" }

@@ -2,7 +2,7 @@
 //!
 //! Mỗi tấm (Shot) gồm mọi file cùng tên trong một thư mục (RAW, JPG, XMP): luôn đi cùng nhau và giữ chung một tên mới. Thẻ nhớ chỉ được đọc, không
 //! bao giờ bị ghi hay xoá.
-use crate::{acts, crew, dials, folder, host, model::*, pics, settings::{tweak, SETTINGS}};
+use crate::{acts, crew, folder, host, model::*, pics, settings::{tweak, SETTINGS}};
 use dioxus::{core::spawn_forever, prelude::*};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -422,8 +422,8 @@ fn after(then: &str) {
     *PICKED.write() = shown().into_iter().collect();
     if then == "full" {
         acts::auto(3);
-    } else if let Some((name, e)) = dials::all_presets().into_iter().find(|p| p.0 == then) {
-        dials::apply_preset(&name, e);
+    } else if let Some(p) = crate::preset::find(then) {
+        crate::preset::apply(targets(), &p);
     }
 }
 

@@ -312,6 +312,20 @@ fn shutter(s: &str) -> String {
     }
 }
 
+/// Bù sáng (EV) ghi trong khối EXIF.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn bias(tiff: &[u8]) -> Option<f32> {
+    use exif::{In, Tag, Value};
+    let d = tiff.strip_prefix(b"Exif\0\0").unwrap_or(tiff);
+    let x = exif::Reader::new().read_raw(d.to_vec()).ok()?;
+    match &x.get_field(Tag::ExposureBiasValue, In::PRIMARY)?.value {
+        Value::SRational(v) => v.first().map(|r| r.to_f32()),
+        Value::Rational(v) => v.first().map(|r| r.to_f32()),
+        _ => None,
+    }
+    .map(|v| (v * 100.0).round() / 100.0)
+}
+
 /// Thông số chụp, mã xoay, giờ chụp tính bằng giây (chỉ để so các ảnh chụp gần nhau; 0: không rõ).
 pub fn shot(d: &[u8]) -> (Info, u16, f64) {
     use exif::{In, Tag, Value};

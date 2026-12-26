@@ -51,6 +51,15 @@ struct Found {
     changed: u64,
 }
 
+/// Một file ảnh trong thư mục top. None: không phải ảnh, hoặc rỗng.
+fn found(top: &Path, path: &Path, m: &fs::Metadata) -> Option<Found> {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    ((FLAT.contains(&ext.as_str()) || pics::is_raw(&ext)) && m.len() > 0).then(|| {
+        let changed = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+        Found { name: path.strip_prefix(top).unwrap_or(path).to_string_lossy().replace('\\', "/"), path: path.to_string_lossy().into(), ext, bytes: m.len(), changed }
+    })
+}
+
 fn scan(top: &Path, skip: &Path) -> (Vec<Found>, usize) {
     // cả thư mục con như bản 1.x, trừ nơi app xuất ảnh ra
     fn walk(top: &Path, dir: &Path, skip: &Path, deep: usize, out: &mut Vec<Found>) {
@@ -64,11 +73,7 @@ fn scan(top: &Path, skip: &Path) -> (Vec<Found>, usize) {
                 if deep > 0 && !matches!(name.as_str(), "Xuat" | "_XUAT") && path != skip { walk(top, &path, skip, deep - 1, out) }
                 continue;
             }
-            let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if (FLAT.contains(&ext.as_str()) || pics::is_raw(&ext)) && m.len() > 0 {
-                let changed = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-                out.push(Found { name: path.strip_prefix(top).unwrap_or(&path).to_string_lossy().replace('\\', "/"), path: path.to_string_lossy().into(), ext, bytes: m.len(), changed });
-            }
+            out.extend(found(top, &path, &m));
         }
     }
     let mut out = vec![];
@@ -341,9 +346,27 @@ pub async fn live() {
         if ready.is_empty() || TURN.load(Relaxed) != me {
             continue;
         }
-        let first = *shelf::NEXT.peek();
-        *shelf::NEXT.write() = first + ready.len() as u32;
-        let new = crew::run(move || ready.into_par_iter().enumerate().map(|(i, f)| {
+        let Some(ids) = adopt(me, ready).await else { continue };
+        *LIVED.write() += ids.len();
+        if crate::desk::tether::on() {
+            crate::desk::tether::arrived(ids);
+            continue;
+        }
+        let then = settings::SETTINGS.peek().live_then.clone();
+        *NOTE.write() = format!("Live Ingest: {} ảnh mới", ids.len());
+        if then == "full" {
+            crate::acts::auto_for(ids, 3);
+        } else if let Some(p) = crate::preset::find(&then) {
+            crate::preset::apply(ids, &p);
+        }
+    }
+}
+
+/// Đưa các file vừa có thêm vào lưới, làm ảnh nhỏ. None: người dùng đã sang thư mục khác.
+async fn adopt(me: u32, ready: Vec<Found>) -> Option<Vec<u32>> {
+    let first = *shelf::NEXT.peek();
+    *shelf::NEXT.write() = first + ready.len() as u32;
+    let new = crew::run(move || ready.into_par_iter().enumerate().map(|(i, f)| {
             let id = first + i as u32;
             shelf::link(id, &f.path, f.bytes, f.changed);
             let raw = pics::is_raw(&f.ext);
@@ -353,26 +376,26 @@ pub async fn live() {
             }
             p
         }).collect::<Vec<_>>()).await.unwrap_or_default();
-        if TURN.load(Relaxed) != me {
-            continue;
-        }
-        let ids: Vec<u32> = new.iter().map(|p| p.id).collect();
-        let empty = PHOTOS.peek().is_empty();
-        PHOTOS.write().extend(new);
-        *LIVED.write() += ids.len();
-        if empty {
-            pick(ids[0]);
-        }
-        crate::sift::judge();
-        thumbs(me, ids.iter().copied().collect()).await;
-        let then = settings::SETTINGS.peek().live_then.clone();
-        *NOTE.write() = format!("Live Ingest: {} ảnh mới", ids.len());
-        if then == "full" {
-            crate::acts::auto_for(ids, 3);
-        } else if let Some((name, e)) = crate::dials::all_presets().into_iter().find(|p| p.0 == then) {
-            crate::dials::preset_for(ids, &name, e);
-        }
+    if TURN.load(Relaxed) != me {
+        return None;
     }
+    let ids: Vec<u32> = new.iter().map(|p| p.id).collect();
+    let empty = PHOTOS.peek().is_empty();
+    PHOTOS.write().extend(new);
+    if empty {
+        pick(ids[0]);
+    }
+    crate::sift::judge();
+    thumbs(me, ids.iter().copied().collect()).await;
+    Some(ids)
+}
+
+/// Các file app vừa tạo: hiện ngay trong lưới nếu nằm trong thư mục đang mở. -> số của từng ảnh
+pub async fn bring_in(files: Vec<PathBuf>) -> Vec<u32> {
+    let Some(top) = FOLDER.peek().clone() else { return vec![] };
+    let have = |f: &PathBuf| PHOTOS.peek().iter().any(|p| Path::new(&p.path) == f);
+    let list: Vec<Found> = files.iter().filter(|f| f.starts_with(&top) && !have(f)).filter_map(|f| found(&top, f, &fs::metadata(f).ok()?)).collect();
+    if list.is_empty() { vec![] } else { adopt(TURN.load(Relaxed), list).await.unwrap_or_default() }
 }
 
 struct Head {

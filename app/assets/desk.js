@@ -233,3 +233,26 @@ async function cesPrint(n) {
   await Promise.all(all().map(i => i.decode().catch(() => 0)));
   tell({ t: "print" });
 }
+
+// ---------- Vectorscope: mật độ màu của khung hình đang hiện, theo Cb, Cr
+const SCOPE = { n: 128, full: .56, last: null };
+function cesScope(px, w, h) {
+  if (px instanceof Uint8Array) SCOPE.last = [px, w, h];
+  const c = $("#scope");
+  if (!c || !SCOPE.last) return;
+  const { n, full } = SCOPE, [d, W, H] = SCOPE.last, k = Math.ceil(Math.max(W, H) / 320), bin = new Float32Array(n * n), cc = (r, g, b) => { const y = .2126 * r + .7152 * g + .0722 * b; return [(b - y) / 1.8556, (r - y) / 1.5748]; };
+  for (let y = 0; y < H; y += k) for (let x = 0; x < W; x += k) { const i = (y * W + x) * 4, [cb, cr] = cc(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255), u = Math.floor((cb / full + 1) * n / 2), v = Math.floor((cr / full + 1) * n / 2); if (u >= 0 && v >= 0 && u < n && v < n) bin[v * n + u]++; }
+  const some = [...bin].filter(v => v > 0).sort((a, b) => a - b), top = Math.log1p(Math.max(1, some[Math.floor(some.length * .995)] || 1)), img = new ImageData(n, n);
+  for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+    const cb = ((u + .5) / n * 2 - 1) * full, cr = ((v + .5) / n * 2 - 1) * full, r = .58 + 1.5748 * cr, b = .58 + 1.8556 * cb, g = (.58 - .2126 * r - .0722 * b) / .7152, a = Math.min(1, Math.log1p(bin[v * n + u]) / top) ** .6, o = ((n - 1 - v) * n + u) * 4;
+    [r, g, b].forEach((x, j) => img.data[o + j] = 255 * Math.min(1, Math.max(.12, x))); img.data[o + 3] = 255 * a;
+  }
+  const q = devicePixelRatio, side = c.clientHeight * q; c.width = c.clientWidth * q; c.height = side;
+  const g = c.getContext("2d"), R = Math.min(c.width, side) / 2 - 4 * q, X = c.width / 2, Y = side / 2, zoom = c.dataset.near === "true" ? 2 : 1, tmp = new OffscreenCanvas(n, n), ring = r => { g.beginPath(); g.arc(X, Y, r, 0, 7); };
+  tmp.getContext("2d").putImageData(img, 0, 0); g.save(); ring(R); g.fillStyle = "#161616"; g.fill(); g.clip(); g.strokeStyle = "#ffffff1a"; g.lineWidth = q;
+  for (const t of [.25, .5, .75]) { ring(R * t); g.stroke(); } g.beginPath(); g.moveTo(X - R, Y); g.lineTo(X + R, Y); g.moveTo(X, Y - R); g.lineTo(X, Y + R); g.stroke(); g.drawImage(tmp, X - R * zoom, Y - R * zoom, 2 * R * zoom, 2 * R * zoom);
+  const s = 123 * Math.PI / 180; g.strokeStyle = "#ffcea0be"; g.setLineDash([4 * q, 3 * q]); g.beginPath(); g.moveTo(X, Y); g.lineTo(X + Math.cos(s) * R, Y - Math.sin(s) * R); g.stroke(); g.setLineDash([]); g.font = `${10 * q}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#ffcea0dc"; g.fillText("da", X + Math.cos(s) * R * .8 - 12 * q, Y - Math.sin(s) * R * .8);
+  for (const [t, p] of [["R", [.75, 0, 0]], ["M", [.75, 0, .75]], ["B", [0, 0, .75]], ["C", [0, .75, .75]], ["G", [0, .75, 0]], ["Y", [.75, .75, 0]]]) { const [cb, cr] = cc(...p), x = X + cb * R * zoom / full, y = Y - cr * R * zoom / full, l = Math.max(1, Math.hypot(x - X, y - Y)); g.strokeStyle = "#ffffff78"; g.strokeRect(x - 4 * q, y - 4 * q, 8 * q, 8 * q); g.fillStyle = "#e6e6e6be"; g.fillText(t, x - (x - X) / l * 13 * q, y - (y - Y) / l * 13 * q); }
+  g.restore(); g.strokeStyle = "#4a4a4a"; ring(R); g.stroke();
+}
+window.cesScope = cesScope;

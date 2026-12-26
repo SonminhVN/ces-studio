@@ -1,7 +1,7 @@
 //! Các mục ở cột phải của Develop, cùng thứ tự với bản 1.x: Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects,
 //! Calibration. Mục nào cũng có công tắc tắt tạm và nút Reset.
 use super::{develop::{Row, Slide}, js, tools::{self, hold, toggle}, Panel};
-use crate::{acts, dials::*, flick, model::*, refine, settings::{tweak, SETTINGS}};
+use crate::{acts, dials::*, flick, model::*, refine, settings::{tweak, SETTINGS}, tones};
 use ces_core::{lens::{Up, UPS}, more::{at, monotone, straight, Dial::{self, *}, MONO, SWITCHES}, photo::{Edit, HUE, LUM, SAT}};
 use dioxus::prelude::*;
 
@@ -53,6 +53,7 @@ const LIGHTS: [(&str, f32, f32); 6] = [("Như lúc chụp", 0.0, 0.0), ("Trời 
 pub fn Treatment() -> Element {
     let e = seen();
     let profile = e[Profile] as usize;
+    let luts = use_memo(|| { let _ = crate::preset::MINE.read().len(); ces_core::lut::names() })();
     rsx! {
         div { class: "tabs3",
             for (n, bw) in [("Màu", false), ("Đen trắng", true)] {
@@ -61,7 +62,8 @@ pub fn Treatment() -> Element {
         }
         div { class: "line2",
             label { r#for: "profile", "Profile" }
-            select { id: "profile", onchange: |e| put("Profile", Profile, e.value().parse().unwrap_or(0.0)), for (i, n) in PROFILES.iter().enumerate() { option { key: "{i}", value: "{i}", selected: i == profile, "{n}" } } }
+            select { id: "profile", onchange: |e| put("Profile", Profile, e.value().parse().unwrap_or(0.0)), for (i, n) in PROFILES.iter().enumerate() { option { key: "{i}", value: "{i}", selected: i == profile, "{n}" } }
+                if !luts.is_empty() { optgroup { label: "Kèm preset đã nhập", for (i, n) in luts { option { key: "{i}", value: "{i}", selected: i as usize == profile, "{n}" } } } } }
         }
         if profile > 0 && profile != MONO { Row { i: at(ProfileAmount), name: "Amount" } }
     }
@@ -207,8 +209,74 @@ pub fn Mixer(busy: bool) -> Element {
                 for (i, (name, _)) in COLOURS.into_iter().enumerate() {
                     Row { key: "{which}{i}", i: [HUE, SAT, LUM][which] + i, name, groove: groove(which, i) }
                 }
+                Match { busy }
             }
         }
+    }
+}
+
+/// Vectorscope: mỗi điểm là một màu có trong ảnh. desk.js vẽ từ chính khung hình đang hiện.
+#[component]
+pub fn Vectorscope() -> Element {
+    let s = SETTINGS.read().vector;
+    use_effect(|| { let _ = SETTINGS.read().vector; super::js("requestAnimationFrame(cesScope)".into()) });
+    if !s.show { return rsx! {} }
+    rsx! {
+        div { class: "scope",
+            div {
+                button { class: "text", "aria-expanded": s.open, title: "Màu có trong ảnh: hướng là sắc màu, càng xa tâm càng đậm. Vệt da nằm dọc đường nét đứt thì da đúng màu", onclick: move |_| tweak(|t| t.vector.open = !s.open), if s.open { "▾ Vectorscope" } else { "▸ Vectorscope" } }
+                if s.open {
+                    button { class: if s.near { "tiny on" } else { "tiny" }, "aria-pressed": s.near, title: "Phóng gấp đôi phần giữa để xem màu nhạt", onclick: move |_| tweak(|t| t.vector.near = !s.near), "2×" }
+                    button { class: "tiny", title: "Đổi cỡ: nhỏ hoặc to", "aria-label": "Đổi cỡ Vectorscope", onclick: move |_| tweak(|t| t.vector.big = !s.big), "⤢" }
+                }
+            }
+            if s.open { canvas { id: "scope", class: if s.big { "big" }, "data-near": s.near, role: "img", "aria-label": "Vectorscope" } }
+        }
+    }
+}
+
+/// Khớp màu theo ảnh mẫu.
+#[component]
+fn Match(busy: bool) -> Element {
+    let c = SETTINGS.read().tone.clone();
+    let list = tones::LIST.read().clone();
+    let mut naming = use_signal(|| None::<Vec<std::path::PathBuf>>);
+    let mut name = use_signal(String::new);
+    let new = move |how: String| { spawn(async move {
+        let d = rfd::AsyncFileDialog::new();
+        let files: Vec<std::path::PathBuf> = match how.as_str() {
+            "files" => d.set_title("Chọn các ảnh mẫu có màu bạn ưng ý").add_filter("Ảnh", &["jpg", "jpeg", "png", "tif", "tiff", "webp"]).pick_files().await.into_iter().flatten().map(|f| f.path().into()).collect(),
+            "folder" => { let Some(f) = d.set_title("Chọn thư mục ảnh mẫu").pick_folder().await else { return }; let mut v: Vec<_> = std::fs::read_dir(f.path()).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| matches!(e.to_string_lossy().to_lowercase().as_str(), "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp"))).collect(); v.sort(); v }
+            _ => vec![],
+        };
+        if how != "picked" && files.is_empty() { return }
+        name.set(String::new());
+        naming.set(Some(files));
+    }); };
+    let n = naming.read().as_ref().map_or(0, |f| if f.is_empty() { targets().len() } else { f.len() });
+    rsx! {
+        div { class: "sub", "Khớp màu theo ảnh mẫu" }
+        div { class: "line2",
+            select { "aria-label": "Hồ sơ màu", title: "Hồ sơ màu: đo từ bộ ảnh mẫu bạn thấy ưng ý", onchange: |e| tweak(|s| s.tone.key = e.value()), for (k, n) in list { option { key: "{k}", value: "{k}", selected: k == c.key, if k == tones::OURS { "★ {n}" } else { "{n}" } } } }
+            select { class: "tiny", id: "tone-new", "aria-label": "Hồ sơ màu: tạo, xoá", title: "Tạo hồ sơ màu mới từ ảnh mẫu, hoặc xoá", onchange: { let key = c.key.clone(); move |e| { let v = e.value(); super::js("$('#tone-new').value = ''; $('#tone-new').blur()".into()); if v == "del" { tones::remove(&key); tweak(|s| s.tone.key = tones::OURS.into()) } else if !v.is_empty() { new(v) } } },
+                option { value: "", selected: true, "＋" }
+                option { value: "files", "Tạo từ các file ảnh..." }
+                option { value: "folder", "Tạo từ một thư mục..." }
+                option { value: "picked", "Tạo từ các ảnh đang chọn" }
+                if c.key != tones::OURS { option { value: "del", "Xoá hồ sơ đang chọn" } }
+            }
+        }
+        if naming.read().is_some() {
+            div { class: "line2",
+                input { r#type: "text", placeholder: "Tên hồ sơ, {n} ảnh mẫu", value: "{name}", "aria-label": "Tên hồ sơ màu mới", onmounted: |e| async move { let _ = e.set_focus(true).await; }, oninput: move |e| name.set(e.value()) }
+                button { disabled: busy || name.read().trim().is_empty(), onclick: move |_| if let Some(f) = naming.take() { tones::build(name.peek().clone(), f) }, "Tạo" }
+            }
+        }
+        div { class: "line2 opts",
+            for (k, t, on) in [(0u8, "WB", c.wb), (1, "HSL", c.hsl), (2, "Sáng", c.light)] { label { key: "{k}", title: ["Khớp Temp, Tint theo các vùng gần trung tính", "Khớp Hue, Saturation, Luminance của tám kênh màu", "Khớp cả độ sáng trung bình (Exposure)"][k as usize], input { r#type: "checkbox", checked: on, onchange: move |e| tweak(|s| *match k { 0 => &mut s.tone.wb, 1 => &mut s.tone.hsl, _ => &mut s.tone.light } = e.checked()) } "{t}" } }
+            label { title: "Mức khớp: 100 % là giống hồ sơ nhất có thể", input { r#type: "number", min: 20, max: 100, step: 5, value: "{c.force}", "aria-label": "Mức khớp", onchange: |e| tweak(|s| s.tone.force = e.value().trim().parse::<f32>().unwrap_or(85.0).clamp(20.0, 100.0)) } "%" }
+        }
+        button { class: "wide", disabled: busy || !(c.wb || c.hsl || c.light), title: "Tự chỉnh Temp, Tint và Color Mixer cho giống hồ sơ màu, mỗi ảnh tính riêng", onclick: |_| tones::fit(level_targets(), ""), "Khớp màu" }
     }
 }
 

@@ -280,6 +280,11 @@ impl Finder {
         Ok(Some(Side { tall: f.at[3] / h, points: f.points.map(|q| [q[0] / w, q[1] / h]), sure: p.into_iter().map(byte).collect() }))
     }
 
+    /// Khung người (chuẩn hoá) và khung mặt (điểm ảnh của rgb).
+    pub fn places(&self, rgb: &Plane) -> Res<(Vec<[f32; 4]>, Vec<[f32; 4]>)> {
+        Ok((people::detect(&self.people, rgb)?.into_iter().map(|b| b.0).collect(), face::find(&self.face, rgb, 0.6)?.into_iter().map(|f| f.at).collect()))
+    }
+
     /// Khuôn mặt và 478 mốc trên mặt, cho Retouch. Mặt quay nghiêng không đặt được mốc thì chỉ được trả về khi thấy răng. rgb: cạnh dài FACES, chưa chỉnh.
     pub fn faces(&self, rgb: &Plane) -> Res<Vec<retouch::Face>> {
         let (w, h) = (rgb.w as f32, rgb.h as f32);

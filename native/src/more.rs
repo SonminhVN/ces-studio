@@ -39,6 +39,31 @@ dials! {
     Flick 0.0, Even 0.0,
 }
 
+/// Tên của các thanh trong file preset, trong bản 1.x: 36 thanh chính rồi theo thứ tự Dial.
+const NAMES: &str = "temp tint exposure contrast highlights shadows whites blacks texture clarity vibrance saturation \
+    hue_red hue_orange hue_yellow hue_green hue_aqua hue_blue hue_purple hue_magenta sat_red sat_orange sat_yellow sat_green sat_aqua sat_blue sat_purple sat_magenta \
+    lum_red lum_orange lum_yellow lum_green lum_aqua lum_blue lum_purple lum_magenta \
+    profile profile_amount dehaze pc_highlights pc_lights pc_darks pc_shadows pc_split1 pc_split2 pc_split3 \
+    bw_red bw_orange bw_yellow bw_green bw_aqua bw_blue bw_purple bw_magenta cg_shadow_h cg_shadow_s cg_shadow_l cg_mid_h cg_mid_s cg_mid_l \
+    cg_high_h cg_high_s cg_high_l cg_global_h cg_global_s cg_global_l cg_blend cg_balance \
+    cal_shadow_tint cal_red_h cal_red_s cal_green_h cal_green_s cal_blue_h cal_blue_s nr_lum nr_lum_detail nr_lum_contrast nr_color nr_color_detail nr_color_smooth \
+    lens_ca defringe_purple defringe_green lens_vig lens_vig_mid lens_distort upright up_rot up_v up_h tr_vertical tr_horizontal rotate tr_aspect tr_scale tr_x tr_y tr_constrain \
+    x y w h sharp_amount sharp_radius sharp_detail sharp_masking vig_style vig_amount vig_mid vig_round vig_feather vig_highlights grain_amount grain_size grain_rough";
+
+/// Số thứ tự chung của thanh mang tên này.
+pub fn by_name(k: &str) -> Option<usize> {
+    match k {
+        "bw" => Some(BW),
+        "curve_rgb" | "curve_r" | "curve_g" | "curve_b" => ["curve_rgb", "curve_r", "curve_g", "curve_b"].iter().position(|c| *c == k).map(|i| CURVE + i),
+        _ => NAMES.split_whitespace().position(|n| n == k).map(|i| if i < 36 { i } else { MORE + i - 36 }),
+    }
+}
+
+/// Mục của hộp Copy, Sync chứa thanh này.
+pub fn part_of(i: usize) -> Option<&'static Part> {
+    PARTS.iter().find(|p| p.2.iter().any(|s| (s.0..=s.1).contains(&i)))
+}
+
 pub const COUNT: usize = REST.len();
 const LAST_COLOUR: usize = Dial::NrColourSmooth as usize;
 

@@ -157,8 +157,8 @@ fn Panel(tool: usize) -> Element {
         }
         6 => rsx! {
             div { class: "autos",
-                for (name, e) in presets() {
-                    button { key: "{name}", class: "big", onclick: move |_| apply_preset(name, e.clone()), "{name}" }
+                for p in crate::preset::builtin() {
+                    button { key: "{p.key()}", class: "big", onclick: move |_| crate::preset::apply(targets(), p), "{p.name}" }
                 }
             }
         },
