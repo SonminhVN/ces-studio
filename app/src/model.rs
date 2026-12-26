@@ -229,8 +229,6 @@ pub static PILES: GlobalSignal<BTreeSet<u32>> = Signal::global(BTreeSet::new);
 pub static ALL_PILES: GlobalSignal<bool> = Signal::global(|| false);
 /// Stack của từng cầu thủ (team.rs) mang số từ đây trở lên; stack người dùng tự gom thì nhỏ hơn.
 pub const TEAMS: u32 = 1_000_000;
-/// Câu AI Auto Tone vừa nói về ảnh nào.
-pub static SAID: GlobalSignal<(u32, String)> = Signal::global(Default::default);
 /// Đang đặt mức Retouch cho lần xuất (nút Cài đặt ở tab Export): mọi thay đổi ở tab Retouch nằm trên bản nháp này, ảnh thật không bị đổi.
 pub static SESSION: GlobalSignal<Option<ces_core::retouch::Retouch>> = Signal::global(|| None);
 /// Auto Sync: chỉnh một ảnh thì mọi ảnh đang chọn cùng đổi.

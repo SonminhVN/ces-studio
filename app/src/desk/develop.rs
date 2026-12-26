@@ -179,7 +179,6 @@ pub fn Develop() -> Element {
                     button { class: "smart", disabled: busy, title: "1 click (Ctrl+U): AI đo sáng theo da người, nền theo phong cách CES, cộng phong cách riêng bạn đã dạy, rồi tự đặt Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance. Chỉnh lại theo ý bạn: AI ghi nhớ để lần sau làm giống bạn hơn", onclick: |_| acts::auto(1), Spark {} "AI Auto Tone" }
                     button { class: "tiny habit", title: "Phong cách AI đã học từ bạn: xem, bật / tắt học, quên", "aria-label": "Phong cách AI đã học", onclick: |_| *SHEET.write() = Some(Sheet::Habits), "⋯" }
                 }
-                if Some(SAID.read().0) == *NOW.read() && !SAID.read().1.is_empty() { p { class: "hint said", "{SAID.read().1}" } }
                 Row { i: 2, name: "Exposure", groove: "linear-gradient(90deg,#111,#eee)" }
                 Row { i: 3, name: "Contrast" }
                 div { class: "gap2" }

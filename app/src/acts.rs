@@ -245,8 +245,7 @@ pub fn auto_for(ids: Vec<u32>, how: u8) {
                 match crew::run(move || crew::tune(&p, how, &known)).await {
                     Some(Ok((e, rest))) => {
                         change(&[id], |p| p.step(name, e.clone()));
-                        if let Some((seen, own, look, say)) = rest {
-                            *SAID.write() = (id, say);
+                        if let Some((seen, own, look)) = rest {
                             taste::put(id, own, Some(look), asked);
                             shots.borrow_mut().push((id, seen, own));
                         }
