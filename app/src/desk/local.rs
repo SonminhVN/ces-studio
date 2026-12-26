@@ -16,7 +16,7 @@ static PEN: GlobalSignal<Stroke> = Signal::global(|| Stroke { size: 0.04, feathe
 /// Lớp phủ đỏ: đang bật, và vừa được gọi lại sau khi tự ẩn.
 static RED: GlobalSignal<(bool, bool)> = Signal::global(|| (true, false));
 /// Hiện hình vẽ của vùng, của chấm trên ảnh.
-static PINS: GlobalSignal<bool> = Signal::global(|| true);
+pub static PINS: GlobalSignal<u8> = Signal::global(|| 0);
 /// Chấm mới sẽ như thế nào, và chấm đang chọn.
 static DOT: GlobalSignal<(Spot, Option<usize>)> = Signal::global(|| (Spot { at: [0.0; 2], from: [0.0; 2], r: 0.02, heal: true, feather: 50.0, opacity: 100.0 }, None));
 static EYE: GlobalSignal<(Eye, Option<usize>)> = Signal::global(|| (Eye { at: [0.0; 2], r: [0.0; 2], pupil: 50.0, darken: 50.0 }, None));
@@ -81,6 +81,12 @@ pub fn begin(kind: Kind, join: Option<Join>) {
 }
 
 /// Nút Chủ thể, Nền, Da, Răng: ảnh đã có mask của vùng đó thì mở lại, chưa có thì tạo.
+/// Menu Tools: mở Masking rồi chọn luôn một vùng AI.
+pub fn region(kind: Kind) {
+    if *TOOL.peek() != Tool::Mask { tools::hold(Tool::Mask) }
+    pick(kind);
+}
+
 fn pick(kind: Kind) {
     match seen().local.masks.iter().position(|m| is_region(m, kind)) {
         Some(i) => choose((i, 0)),
@@ -113,7 +119,7 @@ pub fn flip_red() {
 /// Phím H.
 pub fn flip_pins() {
     let now = *PINS.peek();
-    *PINS.write() = !now;
+    *PINS.write() = if now == 2 { 0 } else { 2 };
 }
 
 /// Cầm, buông công cụ: bỏ những gì đang vẽ dở.
@@ -425,7 +431,7 @@ pub fn Shapes() -> Element {
     let [cx, cy, cw, ch] = e.crop().unwrap_or([0.0, 0.0, 1.0, 1.0]);
     let (vw, vh) = (cw * w * 1000.0, ch * h * 1000.0); // đơn vị vẽ vuông vắn, khung hình tròn không méo
     let to = |[x, y]: [f32; 2]| [(x - cx) * w * 1000.0, (y - cy) * h * 1000.0];
-    let (sel, new, pins) = (*SEL.read(), *NEW.read(), *PINS.read());
+    let (sel, new, pins) = (*SEL.read(), *NEW.read(), *PINS.read() != 2);
     let part = e.local.masks.get(sel.0).and_then(|m| m.parts.get(sel.1)).cloned();
     // vòng cỡ cọ đi theo chuột
     let ring = match tool {

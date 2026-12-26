@@ -1,6 +1,6 @@
 # So sánh CES Studio 1.15 và CES Studio 2
 
-So bản **1.15.1** (Python, Qt) với bản **2.1** (viết lại toàn bộ bằng Rust). Từng dòng đã đối chiếu với mã nguồn của cả hai bản. Hai bản cài riêng, dùng song song được trên một máy.
+So bản **1.15.1** (Python, Qt) với bản **2.2** (viết lại toàn bộ bằng Rust). Từng dòng đã đối chiếu với mã nguồn của cả hai bản. Hai bản cài riêng, dùng song song được trên một máy.
 
 ## Chọn bản nào
 
@@ -32,7 +32,7 @@ Bản 2 nhanh rõ ở những việc bạn chờ bằng mắt: mở app, kéo th
 
 ## Cài đặt
 
-| | 1.15.1 | 2.1 |
+| | 1.15.1 | 2.2 |
 |---|---|---|
 | Windows | có | có |
 | macOS, Linux | có | chưa có |
@@ -43,7 +43,7 @@ Bản 2 nhanh rõ ở những việc bạn chờ bằng mắt: mở app, kéo th
 
 ## Nhận ảnh
 
-| | 1.15.1 | 2.1 |
+| | 1.15.1 | 2.2 |
 |---|---|---|
 | Loại file mở được | JPG, RAW | JPG, RAW, PNG, TIFF, WebP |
 | Chụp RAW + JPG | chọn hiện RAW, JPG hoặc cả hai | luôn hiện tấm JPG |
@@ -56,7 +56,7 @@ Bản 2 nhanh rõ ở những việc bạn chờ bằng mắt: mở app, kéo th
 
 ## Culling
 
-| | 1.15.1 | 2.1 |
+| | 1.15.1 | 2.2 |
 |---|---|---|
 | Tag, Loại, sao, nhãn màu, stack, bộ sưu tập, caption | có | có |
 | AI lọc: nét chủ thể, nét mặt, cháy sáng, trọn người, ảnh trùng | có | có |
@@ -68,7 +68,7 @@ Bản 2 nhanh rõ ở những việc bạn chờ bằng mắt: mở app, kéo th
 
 ## Develop
 
-| | 1.15.1 | 2.1 |
+| | 1.15.1 | 2.2 |
 |---|---|---|
 | Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens, Transform, Effects, Calibration | có | có |
 | FULL AUTO, AI Auto Tone, trắng da | có | có |
@@ -80,11 +80,12 @@ Bản 2 nhanh rõ ở những việc bạn chờ bằng mắt: mở app, kéo th
 | Preset Lightroom kèm bảng màu | có | có |
 | Photo Merge: HDR, Panorama | có | có |
 | Snapshots | có | có |
-| History sau khi đóng app | còn đủ từng bước | chỉ còn bản chỉnh sau cùng |
+| Auto màu (tự khớp màu, sáng về một đích đo sẵn) | có | có |
+| History sau khi đóng app | còn đủ từng bước | còn đủ từng bước |
 
 ## Retouch và Export
 
-| | 1.15.1 | 2.1 |
+| | 1.15.1 | 2.2 |
 |---|---|---|
 | Heal, Dodge & Burn, Portrait Volumes, làm trắng răng | có | có |
 | JPEG, WebP, AVIF, PNG, TIFF 8 / 16 bit | có | có, AVIF chỉ có sRGB |

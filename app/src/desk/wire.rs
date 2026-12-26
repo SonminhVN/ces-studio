@@ -268,6 +268,26 @@ fn send(ids: Vec<u32>) {
     });
 }
 
+/// Gửi các file vừa xuất lên máy chủ. -> câu báo
+pub async fn upload(files: Vec<std::path::PathBuf>) -> String {
+    let s = SETTINGS.peek().clone();
+    if s.ftp_put.host.is_empty() { return "Chưa gửi FTP: chưa đặt máy chủ (Cài đặt FTP ở tab Export)".into() }
+    let n = files.len();
+    let up = Arc::new(Mutex::new(Up::new(s.ftp_put, s.ftp_put_dir)));
+    let (mut done, mut bad) = (0, String::new());
+    for (i, f) in files.into_iter().enumerate() {
+        *BUSY.write() = Some(("Đang gửi lên FTP".into(), i, n));
+        let up = up.clone();
+        match crew::run(move || { let b = std::fs::read(&f).map_err(|e| e.to_string())?; up.lock().unwrap().send(&f.file_name().unwrap_or_default().to_string_lossy(), &b) }).await {
+            Some(Ok(())) => done += 1,
+            Some(Err(e)) => { bad = e; break }
+            None => { bad = "hết bộ nhớ".into(); break }
+        }
+    }
+    *BUSY.write() = None;
+    format!("Đã gửi {done} / {n} ảnh lên máy chủ FTP{}", if bad.is_empty() { String::new() } else { format!(". Lỗi: {bad}") })
+}
+
 #[component]
 pub fn PutBox() -> Element {
     let s = SETTINGS.read().clone();

@@ -6,14 +6,14 @@ const at = (x, y) => { const r = $(".grip").getBoundingClientRect(); return [r.x
 const patch = (x, y, k = .02) => { const c = $("#stage"), w = Math.max(2, c.width * k | 0), d = c.getContext("2d").getImageData(c.width * x - w / 2, c.height * y - w / 2, w, w).data; let s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) s[j] += d[i + j]; return s.map(v => v / (d.length / 4)); };
 const sum = c => c[0] + c[1] + c[2];
 const names = () => [...all(".masks:not(.parts) > div")].map(d => d.textContent.trim());
-const tool = n => all(".strip button").find(b => b.textContent.startsWith(n));
+const tool = n => all(".strip button").find(b => (b.title + b.getAttribute("aria-label")).includes(n));
 const inBox = n => all(".toolbox button").find(b => b.textContent.trim() === n);
 const calm = async () => { await wait(900); await until(() => !$(".job em"), 90000); await still(); };
 try {
   await until(() => $(".cell"), 30000); await until(loaded, 60000); await until(() => !$(".job em"), 60000); if (await until(() => $(".ingest"), 1500)) await hit("Esc");
   await key("Home"); await hit("D"); await until(() => $("#stage")?.dataset.n, 20000); await still();
   // ---- mask bằng tay
-  await hit("M"); ok(tool("Masking").className === "on" && $(".badge.say")?.textContent.startsWith("Kéo trên ảnh"), "M: mở Masking, chờ kéo Linear"); const top0 = sum(patch(.5, .05)), low0 = sum(patch(.5, .95));
+  await hit("M"); ok(tool("Masking").classList.contains("on") && $(".badge.say")?.textContent.startsWith("Kéo trên ảnh"), "M: mở Masking, chờ kéo Linear"); const top0 = sum(patch(.5, .05)), low0 = sum(patch(.5, .95));
   await drag($(".grip"), at(.5, .15), at(.5, .7)); await still(); ok(names().join() === "Mask 1" && all(".grip .pin").length === 3, "kéo xong: có Mask 1, ba chỗ nắm"); const r1 = patch(.5, .05); ok(r1[0] - r1[1] > 25, "vùng mask được phủ đỏ"); await shot("linear");
   await pull("Exposure", 0, -2, 4); await still(); const top1 = sum(patch(.5, .05)), low1 = sum(patch(.5, .95)); ok(top1 < top0 * .75 && Math.abs(low1 - low0) < 12, `Exposure -2 chỉ ở phần trên: ${top0 | 0} -> ${top1 | 0}, dưới ${low0 | 0} -> ${low1 | 0}`);
   await hit("O"); await still(); const red = patch(.5, .05); await hit("O"); await still(); ok(red[0] > patch(.5, .05)[0] + 25, "O: phủ đỏ hiện lại rồi ẩn"); await hit("H"); ok(!$(".grip .pin"), "H: ẩn chỗ nắm"); await hit("H");
@@ -35,7 +35,7 @@ try {
   { const t = all(".zoom .tag").at(-1), r = t.getBoundingClientRect(); await drag(t, [r.x + 9, r.y + 9], [r.x + 9, r.y + 9]); } ok($(".who .on").textContent === String(all(".zoom .tag").length), "bấm số trên ảnh: chọn người đó"); await pull("Gọn cả người", 100, 0, 3); await still(); ok(pics() !== f1, "chỉnh riêng một người"); all(".who button")[0].click(); await wait(200); ok(+row("Gọn cả người").querySelector("input").value === 100, "Mọi người: mức chung vẫn 100");
   inBox("Đẩy").click(); await wait(200); ok($(".grip .ring"), "cọ Đẩy: có vòng cỡ cọ"); const f2 = pics(); await drag($(".grip"), at(.5, .5), at(.56, .5)); await still(); const f3 = pics(); ok(f3 !== f2 && !inBox("Bỏ nét cuối").disabled, "nắn tay một nét"); inBox("Bỏ nét cuối").click(); await still(); ok(pics() === f2, "Bỏ nét cuối: như trước"); await hit("Esc"); ok(!$(".grip .ring") && $(".pages"), "Esc: buông cọ, trang còn mở"); { const b = inBox("Giữ để so sánh"); b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })); await wait(300); await still(); const p = pics(); b.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 })); await wait(300); await still(); ok(p === f0 && pics() === f2, "giữ để so sánh: thấy ảnh chưa nắn, thả ra thì về"); } inBox("Bỏ nắn dáng").click(); await still(); ok(pics() === f0, "Bỏ nắn dáng: như ban đầu"); await hit("Ctrl+Z"); await still(); await hit("Esc"); ok(!$(".toolbox"), "Esc: đóng");
   // ---- dựng ảnh xuất
-  await hit("Ctrl+Alt+X"); await wait(500); $(".side dl .tiny").click(); ok(await until(() => /MB|KB/.test($(".side dl").textContent), 60000), "dựng ảnh xuất có mask, chấm: " + $(".side dl").textContent.slice(0, 90));
+  await hit("Ctrl+Alt+X"); await wait(500); ok(await built(), "dựng ảnh xuất có mask, chấm: " + $(".side dl").textContent.slice(0, 90));
 } catch (e) { ok(false, "lỗi " + e + " " + (e.stack || "").slice(0, 300)); }
 say("HỎNG " + bad);
 say("XONG");

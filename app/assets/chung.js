@@ -17,6 +17,7 @@ function place(el, s, x, y, soft) {
   document.body.classList.toggle("zoomed", s > 1);
   if (typeof cesNav === "function") cesNav();
   if (s > 1.4 && el.dataset.id) tell({ t: "zoom", n: +el.dataset.id });
+  if (s > 1.05 && el.dataset.out) tell({ t: "out" });          // tab Export: cần đúng file thật
 }
 function unzoom() { if (zoom.el) place(zoom.el, 1, 0, 0); }
 // chỗ (x, y) của màn hình ứng với điểm nào của khung ảnh khi chưa phóng

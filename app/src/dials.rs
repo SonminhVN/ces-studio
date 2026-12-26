@@ -15,7 +15,9 @@ pub static VEIL: GlobalSignal<bool> = Signal::global(|| false);
 pub static FOUND: GlobalSignal<Option<(u32, usize, usize, Option<usize>)>> = Signal::global(|| None);
 
 pub fn seen() -> Edit {
-    DRAFT.read().clone().or_else(|| current().map(|p| p.edit)).unwrap_or_default()
+    let mut e = DRAFT.read().clone().or_else(|| current().map(|p| p.edit)).unwrap_or_default();
+    if let Some(r) = SESSION.read().filter(|_| DRAFT.read().is_none()) { e.retouch = r }
+    e
 }
 
 /// (nhỏ nhất, lớn nhất, bước) của một thanh. Số thứ tự thanh: xem more.rs trong lõi.
@@ -44,7 +46,7 @@ pub fn span(i: usize) -> (f32, f32, f32) {
 /// Số hiện cạnh thanh.
 pub fn say(min: f32, step: f32, v: f32) -> String {
     match v {
-        0.0 => "0".into(),
+        0.0 if step >= 0.1 => "0".into(),
         v if step < 0.1 => format!("{v:+.2}"),
         v if step < 1.0 && min < 0.0 => format!("{v:+.1}"),
         v if step < 1.0 => format!("{v:.1}"),
@@ -79,15 +81,9 @@ pub const LEVELS: [(&str, Retouch); 4] = [
     ("Ảnh thể thao", level(60.0, 35.0, 35.0, 30.0, 25.0, 0.0)),
 ];
 
-/// Các ảnh nhận một mức Retouch: đang chọn nhiều ảnh, có ảnh đang xem trong đó, thì là tất cả.
-pub fn level_targets() -> Vec<u32> {
-    let p = PICKED.read();
-    if desk() && p.len() > 1 && NOW.read().is_some_and(|n| p.contains(&n)) { p.iter().copied().collect() } else { targets() }
-}
-
 /// Công cụ người dùng đã bỏ tick thì vẫn tắt.
 pub fn apply_level(name: &'static str, r: Retouch) {
-    crate::acts::apply(level_targets(), if r.on() { "Retouch: ".to_string() + name } else { name.into() }.as_str(), move |old| {
+    crate::acts::apply(targets(), if r.on() { "Retouch: ".to_string() + name } else { name.into() }.as_str(), move |old| {
         let on = r.on();
         Edit { retouch: Retouch { body: old.retouch.body && on, off: if on { old.retouch.off } else { 0 }, ..r }, ..old.clone() }
     });
@@ -95,7 +91,7 @@ pub fn apply_level(name: &'static str, r: Retouch) {
 
 /// Đổi một ô bật tắt của Retouch.
 pub fn tick(name: &str, f: fn(&mut Retouch, bool), on: bool) {
-    crate::acts::apply(targets(), name, move |old| {
+    crate::acts::apply(hand(), name, move |old| {
         let mut e = old.clone();
         f(&mut e.retouch, on);
         e
@@ -141,12 +137,12 @@ pub fn use_stage() {
         if before && face.is_some() {
             (edit.retouch, before) = (Default::default(), false);
         }
-        let split = if face.is_some() || tool != Tool::None { 0 } else { *SPLIT.read() };
+        let split = if tool != Tool::None { 0 } else { *SPLIT.read() };
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let (mask, dust) = (crate::desk::local::veiled(&edit), *crate::desk::local::DUST.read());
         #[cfg(any(target_os = "android", target_os = "ios"))]
         let (mask, dust) = (None, false);
-        Some((p.id, p.skin, stage::Ask { edit, before, moving: DRAFT.read().is_some(), face, uncut: tool == Tool::Crop, clip: *BURNT.read() && tool == Tool::None, mask, dust, split }))
+        Some((p.id, p.skin, stage::Ask { edit, before, moving: DRAFT.read().is_some(), face, uncut: tool == Tool::Crop, clip: if tool == Tool::None { *BURNT.read() } else { 0 }, mask, dust, split }))
     });
     use_effect(move || {
         if let Some((id, _, how)) = want() {

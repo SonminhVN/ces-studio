@@ -9,6 +9,8 @@ use dioxus::{core::spawn_forever, prelude::*};
 static TRY: GlobalSignal<Option<(u32, String)>> = Signal::global(|| None);
 /// Đang gõ tên cho snapshot mới.
 static NAMING: GlobalSignal<bool> = Signal::global(|| false);
+/// Đang đổi tên snapshot thứ mấy.
+static RENAME: GlobalSignal<Option<usize>> = Signal::global(|| None);
 
 /// Rê chuột lên một bản chỉnh: dựng ảnh nhỏ với bản đó cho Navigator, chưa đụng gì tới ảnh.
 pub fn peek(e: Option<Edit>) {
@@ -42,6 +44,7 @@ fn Name(first: String, done: EventHandler<String>) -> Element {
             onblur: move |_| {
                 let t = text.peek().trim().to_string();
                 *NAMING.write() = false;
+                *RENAME.write() = None;
                 if !*off.peek() && !t.is_empty() { done.call(t) }
             },
         }
@@ -77,7 +80,10 @@ pub fn Left() -> Element {
                         Name { first: "Bản {p.snaps.len() + 1}", done: move |n: String| change(&[id], |p| { let e = p.edit.clone(); p.snaps.push((n.clone(), e)) }) }
                     }
                     for (i, (n, e)) in p.snaps.iter().enumerate() {
-                        div { key: "{i}", class: "leaf",
+                        if *RENAME.read() == Some(i) {
+                            Name { first: n.clone(), done: move |t: String| change(&[id], |p| if let Some(s) = p.snaps.get_mut(i) { s.0 = t.clone() }) }
+                        }
+                        div { class: "leaf", oncontextmenu: move |e| { e.prevent_default(); snap_menu(id, i) },
                             button { class: if *e == p.edit { "line on" } else { "line" },
                                 onclick: { let (n, e) = (n.clone(), e.clone()); move |_| { let e = e.clone(); acts::apply(vec![id], &format!("Snapshot: {n}"), move |_| e.clone()) } },
                                 onmouseenter: { let e = e.clone(); move |_| if !crate::settings::SETTINGS.peek().prefs.no_hover { peek(Some(e.clone())) } }, onmouseleave: |_| peek(None), span { "{n}" } }
@@ -87,7 +93,7 @@ pub fn Left() -> Element {
                     if p.snaps.is_empty() && !*NAMING.read() { p { class: "hint", "Bấm + để giữ lại bản đang có, rồi thử hướng khác." } }
                 }
                 Panel { id: "history", title: "History",
-                    extra: rsx! { button { class: "tiny", title: "Xoá lịch sử, giữ trạng thái hiện tại", "aria-label": "Xoá lịch sử", onclick: move |_| change(&[id], |p| { p.past = vec![("Hiện tại".into(), p.edit.clone())]; p.at = 0 }), "×" } },
+                    extra: rsx! { button { class: "tiny", title: "Xoá lịch sử, giữ trạng thái hiện tại", "aria-label": "Xoá lịch sử", onclick: |_| forget(), "×" } },
                     for (i, (n, e)) in p.past.iter().enumerate().rev().take(80) {
                         button { key: "{i}", class: if i == at { "line on" } else if i > at { "line later" } else { "line" }, onclick: move |_| acts::undo(i as isize - at as isize),
                             onmouseenter: { let e = e.clone(); move |_| if !crate::settings::SETTINGS.peek().prefs.no_hover { peek(Some(e.clone())) } }, onmouseleave: |_| peek(None), span { "{n}" } }
@@ -96,11 +102,26 @@ pub fn Left() -> Element {
                 }
             }
             footer {
-                button { title: "Chọn mục rồi chép thiết lập của ảnh này (Ctrl+Shift+C)", onclick: |_| *SHEET.write() = Some(Sheet::Sync(false)), "Copy" }
-                button { disabled: CLIP.read().is_none(), title: "Dán cho ảnh này (Ctrl+Shift+V)", onclick: |_| acts::paste(), "Paste" }
+                button { title: "Chọn mục rồi chép thiết lập của ảnh này (Ctrl+Shift+C)", onclick: |_| *SHEET.write() = Some(Sheet::Sync(false)), "Copy..." }
+                button { disabled: CLIP.read().is_none(), title: "Dán thiết lập cho các ảnh đang chọn (Ctrl+Shift+V)", onclick: |_| acts::paste(), "Paste" }
             }
         }
     }
+}
+
+/// Bấm chuột phải lên một snapshot.
+fn snap_menu(id: u32, i: usize) {
+    use super::menubar::{act, open_at};
+    open_at(vec![
+        act("Cập nhật bằng thiết lập hiện tại", "", true, move || change(&[id], |p| { let e = p.edit.clone(); if let Some(s) = p.snaps.get_mut(i) { s.1 = e } })),
+        act("Đổi tên...", "", true, move || *RENAME.write() = Some(i)),
+        act("Xoá", "", true, move || change(&[id], |p| if i < p.snaps.len() { p.snaps.remove(i); })),
+    ]);
+}
+
+/// Xoá History của ảnh đang xem, giữ trạng thái hiện tại.
+pub fn forget() {
+    if let Some(id) = *NOW.peek() { change(&[id], |p| { p.past = vec![("Hiện tại".into(), p.edit.clone())]; p.at = 0 }) }
 }
 
 /// Ctrl+N. Mục đang gập thì mở ra, không thì ô gõ tên nằm khuất.

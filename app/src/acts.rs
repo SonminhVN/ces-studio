@@ -4,7 +4,6 @@ use ces_core::{habit::{pulls, Pull}, more::PARTS, photo::Edit, settle::{self, Se
 use dioxus::{core::spawn_forever, prelude::*};
 use std::{cell::{Cell, RefCell}, collections::BTreeSet, fs, io::Write};
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
 use ces_core::more::OWN;
 
 // ------------------------------------------------------------ nhận ảnh
@@ -169,11 +168,17 @@ pub fn apply(ids: Vec<u32>, name: &str, f: impl Fn(&Edit) -> Edit) {
     if ids.is_empty() {
         return;
     }
+    let draft = *SESSION.peek();
+    if let (Some(r), Some(p)) = (draft, current()) {
+        *SESSION.write() = Some(f(&Edit { retouch: r, ..p.edit }).retouch);
+        return;
+    }
     change(&ids, |p| {
         let e = f(&p.edit);
         p.step(name, e);
     });
     batch(&ids);
+    remember(&ids);
     if ids.len() > 1 {
         *NOTE.write() = format!("{name}: {} ảnh", ids.len());
     }
@@ -240,7 +245,8 @@ pub fn auto_for(ids: Vec<u32>, how: u8) {
                 match crew::run(move || crew::tune(&p, how, &known)).await {
                     Some(Ok((e, rest))) => {
                         change(&[id], |p| p.step(name, e.clone()));
-                        if let Some((seen, own, look)) = rest {
+                        if let Some((seen, own, look, say)) = rest {
+                            *SAID.write() = (id, say);
                             taste::put(id, own, Some(look), asked);
                             shots.borrow_mut().push((id, seen, own));
                         }
@@ -253,6 +259,7 @@ pub fn auto_for(ids: Vec<u32>, how: u8) {
         .await;
         settle(shots.into_inner()).await;
         batch(&ids);
+        remember(&ids);
         find_skin();
         *NOTE.write() = if bad.get() > 0 { format!("{name}: {} ảnh, {} ảnh không làm được", done - bad.get(), bad.get()) } else { format!("{name}: {done} ảnh") };
     });
@@ -345,29 +352,51 @@ pub fn paste() {
     apply(targets(), "Dán thiết lập", move |old| mixed(old, &e, &skip));
 }
 
-/// Đồng bộ các ảnh đang chọn theo ảnh đang xem.
-pub fn sync() {
-    let Some(p) = current() else { return };
+/// Đồng bộ các ảnh đang chọn theo ảnh `from`.
+pub fn sync(from: u32) {
+    let Some(p) = photo(from) else { return };
     let ids: Vec<u32> = PICKED.peek().iter().copied().filter(|i| *i != p.id).collect();
     if ids.is_empty() {
-        *NOTE.write() = "Chọn thêm ảnh ở Culling (Ctrl hoặc Shift + bấm) để đồng bộ theo ảnh đang xem".into();
+        *NOTE.write() = "Chọn thêm ảnh ở dải ảnh (Ctrl hoặc Shift + bấm) trước khi Sync".into();
         return;
     }
     let skip = skipped(true);
-    apply(ids, "Sync", move |old| mixed(old, &p.edit, &skip));
+    apply(ids, &format!("Sync từ {}", p.name), move |old| mixed(old, &p.edit, &skip));
 }
 
-/// Ảnh vừa chỉnh trước ảnh này, cho lệnh dán thiết lập của ảnh trước.
-pub static BEFORE_THIS: GlobalSignal<Option<u32>> = Signal::global(|| None);
+/// Ảnh mẫu của Quick Sync: ảnh được chọn trước nhất; đang chọn một ảnh thì là ảnh xem ngay trước đó.
+pub fn first_picked() -> Option<u32> {
+    if PICKED.read().len() > 1 { return ORDER.read().first().copied() }
+    BEFORE_THIS.read().filter(|b| Some(*b) != *NOW.read())
+}
 
-pub fn paste_previous() {
-    let now = *NOW.peek();
-    let Some(p) = BEFORE_THIS.peek().filter(|b| Some(*b) != now).and_then(photo) else {
-        *NOTE.write() = "Chưa có ảnh nào được xem trước ảnh này".into();
+/// Ảnh vừa xem trước ảnh này.
+pub static BEFORE_THIS: GlobalSignal<Option<u32>> = Signal::global(|| None);
+/// Các ảnh vừa chỉnh, mới nhất trước: nguồn của Sync gần nhất, Sync trước đó.
+static EDITED: GlobalSignal<Vec<u32>> = Signal::global(Vec::new);
+
+fn remember(ids: &[u32]) {
+    let now = NOW.peek().filter(|n| ids.contains(n)).or(ids.last().copied());
+    let mut v = EDITED.write();
+    v.retain(|i| Some(*i) != now);
+    v.splice(0..0, now);
+    v.truncate(12);
+}
+
+/// Các ảnh khác ảnh đang xem đã được chỉnh gần đây, mới nhất trước.
+pub fn recent() -> Vec<Photo> {
+    let now = *NOW.read();
+    EDITED.read().iter().filter(|i| Some(**i) != now).filter_map(|i| photo(*i)).filter(|p| !p.edit.is_plain()).take(2).collect()
+}
+
+/// Ctrl+Alt+V: dán thiết lập vừa chỉnh gần nhất (n = 0) hoặc trước đó nữa (n = 1), trừ các mục gắn với riêng từng tấm (crop, vết bụi...).
+pub fn paste_recent(n: usize) {
+    let Some(p) = recent().into_iter().nth(n) else {
+        *NOTE.write() = format!("Sync: chưa có {} (hãy chỉnh một ảnh khác trước)", if n == 0 { "thiết lập gần nhất" } else { "thiết lập trước đó" });
         return;
     };
-    let skip = skipped(true);
-    apply(targets(), "Theo ảnh trước", move |old| mixed(old, &p.edit, &skip));
+    let skip: Vec<String> = OWN.iter().map(|s| s.to_string()).collect();
+    apply(targets(), &format!("Sync {} ({})", if n == 0 { "gần nhất" } else { "trước đó" }, p.name), move |old| mixed(old, &p.edit, &skip));
 }
 
 /// Match Total Exposures: bù Exposure cho các ảnh đang chọn sáng bằng ảnh đang xem, tính từ tốc độ, khẩu độ, ISO.

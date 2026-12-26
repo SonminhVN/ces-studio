@@ -125,7 +125,7 @@ static REST: Mutex<Option<(Vec<shelf::Line>, bool)>> = Mutex::new(None);
 pub fn save() -> Option<std::thread::JoinHandle<()>> {
     let dir = FOLDER.peek().clone()?;
     let (mut lines, old) = REST.lock().unwrap().clone()?;
-    let had: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0 || p.quick || p.pile > 0 || !p.cols.is_empty()).map(shelf::line).collect();
+    let had: Vec<shelf::Line> = PHOTOS.peek().iter().filter(|p| p.flag != Flag::None || p.stars > 0 || p.label > 0 || p.spare || p.report.is_some() || !p.edit.is_plain() || !p.snaps.is_empty() || p.sent > 0 || p.quick || p.pile > 0 || !p.cols.is_empty() || p.past.len() > 1).map(shelf::line).collect();
     lines.extend(had);
     let book_ = Book { dir: dir.to_string_lossy().into(), old, photos: lines };
     static LAST: Mutex<()> = Mutex::new(());

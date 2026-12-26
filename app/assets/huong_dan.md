@@ -84,7 +84,7 @@ Một nút làm lần lượt: khử nháy đèn nếu có, AI Auto Tone, Auto c
 `Ctrl+U`. AI nhận cảnh, đo sáng theo da người rồi tự đặt Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance. Bạn kéo lại thanh nào thì app học theo: xem và xoá ở **Thói quen AI đã học**.
 
 ## Trắng da
-Khối **Da người**: thanh Mức là độ mạnh; Sáng, Hồng, Đậm chỉnh thêm. Ba kiểu: Tự nhiên, Beauty, Trắng sáng. Chỉ đổi da người, không đổi áo và nền.
+Develop: nút **Auto trắng da** trong mục Color Mixer. Culling: khối **Da người** ở Quick Develop. Thanh Mức là độ mạnh; Sáng, Hồng, Đậm chỉnh thêm. Ba kiểu: Tự nhiên, Beauty, Trắng sáng. Chỉ đổi da người, không đổi áo và nền.
 
 ## Smart Denoise
 AI khử nhiễu rồi bù nét, chạy nền từng ảnh. **Mức khử** hoà ảnh gốc với bản đã khử, **Phục hồi nét** chỉnh độ gọn của cạnh, **Vân mịn** trả lại hạt mịn cho da, vải khỏi bệt. Ảnh sạch thì app để nguyên.
@@ -94,10 +94,18 @@ AI khử nhiễu rồi bù nét, chạy nền từng ảnh. **Mức khử** hoà
 
 # Develop: chỉnh màu
 ## Cột phải
-Từ trên xuống: Histogram, Vectorscope, dải công cụ, FULL AUTO, Basic, Da người, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration. Bấm tên mục để gập mở, `Ctrl+1` tới `Ctrl+9` mở nhanh. Nhấp đúp tên thanh để về 0. Giữ `Shift` khi kéo để đi chậm.
+Từ trên xuống: Histogram, Vectorscope, dải công cụ, FULL AUTO, Basic, Tone Curve, Color Mixer (có Auto trắng da và Khớp màu), Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration. Bấm tên mục để gập mở, `Ctrl+1` tới `Ctrl+9` mở nhanh, chuột phải vào tên mục để chọn Solo Mode. Nhấp đúp tên thanh để về 0. Giữ `Shift` khi kéo để đi chậm. Kéo ngang trên Histogram để chỉnh Blacks, Shadows, Exposure, Highlights, Whites. Dưới cùng: **Auto Sync**, **Sync**, **Reset**. Kéo mép giữa cột và ảnh để đổi bề rộng.
+
+## Dải ảnh phía dưới
+Mọi ảnh đang chọn đều sáng lên, ảnh đang xem sáng nhất. `Ctrl` + bấm chọn thêm từng ảnh, `Shift` + bấm chọn cả dải, `Shift` + mũi tên chọn tiếp ảnh kề bên, `Ctrl+A` chọn hết. Kéo mép trên của dải để phóng to, nhấp đúp mép để về cỡ ban đầu.
+
+Đang chọn nhiều ảnh thì cờ, sao, FULL AUTO, AI Auto Tone, preset, dán, Reset áp cho tất cả ảnh đó. Thanh kéo chỉ áp cho ảnh đang xem, trừ khi bật **Auto Sync**.
+
+## Auto màu
+Trong mục Basic. Bật lên thì app tự khớp cân bằng trắng, sáng tối và từng dải màu của ảnh về một đích đo sẵn, không đổi thanh nào. Hai đích: Mặc định, Sân cỏ đêm.
 
 ## Vectorscope
-Bấm **Vectorscope** dưới Histogram để mở. Mỗi điểm là một màu có trong ảnh: hướng là sắc màu, càng xa tâm càng đậm. Vệt da nằm dọc đường nét đứt thì da đúng màu; lệch về phía nào là ám màu đó.
+Nằm dưới Histogram, bấm × để ẩn, chuột phải vào Histogram để hiện lại. Mỗi điểm là một màu có trong ảnh: hướng là sắc màu, càng xa tâm càng đậm. Vệt da nằm dọc đường nét đứt thì da đúng màu; lệch về phía nào là ám màu đó.
 
 ## Preset
 Cây Presets ở cột trái: rê chuột để xem thử, bấm để áp cho các ảnh đang chọn. Nút **+** (`Ctrl+Shift+N`) lưu thiết lập đang có, chọn được từng mục. Nút bút chì để đổi tên, đổi nhóm.
@@ -109,10 +117,10 @@ Nút **Nhập** cạnh Presets: file .xmp, .lrtemplate, .zip, .dng, hoặc cả 
 Tải thêm bộ preset miễn phí từ trang của tác giả. Bộ ghi **Chỉ dùng cá nhân** thì phải cam kết trước khi cài. Gỡ bộ nào bấm Gỡ ở đúng chỗ đó.
 
 ## Khớp màu theo ảnh mẫu
-Cuối mục Color Mixer. Bấm **＋** để tạo hồ sơ màu từ các ảnh bạn ưng ý, rồi bấm **Khớp màu**: app tự đặt Temp, Tint và Color Mixer cho từng ảnh đang chọn. **Sáng** thì khớp cả độ sáng. Có sẵn một hồ sơ bóng đá sân cỏ buổi tối.
+Trong mục Color Mixer. Bấm **＋** để tạo hồ sơ màu từ các ảnh bạn ưng ý, rồi bấm **Khớp màu**: app tự đặt Temp, Tint và Color Mixer cho từng ảnh đang chọn. **Sáng** thì khớp cả độ sáng. Có sẵn một hồ sơ bóng đá sân cỏ buổi tối.
 
 ## Copy, Sync, Đồng bộ màu
-`Ctrl+Shift+C`, `Ctrl+Shift+V` chép dán thiết lập, chọn được từng mục. `Ctrl+Shift+S` đồng bộ các ảnh đang chọn theo ảnh đang xem. Nhiều máy, nhiều góc chụp thì dùng **Đồng bộ màu** `Ctrl+Alt+M`: app chép màu rồi bù riêng từng ảnh để cùng một chiếc áo ra cùng một màu.
+`Ctrl+Shift+C`, `Ctrl+Shift+V` chép dán thiết lập, chọn được từng mục. `Ctrl+Alt+V` dán của ảnh vừa chỉnh trước đó. `Ctrl+Alt+S` (Quick Sync) chép từ ảnh chọn trước sang các ảnh chọn sau. `Ctrl+Shift+S` đồng bộ các ảnh đang chọn theo ảnh đang xem. Nhiều máy, nhiều góc chụp thì dùng **Đồng bộ màu** `Ctrl+Alt+M`: app chép màu rồi bù riêng từng ảnh để cùng một chiếc áo ra cùng một màu.
 
 ## Crop và xoay
 `R` ở Develop, `C` ở Culling. Kéo góc để đổi cỡ, kéo ngoài khung để xoay, `Enter` là xong. **Phục hồi nét sau crop** dành cho ảnh cắt sâu.
@@ -130,7 +138,7 @@ Trong dải công cụ, cạnh Masking. AI tìm từng người: bóp mặt, tho
 Kéo **Highlights** xuống trước. Ảnh JPG cháy trắng hẳn thì kéo **Vùng cháy**: AI dựng lại phần đã mất. Vân vải, nét chữ đã mất thì không lấy lại được. Phím `J` tô chỗ cháy.
 
 ## Trước và sau
-`\` xem ảnh gốc, `Y` hai bản cạnh nhau. Snapshot (`Ctrl+N`) giữ lại một bản chỉnh, History quay lại bước bất kỳ, `Ctrl+Z` lùi một bước.
+`\` xem ảnh gốc, `Y` hai bản trái phải, `Alt+Y` trên dưới, `Shift+Y` chia đôi. Snapshot (`Ctrl+N`) giữ lại một bản chỉnh, History quay lại bước bất kỳ, `Ctrl+Z` lùi một bước, `Ctrl+Shift+Z` làm lại (`Ctrl+Y` ở Develop là chép, chuyển ảnh).
 
 ## Photo Merge: HDR, Panorama
 Chọn các ảnh rồi `Ctrl+H` (HDR) hoặc `Ctrl+M` ở Develop (Panorama); HDR Panorama ở menu ☰. HDR gộp các tấm khác phơi sáng của cùng một khung hình, có khử bóng ma. Panorama cần các tấm chồng lên nhau khoảng 30 %. Ảnh ghép lưu cạnh ảnh đầu tiên.
@@ -139,16 +147,18 @@ Chọn các ảnh rồi `Ctrl+H` (HDR) hoặc `Ctrl+M` ở Develop (Panorama); H
 Đọc RAW của mọi hãng lớn. Xem và lọc dùng JPG có sẵn trong file cho nhanh; chỉnh và xuất thì giải mã RAW thật, giữ thêm chi tiết ở vùng sáng.
 
 # Retouch: làm da mặt
-AI tìm từng khuôn mặt. **Heal** xoá mụn, **Dodge & Burn** san mảng sáng tối trên da, **Portrait Volumes** tạo khối cho mặt, **Làm trắng răng**. Bốn mức gợi ý sẵn: Tự nhiên, Chân dung, Kỹ, Ảnh thể thao. Áp cho nhiều ảnh: chọn ảnh ở Culling trước.
+AI tìm từng khuôn mặt. **Heal** xoá mụn, **Dodge & Burn** san mảng sáng tối trên da, **Portrait Volumes** tạo khối cho mặt, **Làm trắng răng**. Bốn mức gợi ý sẵn: Tự nhiên, Chân dung, Kỹ, Ảnh thể thao. Áp cho nhiều ảnh: chọn ảnh ở dải ảnh phía dưới hoặc ở Culling trước.
 
 # Export: xuất ảnh
-Tab Export, hoặc `Ctrl+Shift+E` xuất ngay theo thiết lập đang có. App chỉ xuất khi bạn bấm.
+Tab Export (`Ctrl+Alt+X`), hoặc `Ctrl+Shift+E` xuất ngay theo thiết lập lần trước. App chỉ xuất khi bạn bấm. Bên phải là hình đúng như file sẽ ra: bấm vào để xem 100 %, **Dựng thử** để biết dung lượng chính xác. **Dừng** để thôi giữa chừng.
 - **Export Location**: nơi lưu, thư mục con.
 - **File Naming**: đặt tên theo mẫu.
-- **File Settings**: JPEG, PNG, TIFF, WebP, AVIF; chất lượng, giới hạn dung lượng; sRGB, Adobe RGB, Display P3.
+- **File Settings**: JPEG, PNG, TIFF, WebP, AVIF; chất lượng, giới hạn dung lượng; hệ màu như ảnh gốc, sRGB, Adobe RGB, Display P3.
 - **Image Sizing**: cạnh dài, cạnh ngắn, số điểm ảnh; cỡ hay dùng cho Facebook, Instagram, in.
+- **Nội dung ảnh**: có áp chỉnh màu, Smart Denoise, crop hay không.
+- **Retouch**: làm da mặt cho mọi ảnh lúc xuất. **Cài đặt** mở tab Retouch để đặt mức riêng cho lần xuất, ảnh thật không bị đổi.
 - **Watermarking**: logo CES, hình khác hoặc chữ bản quyền; bấm Sửa để đổi vị trí, cỡ, độ mờ.
-- **Post-Processing**: làm gì sau khi xuất.
+- **Post-Processing**: mở thư mục, mở bằng app khác, gửi FTP, kêu bíp.
 
 Tích vài preset để xuất nhiều cỡ một lượt. Trùng tên file có sẵn thì app hỏi.
 

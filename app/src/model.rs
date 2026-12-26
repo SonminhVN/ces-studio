@@ -145,7 +145,8 @@ pub enum Sheet {
     Keys,  // bảng phím tắt
     Clash, // xuất trùng tên file có sẵn
     Mark,  // logo, chữ bản quyền
-    Sync(bool), // chọn mục để chép (false) hay đồng bộ (true)
+    Sync(bool), // chọn mục để chép (false) hay đồng bộ theo ảnh đang xem (true)
+    QuickSync,  // đồng bộ theo ảnh được chọn trước nhất
     Rename,
     Send(bool), // chép (false) hay chuyển (true) sang thư mục khác
     Trash(bool), // bỏ vào Thùng rác: ảnh đang chọn (false), ảnh bị loại (true)
@@ -228,6 +229,10 @@ pub static PILES: GlobalSignal<BTreeSet<u32>> = Signal::global(BTreeSet::new);
 pub static ALL_PILES: GlobalSignal<bool> = Signal::global(|| false);
 /// Stack của từng cầu thủ (team.rs) mang số từ đây trở lên; stack người dùng tự gom thì nhỏ hơn.
 pub const TEAMS: u32 = 1_000_000;
+/// Câu AI Auto Tone vừa nói về ảnh nào.
+pub static SAID: GlobalSignal<(u32, String)> = Signal::global(Default::default);
+/// Đang đặt mức Retouch cho lần xuất (nút Cài đặt ở tab Export): mọi thay đổi ở tab Retouch nằm trên bản nháp này, ảnh thật không bị đổi.
+pub static SESSION: GlobalSignal<Option<ces_core::retouch::Retouch>> = Signal::global(|| None);
 /// Auto Sync: chỉnh một ảnh thì mọi ảnh đang chọn cùng đổi.
 pub static TOGETHER: GlobalSignal<bool> = Signal::global(|| false);
 
@@ -282,7 +287,7 @@ pub static BEFORE: GlobalSignal<bool> = Signal::global(|| false);
 /// Trước và sau cùng lúc: 0 không, 1 trái phải, 2 trên dưới, 3 chia đôi.
 pub static SPLIT: GlobalSignal<u8> = Signal::global(|| 0);
 /// Báo cháy sáng (đỏ) và mất vùng tối (xanh).
-pub static BURNT: GlobalSignal<bool> = Signal::global(|| false);
+pub static BURNT: GlobalSignal<u8> = Signal::global(|| 0);
 
 /// Công cụ đang cầm ở Develop (desk/tools.rs).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -325,14 +330,20 @@ pub fn current() -> Option<Photo> {
     NOW.read().and_then(photo)
 }
 
-/// Các ảnh mà một lệnh áp vào. Đang xem một ảnh: ảnh đó. Ngoài lưới: các ảnh đã chọn; không chọn gì thì trên điện thoại là mọi ảnh đang hiện.
+/// Các ảnh mà một lệnh (cờ, sao, preset, Auto, dán, Reset...) áp vào. Lưới, Develop, Retouch: mọi ảnh đang chọn, như bản 1.x. Culling xem lớn: ảnh đang xem.
+/// Lưới không chọn gì thì trên điện thoại là mọi ảnh đang hiện.
 pub fn targets() -> Vec<u32> {
-    let p = PICKED.read();
-    if *PAGE.read() != Page::Grid {
-        let now = *NOW.read();
-        return if *TOGETHER.read() && p.len() > 1 && now.is_some_and(|n| p.contains(&n)) { p.iter().copied().collect() } else { now.into_iter().collect() };
+    let (p, now, page) = (PICKED.read(), *NOW.read(), *PAGE.read());
+    if page != Page::Grid {
+        let many = desk() && matches!(page, Page::Develop | Page::Retouch) || *TOGETHER.read();
+        return if many && p.len() > 1 && now.is_some_and(|n| p.contains(&n)) { p.iter().copied().collect() } else { now.into_iter().collect() };
     }
     if p.is_empty() { if desk() { vec![] } else { shown() } } else { shown().into_iter().filter(|i| p.contains(i)).collect() }
+}
+
+/// Các ảnh mà một thanh kéo, một ô tick áp vào: ở Develop, Retouch chỉ ảnh đang xem, bật Auto Sync thì cả nhóm đang chọn.
+pub fn hand() -> Vec<u32> {
+    if matches!(*PAGE.read(), Page::Develop | Page::Retouch) && !*TOGETHER.read() { NOW.read().into_iter().collect() } else { targets() }
 }
 
 pub fn change(ids: &[u32], f: impl Fn(&mut Photo)) {
@@ -343,6 +354,56 @@ pub fn change(ids: &[u32], f: impl Fn(&mut Photo)) {
 pub fn pick(id: u32) {
     *PICKED.write() = BTreeSet::from([id]);
     *NOW.write() = Some(id);
+    *ANCHOR.write() = Some(id);
+}
+
+/// Ảnh bấm lần trước: Shift + bấm, Shift + mũi tên chọn từ ảnh này.
+pub static ANCHOR: GlobalSignal<Option<u32>> = Signal::global(|| None);
+/// Các ảnh trong PICKED theo thứ tự được chọn. Quick Sync chép từ ảnh đứng đầu.
+pub static ORDER: GlobalSignal<Vec<u32>> = Signal::global(Vec::new);
+
+/// Chọn cả dãy từ ảnh bấm lần trước tới ảnh này.
+pub fn reach(id: u32) {
+    let v = shown();
+    let find = |i: Option<u32>| i.and_then(|n| v.iter().position(|x| *x == n));
+    let from = find(ANCHOR.peek().filter(|a| PICKED.peek().contains(a))).or_else(|| find(*NOW.peek()));
+    let (Some(from), Some(to)) = (from, find(Some(id))) else { return };
+    *ANCHOR.write() = Some(v[from]);
+    *PICKED.write() = v[from.min(to)..=from.max(to)].iter().copied().collect();
+}
+
+/// Shift + mũi tên: nới hoặc thu dãy đang chọn, xem ảnh ở đầu đang di chuyển.
+pub fn stretch(step: isize) {
+    let v = shown();
+    let Some(at) = NOW.peek().and_then(|n| v.iter().position(|i| *i == n)) else { return walk(0) };
+    let to = v[(at as isize + step).clamp(0, v.len() as isize - 1) as usize];
+    reach(to);
+    *NOW.write() = Some(to);
+}
+
+/// Ctrl + bấm: thêm, bớt một ảnh. Đang xem lớn thì luôn còn ít nhất một ảnh.
+pub fn also(id: u32) {
+    let had = PICKED.peek().contains(&id);
+    *ANCHOR.write() = Some(id);
+    if !had {
+        PICKED.write().insert(id);
+        *NOW.write() = Some(id);
+    } else if *PAGE.peek() == Page::Grid || PICKED.peek().len() > 1 {
+        PICKED.write().remove(&id);
+        let next = ORDER.peek().iter().rev().copied().find(|i| PICKED.peek().contains(i)).or_else(|| PICKED.peek().iter().next().copied());
+        if *PAGE.peek() == Page::Grid { *NOW.write() = Some(id) } else if *NOW.peek() == Some(id) { *NOW.write() = next }
+    }
+}
+
+/// Giữ ORDER khớp với PICKED.
+pub fn use_order() {
+    use_effect(|| {
+        let p = PICKED.read();
+        let mut o = ORDER.write();
+        o.retain(|i| p.contains(i));
+        let new: Vec<u32> = p.iter().copied().filter(|i| !o.contains(i)).collect();
+        o.extend(new);
+    });
 }
 
 /// Sang ảnh trước / sau trong danh sách đang hiện.

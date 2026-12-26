@@ -6,6 +6,7 @@ pub mod alike;
 mod area;
 mod blend;
 mod burn;
+pub mod cast;
 pub mod cull;
 mod dev;
 mod finish;

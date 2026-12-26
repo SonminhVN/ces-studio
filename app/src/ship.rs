@@ -1,6 +1,6 @@
 //! Xuất ảnh: đặt tên, cỡ ảnh, làm nét, hệ màu, logo, metadata, ghi file. Cùng công thức với autoedit/library/exporter.py của bản 1.x.
 use crate::{caption::{self, Words}, crew, dials::LEVELS, model::*, pics::Res};
-use ces_core::plane::Plane;
+use ces_core::{more::Dial, plane::Plane, retouch::Retouch};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{io::Cursor, path::{Path, PathBuf}};
@@ -27,8 +27,8 @@ pub struct Out {
     pub chroma: String, // auto | 444 | 420
     pub progressive: bool,
     pub bits: u8,
-    pub zip: bool,      // TIFF có nén
-    pub space: String,  // srgb | adobe | p3
+    pub tiff: String,   // nén TIFF: zip | lzw | none
+    pub space: String,  // srgb | adobe | p3 | same: như ảnh gốc
     pub limit_on: bool,
     pub limit_kb: u32,
     pub resize_on: bool,
@@ -42,9 +42,12 @@ pub struct Out {
     pub sharpen_on: bool,
     pub sharpen_for: String, // screen | matte | glossy
     pub sharpen: String,     // low | standard | high
-    pub edit: bool,          // áp chỉnh màu, retouch
+    pub edit: bool,          // áp chỉnh màu, retouch, khử nháy
+    pub clean: bool,         // áp Smart Denoise; tắt: xuất ngay, không chờ AI
+    pub crop: bool,
     pub retouch_on: bool,
     pub retouch_level: usize,
+    pub retouch_own: Option<Vec<f32>>, // mức tự đặt ở tab Retouch, thay cho retouch_level
     pub retouch_off: u8,
     pub retouch_teeth: bool, // làm trắng răng khi xuất, kể cả khi mức đang chọn không có
     pub retouch_keep: bool,
@@ -59,6 +62,7 @@ pub struct Out {
     pub after: String, // nothing | explorer | app
     pub app: String,
     pub beep: bool,
+    pub ftp: bool, // xuất xong thì gửi lên máy chủ FTP
 }
 
 impl Default for Out {
@@ -66,8 +70,8 @@ impl Default for Out {
         let s = |v: &str| v.to_string();
         Out {
             place: s("default"), folder: s(""), sub_on: false, sub: s(""), existing: s("ask"), rename_on: false, rename: s("filename"), custom: s(""), template: s("{ngay}_{chu}_{so}"), start: 1,
-            upper: false, format: s("jpg"), quality: 95, chroma: s("auto"), progressive: false, bits: 8, zip: true, space: s("srgb"), limit_on: false, limit_kb: 1000, resize_on: false, resize: s("long"),
-            wide: 2048, high: 2048, mp: 12.0, pct: 50.0, no_enlarge: true, ppi: 300, sharpen_on: false, sharpen_for: s("screen"), sharpen: s("standard"), edit: true, retouch_on: false, retouch_level: 0,
+            upper: false, format: s("jpg"), quality: 95, chroma: s("auto"), progressive: false, bits: 8, tiff: s("zip"), space: s("same"), limit_on: false, limit_kb: 1000, resize_on: false, resize: s("long"),
+            wide: 2048, high: 2048, mp: 12.0, pct: 50.0, no_enlarge: true, ppi: 300, sharpen_on: false, sharpen_for: s("screen"), sharpen: s("standard"), edit: true, clean: true, crop: true, retouch_own: None, ftp: false, retouch_on: false, retouch_level: 0,
             retouch_off: 0, retouch_teeth: false, retouch_keep: true, mark_on: true, mark: Mark::default(), metadata: s("all"), strip_person: false, strip_gps: false, strip_caption: false, artist: s(""), copyright: s(""),
             after: s("nothing"), app: s(""), beep: false,
         }
@@ -79,7 +83,7 @@ pub fn builtin(now: &Out) -> [(&'static str, Out); 4] {
     let d = Out::default();
     let keep = |o: Out| Out {
         place: now.place.clone(), folder: now.folder.clone(), sub_on: now.sub_on, sub: now.sub.clone(), existing: now.existing.clone(), rename_on: now.rename_on, rename: now.rename.clone(), custom: now.custom.clone(),
-        template: now.template.clone(), start: now.start, upper: now.upper, after: now.after.clone(), app: now.app.clone(), beep: now.beep, mark_on: now.mark_on, mark: now.mark.clone(), retouch_on: now.retouch_on,
+        template: now.template.clone(), start: now.start, upper: now.upper, after: now.after.clone(), app: now.app.clone(), beep: now.beep, ftp: now.ftp, clean: now.clean, crop: now.crop, retouch_own: now.retouch_own.clone(), mark_on: now.mark_on, mark: now.mark.clone(), retouch_on: now.retouch_on,
         retouch_level: now.retouch_level, retouch_off: now.retouch_off, retouch_teeth: now.retouch_teeth, retouch_keep: now.retouch_keep, edit: now.edit, artist: now.artist.clone(), copyright: now.copyright.clone(), ..o
     };
     [
@@ -378,7 +382,7 @@ fn encode(p: &Plane, o: &Out, exif: Option<Vec<u8>>, icc: Option<Vec<u8>>, words
             use tiff::{encoder::{colortype::{RGB16, RGB8}, Compression, DeflateLevel, Rational, TiffEncoder}, tags::{ResolutionUnit, Tag}};
             let bad = |e: tiff::TiffError| e.to_string();
             let mut b = Cursor::new(vec![]);
-            let zip = if o.zip { Compression::Deflate(DeflateLevel::Balanced) } else { Compression::Uncompressed };
+            let zip = match o.tiff.as_str() { "none" => Compression::Uncompressed, "lzw" => Compression::Lzw, _ => Compression::Deflate(DeflateLevel::Balanced) };
             let mut t = TiffEncoder::new(&mut b).map_err(bad)?.with_compression(zip);
             // thông tin chụp hay dùng: máy, giờ, tác giả, bản quyền
             let had = exif.and_then(|x| exif::parse_exif(&x[6..]).ok()).map(|f| f.0).unwrap_or_default();
@@ -419,32 +423,78 @@ pub fn size_of(o: &Out, p: &Photo) -> (usize, usize) {
     size(o, (w as f64 * k).round() as usize, (h as f64 * k).round() as usize)
 }
 
-pub fn make(p: &Photo, o: &Out) -> Res<(Vec<u8>, usize, usize)> {
+/// Mức retouch dùng khi "Retouch tất cả ảnh khi xuất".
+pub fn face_level(o: &Out) -> Retouch {
+    match o.retouch_own.as_deref().and_then(Retouch::unpack) {
+        Some(r) => r,
+        None => { let mut r = LEVELS[o.retouch_level.min(3)].1; r.teeth = if o.retouch_teeth { r.teeth.max(50.0) } else { 0.0 }; r }
+    }
+}
+
+/// Ảnh với đúng những chỉnh sửa sẽ được áp khi xuất.
+pub fn dressed(p: &Photo, o: &Out) -> Photo {
     let mut p = p.clone();
-    if !o.edit {
-        p.edit = Default::default();
-    }
-    if o.retouch_on && !(o.retouch_keep && p.edit.retouch.on()) {
-        p.edit.retouch = LEVELS[o.retouch_level.min(3)].1;
+    let crop = p.edit.crop();
+    if !o.edit { p.edit = Default::default() }
+    p.edit.set_crop(crop.filter(|_| o.crop));
+    if !o.clean { p.edit[Dial::Clean] = 0.0 }
+    if o.edit && o.retouch_on && !(o.retouch_keep && p.edit.retouch.on()) {
+        p.edit.retouch = face_level(o);
         p.edit.retouch.off = o.retouch_off;
-        p.edit.retouch.teeth = if o.retouch_teeth { p.edit.retouch.teeth.max(50.0) } else { 0.0 };
     }
+    p
+}
+
+/// Dựng ảnh theo thiết lập, chưa đổi hệ màu, chưa nén. most: cạnh dài nhiều nhất cho bản xem trước, 0: đúng cỡ sẽ xuất. -> ảnh, cỡ file thật
+pub fn draw(p: &Photo, o: &Out, most: usize) -> Res<(Plane, (usize, usize))> {
+    let p = dressed(p, o);
     let ((cw, ch), (w, h)) = (p.size(), size_of(o, &p));
-    let (long, most) = (w.max(h), cw.max(ch) as usize);
-    let mut a = crew::built(&p, if long < most || p.w == 0 { long } else { 0 }, Some((w, h)))?;
-    if p.w > 0 && a.w.max(a.h) < long && long > most {
-        a = grow(&a, w, h);
+    let k = if most > 0 && w.max(h) > most { most as f64 / w.max(h) as f64 } else { 1.0 };
+    let (sw, sh) = (((w as f64 * k).round() as usize).max(1), ((h as f64 * k).round() as usize).max(1));
+    let (long, whole) = (sw.max(sh), cw.max(ch) as usize);
+    let mut a = crew::built(&p, if long < whole || p.w == 0 { long } else { 0 }, Some((sw, sh)))?;
+    if p.w > 0 && a.w.max(a.h) < long && long > whole {
+        a = grow(&a, sw, sh);
     }
     if o.sharpen_on {
         sharpen(&mut a, o);
     }
     if o.mark_on {
-        crate::mark::draw(&mut a, &o.mark, 1.0);
+        crate::mark::draw(&mut a, &o.mark, k as f32);
     }
-    let icc = convert(&mut a, if o.format == "avif" { "srgb" } else { &o.space }); // thư viện ghi AVIF không kèm được hồ sơ màu
+    Ok((a, (w, h)))
+}
+
+/// Nén ảnh đã dựng thành file.
+fn pack(mut a: Plane, p: &Photo, o: &Out) -> Res<Vec<u8>> {
+    let space = match o.space.as_str() { "same" => crate::pics::space_of(&p.path), k => k };
+    let icc = convert(&mut a, if o.format == "avif" { "srgb" } else { space }); // thư viện ghi AVIF không kèm được hồ sơ màu
     let words = words_for(o, caption::read(Path::new(&p.path), p.raw));
-    let b = encode(&a, o, exif_for(o, crew::exif(&p)), icc, &words)?;
-    Ok((b, a.w, a.h))
+    encode(&a, o, exif_for(o, crew::exif(p)), icc, &words)
+}
+
+pub fn make(p: &Photo, o: &Out) -> Res<(Vec<u8>, usize, usize)> {
+    let (a, _) = draw(p, o, 0)?;
+    let (w, h) = (a.w, a.h);
+    Ok((pack(a, p, o)?, w, h))
+}
+
+/// Bản xem trước: hình JPG để hiện, cỡ file thật, dung lượng. exact: dựng đúng như file xuất; không thì dựng nhỏ và ước lượng dung lượng.
+pub fn preview(p: &Photo, o: &Out, exact: bool) -> Res<(Vec<u8>, (usize, usize), usize)> {
+    const SIDE: usize = 1400;
+    let (a, (w, h)) = draw(p, o, if exact { 0 } else { SIDE })?;
+    let lossy = matches!(o.format.as_str(), "jpg" | "webp" | "avif");
+    let seen = |a: &Plane| crate::pics::encode(&crate::pics::Pic::from(a), 92, None);
+    if exact {
+        // JPG, WebP: hiện chính file đã nén, thấy đúng mức nén
+        let shown = if o.format == "jpg" { None } else { Some(seen(&a)?) };
+        let b = pack(a, p, o)?;
+        let n = b.len();
+        return Ok((shown.unwrap_or(b), (w, h), n));
+    }
+    let (shown, small) = (seen(&a)?, (a.w * a.h) as f64);
+    let n = pack(a, p, &Out { limit_on: false, ..o.clone() })?.len() as f64 * (w as f64 * h as f64 / small).powf(if lossy { 0.82 } else { 0.95 });
+    Ok((shown, (w, h), if lossy && o.limit_on { (n as usize).min(o.limit_kb as usize * 1024) } else { n as usize }))
 }
 
 #[cfg(test)]

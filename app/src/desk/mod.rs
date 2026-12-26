@@ -3,6 +3,9 @@ mod boxes;
 pub mod brand;
 mod cull;
 mod develop;
+mod film;
+mod menubar;
+mod room;
 pub mod export;
 pub mod form;
 pub mod fuse;
@@ -25,7 +28,7 @@ pub mod tools;
 pub mod tour;
 pub mod wire;
 
-use crate::{acts, both::js, folder, look, model::*, refine, settings::{is_open, set_open, SETTINGS}, sift, stage, take};
+use crate::{acts, both::js, folder, look, model::*, refine, settings::{is_open, SETTINGS}, sift, stage, take};
 use dioxus::{core::spawn_forever, document, html::HasFileData, prelude::*};
 
 /// Phần lưới đang nhìn thấy: cuộn tới đâu, cao, rộng (điểm ảnh).
@@ -55,14 +58,20 @@ async fn listen() {
                     *PORT.write() = new;
                 }
             }
+            "film" => if *film::SEEN.peek() != (w.a, w.c) { *film::SEEN.write() = (w.a, w.c) },
+            "size" => film::resize(w.k.parse().unwrap_or(9), w.a, w.n > 0),
+            "out" => export::closer(),
             "zoom" => look::whole(w.n as u32),
             "stage" => stage::view(w.n as u32),
             "key" => keys::press(&w.k),
             "print" => show::go(),
             "hand" => match w.s.as_str() {
                 "curve" => panels::curve_hand(&w.k, w.a, w.b),
+                "split" => panels::split_hand(&w.k, &w.h, w.a),
+                "zones" => panels::zones_hand(&w.k, w.a, w.b),
+                "hist" => room::hist_hand(&w.k, w.a),
                 "mark" => brand::hand(&w.k, &w.h, w.a, w.b),
-                "wheel" => panels::wheel_hand(&w.k, w.a, w.b),
+                "wheel" | "wheel0" | "wheel1" | "wheel2" | "wheel3" => panels::wheel_hand(&w.s, &w.k, w.a, w.b),
                 "tag" => if w.k == "down" { form::choose(w.h.parse().ok()) },
                 "tint" => local::tint_hand(&w.k, w.a, w.b),
                 _ => tools::hand(&w.k, &w.h, w.a, w.b, w.c),
@@ -74,7 +83,7 @@ async fn listen() {
 
 /// Tên mục (viết trong bài học, trợ lý) -> tên dùng trong app. Rỗng: không có mục này.
 pub fn panel_id(id: &str) -> &'static str {
-    const ALL: [&str; 21] = ["sift", "qd", "basic", "white", "curve", "mixer", "grading", "detail", "lens", "transform", "effects", "calibration", "nav", "presets", "snaps", "history", "x-place", "x-file", "x-size", "x-mark", "x-name"];
+    const ALL: [&str; 20] = ["sift", "qd", "basic", "curve", "mixer", "grading", "detail", "lens", "transform", "effects", "calibration", "nav", "presets", "snaps", "history", "x-place", "x-file", "x-size", "x-mark", "x-name"];
     ALL.iter().find(|a| **a == id).copied().unwrap_or("")
 }
 
@@ -84,8 +93,8 @@ pub fn Panel(id: &'static str, title: &'static str, #[props(default = rsx! {})] 
     let open = is_open(id);
     rsx! {
         section { class: if open { "panel open" } else { "panel" }, "data-id": id,
-            div { class: "ph",
-                button { class: "pt", "aria-expanded": open, onclick: move |_| set_open(id, !open), "{title}" }
+            div { class: "ph", oncontextmenu: move |e| { e.prevent_default(); menubar::panel_menu(id) },
+                button { class: "pt", "aria-expanded": open, onclick: move |_| menubar::turn(id), "{title}" }
                 div { class: "px", {extra} }
             }
             if open { div { class: "pb", {children} } }
@@ -152,6 +161,7 @@ fn Studio() -> Element {
         }
     });
     use_neighbours();
+    use_order();
     prefs::use_prefs();
     second::use_second();
     brand::use_brand();
@@ -175,6 +185,7 @@ fn Studio() -> Element {
         }
     });
     let look = keys::use_look();
+    let lrc = matches!(*PAGE.read(), Page::Develop | Page::Retouch | Page::Export) && !PHOTOS.read().is_empty();
     let empty = use_memo(|| PHOTOS.read().is_empty());
     rsx! {
         div {
@@ -186,6 +197,7 @@ fn Studio() -> Element {
                     folder::open(if p.is_dir() { p } else { p.parent().map(|d| d.to_path_buf()).unwrap_or(p) });
                 }
             },
+            if lrc { menubar::MenuBar {} }
             Head {}
             if empty() {
                 cull::Culling {} // lưới trống, có nút nhập ảnh ở giữa
@@ -198,6 +210,8 @@ fn Studio() -> Element {
             } else {
                 cull::Culling {}
             }
+            if lrc { room::Status {} }
+            menubar::Open {}
             crate::helper::Helper {}
             tour::Tour {}
             if show::on() { show::Slides {} }
@@ -209,7 +223,8 @@ fn Studio() -> Element {
                 Some(Sheet::Take) => rsx! { ingest::Ingest {} },
                 Some(Sheet::Clash) => rsx! { export::Clash {} },
                 Some(Sheet::Mark) => rsx! { brand::MarkBox {} },
-                Some(Sheet::Sync(all)) => rsx! { boxes::SyncBox { all } },
+                Some(Sheet::Sync(all)) => rsx! { boxes::SyncBox { key: "{all}", all } },
+                Some(Sheet::QuickSync) => rsx! { boxes::SyncBox { key: "{'q'}", all: true, quick: true } },
                 Some(Sheet::Rename) => rsx! { boxes::RenameBox {} },
                 Some(Sheet::Send(away)) => rsx! { boxes::SendBox { away } },
                 Some(Sheet::Trash(out)) => rsx! { boxes::TrashBox { out } },
@@ -282,6 +297,8 @@ fn Job() -> Element {
                 i { style: "--p:{done as f32 / all.max(1) as f32}" }
                 if *sift::LOOKING.read() {
                     button { onclick: |_| sift::stop(), "Dừng" }
+                } else if what.starts_with("Đang xuất") {
+                    button { onclick: |_| export::stop(), "Dừng" }
                 } else if *take::COPYING.read() {
                     button { onclick: |_| take::stop(), "Dừng" }
                 }

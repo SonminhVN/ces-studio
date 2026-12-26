@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "ces_app"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",

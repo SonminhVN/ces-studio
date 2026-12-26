@@ -478,7 +478,7 @@
     "open": [
      "basic"
     ],
-    "sel": ".panels .pair"
+    "sel": ".aitone"
    }
   },
   {
@@ -498,15 +498,15 @@
   {
    "key": "skin",
    "name": "Trắng da",
-   "text": "FULL AUTO đã làm trắng da nhẹ (mức 30, Tự nhiên). Muốn chỉnh thêm: khối <b>Da người</b> ở Quick Develop hoặc ở cột phải Develop. Có thanh Mức, Sáng, Hồng, Đậm.",
+   "text": "FULL AUTO đã làm trắng da nhẹ (mức 30, Tự nhiên). Muốn chỉnh thêm: nút <b>Auto trắng da</b> trong mục <b>Color Mixer</b> ở Develop, hoặc khối <b>Da người</b> ở Quick Develop. Có thanh Mức, Sáng, Hồng, Đậm.",
    "order": true,
    "act": true,
    "at": {
     "page": "develop",
     "open": [
-     "white"
+     "mixer"
     ],
-    "sel": "[data-id=white]"
+    "sel": "[data-id=mixer]"
    }
   },
   {
@@ -668,7 +668,7 @@
    "act": true,
    "at": {
     "page": "develop",
-    "sel": ".panels .pair"
+    "sel": ".syncbar"
    }
   },
   {
@@ -705,7 +705,7 @@
    "act": true,
    "at": {
     "page": "develop",
-    "sel": ".bar"
+    "sel": ".under"
    }
   },
   {
@@ -839,12 +839,12 @@
   {
    "key": "scope",
    "name": "Histogram, Vectorscope",
-   "text": "Trên cùng cột phải Develop. Phím <b>J</b> tô vùng cháy, vùng bệt đen. Bấm <b>Vectorscope</b> ngay dưới để mở: đường nét đứt là màu da đúng.",
+   "text": "Trên cùng cột phải Develop. Phím <b>J</b> tô vùng cháy, vùng bệt đen. Vectorscope ngay dưới: đường nét đứt là màu da đúng.",
    "order": false,
    "act": false,
    "at": {
     "page": "develop",
-    "sel": ".scope"
+    "sel": ".scopes"
    }
   },
   {

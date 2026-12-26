@@ -41,7 +41,7 @@ TEXT = {
     "undo": "<b>Ctrl+Z</b>: ở Develop lùi một bước của ảnh đang xem, ở Culling lùi lần chỉnh gần nhất cho cả nhóm ảnh.",
     "reset": "<b>Ctrl+Shift+R</b>, hoặc nút <b>Reset</b>. Ảnh gốc không bao giờ bị sửa nên lúc nào cũng quay lại được.",
     "sync": "Mở ảnh mẫu, giữ Ctrl chọn thêm các ảnh kia rồi <b>Ctrl+Shift+S</b> (Sync), chọn được từng mục. Hoặc <b>Ctrl+Shift+C</b>, <b>Ctrl+Shift+V</b>. Nhiều máy, nhiều góc chụp thì dùng <b>Đồng bộ màu</b> (<b>Ctrl+Alt+M</b>).",
-    "scope": "Trên cùng cột phải Develop. Phím <b>J</b> tô vùng cháy, vùng bệt đen. Bấm <b>Vectorscope</b> ngay dưới để mở: đường nét đứt là màu da đúng.",
+    "scope": "Trên cùng cột phải Develop. Phím <b>J</b> tô vùng cháy, vùng bệt đen. Vectorscope ngay dưới: đường nét đứt là màu da đúng.",
     "merge": "Chọn các ảnh rồi menu ☰ → <b>Ghép ảnh</b>: HDR (<b>Ctrl+H</b>), Panorama (<b>Ctrl+M</b> ở Develop), HDR Panorama.",
     "export_tag": "Menu ☰ hoặc Thao tác nhanh → <b>Xuất tất cả ảnh đã Tag</b>, phím <b>Ctrl+Alt+Shift+X</b>.",
     "ftp_up": "<b>Ctrl+U</b> ở Culling dựng ảnh đang chọn theo tab Export rồi gửi lên. Đổi máy chủ ở menu ☰ → <b>Gửi ảnh lên máy chủ FTP</b>.",
@@ -56,7 +56,7 @@ TEXT = {
     "full": "<b>FULL AUTO</b> làm lần lượt: khử nháy đèn nếu có, AI Auto Tone, Auto của Color Mixer, trắng da mức 30 kiểu Tự nhiên. Chỉ đặt thông số, không xuất.",
     "before": "Develop: phím <b>\\</b> xem ảnh gốc, <b>Y</b> xem hai bản cạnh nhau. Culling: phím <b>E</b> bật tắt bản đã chỉnh.",
     "crop": "Phím <b>R</b> ở Develop, <b>C</b> ở Culling. Kéo góc để đổi cỡ, kéo ngoài khung để xoay, chọn tỉ lệ 3:2, 4:5, 1:1... Enter để áp dụng.",
-    "skin": "FULL AUTO đã làm trắng da nhẹ (mức 30, Tự nhiên). Muốn chỉnh thêm: khối <b>Da người</b> ở Quick Develop hoặc ở cột phải Develop. Có thanh Mức, Sáng, Hồng, Đậm.",
+    "skin": "FULL AUTO đã làm trắng da nhẹ (mức 30, Tự nhiên). Muốn chỉnh thêm: nút <b>Auto trắng da</b> trong mục <b>Color Mixer</b> ở Develop, hoặc khối <b>Da người</b> ở Quick Develop. Có thanh Mức, Sáng, Hồng, Đậm.",
 }
 # chỗ cần chỉ: tab, mục cần mở, thẻ cần làm sáng (menu: việc trong menu ☰)
 G, D = "grid", "develop"
@@ -70,14 +70,14 @@ AT = {
     "players": sift("[data-rule=team]"), "moments": sift("[data-rule=moment]"), "cull_clear": sift(), "tag": {"page": G, "sel": "#grid"}, "reject": {"page": G, "sel": "#grid"}, "stars": {"page": G, "sel": "#grid"},
     "label": {"page": G, "sel": "#grid"}, "select": {"page": G, "sel": "#grid"}, "filter": {"page": G, "sel": ".filters"}, "sort": {"page": G, "sel": ".tools select"}, "thumbs": {"page": G, "sel": ".tools .size"},
     "delete": menu("trash_out"), "copyto": menu("copy"), "rename": menu("rename"), "caption": {"page": G, "sel": ".capt"}, "slides": menu("slides"), "big": {"page": G, "sel": "#grid"},
-    "full": {"page": G, "open": ["qd"], "sel": "[data-id=qd] .main.full"}, "tone": {"page": D, "open": ["basic"], "sel": ".panels .pair"}, "mix": panel("mixer"), "skin": panel("white"), "teeth": {"page": "retouch", "sel": ".side.retouch"},
+    "full": {"page": G, "open": ["qd"], "sel": "[data-id=qd] .main.full"}, "tone": {"page": D, "open": ["basic"], "sel": ".aitone"}, "mix": panel("mixer"), "skin": panel("mixer"), "teeth": {"page": "retouch", "sel": ".side.retouch"},
     "denoise": panel("detail"), "flicker": panel("detail"), "burn": panel("basic"), "sharp": panel("detail"), "slider": panel("basic"), "wb": panel("basic"), "bw": panel("basic"),
     "preset": {"page": D, "open": ["presets"], "sel": "[data-id=presets]"}, "preset_new": {"page": D, "open": ["presets"], "sel": "[data-id=presets] .px"}, "colormatch": panel("mixer"), "sync": menu("sync"),
     "crop": {"page": D, "sel": ".strip"}, "mask": {"page": D, "sel": ".strip"}, "spot": {"page": D, "sel": ".strip"}, "shape": {"page": D, "sel": ".strip"}, "curve": panel("curve"), "mixer": panel("mixer"), "grading": panel("grading"),
-    "lens": panel("lens"), "transform": panel("transform"), "effects": panel("effects"), "scope": {"page": D, "sel": ".scope"}, "merge": menu("hdr"), "retouch": {"page": "retouch", "sel": ".side.retouch"},
+    "lens": panel("lens"), "transform": panel("transform"), "effects": panel("effects"), "scope": {"page": D, "sel": ".scopes"}, "merge": menu("hdr"), "retouch": {"page": "retouch", "sel": ".side.retouch"},
     "export": menu("export"), "export_tag": menu("export_tag"), "ex_size": xp("x-size"), "ex_name": xp("x-place"), "ex_format": xp("x-file"), "logo": xp("x-mark"), "ftp_up": menu("ftp_up"), "print": menu("print"),
     "outside": menu("outside"), "tab": {"page": "", "sel": "header nav"}, "settings": menu("prefs"), "keys": menu("keys"), "learn": menu("learn"), "account": menu("account"), "undo": {"page": D, "open": ["history"], "sel": "[data-id=history]"},
-    "before": {"page": D, "sel": ".bar"}, "reset": {"page": D, "sel": ".panels .pair"},
+    "before": {"page": D, "sel": ".under"}, "reset": {"page": D, "sel": ".syncbar"},
 }
 NODO = {"raw", "burn", "sharp", "preset_new", "colormatch", "curve", "mixer", "grading", "lens", "transform", "effects", "scope", "ex_size", "ex_name", "ex_format", "ex_when", "saved", "account", "hello", "who", "thanks", "dumb", "other"}
 out = [{"key": s.key, "name": s.name, "text": TEXT.get(s.key, s.text), "order": bool(s.order), "act": s.key not in NODO, "at": AT.get(s.key)} for s in SKILLS]

@@ -1,6 +1,6 @@
 //! Tab Retouch, cùng bố cục với bản 1.x: cột trái như Develop; bên phải là bốn mức gợi ý, rồi Heal, Dodge & Burn, Portrait Volumes, Làm trắng răng, mỗi mục có ô bật
 //! tắt riêng. Phép tính ở ces_core::retouch.
-use super::{cull::{Bar, Film}, develop::{Before, Row, Stage, Taken}, left::Left, Panel};
+use super::{develop::Row, room::Room, Panel};
 use crate::{dials::*, model::*};
 use dioxus::prelude::*;
 
@@ -11,7 +11,7 @@ fn Tool(id: &'static str, title: &'static str, bit: u8, hint: &'static str, chil
     rsx! {
         Panel { id, title,
             extra: rsx! { input { r#type: "checkbox", checked: on, "aria-label": "Dùng {title}", title: "Bỏ tick thì công cụ này không chạy, các thanh vẫn nhớ",
-                onchange: move |e| { let v = e.checked(); crate::acts::apply(targets(), &format!("{title}: {}", if v { "bật" } else { "tắt" }), move |old| { let mut e = old.clone(); if v { e.retouch.off &= !bit } else { e.retouch.off |= bit } e }) } } },
+                onchange: move |e| { let v = e.checked(); crate::acts::apply(hand(), &format!("{title}: {}", if v { "bật" } else { "tắt" }), move |old| { let mut e = old.clone(); if v { e.retouch.off &= !bit } else { e.retouch.off |= bit } e }) } } },
             div { class: if on { "tool" } else { "tool off" }, p { class: "hint", "{hint}" } {children} }
         }
     }
@@ -23,23 +23,22 @@ pub fn Retouch() -> Element {
     use_drop(|| {
         *FACING.write() = false;
         *VEIL.write() = false;
+        *SESSION.write() = None; // rời tab mà chưa xác nhận thì coi như huỷ
     });
     if NOW.read().is_none() {
         return rsx! {};
     }
     let r = seen().retouch;
-    let many = level_targets().len();
+    let many = targets().len();
     rsx! {
-        div { class: "dev",
-            Left {}
-            main {
-                Stage {}
-                Bar { Before { name: "Trước / sau" } }
-                Film {}
+        if SESSION.read().is_some() {
+            div { class: "session", role: "status",
+                p { b { "Retouch cho {super::export::ids().len()} ảnh sắp xuất. " } "Chỉnh ở cột phải, bấm ảnh khác bên dưới để xem thử. Ảnh gốc và thiết lập riêng của ảnh không bị đổi." }
+                button { class: "btn", onclick: |_| *PAGE.write() = Page::Export, "Huỷ" }
+                button { class: "main", onclick: |_| { let r = *SESSION.peek(); if let Some(r) = r { super::export::put(|o| (o.retouch_own, o.retouch_on) = (Some(r.pack().to_vec()), true)) } *PAGE.write() = Page::Export }, "Xác nhận, về tab Export" }
             }
-            aside { class: "side retouch",
-                Histogram {}
-                Taken {}
+        }
+        Room { face: true,
                 Faces {}
                 div { class: "levels",
                     for (name, level) in LEVELS {
@@ -70,8 +69,6 @@ pub fn Retouch() -> Element {
                     Tick { name: "Hiện vùng được chỉnh (O)", on: *VEIL.read(), set: |on| *VEIL.write() = on }
                     Tick { name: "Gồm cả tai và cổ", on: r.body, set: |on| tick("Gồm cả tai và cổ", |r, on| r.body = on, on) }
                 }
-                button { class: "wide", disabled: r == Default::default(), title: "Chỉnh màu giữ nguyên (Ctrl+Shift+R)", onclick: |_| apply_level("Bỏ retouch", Default::default()), "Reset retouch" }
-            }
         }
     }
 }

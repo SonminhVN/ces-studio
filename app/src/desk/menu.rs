@@ -85,7 +85,15 @@ const GROUPS: [(&str, &[Act]); 6] = [
     ]),
 ];
 
-fn run(key: &str) {
+/// Phím ghi cạnh một việc, và việc đó đang làm được không: cho thanh menu của Develop, Retouch, Export.
+pub fn hint(id: &str) -> &'static str {
+    GROUPS.iter().flat_map(|g| g.1).find(|a| a.key == id).map_or("", |a| a.hint.split(' ').next().unwrap_or(""))
+}
+pub fn able(id: &str) -> bool {
+    GROUPS.iter().flat_map(|g| g.1).find(|a| a.key == id).is_some_and(|a| state(a).0)
+}
+
+pub fn run(key: &str) {
     *SHEET.write() = None;
     match key {
         "open" => home::ask(),
