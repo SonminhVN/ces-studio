@@ -152,7 +152,9 @@ pub fn lacks(p: &Photo) -> bool {
 /// Làm mọi việc còn thiếu của một ảnh. -> false nếu bị dừng
 pub fn make(p: &Photo, ctl: &Ctl, step: &(dyn Fn(f32) + Sync)) -> Res<bool> {
     static ONE: Mutex<()> = Mutex::new(()); // nền và lúc xuất không cùng làm một ảnh; mỗi ảnh cũng đã dùng hết các nhân
+    NEED.fetch_add(1, Relaxed);
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    NEED.fetch_sub(1, Relaxed);
     let e = &p.edit.live();
     let put = |part: &str, d: &[u8]| shelf::put(p.id, part, d).map_err(|e| e.to_string());
     for k in lost_maps(p, e) {
@@ -276,6 +278,15 @@ pub static AT: GlobalSignal<Option<(u32, f32, usize)>> = Signal::global(|| None)
 /// Ảnh đã huỷ hoặc bị lỗi: không tự chạy lại. Kèm lý do, rỗng là do người dùng dừng.
 pub static SKIP: GlobalSignal<HashMap<u32, String>> = Signal::global(HashMap::new);
 static CTL: Ctl = Ctl::new(0);
+/// Số việc đang đợi tới lượt trong make(). Lúc đó việc nền phải làm nốt ảnh dở cho xong lượt: nằm nghỉ để nhường thì chính việc được nhường lại đợi nó mãi.
+static NEED: AtomicU32 = AtomicU32::new(0);
+
+/// Nhóm luồng riêng cho việc nền. Lúc tạm nhường, các luồng của nó ngủ ngay giữa chừng; nếu mượn nhóm chung thì FULL AUTO, khung ảnh Develop, xuất ảnh
+/// không còn luồng nào để chạy, mà việc nền lại đợi chính những việc đó xong: hai bên chờ nhau mãi.
+fn aside() -> &'static rayon::ThreadPool {
+    static ONE: OnceLock<rayon::ThreadPool> = OnceLock::new();
+    ONE.get_or_init(|| rayon::ThreadPoolBuilder::new().thread_name(|i| format!("nen-{i}")).build().expect("nhóm luồng"))
+}
 static DONE: AtomicU32 = AtomicU32::new(0);
 
 /// Dừng ảnh đang chạy và bỏ các ảnh đang chờ.
@@ -301,11 +312,11 @@ pub fn start() {
             CTL.store(0, Relaxed);
             DONE.store(0, Relaxed);
             *AT.write() = Some((id, 0.0, left));
-            let job = tokio::task::spawn_blocking(move || make(&p, &CTL, &|x| DONE.store((x * 1000.0) as u32, Relaxed)));
+            let job = tokio::task::spawn_blocking(move || aside().install(|| make(&p, &CTL, &|x| DONE.store((x * 1000.0) as u32, Relaxed))));
             while !job.is_finished() {
                 tokio::time::sleep(Duration::from_millis(60)).await;
                 if CTL.load(Relaxed) != 1 {
-                    CTL.store(if stage::busy() || BUSY.peek().is_some() { 2 } else { 0 }, Relaxed);
+                    CTL.store(if NEED.load(Relaxed) == 0 && (stage::busy() || BUSY.peek().is_some()) { 2 } else { 0 }, Relaxed);
                 }
                 let x = DONE.load(Relaxed) as f32 / 1000.0;
                 if AT.peek().is_some_and(|a| (a.1 - x).abs() > 0.02) {

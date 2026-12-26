@@ -4,6 +4,14 @@ Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối
 
 ## 2.1.1 (26/12/2026)
 
+### Sửa lỗi
+
+- **FULL AUTO cả loạt đứng giữa chừng, Develop đen màn hình.** Smart Denoise chạy ở nền tạm nghỉ để nhường việc khác, nhưng lại giữ hết các nhân tính toán trong lúc nghỉ, nên FULL AUTO, khung ảnh Develop và xuất ảnh chờ mãi không tới lượt. Nay việc nền có nhóm luồng riêng. Đã chạy trọn 433 ảnh, vừa chạy vừa mở Develop.
+- **Xuất ảnh đứng giữa chừng** khi Smart Denoise đang chạy nền: hai việc chờ lượt của nhau. Nay việc nền làm nốt ảnh dở rồi nhường.
+- Một ảnh dựng hỏng không còn làm Develop đen cho tới khi mở lại app.
+
+### Nhanh hơn
+
 **Lọc ảnh nhanh hơn, kết quả giữ nguyên từng con số.** Đo trên máy 4 nhân, không có card đồ hoạ:
 
 | Mỗi ảnh mất | 2.1.0 | 2.1.1 | |
