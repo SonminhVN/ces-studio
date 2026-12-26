@@ -2,6 +2,23 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.1.0 (26/12/2026)
+
+### Mới
+
+- **Cờ, sao, chỉnh màu làm ở bản 1.x tự sang bản 2.** Mở thư mục ảnh lần đầu ở bản này, app đọc sổ của bản 1.x và báo số ảnh đã lấy.
+  - Sang theo từng ảnh: Tag, Loại, sao, nhãn màu, crop, mọi thanh chỉnh màu, Masking, Nắn dáng, Retouch, Snapshots, bộ sưu tập, stack, dấu đã xuất. Bảng màu của preset Lightroom dùng ở bản 1.x cũng được lấy sang.
+  - Ảnh nào đã làm gì đó ở bản 2 thì giữ nguyên phần của bản 2.
+  - Làm thêm ở bản 1.x sau đó: menu ☰ → **Lấy lại cờ, sao, chỉnh màu từ bản 1.x**.
+  - Chụp RAW + JPG: bản 1.x hiện tấm RAW, bản này hiện tấm JPG; phần làm trên tấm RAW chuyển sang tấm JPG cùng tên.
+  - Không sang: từng bước trong History, kết quả AI lọc (bấm Lọc lại), Preset màu. App báo số ảnh dùng Preset màu để bạn xem lại.
+  - Sổ của bản 1.x chỉ được đọc, không bị sửa.
+- **Bảng so sánh bản 1.15 và bản 2**: tốc độ đo thật và từng tính năng, ở [SO_SANH.md](https://github.com/SonminhVN/ces-studio/blob/main/SO_SANH.md).
+
+### Sửa lỗi
+
+- **Tự lưu cả khi app đang bận**: lúc làm ảnh nhỏ cho thư mục lớn, app chờ xong hết mới ghi cờ, sao. Nay ghi mỗi 5 giây, nên máy tắt đột ngột cũng không mất phần vừa chấm.
+
 ## 2.0.1 (26/12/2026)
 
 Ai đang dùng 2.0.0 nên cài bản này ngay.
@@ -19,10 +36,9 @@ CES Studio viết lại toàn bộ bằng Rust, từ lõi chỉnh ảnh, AI tớ
 
 - **Giao diện mới** cho cả bốn tab. Culling: cột trái là thao tác nhanh, FULL AUTO và lọc; trên lưới chọn nhóm ảnh, dưới lưới gắn cờ, sao, nhãn. Menu ☰ gom mọi việc nhập, xuất; bấm ☆ để đưa việc hay dùng ra ngoài. Phím tắt giữ như bản 1.x.
 - **Nhẹ hơn**: file cài 98 MB, bằng một nửa bản 1.x, không kèm Python hay Qt.
-- **Nhắm mắt**: thêm tiêu chí loại hẳn ảnh nhắm mắt. Người đang hét, cười to, cúi đầu thì không tính.
+- **Nhắm mắt**: tiêu chí loại hẳn ảnh nhắm mắt không còn là bản thử nghiệm. Người đang hét, cười to, cúi đầu thì không tính.
 - **Cửa sổ xem ảnh cho màn hình thứ hai** (Ctrl+F11): luôn hiện ảnh đang chọn.
 - **Sách hướng dẫn mới** (F1), tìm được theo từ khoá; **Learn** với sáu bài đi qua từng công cụ.
-- **Mở bản đã chỉnh bằng app khác** (Ctrl+Alt+E): file dựng ra xếp chung stack với ảnh gốc, app kia lưu đè thì lưới tự cập nhật.
 - **Bản Portable** chạy từ USB nay đủ cả bốn tab.
 
 ### Mang từ bản 1.x sang
@@ -33,7 +49,7 @@ Ingest từ thẻ nhớ, thư mục, máy chủ FTP; Live Ingest; máy ảnh g�
 
 - *Preset màu* và *Hiệu chỉnh màu theo máy* được thay bằng **Khớp màu theo ảnh mẫu** (tạo hồ sơ màu từ ảnh bạn ưng) và **Đồng bộ màu**.
 - AI chạy bằng CPU, chưa dùng card đồ hoạ. Máy có card mạnh thì Smart Denoise ở bản 1.x có thể nhanh hơn.
-- Cờ, sao, chỉnh màu đã làm ở bản 1.x **không tự chuyển sang**. Buổi chụp đang làm dở thì nên làm nốt bằng bản 1.x.
+- Cờ, sao, chỉnh màu đã làm ở bản 1.x chưa tự chuyển sang (có từ 2.1.0).
 - Chưa có bản macOS và Linux; các máy đó dùng tiếp bản 1.15.1.
 - Ảnh RAW mới thử trên file mẫu tự dựng, chưa thử hết file thật của từng máy ảnh. Gặp file không mở được hoặc màu lạ, nhờ báo ở [Issues](https://github.com/SonminhVN/ces-studio/issues).
 

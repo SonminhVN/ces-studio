@@ -20,6 +20,7 @@ mod dials;
 mod host;
 mod look;
 mod model;
+mod old;
 mod phone;
 mod pics;
 mod serve;

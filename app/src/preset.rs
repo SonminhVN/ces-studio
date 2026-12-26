@@ -1,6 +1,6 @@
 //! Thư viện preset của Develop: có sẵn (assets/preset.json, dựng bằng tools/goi_preset.py) và của người dùng (home()/preset.json).
 use crate::{acts, host, model::*};
-use ces_core::{more::{at, by_name, rest, Dial::*, BW, COUNT, CROP, CURVE, LENS, LOOK, MORE, OWN, PARTS, SKIN, TRANSFORM}, photo::Edit};
+use ces_core::{more::{at, rest, Dial::*, BW, COUNT, CROP, LENS, LOOK, MORE, OWN, PARTS, SKIN, TRANSFORM}, photo::Edit};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, sync::OnceLock};
@@ -50,23 +50,6 @@ impl Preset {
     }
 }
 
-/// Dạng của bản 1.x: {tên thanh: số}.
-fn of_old(edit: &serde_json::Map<String, serde_json::Value>) -> Edit {
-    let mut e = Edit::default();
-    for (k, v) in edit {
-        let Some(i) = by_name(k) else { continue };
-        if let Some(c) = v.as_array() {
-            e.curves[i - CURVE] = c.iter().filter_map(|p| Some([p[0].as_f64()? as f32, p[1].as_f64()? as f32])).collect();
-        } else if let Some(n) = v.as_f64().or(v.as_bool().map(|b| b as u8 as f64)) {
-            e.set(i, n as f32);
-        } else if let Some(s) = v.as_str() {
-            let list: &[&str] = if k == "profile" { &["color", "vivid", "landscape", "portrait", "neutral", "flat", "mono"] } else { &["highlight", "paint", "color"] };
-            e.set(i, list.iter().position(|w| *w == s).map_or(rest(i), |n| n as f32));
-        }
-    }
-    e
-}
-
 pub fn builtin() -> &'static [Preset] {
     static ALL: OnceLock<Vec<Preset>> = OnceLock::new();
     ALL.get_or_init(|| {
@@ -75,7 +58,7 @@ pub fn builtin() -> &'static [Preset] {
         #[derive(Deserialize)]
         struct Group { folder: String, presets: Vec<One> }
         let v: Vec<Group> = serde_json::from_str(include_str!("../assets/preset.json")).expect("preset có sẵn");
-        v.into_iter().flat_map(|g| g.presets.into_iter().map(move |p| Preset { name: p.name, folder: g.folder.clone(), edit: of_old(&p.edit).pack(), parts: p.parts, pack: String::new(), ours: true })).collect()
+        v.into_iter().flat_map(|g| g.presets.into_iter().map(move |p| Preset { name: p.name, folder: g.folder.clone(), edit: crate::old::edit(&p.edit, |_| None).pack(), parts: p.parts, pack: String::new(), ours: true })).collect()
     })
 }
 
