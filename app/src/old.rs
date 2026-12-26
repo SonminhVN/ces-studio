@@ -138,6 +138,15 @@ mod book {
         last: u32, // số stack lớn nhất đang có ở bản này
     }
 
+    /// Một ảnh trong sổ. Chỗ ghi null thì coi như không có, kẻo cả ảnh bị bỏ qua vì một mục trống.
+    fn item(mut v: Value) -> Option<Item> {
+        fn full(v: &mut Value) {
+            if let Value::Object(m) = v { m.retain(|_, v| { full(v); !v.is_null() }) }
+        }
+        full(&mut v);
+        serde_json::from_value(v).ok()
+    }
+
     fn stem(p: &Path) -> String {
         p.with_extension("").to_string_lossy().to_lowercase()
     }
@@ -159,7 +168,7 @@ mod book {
             }).collect();
             found.sort_by(|a, b| a.0.total_cmp(&b.0)); // một ảnh có trong hai sổ thì lấy sổ ghi sau
             for (_, dir, items) in &mut found {
-                for i in items.drain(..).filter_map(|v| serde_json::from_value::<Item>(v).ok()).filter(Item::worked) {
+                for i in items.drain(..).filter_map(item).filter(Item::worked) {
                     let (path, i) = (dir.join(i.name.replace('\\', "/")), Arc::new(i));
                     if path.extension().is_some_and(|e| pics::is_raw(&e.to_string_lossy().to_lowercase())) { o.raw.insert(stem(&path), i.clone()); }
                     o.by.insert(path, i);
@@ -245,7 +254,7 @@ mod book {
             put(&top, r#"{"saved": 2.5, "version": 2, "ignored": [], "items": [
                 {"path": "E:\\cu\\CamA\\1.JPG", "name": "CamA\\1.JPG", "rating": 4, "tag": true, "color": 2, "crop": [0.1, 0.2, 0.5, 0.6], "export_path": "x.jpg", "edit": {"exposure": 0.5, "auto": true}, "extra": {"cols": ["Bìa"], "quick": true, "group": "a", "stack_top": true, "snaps": [{"n": "đậm", "e": {"contrast": 20}, "c": null, "t": 1}], "hist": [1]}},
                 {"name": "2.NEF", "rating": 5, "edit": null}, {"name": "3.JPG", "auto_reject": true, "tag": true, "extra": {"group": "a"}}, {"name": "4.JPG", "auto_reject": true}, {"name": "5.JPG"}, {"name": 7}]}"#);
-            put(&top.join("CamA"), r#"{"saved": 1.0, "items": [{"name": "1.JPG", "rating": 1}, {"name": "9.JPG", "rating": 3}]}"#);
+            put(&top.join("CamA"), r#"{"saved": 1.0, "items": [{"name": "1.JPG", "rating": 1}, {"name": "9.JPG", "rating": 3, "export_path": null, "extra": {"group": null, "cols": null}}]}"#);
             let of = |name: &str| Photo { path: top.join(name).to_string_lossy().into(), ext: name.rsplit('.').next().unwrap().to_lowercase(), ..Default::default() };
             let mut all = ["CamA/1.JPG", "2.JPG", "3.JPG", "4.JPG", "5.JPG", "CamA/9.JPG", "2.PNG"].map(of);
             let b = Books::find(all.iter()).unwrap();
