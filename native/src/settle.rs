@@ -81,7 +81,8 @@ pub fn even(shots: &[Shot]) -> Vec<(usize, Edit)> {
         let from = &shots[best].edit;
         for i in run {
             let mut e = Edit { auto_mix: from.auto_mix.clone(), auto_lum: from.auto_lum.clone(), ..shots[i].edit.clone() };
-            TONE.iter().copied().chain(HUE..HUE + 24).for_each(|d| e.set(d, from.get(d)));
+            // 9, 11: Clarity, Saturation, kiểu chân dung có đổi
+            TONE.iter().copied().chain([9, 11]).chain(HUE..HUE + 24).for_each(|d| e.set(d, from.get(d)));
             if e != shots[i].edit {
                 out.push((i, e));
             }

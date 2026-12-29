@@ -385,10 +385,11 @@ pub fn precious(faces: &[[f32; 4]]) -> Vec<[f32; 4]> {
 
 /// Dò sáu thanh sáng tối và Vibrance cho ảnh đạt đích: các thanh khác trước, còn thiếu sáng mới nâng Exposure. rgb: cạnh dài khoảng 240;
 /// faces: khung mặt chuẩn hoá, dùng khi goal có skin; keep: chỗ không được làm cháy thêm (precious).
-pub fn tone_to(rgb: &[f32], w: usize, h: usize, old: &Edit, g: &Goal, faces: &[[f32; 4]], keep: &[[f32; 4]]) -> Edit {
+/// soft: 0 như ảnh thường, 1 là chân dung: mở vùng tối nhiều hơn (Shadows, Blacks), không tăng tương phản.
+pub fn tone_to(rgb: &[f32], w: usize, h: usize, old: &Edit, g: &Goal, faces: &[[f32; 4]], keep: &[[f32; 4]], soft: f64) -> Edit {
     let mut e = Edit { exposure: 0.0, contrast: 0.0, highlights: 0.0, shadows: 0.0, whites: 0.0, blacks: 0.0, vibrance: 0.0, texture: 0.0, clarity: 0.0, ..old.clone() };
     let goal = [g.med, g.p25, g.p75, g.p995, g.p005, g.spread, g.clip, g.hot, g.skin, g.face, g.top, 0.15, g.colour];
-    let lims = [-2.0, 2.0, -70.0, 20.0, -15.0, 70.0, -30.0, 30.0, -50.0, 20.0, -30.0, 30.0];
+    let lims = [-2.0, 2.0, -70.0 - 10.0 * soft, 20.0, -15.0, 70.0 + 30.0 * soft, -30.0, 30.0, -50.0, 20.0 + 40.0 * soft, -30.0, 30.0 - 40.0 * soft];
     let steps = [0.4, 16.0, 16.0, 16.0, 16.0, 16.0];
     // vòng dò không có bước Dehaze: khử sương trước rồi mới dò
     let haze = e[Dial::Dehaze];
@@ -408,7 +409,7 @@ pub fn tone_to(rgb: &[f32], w: usize, h: usize, old: &Edit, g: &Goal, faces: &[[
     let faces = if g.skin.is_nan() { &[] } else { faces };
     assert_eq!(rgb.len(), w * h * 3);
     // SAFETY: vừa kiểm cỡ rgb
-    let (o, _) = unsafe { search(rgb.as_ptr(), (w * 12) as isize, w, h, &p, r, SOFT_EPS, lims, steps, 7, goal, faces, Some(keep)) };
+    let (o, _) = unsafe { search(rgb.as_ptr(), (w * 12) as isize, w, h, &p, r, SOFT_EPS, lims, steps, 7, goal, faces, Some(keep), 800.0 * soft) };
     [e.exposure, e.highlights, e.shadows, e.whites, e.blacks, e.contrast, e.vibrance] = o.map(|v| v as f32);
     (e.texture, e.clarity) = (old.texture, old.clarity);
     e
@@ -437,5 +438,5 @@ pub fn lut3d(rgb: &[f32], lut: &[f32], d: usize) -> Vec<f32> {
 pub fn auto_tone(rgb: &[f32], w: usize, h: usize, old: &Edit) -> Edit {
     let e = Edit { exposure: 0.0, contrast: 0.0, highlights: 0.0, shadows: 0.0, whites: 0.0, blacks: 0.0, vibrance: 0.0, texture: 0.0, clarity: 0.0, ..old.clone() };
     let goal = Goal::of(&stats(&render(rgb, w, h, &e), w, h));
-    Edit { texture: 0.0, clarity: 0.0, ..tone_to(rgb, w, h, old, &goal, &[], &[]) }
+    Edit { texture: 0.0, clarity: 0.0, ..tone_to(rgb, w, h, old, &goal, &[], &[], 0.0) }
 }

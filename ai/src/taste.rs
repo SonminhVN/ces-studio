@@ -37,6 +37,11 @@ fn half(b: u16) -> f32 {
     if s == 1 { -v } else { v }
 }
 
+fn chance((weight, bias): &(Vec<f32>, f32), look: &[f32]) -> f64 {
+    let s: f32 = weight.iter().zip(look).map(|(w, v)| w * v).sum::<f32>() + bias;
+    1.0 / (1.0 + (-s as f64).exp())
+}
+
 struct Layer {
     weight: Vec<f32>,
     bias: Vec<f32>,
@@ -59,6 +64,7 @@ pub struct Taste {
     base: Vec<f32>,
     share: f32, // phần của mô hình tuyến tính
     room: (Vec<f32>, f32),
+    posed: (Vec<f32>, f32),
 }
 
 impl Taste {
@@ -71,7 +77,7 @@ impl Taste {
         }
         Ok(Taste {
             luts, layers, mean: r.full()?, axes: r.full()?, scene: (r.full()?, r.full()?), scale: (r.full()?, r.full()?), line: (r.full()?, r.full()?),
-            feat: r.whole()?, thr: r.full()?, left: r.whole()?, right: r.whole()?, roots: r.whole()?, base: r.full()?, share: r.full()?[0], room: (r.half()?, r.full()?[0]),
+            feat: r.whole()?, thr: r.full()?, left: r.whole()?, right: r.whole()?, roots: r.whole()?, base: r.full()?, share: r.full()?[0], room: (r.half()?, r.full()?[0]), posed: (r.half()?, r.full()?[0]),
         })
     }
 
@@ -113,8 +119,12 @@ impl Taste {
 
     /// Xác suất ảnh chụp trong nhà.
     pub fn indoor(&self, look: &[f32]) -> f64 {
-        let s: f32 = self.room.0.iter().zip(look).map(|(w, v)| w * v).sum::<f32>() + self.room.1;
-        1.0 / (1.0 + (-s as f64).exp())
+        chance(&self.room, look)
+    }
+
+    /// Xác suất là ảnh chân dung: chụp mẫu, ảnh cưới. Ảnh thể thao, đám đông thì thấp.
+    pub fn posed(&self, look: &[f32]) -> f64 {
+        chance(&self.posed, look)
     }
 
     /// -> đích: trung độ, p25, p75, p99,5, p0,5, độ đậm màu (0..1), độ sáng mặt.
