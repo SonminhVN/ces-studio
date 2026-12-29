@@ -16,6 +16,7 @@ pub struct Local {
     pub eyes: Vec<Eye>,
     pub masks: Vec<Mask>,
     pub shape: Shape,
+    pub rubs: Vec<Rub>,
 }
 
 /// Một chấm Heal, Clone. r: bán kính theo cạnh dài; (sx, sy): chỗ lấy mẫu.
@@ -27,6 +28,17 @@ pub struct Spot {
     pub heal: bool,
     pub feather: f32,
     pub opacity: f32,
+}
+
+/// Một nét cọ ở tab Retouch. keep: trả chỗ đó về lúc chưa retouch. Không thì tẩy vết: vá bằng phần ảnh cách đó `from`. r: bán kính theo
+/// cạnh dài.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Rub {
+    pub keep: bool,
+    pub r: f32,
+    pub feather: f32,
+    pub from: [f32; 2],
+    pub pts: Vec<[f32; 2]>,
 }
 
 /// Một mắt đỏ: tâm, hai bán kính.
@@ -178,6 +190,11 @@ impl Local {
             v.extend([s.how as u8 as f32, s.r, s.k, s.pts.len() as f32]);
             v.extend(s.pts.iter().flatten());
         }
+        v.push(self.rubs.len() as f32);
+        for s in &self.rubs {
+            v.extend([s.keep as u8 as f32, s.r, s.feather, s.from[0], s.from[1], s.pts.len() as f32]);
+            v.extend(s.pts.iter().flatten());
+        }
     }
 
     pub fn unpack(v: &[f32]) -> Option<Local> {
@@ -205,7 +222,9 @@ impl Local {
         let all = r.fix()?;
         let own = r.many(|r| Some(Own { at: r.fix()?, v: r.fix()?.map(|v: f32| (v != NONE).then_some(v)) }))?;
         let push = r.many(|r| { let [how, rad, k] = r.fix()?; Some(Push { how: *BRUSHES.get(how as usize)?, r: rad, k, pts: r.many(|r| r.fix())? }) })?;
-        Some(Local { spots, eyes, masks, shape: Shape { all, own, push } })
+        // thiết lập ghi từ bản 2.2 trở về trước hết ở đây
+        let rubs = if r.0.is_empty() { vec![] } else { r.many(|r| { let [keep, rad, feather, x, y] = r.fix()?; Some(Rub { keep: keep > 0.0, r: rad, feather, from: [x, y], pts: r.many(|r| r.fix())? }) })? };
+        Some(Local { spots, eyes, masks, shape: Shape { all, own, push }, rubs })
     }
 
     /// Các vùng AI mà ảnh này cần.
@@ -287,43 +306,47 @@ fn far([px, py]: [f32; 2], [ax, ay]: [f32; 2], [bx, by]: [f32; 2]) -> f32 {
     (px - ax - t * dx).powi(2) + (py - ay - t * dy).powi(2)
 }
 
+/// Vệt cọ đi qua các điểm trên ảnh w x h: (góc trên trái, độ phủ 0..1). size: bán kính theo cạnh dài. None: nằm ngoài ảnh.
+fn trail(all: &[[f32; 2]], size: f32, feather: f32, w: usize, h: usize) -> Option<([usize; 2], Plane)> {
+    let rad = (size * w.max(h) as f32).max(1.0);
+    let mut pts: Vec<[f32; 2]> = vec![];
+    for (i, [x, y]) in all.iter().enumerate() {
+        let q = [x * w as f32, y * h as f32];
+        if i + 1 == all.len() || pts.last().is_none_or(|l| (l[0] - q[0]).hypot(l[1] - q[1]) > rad / 8.0) { pts.push(q) }
+    }
+    let sigma = if feather > 0.0 { (rad * feather / 100.0 * 0.6).max(0.5) } else { 0.0 };
+    let pad = rad + sigma * 4.0 + 2.0;
+    let side = |k: usize, n: usize| { let v = pts.iter().map(|p| p[k]); ((v.clone().fold(f32::MAX, f32::min) - pad).max(0.0) as usize, ((v.fold(f32::MIN, f32::max) + pad).max(0.0) as usize + 1).min(n)) };
+    let ((x0, x1), (y0, y1)) = (side(0, w), side(1, h));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let (bw, bh) = (x1 - x0, y1 - y0);
+    let mut near = vec![f32::MAX; bw * bh];
+    near.par_chunks_exact_mut(bw).enumerate().for_each(|(y, row)| {
+        let py = (y0 + y) as f32;
+        for i in 0..pts.len() {
+            let (a, b) = (pts[i.saturating_sub(1)], pts[i]);
+            if py < a[1].min(b[1]) - rad - 1.0 || py > a[1].max(b[1]) + rad + 1.0 { continue; }
+            let from = ((a[0].min(b[0]) - rad - 1.0).max(x0 as f32) as usize - x0).min(bw);
+            let to = ((a[0].max(b[0]) + rad + 2.0).max(x0 as f32) as usize - x0).min(bw);
+            (from..to).for_each(|x| row[x] = row[x].min(far([(x0 + x) as f32, py], a, b)));
+        }
+    });
+    let l = Plane::new(bw, bh, 1, near.into_iter().map(|d| (rad + 0.5 - d.sqrt()).clamp(0.0, 1.0)).collect());
+    Some(([x0, y0], if sigma > 0.0 { l.haze(sigma as f64) } else { l }))
+}
+
 /// Các nét cọ, vẽ ở cỡ nhỏ (nét cọ mềm nên không thấy khác) rồi phóng lên.
 fn brush(strokes: &[Stroke], w: usize, h: usize) -> Plane {
     let s = (1024.0 / w.max(h) as f32).min(1.0);
     let (sw, sh) = (((w as f32 * s) as usize).max(1), ((h as f32 * s) as usize).max(1));
-    let long = sw.max(sh) as f32;
     let mut m = Plane::new(sw, sh, 1, vec![0f32; sw * sh]);
     for st in strokes {
-        let rad = (st.size * long).max(1.0);
-        let mut pts: Vec<[f32; 2]> = vec![];
-        for (i, [x, y]) in st.pts.iter().enumerate() {
-            let q = [x * sw as f32, y * sh as f32];
-            if i + 1 == st.pts.len() || pts.last().is_none_or(|l| (l[0] - q[0]).hypot(l[1] - q[1]) > rad / 8.0) { pts.push(q) }
-        }
-        let sigma = if st.feather > 0.0 { (rad * st.feather / 100.0 * 0.6).max(0.5) } else { 0.0 };
-        let pad = rad + sigma * 4.0 + 2.0;
-        let side = |k: usize, n: usize| { let v = pts.iter().map(|p| p[k]); ((v.clone().fold(f32::MAX, f32::min) - pad).max(0.0) as usize, ((v.fold(f32::MIN, f32::max) + pad).max(0.0) as usize + 1).min(n)) };
-        let ((x0, x1), (y0, y1)) = (side(0, sw), side(1, sh));
-        if x1 <= x0 || y1 <= y0 {
-            continue;
-        }
-        let (bw, bh) = (x1 - x0, y1 - y0);
-        let mut near = vec![f32::MAX; bw * bh];
-        near.par_chunks_exact_mut(bw).enumerate().for_each(|(y, row)| {
-            let py = (y0 + y) as f32;
-            for i in 0..pts.len() {
-                let (a, b) = (pts[i.saturating_sub(1)], pts[i]);
-                if py < a[1].min(b[1]) - rad - 1.0 || py > a[1].max(b[1]) + rad + 1.0 { continue; }
-                let from = ((a[0].min(b[0]) - rad - 1.0).max(x0 as f32) as usize - x0).min(bw);
-                let to = ((a[0].max(b[0]) + rad + 2.0).max(x0 as f32) as usize - x0).min(bw);
-                (from..to).for_each(|x| row[x] = row[x].min(far([(x0 + x) as f32, py], a, b)));
-            }
-        });
-        let mut l = Plane::new(bw, bh, 1, near.into_iter().map(|d| (rad + 0.5 - d.sqrt()).clamp(0.0, 1.0)).collect());
-        if sigma > 0.0 { l = l.haze(sigma as f64) }
+        let Some(([x0, y0], l)) = trail(&st.pts, st.size, st.feather, sw, sh) else { continue };
         let flow = st.flow / 100.0 * st.density / 100.0;
-        for (row, line) in l.v.chunks_exact(bw).zip(m.v[y0 * sw..].chunks_mut(sw)) {
-            for (k, o) in row.iter().zip(&mut line[x0..x1]) {
+        for (row, line) in l.v.chunks_exact(l.w).zip(m.v[y0 * sw..].chunks_mut(sw)) {
+            for (k, o) in row.iter().zip(&mut line[x0..x0 + l.w]) {
                 *o = if st.erase { *o * (1.0 - k * flow) } else { *o + (1.0 - *o) * k * flow };
             }
         }
@@ -531,6 +554,83 @@ pub fn heal(p: &mut Plane, spots: &[Spot]) {
     }
 }
 
+/// Chỗ lấy mẫu cho một nét tẩy vết: dời đi bao nhiêu thì phần ảnh quanh nét giống nhau nhất, mà không lấy lại chính vết đang tẩy.
+pub fn away(p: &Plane, pts: &[[f32; 2]], r: f32) -> [f32; 2] {
+    let (w, h) = (p.w as isize, p.h as isize);
+    let rad = (r * p.long() as f32).max(2.0);
+    let whole = |k: f32| -> Vec<bool> {
+        let mut m = vec![false; p.w * p.h];
+        if let Some(([x0, y0], t)) = trail(pts, k * rad / p.long() as f32, 0.0, p.w, p.h) {
+            t.v.iter().enumerate().filter(|t| *t.1 > 0.5).for_each(|(i, _)| m[(y0 + i / t.w) * p.w + x0 + i % t.w] = true);
+        }
+        m
+    };
+    let (inner, near, outer) = (whole(1.0), whole(1.25), whole(1.8));
+    let some = |f: &dyn Fn(usize) -> bool| -> Vec<isize> { let v: Vec<isize> = (0..p.w * p.h).filter(|i| f(*i)).map(|i| i as isize).collect(); v.iter().step_by(v.len().div_ceil(400).max(1)).copied().collect() };
+    let (inside, ring) = (some(&|i| inner[i]), some(&|i| outer[i] && !near[i]));
+    let at = |i: isize| -> [f32; 3] { p.v[i as usize * 3..][..3].try_into().unwrap() };
+    let mean = |v: &mut dyn Iterator<Item = [f32; 3]>| { let (s, n) = v.fold(([0f32; 3], 0f32), |(s, n), q| (std::array::from_fn(|c| s[c] + q[c]), n + 1.0)); s.map(|v| v / n.max(1.0)) };
+    let gap = |a: [f32; 3], b: [f32; 3]| (0..3).map(|c| (a[c] - b[c]).powi(2)).sum::<f32>();
+    let mut best = (f32::MAX, [(rad * 3.0) / w as f32, 0.0]);
+    for k in [2.4f32, 3.0, 3.8, 5.0, 6.5] {
+        for a in 0..24 {
+            let (sin, cos) = (a as f32 * 15.0).to_radians().sin_cos();
+            let (dx, dy) = ((cos * k * rad).round() as isize, (sin * k * rad).round() as isize);
+            let to = |i: &isize| { let (x, y) = (i % w + dx, i / w + dy); ((0..w).contains(&x) && (0..h).contains(&y) && !near[(y * w + x) as usize]).then_some(y * w + x) };
+            let (Some(from), around) = (inside.iter().map(to).collect::<Option<Vec<_>>>(), ring.iter().filter_map(|i| Some((*i, to(i)?))).collect::<Vec<_>>()) else { continue };
+            if around.len() * 2 < ring.len() || around.is_empty() { continue }
+            let edge = around.iter().map(|(i, j)| gap(at(*i), at(*j))).sum::<f32>() / around.len() as f32;
+            // chỗ lấy mẫu phải lành: phần giữa không khác hẳn phần viền của chính nó
+            let own = mean(&mut around.iter().map(|(_, j)| at(*j)));
+            let rough = from.iter().map(|j| gap(at(*j), own)).sum::<f32>() / from.len().max(1) as f32;
+            let off = (edge + 0.5 * rough) * (1.0 + 0.03 * k);
+            if off < best.0 { best = (off, [dx as f32 / w as f32, dy as f32 / h as f32]) }
+        }
+    }
+    best.1
+}
+
+/// Các nét cọ Retouch, theo thứ tự đã vẽ. plain: ảnh lúc chưa retouch, cùng cỡ; cần khi có nét keep.
+pub fn rub(p: &mut Plane, plain: Option<&Plane>, all: &[Rub]) {
+    for s in all {
+        let Some(([x0, y0], a)) = trail(&s.pts, s.r, s.feather, p.w, p.h) else { continue };
+        let new = if !s.keep {
+            patched(p, [x0, y0], &a, s.from)
+        } else if let Some(q) = plain {
+            q.cut(x0, y0, x0 + a.w, y0 + a.h)
+        } else {
+            continue;
+        };
+        let w = p.w * 3;
+        p.v.par_chunks_exact_mut(w).skip(y0).zip(new.v.par_chunks_exact(a.w * 3)).zip(a.v.par_chunks_exact(a.w)).for_each(|((o, n), a)| {
+            for ((o, n), a) in o[x0 * 3..].chunks_exact_mut(3).zip(n.chunks_exact(3)).zip(a) {
+                (0..3).for_each(|c| o[c] += (n[c] - o[c]) * a);
+            }
+        });
+    }
+}
+
+/// Phần ảnh dưới vệt cọ `a` sau khi vá: vân lấy ở cách đó `from`, còn sáng tối và màu nối êm từ viền của chỗ được vá.
+fn patched(p: &Plane, [x0, y0]: [usize; 2], a: &Plane, from: [f32; 2]) -> Plane {
+    let (dx, dy) = ((from[0] * p.w as f32).round() as isize, (from[1] * p.h as f32).round() as isize);
+    let own = p.cut(x0, y0, x0 + a.w, y0 + a.h);
+    let mut new = Plane::new(a.w, a.h, 3, (0..a.w * a.h).flat_map(|i| {
+        let j = crate::plane::mirror((y0 + i / a.w) as isize + dy, p.h) * p.w + crate::plane::mirror((x0 + i % a.w) as isize + dx, p.w);
+        [p.v[j * 3], p.v[j * 3 + 1], p.v[j * 3 + 2]]
+    }).collect());
+    let hole: Vec<bool> = a.v.iter().map(|v| *v > 0.02).collect();
+    // phần lệch ở viền, làm mịn trước khi nối vào giữa để vân da ở viền không kéo thành sọc
+    let sigma = (a.w.min(a.h) as f64 / 40.0).clamp(0.6, 6.0);
+    let k = Plane::new(a.w, a.h, 1, hole.iter().map(|h| !h as u8 as f32).collect());
+    let part = Plane { v: own.v.iter().zip(&new.v).enumerate().map(|(i, (o, n))| (o - n) * k.v[i / 3]).collect(), ..own };
+    let (part, k) = (soft(&part, sigma), k.blur(sigma));
+    let edge = Plane { v: part.v.iter().enumerate().map(|(i, v)| v / k.v[i / 3].max(1e-4)).collect(), ..part };
+    let fill = crate::retouch::membrane(&edge, &hole);
+    let top = if own.v.iter().any(|v| *v > 1.0) { 2.0 } else { 1.0 };
+    new.v.iter_mut().zip(&fill.v).for_each(|(v, f)| *v = (*v + f).clamp(0.0, top));
+    new
+}
+
 /// Khử mắt đỏ.
 pub fn unred(p: &mut Plane, eyes: &[Eye]) {
     let (w, h) = (p.w as f32, p.h as f32);
@@ -564,7 +664,8 @@ mod tests {
         m.parts.push(Part { join: Join::Cross, invert: true, ..Part::new(Radial) });
         m.adj[Adj::Exposure as usize] = 0.5;
         Local { spots: vec![Spot { at: [0.5, 0.5], from: [0.6, 0.5], r: 0.02, heal: true, feather: 50.0, opacity: 100.0 }], eyes: vec![Eye { at: [0.1, 0.2], r: [0.01, 0.02], pupil: 50.0, darken: 50.0 }], masks: vec![m],
-            shape: Shape { all: std::array::from_fn(|i| i as f32), own: vec![Own { at: [0.3, 0.4], v: std::array::from_fn(|i| (i == 2).then_some(-20.0)) }], push: vec![Push { how: BRUSHES[2], r: 0.05, k: 50.0, pts: vec![[0.1, 0.1]] }] } }
+            shape: Shape { all: std::array::from_fn(|i| i as f32), own: vec![Own { at: [0.3, 0.4], v: std::array::from_fn(|i| (i == 2).then_some(-20.0)) }], push: vec![Push { how: BRUSHES[2], r: 0.05, k: 50.0, pts: vec![[0.1, 0.1]] }] },
+            rubs: vec![Rub { keep: true, r: 0.02, feather: 40.0, from: [0.1, 0.0], pts: vec![[0.4, 0.4], [0.5, 0.4]] }] }
     }
 
     #[test]
@@ -573,7 +674,7 @@ mod tests {
         let mut v = vec![];
         a.pack(&mut v);
         assert_eq!(Local::unpack(&v), Some(a.clone()));
-        assert_eq!((1..v.len()).filter(|n| Local::unpack(&v[..*n]).is_some()).count(), 0); // bị cắt dở thì bỏ cả, không đọc sai
+        assert_eq!((1..v.len()).filter(|n| Local::unpack(&v[..*n]).is_some()).count(), 1); // bị cắt dở thì bỏ cả, không đọc sai; trừ chỗ bản 2.2 dừng, lúc chưa có cọ tẩy
         let e = Edit { local: a.clone(), exposure: 1.0, ..Default::default() };
         assert_eq!(Edit::unpack(&e.pack()), Some(e));
         assert_eq!(a.needs(), [Subject]);
@@ -605,6 +706,33 @@ mod tests {
         heal(&mut p, &[s]);
         let i = (150 * 400 + 200) * 3;
         assert!((p.v[i] - clean.v[i]).abs() < 0.05, "{} {}", p.v[i], clean.v[i]);
+    }
+
+    /// Tấm da giả: chuyển sáng dần, có vân.
+    fn skin() -> Plane {
+        Plane::new(400, 300, 3, (0..400 * 300).flat_map(|i| { let (x, y) = (i % 400, i / 400); let v = 0.45 + x as f32 / 2000.0 + if (x * 7 + y * 13) % 5 == 0 { 0.02 } else { 0.0 }; [v, v * 0.8, v * 0.7] }).collect())
+    }
+
+    #[test]
+    fn a_stroke_wipes_a_scar_or_brings_the_skin_back() {
+        let clean = skin();
+        let mut scarred = clean.clone();
+        for x in 150..250 { for y in 147..153 { scarred.v[(y * 400 + x) * 3..][..3].copy_from_slice(&[0.3, 0.1, 0.1]) } }
+        let pts = vec![[0.36, 0.5], [0.64, 0.5]];
+        let from = away(&scarred, &pts, 0.02);
+        let mut p = scarred.clone();
+        rub(&mut p, None, &[Rub { keep: false, r: 0.02, feather: 30.0, from, pts: pts.clone() }]);
+        let worst = (150..250).flat_map(|x| (147..153).map(move |y| (y * 400 + x) * 3)).map(|i| (p.v[i] - clean.v[i]).abs()).fold(0f32, f32::max);
+        assert!(worst < 0.04, "{worst} {from:?}");
+        assert!(p.v[..120 * 400 * 3] == scarred.v[..120 * 400 * 3], "ngoài nét thì không đổi");
+        // trả về gốc: nét sau đè lên nét trước, chỉ ở chỗ đã tô
+        let blur = Plane { v: vec![0.5; clean.v.len()], ..clean };
+        let mut p = blur.clone();
+        rub(&mut p, Some(&clean), &[Rub { keep: true, r: 0.02, feather: 30.0, from: [0.0; 2], pts }]);
+        assert!((p.v[(150 * 400 + 200) * 3] - clean.v[(150 * 400 + 200) * 3]).abs() < 0.01 && p.v[0] == 0.5);
+        // nét vắt qua mép ảnh, nét nằm hẳn ngoài: không được hỏng
+        rub(&mut p, Some(&clean), &[Rub { keep: false, r: 0.1, feather: 0.0, from: [-0.3, 0.2], pts: vec![[0.0, 0.0], [1.0, 1.0]] }, Rub { keep: true, r: 0.01, pts: vec![[3.0, 3.0]], ..Default::default() }]);
+        assert!(p.v.iter().all(|v| v.is_finite()));
     }
 
     #[test]

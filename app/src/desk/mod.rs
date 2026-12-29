@@ -13,6 +13,7 @@ pub mod home;
 mod ingest;
 mod keys;
 pub mod local;
+pub mod rub;
 mod left;
 mod library;
 mod login;
@@ -74,7 +75,7 @@ async fn listen() {
                 "wheel" | "wheel0" | "wheel1" | "wheel2" | "wheel3" => panels::wheel_hand(&w.s, &w.k, w.a, w.b),
                 "tag" => if w.k == "down" { form::choose(w.h.parse().ok()) },
                 "tint" => local::tint_hand(&w.k, w.a, w.b),
-                _ => tools::hand(&w.k, &w.h, w.a, w.b, w.c),
+                _ => tools::hand(&w.k, &w.h, w.a, w.b, w.c, w.n as u8),
             },
             _ => {}
         }

@@ -175,7 +175,8 @@ fn Least(value: f32, set: EventHandler<f32>) -> Element {
 #[component]
 fn Sift() -> Element {
     let r = sift::RULES.read().clone();
-    let left = sift::left();
+    let (left, seen, busy) = (sift::left(), PHOTOS.read().iter().filter(|p| p.report.is_some()).count(), BUSY.read().is_some());
+    let mut marks = use_signal(|| false);
     rsx! {
         Rule { id: "whole", name: "Cắt đầu, cắt chân", why: Why::Cut, on: r.whole, set: |v| { sift::rule(|r| r.whole = v); team::regroup() }, tip: "Loại ảnh mà chủ thể bị mép khung cắt. Chụp chân dung nửa người thì bỏ tick." }
         Rule { id: "blur", name: "Chủ thể mờ", why: Why::Subject, on: r.subject.is_some(), set: |v: bool| sift::rule(|r| r.subject = v.then_some(30.0)), tip: "Đo độ nét trên người chính, không tính nền." }
@@ -204,7 +205,18 @@ fn Sift() -> Element {
         if *sift::LOOKING.read() {
             button { class: "wide", onclick: |_| sift::stop(), "Dừng" }
         } else {
-            button { class: "wide main", disabled: left == 0 || BUSY.read().is_some(), onclick: |_| sift::run(), if left > 0 { "Lọc {left} ảnh" } else if PHOTOS.read().is_empty() { "Lọc ảnh" } else { "Đã lọc xong" } }
+            if left > 0 || seen == 0 {
+                button { class: "wide main", disabled: left == 0 || busy, onclick: |_| sift::run(), if left > 0 { "Lọc {left} ảnh" } else { "Lọc ảnh" } }
+            }
+            if seen > 0 {
+                button { class: if left > 0 { "wide" } else { "wide main" }, disabled: busy, title: "Lọc lại từ đầu theo các tiêu chí đang đặt. Dùng khi lỡ bỏ Tag, lỡ lấy lại ảnh bị loại, hay vừa đổi tiêu chí. Điểm AI đã chấm được dùng lại nên có kết quả ngay",
+                    onclick: move |_| sift::again(marks()), "Lọc lại" }
+                label { class: "rule sub2", title: "Không tích: ảnh bạn đã Tag, đã loại bằng tay được giữ nguyên. Tích: bỏ hết các đánh dấu đó rồi lọc lại từ đầu",
+                    input { r#type: "checkbox", checked: marks(), onchange: move |e| marks.set(e.checked()) } "Lọc lại cả ảnh tôi đã Tag, đã loại" }
+                if !sift::BACK.read().is_empty() {
+                    button { class: "wide", disabled: busy, title: "Trả các đánh dấu về như trước khi bấm Lọc lại", onclick: |_| sift::put_back(), "Trả lại đánh dấu cũ" }
+                }
+            }
         }
     }
 }

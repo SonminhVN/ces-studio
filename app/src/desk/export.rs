@@ -134,7 +134,7 @@ fn start(ids: Vec<u32>, runs: Vec<(String, Out)>) {
 
 fn go(ids: Vec<u32>, runs: Vec<(String, Out)>, top: PathBuf) {
     *SHEET.write() = None;
-    taste::learn(&ids, 1.0); // ảnh đem giao là ảnh đã ưng
+    taste::learn(&ids); // ảnh đem giao là ảnh đã ưng: chỉ lúc này AI mới học thói quen
     STOP.store(false, std::sync::atomic::Ordering::Relaxed);
     spawn_forever(async move {
         *BUSY.write() = Some(("Chuẩn bị xuất".into(), 0, 0));

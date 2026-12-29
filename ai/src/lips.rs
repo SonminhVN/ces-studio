@@ -1,7 +1,7 @@
 //! Môi của từng khuôn mặt, để trắng da giữ sắc môi. Cùng cách làm với autoedit/ai/lips.py và landmarks trong autoedit/ai/faceai.py.
 use rayon::prelude::*;
 use crate::{face::Face, warp, Dots, Net, Res};
-use ces_core::plane::Plane;
+use ces_core::plane::{lab, percentile, Plane};
 
 const SIZE: usize = 256;
 const OUTER: [usize; 20] = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185];
@@ -64,14 +64,59 @@ fn fill(ring: &[Spot], x0: f32, y0: f32, w: usize, h: usize) -> Plane {
     Plane::new(w, h, 1, v)
 }
 
-/// -> (miệng, môi), mỗi cái w x h số 0..1. Miệng gồm cả răng khi đang há; môi thì không.
-pub fn find(net: &Net, rgb: &Plane, faces: &[Face]) -> Res<(Vec<f32>, Vec<f32>)> {
+/// Miệng có đang bị che không: khẩu trang, bàn tay, vạt áo, đầu người đứng trước. Mốc mặt vẫn được đặt lên chỗ bị che như thường, nên phải xem
+/// quanh miệng (nhân trung, cằm) có đúng là da của mặt này không. ring: viền môi; skin: vùng da AI đã khoanh.
+fn covered(rgb: &Plane, f: &Face, ring: &[Spot], skin: &[f32]) -> bool {
+    let (a, b) = (f.points[3], f.points[4]);
+    let long = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-3);
+    let u = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+    let ends = |p: &[Spot], k: usize| p.iter().fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p[k]), m.1.max(p[k])));
+    let c = [0, 1].map(|k| { let (lo, hi) = ends(ring, k); (lo + hi) / 2.0 });
+    // nới viền môi ra: theo chiều ngang của miệng, theo chiều dọc
+    let wide = |along: f32, up: f32| -> Vec<Spot> {
+        ring.iter().map(|p| { let (x, y) = (p[0] - c[0], p[1] - c[1]); let (s, t) = ((x * u[0] + y * u[1]) * along, (y * u[0] - x * u[1]) * up); [c[0] + s * u[0] - t * u[1], c[1] + s * u[1] + t * u[0]] }).collect()
+    };
+    let outer = wide(1.25, 2.4);
+    let ((ax, bx), (ay, by)) = (ends(&outer, 0), ends(&outer, 1));
+    let (x0, y0) = (ax.floor().max(0.0) as usize, ay.floor().max(0.0) as usize);
+    let (x1, y1) = ((bx.max(0.0) as usize + 1).min(rgb.w), (by.max(0.0) as usize + 1).min(rgb.h));
+    if x1 <= x0 || y1 <= y0 {
+        return true;
+    }
+    let [outer, inner, lip] = [&outer[..], &wide(1.1, 1.25)[..], ring].map(|r| fill(r, x0 as f32, y0 as f32, x1 - x0, y1 - y0).v);
+    let at = |i: usize| (y0 + i / (x1 - x0)) * rgb.w + x0 + i % (x1 - x0);
+    let around: Vec<usize> = (0..outer.len()).filter(|i| outer[*i] > 0.5 && inner[*i] < 0.5).map(at).collect();
+    if around.is_empty() || around.iter().map(|i| skin[*i]).sum::<f32>() / (around.len() as f32) < 0.5 {
+        return true;
+    }
+    // vài khẩu trang bị nhận nhầm là da: nhìn màu. Quanh miệng một màu với môi, mà khác hẳn màu da ở mắt, mũi
+    let mid = |v: &[usize]| -> [f32; 3] {
+        let v: Vec<[f32; 3]> = v.iter().map(|i| lab([0, 1, 2].map(|k| rgb.v[i * 3 + k].clamp(0.0, 1.0)))).collect();
+        std::array::from_fn(|k| percentile(&mut v.iter().map(|v| v[k]).collect::<Vec<_>>(), 50.0))
+    };
+    let [x, y, w, h] = f.at;
+    let span = |a: f32, b: f32, n: usize| (a.max(0.0) as usize).min(n)..(b.max(0.0) as usize + 1).min(n);
+    let above: Vec<usize> = span(y + 0.12 * h, y + 0.55 * h, rgb.h).flat_map(|y| span(x + 0.25 * w, x + 0.75 * w, rgb.w).map(move |x| y * rgb.w + x)).filter(|i| skin[*i] > 0.5).collect();
+    let lip: Vec<usize> = (0..lip.len()).filter(|i| lip[*i] > 0.5).map(at).collect();
+    if above.len() < 6 || lip.is_empty() {
+        return false;
+    }
+    let (lip, near, face) = (mid(&lip), mid(&around), mid(&above));
+    let far = |a: [f32; 3], b: [f32; 3]| (a[1] - b[1]).hypot(a[2] - b[2]);
+    far(lip, near).hypot(0.4 * (lip[0] - near[0])) < 4.0 && (far(near, face) > (0.6 * face[1].hypot(face[2])).max(10.0) || near[0] < 0.45 * face[0])
+}
+
+/// -> (miệng, môi), mỗi cái w x h số 0..1. Miệng gồm cả răng khi đang há; môi thì không. Miệng bị che thì không có gì. skin: vùng da của cả ảnh.
+pub fn find(net: &Net, rgb: &Plane, faces: &[Face], skin: &[f32]) -> Res<(Vec<f32>, Vec<f32>)> {
     let (mut mouth, mut lips) = (vec![0f32; rgb.w * rgb.h], vec![0f32; rgb.w * rgb.h]);
     let faces: Vec<&Face> = faces.iter().filter(|f| f.at[2] >= 16.0).collect();
     let seen = faces.par_iter().map(|f| points(net, rgb, f, faces.len() > 2)).collect::<Res<Vec<_>>>()?;
     for (f, (p, sure)) in faces.into_iter().zip(seen) {
         let sure = sure > 0.4;
         let rings = if sure { vec![OUTER.map(|i| p[i]).to_vec(), INNER.map(|i| p[i]).to_vec()] } else { vec![oval(f)] };
+        if covered(rgb, f, &rings[0], skin) {
+            continue;
+        }
         let ends = |k: usize| rings[0].iter().fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p[k]), m.1.max(p[k])));
         let ((ax, bx), (ay, by)) = (ends(0), ends(1));
         let (x0, y0) = ((ax.floor() - 6.0).max(0.0) as usize, (ay.floor() - 6.0).max(0.0) as usize);

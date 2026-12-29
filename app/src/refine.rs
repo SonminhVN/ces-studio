@@ -139,6 +139,7 @@ fn layer(p: &Photo, e: &Edit) -> String {
     // chỉ kể những gì đứng trước chỉnh màu
     let what = (ces_core::lens::stamp(&plain), plain.retouch.pack(), [Dial::CropX, Dial::CropY, Dial::CropW, Dial::CropH, Dial::Clean, Dial::CleanSharp, Dial::CleanTex].map(|d| plain[d]), clean_file(p.id).is_some());
     let own = if e.local.spots.is_empty() && e.local.eyes.is_empty() && !e.local.shape.on() { String::new() } else { format!("{local:?}") };
+    let own = if e.local.rubs.is_empty() { own } else { format!("{own}{:?}", e.local.rubs) };
     let h = format!("{what:?}{own}").bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     format!("_n{h:016x}.jpg")
 }

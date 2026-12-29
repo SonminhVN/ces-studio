@@ -210,7 +210,7 @@ const pad = e => e.target.closest?.(".grip, [data-pad]");
 function handTell(k, e, el, h) {
   const r = (el.dataset.pad ? el : el.closest(".zoom")).getBoundingClientRect();
   if (!h && e.altKey) h = "!";                                           // Alt: cọ thành tẩy
-  tell({ t: "hand", s: el.dataset.pad || "", k, h, a: (e.clientX - r.left) / r.width, b: (e.clientY - r.top) / r.height, c: r.height });
+  tell({ t: "hand", s: el.dataset.pad || "", k, h, n: e.shiftKey + 2 * (e.ctrlKey || e.metaKey), a: (e.clientX - r.left) / r.width, b: (e.clientY - r.top) / r.height, c: r.height });
 }
 document.addEventListener("pointerdown", e => {
   const el = pad(e);
@@ -244,13 +244,14 @@ document.addEventListener("contextmenu", e => { const el = pad(e); if (el) { e.p
 
 // ------------------------------------------------------------ xem lớn: bấm để xem 100 % đúng chỗ bấm, kéo để dời, Ctrl + lăn để phóng
 let drag = null;
+document.addEventListener("mousedown", e => { if (e.button === 1 && e.target.closest?.(".zoom")) e.preventDefault(); });   // không để nút giữa bật cuộn tự động
 const real = el => Math.max(1.5, +el.dataset.w / el.clientWidth / devicePixelRatio);    // mức phóng để một điểm ảnh bằng một điểm màn hình
 document.addEventListener("pointerdown", e => {
   const hit = e.target.closest?.(".zoom");
-  if (!hit || e.button || pad(e)) return;
+  if (!hit || !(e.button === 1 || e.button === 0 && !pad(e))) return;     // nút giữa: dời ảnh cả khi đang cầm cọ
   const el = lead(hit);
   if (zoom.el !== el) Object.assign(zoom, { el, s: 1, x: 0, y: 0 });
-  drag = { el, hit, x: e.clientX, y: e.clientY, zx: zoom.x, zy: zoom.y, moved: false };
+  drag = { el, hit, x: e.clientX, y: e.clientY, zx: zoom.x, zy: zoom.y, moved: false, mid: e.button === 1 };
   e.preventDefault();
 });
 addEventListener("pointermove", e => {
@@ -262,7 +263,7 @@ addEventListener("pointermove", e => {
 addEventListener("pointerup", e => {
   const d = drag;
   drag = null;
-  if (!d || d.moved) return;
+  if (!d || d.moved || d.mid) return;
   if (zoom.s > 1) return place(d.el, 1, 0, 0, true);
   const [x, y] = spot(d.hit, e.clientX, e.clientY), s = real(d.el);
   place(d.el, s, x - x * s, y - y * s, true);

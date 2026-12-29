@@ -103,6 +103,37 @@ pub fn run() {
     });
 }
 
+/// Cờ của các ảnh trước lần Lọc lại gần nhất: (ảnh, cờ, đã lấy lại, cờ sau khi lọc lại), để trả lại được.
+pub static BACK: GlobalSignal<Vec<(u32, Flag, bool, Flag)>> = Signal::global(Vec::new);
+
+/// Lọc lại từ đầu theo tiêu chí đang đặt: ảnh lỡ lấy lại, lỡ bỏ Tag được xét lại như chưa ai đụng tới. Điểm AI đã chấm được dùng lại nên có
+/// kết quả ngay. marks: xét lại cả ảnh đang Tag, đang bị loại bằng tay; không thì các ảnh đó giữ nguyên.
+pub fn again(marks: bool) {
+    if *LOOKING.peek() || BUSY.peek().is_some() {
+        return;
+    }
+    let mut back = vec![];
+    for p in PHOTOS.write().iter_mut() {
+        let (flag, spare) = (p.flag, p.spare);
+        if marks { p.flag = Flag::None }
+        (p.spare, p.unread) = (false, false);
+        if (flag, spare) != (p.flag, p.spare) { back.push((p.id, flag, spare, p.flag)) }
+    }
+    *BACK.write() = back;
+    run();
+}
+
+/// Trả cờ về như trước khi Lọc lại. Ảnh đã được đánh dấu thêm từ lúc đó thì để yên.
+pub fn put_back() {
+    let back = std::mem::take(&mut *BACK.write());
+    let n = back.len();
+    for (id, flag, spare, now) in back {
+        change(&[id], |p| if p.flag == now && !p.spare { (p.flag, p.spare) = (flag, spare) });
+    }
+    judge();
+    *NOTE.write() = format!("Đã trả lại đánh dấu của {n} ảnh");
+}
+
 /// Các ảnh nên xem mắt ngay trong lượt chấm, khi file đang mở sẵn: mọi ảnh nếu loại theo ngưỡng mắt; nếu chỉ gom ảnh trùng thì những tấm bấm liền nhau,
 /// vì chúng gần như chắc chắn vào chung một nhóm. Tấm nào đoán sót thì see_eyes xem sau.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

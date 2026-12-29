@@ -43,7 +43,7 @@ Menu ☰ → **Nhận ảnh từ máy chủ FTP**. Điền máy chủ, bấm K�
 
 # Culling: lọc và chọn ảnh
 ## Lọc tự động
-Mục **Lọc tự động** ở cột trái. Tick tiêu chí rồi bấm **Lọc**. Mỗi ảnh AI chỉ phải xem một lần: đổi tiêu chí thì kết quả đổi ngay.
+Mục **Lọc tự động** ở cột trái. Tick tiêu chí rồi bấm **Lọc**. Mỗi ảnh AI chỉ phải xem một lần: đổi tiêu chí thì kết quả đổi ngay. Lỡ bỏ Tag, lỡ lấy lại ảnh bị loại, hoặc muốn làm lại từ đầu theo tiêu chí mới thì bấm **Lọc lại**, có kết quả ngay. Ảnh bạn đã Tag, đã loại bằng tay được giữ nguyên, trừ khi tick **Lọc lại cả ảnh tôi đã Tag, đã loại**; bấm **Trả lại đánh dấu cũ** nếu đổi ý.
 - **Cắt đầu, cắt chân**: loại ảnh mà người chính bị mép khung cắt. Chụp chân dung, nửa người thì bỏ tick.
 - **Chủ thể mờ**: đo độ nét trên người chính, không tính nền. Ngưỡng 30 là vừa.
 - **Mặt mờ**, **Không có mặt người**, **Cháy sáng, quá tối**.
@@ -81,7 +81,7 @@ Phím `I`: caption, tiêu đề, từ khoá, người chụp, bản quyền, đ�
 Một nút làm lần lượt: khử nháy đèn nếu có, AI Auto Tone, Auto của Color Mixer, trắng da mức 30 kiểu Tự nhiên. Mỗi ảnh được đo riêng. Chỉ đặt thông số lên các thanh kéo, không xuất.
 
 ## AI Auto Tone
-`Ctrl+U`. AI nhận cảnh, đo sáng theo da người rồi tự đặt Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance. Bạn kéo lại thanh nào thì app học theo: xem và xoá ở **Thói quen AI đã học**.
+`Ctrl+U`. AI nhận cảnh, đo sáng theo da người rồi tự đặt Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance. App chỉnh các thanh khác trước, còn thiếu sáng mới nâng Exposure, và giữ cho mặt, áo của người chính không bị cháy. Bạn kéo lại thanh nào thì **khi bấm xuất ảnh** app mới học theo; ảnh chưa xuất thì không tính. Xem và xoá ở **Thói quen AI đã học**.
 
 ## Trắng da
 Develop: nút **Auto trắng da** trong mục Color Mixer. Culling: khối **Da người** ở Quick Develop. Thanh Mức là độ mạnh; Sáng, Hồng, Đậm chỉnh thêm. Ba kiểu: Tự nhiên, Beauty, Trắng sáng. Chỉ đổi da người, không đổi áo và nền.
@@ -123,7 +123,7 @@ Trong mục Color Mixer. Bấm **＋** để tạo hồ sơ màu từ các ảnh
 `Ctrl+Shift+C`, `Ctrl+Shift+V` chép dán thiết lập, chọn được từng mục. `Ctrl+Alt+V` dán của ảnh vừa chỉnh trước đó. `Ctrl+Alt+S` (Quick Sync) chép từ ảnh chọn trước sang các ảnh chọn sau. `Ctrl+Shift+S` đồng bộ các ảnh đang chọn theo ảnh đang xem. Nhiều máy, nhiều góc chụp thì dùng **Đồng bộ màu** `Ctrl+Alt+M`: app chép màu rồi bù riêng từng ảnh để cùng một chiếc áo ra cùng một màu.
 
 ## Crop và xoay
-`R` ở Develop, `C` ở Culling. Kéo góc để đổi cỡ, kéo ngoài khung để xoay, `Enter` là xong. **Phục hồi nét sau crop** dành cho ảnh cắt sâu.
+`R` ở Develop, `C` ở Culling. Kéo góc, cạnh tự do; giữ `Shift` để giữ tỉ lệ, hoặc chọn tỉ lệ ở **Aspect** rồi khoá lại. Kéo trong khung để dời, `Ctrl` + kéo để vẽ hẳn khung mới (chưa cắt gì thì kéo thẳng trong ảnh), kéo ngoài khung để xoay, `Enter` là xong. **Phục hồi nét sau crop** dành cho ảnh cắt sâu.
 
 ## Masking
 `Shift+W`. Chọn Chủ thể, Nền, Da, Răng, Bầu trời để AI tìm vùng, hoặc vẽ bằng Brush `K`, Linear Gradient `M`, Radial Gradient `Shift+M`. Kéo các thanh trong ngăn Masking để chỉnh riêng vùng đó. `O` ẩn hiện lớp phủ đỏ. Trừ, giao thêm vùng bằng các nút trong ngăn.
@@ -148,6 +148,12 @@ Chọn các ảnh rồi `Ctrl+H` (HDR) hoặc `Ctrl+M` ở Develop (Panorama); H
 
 # Retouch: làm da mặt
 AI tìm từng khuôn mặt. **Heal** xoá mụn, **Dodge & Burn** san mảng sáng tối trên da, **Portrait Volumes** tạo khối cho mặt, **Làm trắng răng**. Bốn mức gợi ý sẵn: Tự nhiên, Chân dung, Kỹ, Ảnh thể thao. Áp cho nhiều ảnh: chọn ảnh ở dải ảnh phía dưới hoặc ở Culling trước.
+
+## Cọ tẩy
+- **Tẩy vết** (`Q`): tô lên sẹo, mụn, sợi tóc, vết bẩn. App vá bằng phần ảnh lành gần đó, giữ vân da và ánh sáng quanh chỗ tô.
+- **Trả về gốc** (`Shift+Q`): tô lên chỗ không muốn retouch, chỗ đó về như lúc chưa retouch.
+
+Giữ `Alt` để đổi tạm sang kiểu kia. `[` `]` hoặc lăn chuột để đổi cỡ cọ, giữ nút giữa của chuột mà kéo để dời ảnh khi đang phóng to. **Bỏ nét cuối**, **Xoá hết**, hoặc `Ctrl+Z`. Nét cọ gắn với chỗ đứng trong ảnh nên Copy, Sync không chép theo, trừ khi tick **Spot Removal, cọ tẩy**.
 
 # Export: xuất ảnh
 Tab Export (`Ctrl+Alt+X`), hoặc `Ctrl+Shift+E` xuất ngay theo thiết lập lần trước. App chỉ xuất khi bạn bấm. Bên phải là hình đúng như file sẽ ra: bấm vào để xem 100 %, **Dựng thử** để biết dung lượng chính xác. **Dừng** để thôi giữa chừng.

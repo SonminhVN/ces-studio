@@ -1,6 +1,6 @@
 //! Công cụ trên ảnh ở Develop: Crop, ống hút cân bằng trắng, kẻ đường cho Upright, kéo màu trên ảnh. desk.js gửi chỗ chuột theo tỉ lệ của ảnh (0..1,
 //! ra ngoài ảnh thì vượt khoảng đó) kèm tên phần vừa nắm.
-use super::{develop::Row, form, js, local, panels::{LINE, MIX, MODE}, room::{Glyph, TOOLS}};
+use super::{develop::Row, form, js, local, panels::{LINE, MIX, MODE}, room::{Glyph, TOOLS}, rub};
 use crate::{acts, crew, dials::*, model::*, stage};
 use ces_core::{lens::{self, Up}, measure, more::{at, Dial::*}, photo::Edit, plane::Plane};
 use dioxus::{core::spawn_forever, prelude::*};
@@ -10,8 +10,10 @@ const FULL: Frame = [0.0, 0.0, 1.0, 1.0];
 
 /// Khung đang cắt dở: (ảnh, khung, khung lúc mở công cụ).
 pub static CUT: GlobalSignal<Option<(u32, Frame, Frame)>> = Signal::global(|| None);
-/// Tỉ lệ đang chọn: số thứ tự trong SHAPES, và có khoá không.
-static SHAPE: GlobalSignal<(usize, bool)> = Signal::global(|| (0, true));
+/// Tỉ lệ đang chọn: số thứ tự trong SHAPES, và có khoá không. Mặc định kéo tự do.
+static SHAPE: GlobalSignal<(usize, bool)> = Signal::global(|| (FREE, false));
+const FREE: usize = 2;
+const LEAST: f32 = 0.03; // khung nhỏ nhất
 /// Các đường đã kẻ cho Upright, đường cuối có thể đang kéo.
 static LINES: GlobalSignal<Vec<[f32; 4]>> = Signal::global(Vec::new);
 /// Đang kéo: (nắm chỗ nào, chỗ bắt đầu, khung hay thiết lập lúc bắt đầu)
@@ -20,6 +22,7 @@ static HELD: GlobalSignal<Option<Held>> = Signal::global(|| None);
 #[derive(Clone)]
 enum Held {
     Frame(String, [f32; 2], Frame),
+    Draw([f32; 2], Frame),               // vẽ khung mới: chỗ đặt chuột, khung đang có
     Turn(f32, f32),                      // góc chuột lúc bắt đầu, góc xoay lúc bắt đầu
     Line,
     Pull(f32, Vec<(usize, f32)>, Edit), // chỗ bắt đầu theo chiều dọc, các thanh sẽ đổi kèm phần của mỗi thanh
@@ -32,22 +35,21 @@ fn whole_ratio(p: &Photo) -> f32 {
     p.w.max(1) as f32 / p.h.max(1) as f32
 }
 
-/// Tỉ lệ rộng / cao của khung, tính trong toạ độ 0..1; None: kéo tự do.
-fn locked(p: &Photo) -> Option<f32> {
-    let ((i, on), (_, _, first)) = (*SHAPE.peek(), CUT.peek().as_ref().copied()?);
+/// Tỉ lệ rộng / cao phải giữ khi kéo khung `f`, tính trong toạ độ 0..1; None: kéo tự do.
+fn locked(p: &Photo, f: Frame) -> Option<f32> {
+    let (i, on) = *SHAPE.peek();
     let own = whole_ratio(p);
     match SHAPES[i].1 {
         _ if !on => None,
         -2.0 => None,
         -1.0 => Some(1.0),
-        0.0 => Some(first[2] / first[3]),
+        0.0 => Some(f[2] / f[3]),
         r => Some(if (r >= 1.0) == (own >= 1.0) { r } else { 1.0 / r } / own), // theo hướng ảnh dọc hay ngang
     }
 }
 
 /// Khung mới khi kéo phần `h` đi (dx, dy). rr: tỉ lệ phải giữ.
 fn dragged(h: &str, [x, y, w, t]: Frame, dx: f32, dy: f32, rr: Option<f32>) -> Frame {
-    const LEAST: f32 = 0.03;
     if h == "move" {
         return [(x + dx).clamp(0.0, 1.0 - w), (y + dy).clamp(0.0, 1.0 - t), w, t];
     }
@@ -66,6 +68,24 @@ fn dragged(h: &str, [x, y, w, t]: Frame, dx: f32, dy: f32, rr: Option<f32>) -> F
     let nx = if l { x1 - nw } else if r { x0 } else { x + w / 2.0 - nw / 2.0 };
     let ny = if u { y1 - nh } else if d { y0 } else { y + t / 2.0 - nh / 2.0 };
     [nx.clamp(0.0, 1.0 - nw), ny.clamp(0.0, 1.0 - nh), nw, nh]
+}
+
+/// Khung vẽ từ a tới b, theo hướng nào cũng được. None: còn nhỏ quá, coi như chỉ bấm chuột.
+fn drawn(a: [f32; 2], b: [f32; 2], rr: Option<f32>) -> Option<Frame> {
+    let (a, b) = (a.map(|v| v.clamp(0.0, 1.0)), b.map(|v| v.clamp(0.0, 1.0)));
+    let (left, up) = (b[0] < a[0], b[1] < a[1]);
+    let (mut w, mut h) = ((b[0] - a[0]).abs(), (b[1] - a[1]).abs());
+    if let Some(rr) = rr {
+        if w / h.max(1e-6) > rr { h = w / rr } else { w = h * rr }
+        let s = (if left { a[0] } else { 1.0 - a[0] } / w.max(1e-6)).min(if up { a[1] } else { 1.0 - a[1] } / h.max(1e-6)).min(1.0);
+        (w, h) = (w * s, h * s);
+    }
+    (w.min(h) >= LEAST).then_some([if left { a[0] - w } else { a[0] }, if up { a[1] - h } else { a[1] }, w, h])
+}
+
+/// Khung đang là cả ảnh.
+fn whole([_, _, w, h]: Frame) -> bool {
+    w > 0.995 && h > 0.995
 }
 
 /// Ép khung về tỉ lệ mới, giữ tâm và diện tích nếu được.
@@ -100,6 +120,7 @@ pub fn hold(t: Tool) {
     LINES.write().clear();
     local::reset();
     form::reset();
+    rub::reset();
     *TOOL.write() = t;
     if was == Tool::Crop || t == Tool::Crop {
         js("if (zoom.el) place(zoom.el, 1, 0, 0); cesFit()".into());
@@ -121,7 +142,8 @@ fn open_crop() {
     let Some(p) = current() else { return };
     let c = p.edit.crop().unwrap_or(FULL);
     *CUT.write() = Some((p.id, c, c));
-    SHAPE.write().0 = if p.edit.crop().is_some() { 0 } else { 1 };
+    let mut s = SHAPE.write();
+    if !s.1 { s.0 = FREE } else if s.0 < FREE { s.0 = p.edit.crop().is_none() as usize } // đang khoá một tỉ lệ định sẵn thì ảnh sau dùng tiếp
 }
 
 fn commit_crop() {
@@ -129,16 +151,17 @@ fn commit_crop() {
     if now == first {
         return;
     }
-    let all = now[2] > 0.995 && now[3] > 0.995;
+    let all = whole(now);
     acts::apply(vec![id], "Crop", move |old| { let mut e = old.clone(); e.set_crop((!all).then_some(now)); e });
 }
 
-/// Sang ảnh khác lúc đang cắt: nhận khung của ảnh cũ, mở tiếp cho ảnh mới. Rời Develop thì buông công cụ.
+/// Sang ảnh khác lúc đang cắt: nhận khung của ảnh cũ, mở tiếp cho ảnh mới. Rời Develop, Retouch thì buông công cụ của tab đó.
 pub fn use_tools() {
     use_effect(|| {
         let (now, page) = (*NOW.read(), *PAGE.read());
-        if page != Page::Develop {
-            if *TOOL.peek() != Tool::None { hold(Tool::None) }
+        let own = match *TOOL.peek() { Tool::None => true, Tool::Rub => page == Page::Retouch, _ => page == Page::Develop };
+        if !own {
+            hold(Tool::None);
         } else if *TOOL.peek() == Tool::Crop && CUT.peek().as_ref().map(|c| c.0) != now {
             commit_crop();
             open_crop();
@@ -152,11 +175,12 @@ pub fn uncrop() {
 }
 
 // ------------------------------------------------------------ chuột
-/// what: "down", "move", "up", "twice"; part: phần vừa nắm; (x, y): theo tỉ lệ ảnh; tall: chiều cao ảnh trên màn hình.
-pub fn hand(what: &str, part: &str, x: f32, y: f32, tall: f32) {
+/// what: "down", "move", "up", "twice"; part: phần vừa nắm; (x, y): theo tỉ lệ ảnh; tall: chiều cao ảnh trên màn hình; with: 1 đang giữ Shift,
+/// cộng 2 đang giữ Ctrl.
+pub fn hand(what: &str, part: &str, x: f32, y: f32, tall: f32, with: u8) {
     match *TOOL.peek() {
         Tool::None => {}
-        Tool::Crop => crop_hand(what, part, x, y),
+        Tool::Crop => crop_hand(what, part, x, y, with),
         Tool::Pipette => if what == "down" && (0.0..1.0).contains(&x) && (0.0..1.0).contains(&y) { pipette(x, y) },
         Tool::Lines => {
             let [x, y] = [x, y].map(|v| v.clamp(0.0, 1.0));
@@ -178,21 +202,26 @@ pub fn hand(what: &str, part: &str, x: f32, y: f32, tall: f32) {
         Tool::Pull(part) => pull_hand(what, part, x, y, tall),
         Tool::Spot | Tool::Eye | Tool::Mask => local::hand(what, part == "!", x, y, tall),
         Tool::Shape => form::hand(what, x, y),
+        Tool::Rub => rub::hand(what, part == "!", x, y),
     }
 }
 
-fn crop_hand(what: &str, part: &str, x: f32, y: f32) {
+fn crop_hand(what: &str, part: &str, x: f32, y: f32, with: u8) {
     let Some(p) = current() else { return };
     let Some((id, now, first)) = *CUT.peek() else { return };
     // góc của chuột quanh tâm khung, theo điểm ảnh thật
     let angle = || ((y - now[1] - now[3] / 2.0) / whole_ratio(&p)).atan2(x - now[0] - now[2] / 2.0).to_degrees();
     match what {
         "twice" => hold(Tool::None),
+        // Ctrl + kéo ở đâu cũng được, hoặc chưa cắt gì mà kéo trong ảnh: vẽ khung mới
+        "down" if with & 2 != 0 || part == "move" && whole(now) => *HELD.write() = Some(Held::Draw([x, y], now)),
         "down" => *HELD.write() = Some(if part.is_empty() { Held::Turn(angle(), seen()[Rotate]) } else { Held::Frame(part.into(), [x, y], now) }),
         "move" | "up" => {
             let held = HELD.peek().clone();
+            let keep = |f: Frame| locked(&p, f).or((with & 1 != 0).then_some(f[2] / f[3])); // Shift: giữ tỉ lệ trong lúc kéo
             match held {
-                Some(Held::Frame(h, from, start)) => *CUT.write() = Some((id, dragged(&h, start, x - from[0], y - from[1], locked(&p)), first)),
+                Some(Held::Frame(h, from, start)) => *CUT.write() = Some((id, dragged(&h, start, x - from[0], y - from[1], keep(start)), first)),
+                Some(Held::Draw(from, start)) => *CUT.write() = Some((id, drawn(from, [x, y], keep(start)).unwrap_or(start), first)),
                 Some(Held::Turn(a, start)) => {
                     let v = (((start - (angle() - a) + 540.0).rem_euclid(360.0) - 180.0).clamp(-45.0, 45.0) * 10.0).round() / 10.0;
                     if what == "move" {
@@ -374,6 +403,7 @@ pub fn Over() -> Element {
         Tool::Crop => "",
         Tool::Spot | Tool::Eye | Tool::Mask => local::say(),
         Tool::Shape => form::say(),
+        Tool::Rub => rub::say(),
         Tool::Pipette => "Bấm vào chỗ đáng lẽ màu xám hoặc trắng",
         Tool::Lines => "Kẻ 2 tới 4 đường dọc theo những cạnh phải thẳng, Enter để xong",
         Tool::Pull(0) => "Hue: kéo lên, xuống trên màu muốn đổi",
@@ -385,7 +415,7 @@ pub fn Over() -> Element {
     rsx! {
         if let (Tool::Crop, Some((_, [x, y, w, h], _))) = (t, *CUT.read()) {
             div { class: "grip round" }
-            div { class: "grip cut", "data-h": "move", style: "left:{pc(x)}%;top:{pc(y)}%;width:{pc(w)}%;height:{pc(h)}%",
+            div { class: if whole([x, y, w, h]) { "grip cut whole" } else { "grip cut" }, "data-h": "move", style: "left:{pc(x)}%;top:{pc(y)}%;width:{pc(w)}%;height:{pc(h)}%",
                 for k in 0..4 { i { key: "{k}", class: "third t{k}" } }
                 for h in ["t", "b", "l", "r", "tl", "tr", "bl", "br"] { b { key: "{h}", class: "h {h}", "data-h": h } }
             }
@@ -393,6 +423,8 @@ pub fn Over() -> Element {
             local::Shapes {}
         } else if t == Tool::Shape {
             form::Shapes {}
+        } else if t == Tool::Rub {
+            rub::Shapes {}
         } else {
             div { class: "grip",
                 if t == Tool::Lines {
@@ -427,7 +459,8 @@ pub fn CropBox() -> Element {
         *SHAPE.write() = (i, on);
         let Some(p) = current() else { return };
         let c = *CUT.peek();
-        if let (Some((id, now, first)), Some(rr)) = (c, locked(&p)) {
+        let Some((id, now, first)) = c else { return };
+        if let Some(rr) = locked(&p, now) {
             *CUT.write() = Some((id, reshaped(now, rr), first));
         }
     };
@@ -437,10 +470,10 @@ pub fn CropBox() -> Element {
             div { class: "pb",
                 div { class: "line2",
                     label { class: "cap", r#for: "shape", "Aspect" }
-                    select { id: "shape", onchange: move |e| choose(e.value().parse().unwrap_or(0), on),
+                    select { id: "shape", onchange: move |e| { let i = e.value().parse().unwrap_or(FREE); choose(i, i != FREE) },
                         for (i, (n, _)) in SHAPES.iter().enumerate() { option { key: "{i}", value: "{i}", selected: i == shape, "{n}" } }
                     }
-                    button { class: if on { "btn on" } else { "btn" }, "aria-pressed": on, "aria-label": "Khoá tỉ lệ", title: "Khoá tỉ lệ", onclick: move |_| choose(shape, !on), if on { "🔒" } else { "🔓" } }
+                    button { class: if on { "btn on" } else { "btn" }, "aria-pressed": on, "aria-label": "Khoá tỉ lệ", title: if on { "Đang giữ tỉ lệ. Bấm để kéo tự do" } else { "Đang kéo tự do. Bấm để giữ đúng tỉ lệ của khung này" }, onclick: move |_| if on { choose(FREE, false) } else { choose(0, true) }, if on { "🔒" } else { "🔓" } }
                 }
                 Row { i: at(Rotate), name: "Angle" }
                 div { class: "line2",
@@ -448,7 +481,7 @@ pub fn CropBox() -> Element {
                     label { class: "check", title: "Phóng ảnh vừa đủ để mép không hở", input { r#type: "checkbox", checked: seen()[Constrain] != 0.0, onchange: |e| { let v = e.checked() as u8 as f32; acts::apply(crate::model::hand(), "Constrain Crop", move |old| { let mut e = old.clone(); e[Constrain] = v; e }) } } "Constrain to Image" }
                 }
                 div { class: "line2",
-                    button { class: "btn", title: "Cả ảnh, góc 0", onclick: |_| { *SHAPE.write() = (1, true); if let Some(c) = CUT.write().as_mut() { c.1 = FULL } acts::apply(NOW.peek().into_iter().collect(), "Angle", |old| { let mut e = old.clone(); e[Rotate] = 0.0; e }) }, "Reset" }
+                    button { class: "btn", title: "Cả ảnh, góc 0", onclick: |_| { *SHAPE.write() = (FREE, false); if let Some(c) = CUT.write().as_mut() { c.1 = FULL } acts::apply(NOW.peek().into_iter().collect(), "Angle", |old| { let mut e = old.clone(); e[Rotate] = 0.0; e }) }, "Reset" }
                     i { class: "push" }
                     button { class: "btn", onclick: |_| hold(Tool::None), "Xong" }
                 }
@@ -462,7 +495,7 @@ pub fn CropBox() -> Element {
                     let ids: Vec<u32> = PHOTOS.peek().iter().map(|p| p.id).collect();
                     acts::apply(ids, "Phục hồi nét sau crop", move |old| { let mut o = old.clone(); (o[CropFrom], o[CropAmt]) = (e[CropFrom], e[CropAmt]); o });
                 }, "Áp cho cả thư mục" }
-                p { class: "hint", "Kéo góc / cạnh để cắt · kéo bên ngoài khung để xoay · nhấp đúp hoặc Enter để xong · Esc để huỷ" }
+                p { class: "hint", "Kéo góc, cạnh để cắt tự do, giữ Shift để giữ tỉ lệ · kéo trong khung để dời · Ctrl + kéo để vẽ khung mới · kéo ngoài khung để xoay · nhấp đúp hoặc Enter để xong · Esc để huỷ" }
             }
         }
     }
@@ -517,6 +550,13 @@ mod tests {
             }
         }
         assert!(close(reshaped(FULL, 0.5), [0.25, 0.0, 0.5, 1.0]));
+        // vẽ khung mới: hướng nào cũng ra cùng một khung, bấm nhẹ thì không tính
+        for (a, b) in [([0.2, 0.3], [0.6, 0.9]), ([0.6, 0.9], [0.2, 0.3]), ([0.6, 0.3], [0.2, 0.9])] {
+            assert!(close(drawn(a, b, None).unwrap(), [0.2, 0.3, 0.4, 0.6]));
+        }
+        assert!(drawn([0.5, 0.5], [0.51, 0.9], None).is_none());
+        assert!(close(drawn([0.5, 0.5], [2.0, 0.6], Some(1.0)).unwrap(), [0.5, 0.5, 0.5, 0.5]));
+        assert!(close(drawn([0.5, 0.2], [0.1, 0.1], Some(1.0)).unwrap(), [0.3, 0.0, 0.2, 0.2]));
     }
 
     #[test]

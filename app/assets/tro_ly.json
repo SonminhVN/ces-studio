@@ -711,7 +711,7 @@
   {
    "key": "crop",
    "name": "Crop, xoay ảnh",
-   "text": "Phím <b>R</b> ở Develop, <b>C</b> ở Culling. Kéo góc để đổi cỡ, kéo ngoài khung để xoay, chọn tỉ lệ 3:2, 4:5, 1:1... Enter để áp dụng.",
+   "text": "Phím <b>R</b> ở Develop, <b>C</b> ở Culling. Kéo góc, cạnh tự do (giữ <b>Shift</b> để giữ tỉ lệ), <b>Ctrl</b> + kéo để vẽ khung mới, kéo ngoài khung để xoay, hoặc chọn tỉ lệ 3:2, 4:5, 1:1... Enter để áp dụng.",
    "order": true,
    "act": true,
    "at": {
@@ -733,7 +733,7 @@
   {
    "key": "spot",
    "name": "Xoá vết, xoá vật thừa",
-   "text": "<b>Spot Removal</b> (<b>Q</b>): nhấp vào vết, kéo để tô vết dài. Mắt đỏ có công cụ riêng cạnh đó. Da mặt nhiều mụn thì dùng tab <b>Retouch</b>.",
+   "text": "<b>Spot Removal</b> (<b>Q</b>): nhấp vào vết. Mắt đỏ có công cụ riêng cạnh đó. Vết dài, sẹo, sợi tóc thì vào tab <b>Retouch</b>, mục <b>Cọ tẩy</b> (<b>Q</b>) rồi tô lên. Da mặt nhiều mụn thì chọn một mức ở <b>Retouch</b>.",
    "order": false,
    "act": true,
    "at": {

@@ -185,7 +185,7 @@ impl Edit {
     /// Lấy từ `from` một mục của hộp Copy, Sync.
     pub fn take_part(&mut self, from: &Edit, part: &Part) {
         match part.0 {
-            "spots" => self.local.spots = from.local.spots.clone(),
+            "spots" => (self.local.spots, self.local.rubs) = (from.local.spots.clone(), from.local.rubs.clone()),
             "redeye" => self.local.eyes = from.local.eyes.clone(),
             "masks" => self.local.masks = from.local.masks.clone(),
             "shape" => self.local.shape.all = from.local.shape.all, // mức riêng từng người, nét nắn tay gắn với chỗ đứng trong ảnh nên ở lại
@@ -241,7 +241,7 @@ pub const PARTS: [Part; 45] = [
     ("lens_ca", "Remove Chromatic Aberration", &[(at(Dial::FixCa), at(Dial::FringeGreen))]), ("lens_distort", "Manual Distortion", &[(at(Dial::Distort), at(Dial::Distort))]), ("lens_vig", "Manual Vignetting", &[(at(Dial::LensVig), at(Dial::LensVigMid))]),
     ("upright_mode", "Upright Mode", &[(at(Dial::Upright), at(Dial::Upright))]), ("upright_tr", "Upright Transforms", &[(at(Dial::UpRotate), at(Dial::UpHorizontal))]), ("manual_tr", "Manual Transform", &[(at(Dial::Vertical), at(Dial::Constrain))]),
     ("pc_vignette", "Post-Crop Vignetting", &[(at(Dial::VigStyle), at(Dial::VigKeep))]), ("grain", "Grain", &[(at(Dial::Grain), at(Dial::GrainRough))]),
-    ("spots", "Spot Removal", &[]), ("redeye", "Red Eye", &[]), ("crop", "Crop", &CROP), ("crop_ai", "Phục hồi nét sau crop", &[(at(Dial::CropAmt), at(Dial::CropFrom))]), ("calibration", "Calibration", &CALIBRATION),
+    ("spots", "Spot Removal, cọ tẩy", &[]), ("redeye", "Red Eye", &[]), ("crop", "Crop", &CROP), ("crop_ai", "Phục hồi nét sau crop", &[(at(Dial::CropAmt), at(Dial::CropFrom))]), ("calibration", "Calibration", &CALIBRATION),
     ("masks", "Masking", &[]), ("shape", "Nắn dáng", &[]),
     ("rt_heal", "Heal", &[(TOUCH, TOUCH + 2), (MOLE, MOLE)]), ("rt_db", "Dodge & Burn", &[(TOUCH + 3, TOUCH + 5)]), ("rt_vol", "Portrait Volumes", &[(TOUCH + 6, TOUCH + 8)]), ("rt_teeth", "Làm trắng răng", &[(TOUCH + 9, TOUCH + 10)]), ("rt_area", "Vùng da", &[(BODY, HALT)]),
 ];
