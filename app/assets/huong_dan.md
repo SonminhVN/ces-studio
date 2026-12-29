@@ -81,7 +81,7 @@ Phím `I`: caption, tiêu đề, từ khoá, người chụp, bản quyền, đ�
 Một nút làm lần lượt: khử nháy đèn nếu có, AI Auto Tone, Auto của Color Mixer, trắng da mức 30 kiểu Tự nhiên. Mỗi ảnh được đo riêng. Chỉ đặt thông số lên các thanh kéo, không xuất.
 
 ## AI Auto Tone
-`Ctrl+U`. AI nhận cảnh, đo sáng theo da người rồi tự đặt Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance. App chỉnh các thanh khác trước, còn thiếu sáng mới nâng Exposure, và giữ cho mặt, áo của người chính không bị cháy. Bạn kéo lại thanh nào thì **khi bấm xuất ảnh** app mới học theo; ảnh chưa xuất thì không tính. Xem và xoá ở **Thói quen AI đã học**.
+`Ctrl+U`. AI nhận cảnh, đo sáng theo da người rồi tự đặt Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance. App chỉnh các thanh khác trước, còn thiếu sáng mới nâng Exposure, và giữ cho mặt, áo của người chính không bị cháy. Gặp ảnh chân dung (chụp mẫu, ảnh cưới, tối đa ba người) app tự đổi sang kiểu nhẹ hơn: da sáng, vùng tối mở ra, màu dịu. Bạn kéo lại thanh nào thì **khi bấm xuất ảnh** app mới học theo; ảnh chưa xuất thì không tính. Xem và xoá ở **Thói quen AI đã học**.
 
 ## Trắng da
 Develop: nút **Auto trắng da** trong mục Color Mixer. Culling: khối **Da người** ở Quick Develop. Thanh Mức là độ mạnh; Sáng, Hồng, Đậm chỉnh thêm. Ba kiểu: Tự nhiên, Beauty, Trắng sáng. Chỉ đổi da người, không đổi áo và nền.

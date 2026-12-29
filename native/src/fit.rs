@@ -29,6 +29,7 @@ struct Goal {
     frame: f64,
     heat: f64, // mặt, áo được sát ngưỡng cháy tới mức này; NaN: cách dò cũ, không xét
     all: f64,
+    white: f64, // chân dung: nền, trời vốn trắng thì phải còn trắng, nặng tới đâu
 }
 
 /// Trung bình quanh mỗi điểm trong ô (2r+1)², mép ảnh soi gương như cv2.boxFilter.
@@ -311,6 +312,9 @@ impl Shot<'_> {
         }
         if t.heat.is_finite() {
             c += HEAT.0 * over(s.heat - t.heat) + HEAT.1 * over(s.all - t.all);
+            if t.white > 0.0 && t.p995 > 0.97 {
+                c += t.white * sq(over(t.p995 - s.p995)); // nền, trời vốn trắng: kéo xuống chỉ ra màu xám
+            }
         }
         // các thanh khác làm được thì chưa đụng tới Exposure
         c + if t.heat.is_nan() || e[0] < 0.0 { 0.004 } else { PUSH.0 * (1.0 + PUSH.1 * e[0]) } * e[0] * e[0] + 1.2e-5 * e[1..].iter().map(|v| v * v).sum::<f64>()
@@ -340,7 +344,7 @@ pub unsafe extern "C" fn ces_tone_fit(
 ) -> usize {
     let faces = if nf == 0 { &[][..] } else { std::slice::from_raw_parts(faces as *const [f32; 4], nf) };
     let (lims, steps, g) = (std::ptr::read(lims as *const [f64; KEYS * 2]), std::ptr::read(steps as *const Set), std::ptr::read(goal as *const [f64; 13]));
-    let (got, tries) = search(src, ss, w, h, p, r, eps, lims, steps, rounds, g, faces, None);
+    let (got, tries) = search(src, ss, w, h, p, r, eps, lims, steps, rounds, g, faces, None, 0.0);
     std::slice::from_raw_parts_mut(out, KEYS + 1).copy_from_slice(&got);
     tries
 }
@@ -352,10 +356,10 @@ pub unsafe extern "C" fn ces_tone_fit(
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe fn search(
     src: *const f32, ss: isize, w: usize, h: usize, p: *const Params, r: usize, eps: f32, mut lims: [f64; KEYS * 2], steps: Set, rounds: usize, g: [f64; 13],
-    faces: &[[f32; 4]], keep: Option<&[[f32; 4]]>,
+    faces: &[[f32; 4]], keep: Option<&[[f32; 4]]>, white: f64,
 ) -> ([f64; KEYS + 1], usize) {
     let mut t = Goal {
-        med: g[0], p25: g[1], p75: g[2], p995: g[3], p005: g[4], spread: g[5], clip: g[6], hot: g[7], skin: g[8], face: g[9], top: g[10], frame: g[11], heat: f64::NAN, all: f64::NAN,
+        med: g[0], p25: g[1], p75: g[2], p995: g[3], p005: g[4], spread: g[5], clip: g[6], hot: g[7], skin: g[8], face: g[9], top: g[10], frame: g[11], heat: f64::NAN, all: f64::NAN, white,
     };
     let mut shot = Shot { src, ss, w, h, base: &*p, r, eps, faces, keep: keep.unwrap_or(&[]), guard: keep.is_some(), lit: vec![], soft: vec![] };
     let (mut e, mut tries, many): (Set, usize, usize) = ([0.0; KEYS], 1, cores());
@@ -365,6 +369,7 @@ pub(crate) unsafe fn search(
         let now = shot.measure(&e, 0.0, false);
         (t.heat, t.all) = (now.heat + 0.004, now.all + 0.004);
         lims[1] = 0.0;
+        e = std::array::from_fn(|k| 0f64.clamp(lims[k * 2], lims[k * 2 + 1])); // chân dung: Contrast bắt đầu từ mức âm
     }
     let mut best = shot.costs(&[e], &t)[0];
     let mut seen: Vec<(Set, f64)> = vec![(e, best)];

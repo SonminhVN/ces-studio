@@ -2,6 +2,14 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.4.0 (29/12/2026)
+
+### AI Auto Tone, FULL AUTO
+
+- **Có kiểu riêng cho ảnh chân dung.** App tự nhận ra ảnh chụp mẫu, ảnh cưới, chân dung rồi chỉnh theo cách người làm hậu kỳ chân dung hay làm: da sáng hơn và bớt đậm, vùng tối mở ra, Contrast, Clarity và Saturation hơi âm, nền trắng giữ trắng. FULL AUTO làm lá cây dịu lại để da là chỗ nổi nhất, màu áo giữ nguyên. Các con số rút từ một [video hướng dẫn hậu kỳ](https://youtu.be/t-3gAjCn6jo).
+- Ảnh thể thao, ảnh đông người vẫn chỉnh như bản 2.3.0.
+- **Mặt ngược sáng được nâng thêm** bằng Shadows khi các cách khác chưa đủ, không đẩy Exposure.
+
 ## 2.3.0 (29/12/2026)
 
 ### Tính năng mới

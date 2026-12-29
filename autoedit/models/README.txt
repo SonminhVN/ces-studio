@@ -78,6 +78,9 @@ nhãn CC BY 4.0, ảnh CC BY 2.0) và 380 ảnh của ban, được phơi thừa
 Dùng để: thanh Vùng cháy (AI) trong Develop (engine/highlight.py). Đầu vào 1×6×H×W (RGB hiển thị và mức bị cắt của từng kênh, H và W chia
 hết cho 32), đầu ra 1×3×H×W: số nấc sáng bị mất. Đo trên 63 ảnh không dùng để học: sai số độ sáng ở vùng cháy 0,41 còn 0,18 nấc. Thiếu file -> thanh không có tác dụng.
 
+scene_portrait.npz — bộ nhận ảnh chân dung (chụp mẫu, ảnh cưới), chỉ bản 2.x dùng. Tự huấn luyện như scene_indoor.npz: 560 ảnh chân dung,
+    620 ảnh thể thao, ảnh có người khác của Open Images và 475 ảnh giải, ảnh sự kiện của CES. Chỉ có bộ trọng số, không có ảnh nào.
+
 scene_indoor.npz — bộ phân biệt ảnh trong nhà / ngoài trời, tự huấn luyện (hồi quy logistic trên đặc trưng của
 scene_efficientnet_lite0.tflite). Ảnh học: 640 ảnh Open Images (Google; nhãn CC BY 4.0, ảnh CC BY 2.0) và ảnh của ban.
 File chỉ chứa 1280 trọng số, không chứa ảnh. Dùng để: AI Auto Tone chừa vùng sáng cho ảnh trong nhà

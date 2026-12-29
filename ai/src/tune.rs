@@ -15,8 +15,25 @@ const BRIGHT: f64 = 0.62;
 const INDOOR_TOP: f64 = 0.87;
 const LIFT_FROM: f64 = 0.05;
 const BACKLIT: f64 = 0.48;
-const LIFT_SHADOWS: f32 = 45.0;
+const LIFT_SHADOWS: f32 = 80.0;
 const SHADOWS: usize = 5;
+const CLARITY: usize = 9;
+const SATURATION: usize = 11;
+/// Kiểu chân dung, rút từ các thông số và số đo trước, sau của 7 ảnh trong một video hướng dẫn hậu kỳ (youtu.be/t-3gAjCn6jo): da sáng lên và bớt
+/// đậm, vùng tối mở ra, lá cây dịu lại để da nổi nhất, Contrast và Clarity âm.
+const POSED: Posed = Posed { face: 7.0, skin: 5.0, open: 0.60, black: 0.06, colour: 0.85, clarity: -10.0, saturation: -10.0,
+    mix: [(HUE + 8 + 3, -40.0), (HUE + 8 + 2, -20.0), (HUE + 3, 12.0), (HUE + 8 + 1, -14.0)] };
+
+struct Posed {
+    face: f64,   // mặt, phần sáng của da: thêm bấy nhiêu IRE
+    skin: f64,
+    open: f64,   // số mũ nâng độ sáng giữa của khung
+    black: f64,  // vùng tối nhất phải lên tới đây
+    colour: f64, // độ đậm màu còn lại
+    clarity: f64,
+    saturation: f64,
+    mix: [(usize, f64); 4], // Color Mixer, chỉ khi FULL AUTO: Greens, Yellows bớt đậm, Greens bớt vàng, Oranges (da) bớt đậm
+}
 
 /// Kết quả Auto cho một ảnh.
 pub struct Tuned {
@@ -109,7 +126,7 @@ impl Tuner {
     }
 
     /// Đích độ sáng của ảnh, và đặc trưng cảnh.
-    fn goal(&self, raw: &Plane, base: &Edit, faces: &[Box4]) -> Res<(Goal, Vec<f32>)> {
+    fn goal(&self, raw: &Plane, base: &Edit, faces: &[Box4]) -> Res<(Goal, Vec<f32>, f64)> {
         let cur = show(raw, base);
         let look = self.look(&cur)?;
         let s0 = stats(&cur.v, cur.w, cur.h);
@@ -132,8 +149,13 @@ impl Tuner {
             mix(&mut t.colour, t0.colour);
             t.p75 = t.p25 + t.spread;
         }
-        let inside = ((self.taste.indoor(&look) - 0.4) / 0.2).clamp(0.0, 1.0);
         let by_skin = tv[17] > 0.0;
+        // ảnh chân dung: 0 không phải, 1 chắc chắn. Quá ba người chính là ảnh tập thể
+        let main = faces.iter().map(|f| f[2] * f[3]).fold(0f32, f32::max);
+        let few = faces.iter().filter(|f| f[2] * f[3] >= 0.3 * main).count() <= 3;
+        let posed = if by_skin && few { ((self.taste.posed(&look) - 0.5) / 0.25).clamp(0.0, 1.0) } else { 0.0 };
+        // chụp mẫu trong phòng thì nền trắng cứ để trắng, không như nhà thi đấu
+        let inside = ((self.taste.indoor(&look) - 0.4) / 0.2).clamp(0.0, 1.0) * (1.0 - posed);
         // bộ đoán hay để khung tối theo ảnh đêm; quy tắc đo cả khung cho sáng hơn thì nghiêng theo. Đo sáng theo da, hoặc sân cỏ tối, thì thôi
         let up = if by_skin { 0.0 } else { (1.0 - night(&cur, &bands(&cur))) * ((t0.med - t.med).max(0.0) * 0.7).min(0.08) };
         (t.med, t.p25, t.p75) = (t.med + up, t.p25 + up * 0.7, t.p75 + up);
@@ -145,15 +167,26 @@ impl Tuner {
                 *v += (room - *v) * inside;
             }
         }
+        let mut bright = BRIGHT;
+        if posed > 0.0 {
+            // mặt đã đủ sáng thì cả khung giữ như ảnh gốc, còn tối bao nhiêu thì nâng theo bấy nhiêu
+            let need = ((ire(FACE_IRE + POSED.face) - tv[16] as f64) / 0.12).clamp(0.0, 1.0);
+            for (v, old, g) in [(&mut t.med, med0, POSED.open), (&mut t.p25, a0, POSED.open + 0.08), (&mut t.p75, b0, POSED.open - 0.08)] {
+                *v += (old + (old.max(0.02).powf(g) - old) * need - *v) * posed;
+            }
+            t.p005 += (t.p005.max(POSED.black) - t.p005) * posed;
+            t.colour *= 1.0 - (1.0 - POSED.colour) * posed;
+            bright = bright.max(t.med);
+        }
         t.spread = t.p75 - t.p25;
         if by_skin {
-            (t.face, t.skin, t.top) = (ire(FACE_IRE), ire(SKIN_IRE), BRIGHT.max(med0 + 0.03));
+            (t.face, t.skin, t.top) = (ire(FACE_IRE + POSED.face * posed), ire(SKIN_IRE + POSED.skin * posed), bright.max(med0 + 0.03));
             if inside < 0.5 && clip0 > 0.005 {
                 // trời, đèn đã cháy sẵn: để trắng, kéo xuống chỉ ra màu xám
                 (t.clip, t.p995) = (t.clip.max(clip0), t.p995.max(top0.min(0.995)));
             }
         }
-        Ok((t, look))
+        Ok((t, look, posed))
     }
 
     /// Như tune, khi chỉ làm một ảnh và không có thói quen nào.
@@ -199,21 +232,21 @@ impl Tuner {
         let raw = small(rgb, 320);
         let flat = without(&base, &TONE);
         let faces: Vec<Box4> = people.iter().map(|f| bare(rgb, *f)).collect();
-        let (t, look) = self.goal(&raw, &flat, &faces)?;
+        let (t, look, posed) = self.goal(&raw, &flat, &faces)?;
         let (tiny, keep) = (small(rgb, 240), precious(&people));
         let gap = |s: &(Stats, Option<(f64, f64)>)| s.1.map_or(0.0, |(skin, face)| (skin - t.skin + face - t.face) / 2.0);
-        let mut res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &t, &faces, &keep);
+        let mut res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &t, &faces, &keep, posed);
         let mut dark = false;
         if !t.skin.is_nan() {
             let now = measure(&show(&raw, &res), &faces);
             // sáng thêm nữa thì cháy: phần da còn thiếu để Color Mixer lo (lift), không đẩy cả ảnh
             dark = gap(&now) < -LIFT_FROM;
-            if dark && now.0.med as f64 > BACKLIT {
+            if dark && now.0.med as f64 > BACKLIT && posed < 0.5 {
                 let s0 = stats(&show(&raw, &flat).v, raw.w, raw.h);
                 let most = |a: f64, b: f32| a.max(b as f64);
                 let (p25, p75) = (most(t.p25, s0.p25), most(t.p75, s0.p75));
                 let scene = Goal { med: most(t.med, s0.med), p25, p75, p995: most(t.p995, s0.p995), clip: most(t.clip, s0.clip), spread: p75 - p25, skin: f64::NAN, face: f64::NAN, top: f64::NAN, ..t };
-                res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &scene, &[], &keep);
+                res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &scene, &[], &keep, 0.0);
             }
         }
         // res: thanh sáng tối mới, Color Mixer của người dùng. Trả lại phần Color Mixer tự động đang có, hoặc tính mới
@@ -228,13 +261,26 @@ impl Tuner {
             (HUE..HUE + 24).for_each(|d| out.set(d, mixed.get(d)));
             out.auto_mix = mixed.auto_mix.clone();
         }
+        let before = out.clone();
+        if posed > 0.0 {
+            let soften = |out: &mut Edit, d: usize, v: f64| out.set(d, (out.get(d) + (v * posed).round() as f32).clamp(-100.0, 100.0));
+            soften(&mut out, CLARITY, POSED.clarity);
+            if !base.bw {
+                soften(&mut out, SATURATION, POSED.saturation);
+                if colour && !own {
+                    POSED.mix.iter().for_each(|(d, v)| soften(&mut out, *d, *v));
+                }
+            }
+        }
         if dark {
             let lift = self.lift(&tiny, &res, woody(&tiny, &people), &faces, &keep, &gap);
-            let before = out.clone();
+            let toned = out.clone();
             let up: Vec<_> = lift.iter().filter(|l| l.0 != SHADOWS).map(|l| (l.0, l.1 - base.get(l.0))).collect();
-            for (k, v) in on_top(&base, &before, &up).into_iter().chain(lift.iter().copied().filter(|l| l.0 == SHADOWS)) {
+            for (k, v) in on_top(&base, &toned, &up).into_iter().chain(lift.iter().copied().filter(|l| l.0 == SHADOWS)) {
                 out.set(k, v);
             }
+        }
+        if dark || posed > 0.0 {
             out.auto_lum = marks(&before, &out, 0..36);
         }
         // thói quen của người dùng nằm trên cùng, không luật nào ở trên lấn mất

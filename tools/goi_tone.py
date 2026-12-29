@@ -1,4 +1,4 @@
-"""Gói các bảng số của AI Auto Tone (lut3d_fivek.npz, ai_tone_ces.npz, scene_indoor.npz) thành một file cho bản Rust: python3 tools/goi_tone.py.
+"""Gói các bảng số của AI Auto Tone (lut3d_fivek.npz, ai_tone_ces.npz, scene_indoor.npz, scene_portrait.npz) thành một file cho bản Rust: python3 tools/goi_tone.py.
 Ra ai/models/tone.bin: các mảng nối nhau theo đúng thứ tự mà ai/src/taste.rs đọc; mỗi mảng gồm số phần tử (u32) rồi tới số liệu
 float16, float32 hoặc int32, chêm cho chẵn 4 byte."""
 import os
@@ -10,7 +10,7 @@ MODELS = os.path.join(ROOT, "autoedit", "models")
 
 
 def main():
-    lut, ces, room = (np.load(os.path.join(MODELS, n + ".npz")) for n in ("lut3d_fivek", "ai_tone_ces", "scene_indoor"))
+    lut, ces, room, posed = (np.load(os.path.join(MODELS, n + ".npz")) for n in ("lut3d_fivek", "ai_tone_ces", "scene_indoor", "scene_portrait"))
     assert list(ces["ykeys"]) == ["med", "p25", "p75", "p995", "p005", "C", "face"], ces["ykeys"]
     half, full, whole = np.float16, np.float32, np.int32
     c = "cls.model."
@@ -21,7 +21,7 @@ def main():
     leaf = ces["g_leaf"]
     # lá: feat = -1, thr mang luôn giá trị của lá
     parts += [(np.where(leaf, -1, ces["g_feat"]), whole), (np.where(leaf, ces["g_val"], ces["g_thr"]), full), (ces["g_left"], whole), (ces["g_right"], whole),
-              (ces["g_roots"], whole), (ces["g_base"], full), (ces["w_ridge"], full), (room["w"], half), (room["b"], full)]
+              (ces["g_roots"], whole), (ces["g_base"], full), (ces["w_ridge"], full), (room["w"], half), (room["b"], full), (posed["w"], half), (posed["b"], full)]
     out = b""
     for a, kind in parts:
         b = np.ascontiguousarray(a, kind).tobytes()

@@ -88,7 +88,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 ### Develop: chỉnh màu
 
 - Đủ các panel quen thuộc: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration. Histogram và vectorscope xem song song.
-- **AI Auto Tone** nhận ra loại cảnh, đo sáng theo da người, chỉnh các thanh khác trước khi nâng Exposure, giữ mặt và áo không cháy, và học theo cách bạn chỉnh ở những ảnh đã xuất.
+- **AI Auto Tone** nhận ra loại cảnh, đo sáng theo da người, chỉnh các thanh khác trước khi nâng Exposure, giữ mặt và áo không cháy, tự đổi kiểu cho ảnh chân dung, và học theo cách bạn chỉnh ở những ảnh đã xuất.
 - **Auto trắng da**: AI chỉ tìm da người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng (kiểu Tự nhiên, Beauty, hoặc Trắng sáng). Quần áo, nền, ánh sáng giữ nguyên.
 - **Smart Denoise**: một nút khử nhiễu ảnh ISO cao rồi phục hồi nét, có hai thanh để chỉnh mạnh nhẹ.
 - **Phục hồi nét sau crop**: ảnh crop sâu được AI dựng lại cho nét ở cỡ gấp đôi, chỉnh được ngưỡng crop và độ mạnh.
@@ -158,6 +158,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **2.4.0** | AI Auto Tone, FULL AUTO có kiểu riêng cho ảnh chân dung: da sáng, vùng tối mở ra, lá cây dịu lại; mặt ngược sáng sáng thêm |
 | **2.3.0** | Cọ tẩy thủ công ở Retouch, crop tự do, nút Lọc lại; AI Auto Tone hạn chế đẩy Exposure, giữ mặt và áo không cháy, chỉ học khi xuất ảnh; trắng da không tô môi lên khẩu trang |
 | **2.2.2** | Sửa lỗi so sánh trước, sau: phóng to thì cả hai ảnh cùng phóng, cùng một chỗ, nét cả hai |
 | **2.2.1** | Bỏ dòng giải thích sau AI Auto Tone |
