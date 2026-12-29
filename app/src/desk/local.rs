@@ -195,7 +195,7 @@ pub fn sides() -> [f32; 2] {
     [w / w.max(h), h / w.max(h)]
 }
 
-fn apart(a: [f32; 2], b: [f32; 2]) -> f32 {
+pub fn apart(a: [f32; 2], b: [f32; 2]) -> f32 {
     let s = sides();
     ((a[0] - b[0]) * s[0]).hypot((a[1] - b[1]) * s[1])
 }

@@ -202,7 +202,9 @@ fn lip_maps(p: &[[f32; 3]], lips: Plane, close: &[bool], skin: &[Vec<f32>], maps
         let angle = (ar.atan2(ab) - turn).max(100f32.to_radians());
         let size = ab.hypot(ar) * (b.hypot(c) / (sb.hypot(sc) + 1e-4)).clamp(1.35, 2.3);
         let light = (ay * (y / (sy + 1e-3)).clamp(0.66, 0.85)).clamp(0.03, 0.97);
-        out[i * 8..i * 8 + 8].copy_from_slice(&[y, b, c, 1.0, 0.0, size * angle.cos() - b, size * angle.sin() - c, light.ln() / y.clamp(0.03, 0.97).ln()]);
+        // môi thật bao giờ cũng đậm màu cỡ da trở lên. Nhạt hẳn là khẩu trang, bàn tay đeo găng, vạt áo che miệng: để nguyên
+        let real = step(0.35, 0.6, b.hypot(c) / (sb.hypot(sc) + 1e-4));
+        out[i * 8..i * 8 + 8].copy_from_slice(&[y, b, c, 1.0, 0.0, real * (size * angle.cos() - b), real * (size * angle.sin() - c), 1.0 + real * (light.ln() / y.clamp(0.03, 0.97).ln() - 1.0)]);
     }
     Some(out)
 }

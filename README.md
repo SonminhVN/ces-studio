@@ -88,7 +88,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 ### Develop: chỉnh màu
 
 - Đủ các panel quen thuộc: Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects, Calibration. Histogram và vectorscope xem song song.
-- **AI Auto Tone** nhận ra loại cảnh, đo sáng theo da người, nâng da trong ảnh ngược sáng mà không cháy nền, và học dần theo cách bạn chỉnh.
+- **AI Auto Tone** nhận ra loại cảnh, đo sáng theo da người, chỉnh các thanh khác trước khi nâng Exposure, giữ mặt và áo không cháy, và học theo cách bạn chỉnh ở những ảnh đã xuất.
 - **Auto trắng da**: AI chỉ tìm da người, kéo về đường skin tone trên vectorscope rồi chỉnh thành da trắng hồng (kiểu Tự nhiên, Beauty, hoặc Trắng sáng). Quần áo, nền, ánh sáng giữ nguyên.
 - **Smart Denoise**: một nút khử nhiễu ảnh ISO cao rồi phục hồi nét, có hai thanh để chỉnh mạnh nhẹ.
 - **Phục hồi nét sau crop**: ảnh crop sâu được AI dựng lại cho nét ở cỡ gấp đôi, chỉnh được ngưỡng crop và độ mạnh.
@@ -105,6 +105,7 @@ Mới dùng lần đầu: bấm **Learn** ở đầu cột trái tab Culling đ�
 ### Retouch
 
 - Xoá mụn và khuyết điểm, Dodge & Burn làm đều da, nhấn khối khuôn mặt, làm trắng răng. Chạy cho một ảnh hoặc cả loạt lúc xuất.
+- **Cọ tẩy** thủ công: tô để xoá sẹo, mụn, sợi tóc, hoặc tô để trả một chỗ về như lúc chưa retouch.
 
 ### Export
 
@@ -157,6 +158,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **2.3.0** | Cọ tẩy thủ công ở Retouch, crop tự do, nút Lọc lại; AI Auto Tone hạn chế đẩy Exposure, giữ mặt và áo không cháy, chỉ học khi xuất ảnh; trắng da không tô môi lên khẩu trang |
 | **2.2.2** | Sửa lỗi so sánh trước, sau: phóng to thì cả hai ảnh cùng phóng, cùng một chỗ, nét cả hai |
 | **2.2.1** | Bỏ dòng giải thích sau AI Auto Tone |
 | **2.2.0** | Develop, Retouch, Export trở lại bố cục, chức năng và phím tắt của bản 1.15.1; dải ảnh phía dưới sáng mọi ảnh đang chọn, to hơn 10 %; Export xem trước đúng file sẽ ra |

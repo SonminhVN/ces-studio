@@ -228,10 +228,7 @@ pub fn auto_for(ids: Vec<u32>, how: u8) {
     if ids.is_empty() || BUSY.peek().is_some() {
         return;
     }
-    if how != 2 {
-        taste::flush(); // học phần người dùng đã chỉnh trước khi AI đặt số mới
-    }
-    let (known, asked) = (taste::known(), ids.len() == 1);
+    let known = taste::known();
     spawn_forever(async move {
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if how == 3 {
@@ -246,7 +243,7 @@ pub fn auto_for(ids: Vec<u32>, how: u8) {
                     Some(Ok((e, rest))) => {
                         change(&[id], |p| p.step(name, e.clone()));
                         if let Some((seen, own, look)) = rest {
-                            taste::put(id, own, Some(look), asked);
+                            taste::put(id, own, Some(look));
                             shots.borrow_mut().push((id, seen, own));
                         }
                         crew::refresh(vec![id]).await;
@@ -276,7 +273,7 @@ async fn settle(shots: Vec<(u32, Seen, Pull)>) {
         });
         // các thanh lấy của tấm nào thì phần thói quen nằm trong đó cũng là của tấm ấy
         let from = list.iter().find(|(p, ..)| pulls(&p.edit) == pulls(e));
-        taste::put(*id, from.map_or([0.0; 7], |f| f.2), None, false);
+        taste::put(*id, from.map_or([0.0; 7], |f| f.2), None);
     }
     crew::refresh(new.iter().map(|n| n.0).collect()).await;
 }
@@ -570,7 +567,7 @@ pub fn export(share: bool) {
         return;
     }
     *SHEET.write() = None;
-    taste::learn(&ids, 1.0); // ảnh đem giao là ảnh đã ưng
+    taste::learn(&ids); // ảnh đem giao là ảnh đã ưng
     spawn_forever(async move {
         let (n, mut done, mut less, mut why) = (ids.len(), vec![], 0, String::new());
         for (i, id) in ids.iter().enumerate() {

@@ -324,7 +324,7 @@ pub fn built(p: &Photo, side: usize, #[cfg_attr(any(target_os = "android", targe
         crate::refine::make(p, &Default::default(), &|_| ())?;
     }
     let need = before_crop(p, side);
-    let to = fits(p.edit.retouch.on(), p.w.max(1) as usize, p.h.max(1) as usize, if need == 0 { usize::MAX } else { need });
+    let to = fits(p.edit.retouch.on() || !p.edit.local.rubs.is_empty(), p.w.max(1) as usize, p.h.max(1) as usize, if need == 0 { usize::MAX } else { need });
     let plane = base(p, if p.w > 0 && to < p.w.max(p.h) as usize { to } else { 0 })?;
     let out = develop_all(plane, p, want);
     Ok(if side > 0 && out.long() > side { out.fit(side) } else { out })
@@ -394,6 +394,7 @@ pub async fn refresh(ids: Vec<u32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rayon::prelude::*;
 
     /// Cả đường đi của một ảnh trong kho: nhận, chấm, FULL AUTO, xuất.
     #[test]
@@ -434,6 +435,65 @@ mod tests {
             let now = new.iter().find(|n| n.0 == i).map_or(e, |n| &n.1);
             println!("{} riêng: {:.2} {:.0} {:.0}  chung: {:.2} {:.0} {:.0}", p.name, e.exposure, e.shadows, e.get(29), now.exposure, now.shadows, now.get(29));
         }
+    }
+
+    /// AI Auto Tone trên nhiều ảnh thật: Exposure được đẩy bao nhiêu, mặt và áo cháy bao nhiêu. CES_TONE=danh_sach.txt CES_RA=thư mục [CES_HOW=3] [CES_DA=100: mức trắng da]
+    /// cargo test --profile thu do_tone. Mỗi ảnh một dòng trong ra.csv; có CES_HINH thì ghi cả ảnh trước và sau đặt cạnh nhau.
+    #[test]
+    fn do_tone() {
+        let (Ok(list), Ok(to)) = (std::env::var("CES_TONE"), std::env::var("CES_RA")) else { return };
+        std::env::set_var("CES_KHO", format!("{to}/kho"));
+        let how = std::env::var("CES_HOW").ok().and_then(|h| h.parse().ok()).unwrap_or(1u8);
+        let (see, all) = (std::env::var("CES_HINH").is_ok(), fs::read_to_string(list).unwrap());
+        let files: Vec<&str> = all.lines().collect();
+        let rows: Vec<String> = files.par_iter().enumerate().filter_map(|(i, f)| {
+            let id = 910000 + i as u32;
+            fs::copy(f, shelf::file(id, "_vao")).ok()?;
+            let mut p = take_in(id, format!("{i}.jpg")).ok()?;
+            let raw = small_of(&p)?;
+            let e = tune(&p, how, &[]).ok()?.0;
+            p.edit = e.clone();
+            if let Some(v) = std::env::var("CES_DA").ok().and_then(|v| v.parse().ok()) { p.edit.skin.amt = v }
+            let out = built(&p, 700, None).ok()?;
+            let (_, faces) = finder().ok()?.places(&raw).ok()?;
+            let (w, h) = (raw.w as f32, raw.h as f32);
+            let big = faces.iter().map(|f| f[2] * f[3]).fold(0f32, f32::max);
+            // độ sáng giữa của vùng, phần điểm có kênh nào đó cháy
+            let look = |q: &Plane, part: &dyn Fn([f32; 4]) -> [f32; 4]| -> (f32, f32) {
+                let (mut l, mut n, mut hot) = (vec![], 0, 0);
+                for f in faces.iter().filter(|f| f[2] * f[3] >= 0.3 * big) {
+                    let [x0, y0, x1, y1] = part([f[0] / w, f[1] / h, f[2] / w, f[3] / h]).map(|v| v.clamp(0.0, 1.0));
+                    for y in (y0 * q.h as f32) as usize..(y1 * q.h as f32) as usize {
+                        for x in (x0 * q.w as f32) as usize..(x1 * q.w as f32) as usize {
+                            let c = &q.v[(y * q.w + x) * 3..][..3];
+                            n += 1;
+                            hot += (c[0].max(c[1]).max(c[2]) > 0.98) as usize;
+                            l.push(ces_core::plane::lab([c[0], c[1], c[2]].map(|v| v.clamp(0.0, 1.0)))[0]);
+                        }
+                    }
+                }
+                if n < 20 { return (f32::NAN, f32::NAN) }
+                (ces_core::plane::percentile(&mut l, 50.0), hot as f32 / n as f32 * 100.0)
+            };
+            let face = |[x, y, w, h]: [f32; 4]| [x + 0.15 * w, y + 0.15 * h, x + 0.85 * w, y + 0.9 * h];
+            let shirt = |[x, y, w, h]: [f32; 4]| [x - 0.35 * w, y + 1.35 * h, x + 1.35 * w, y + 3.4 * h];
+            let whole = |q: &Plane| { let mut l: Vec<f32> = q.v.chunks_exact(3).map(|c| ces_core::plane::lab([c[0], c[1], c[2]].map(|v| v.clamp(0.0, 1.0)))[0]).collect(); let hot = q.v.chunks_exact(3).filter(|c| c[0].min(c[1]).min(c[2]) > 0.98).count() as f32 / l.len() as f32 * 100.0; (ces_core::plane::percentile(&mut l, 50.0), hot) };
+            let (a, b) = (raw.fit(700), &out);
+            let v = [look(&a, &face), look(b, &face), look(&a, &shirt), look(b, &shirt), whole(&a), whole(b)];
+            if see {
+                let row = a.w.min(b.w) * 3;
+                let two: Vec<f32> = a.v.chunks_exact(a.w * 3).zip(b.v.chunks_exact(b.w * 3)).flat_map(|(a, b)| a[..row].iter().chain(&b[..row]).copied().collect::<Vec<_>>()).collect();
+                let h = two.len() / (row * 2);
+                let _ = fs::write(format!("{to}/{i:03}.jpg"), pics::encode(&Pic::from(&Plane::new(row / 3 * 2, h, 3, two)), 88, None).unwrap());
+            }
+            shelf::drop_files(&[id]);
+            Some(format!("{i},{f},{},{:.2},{:.0},{:.0},{:.0},{:.0},{:.0},{}", faces.len(), e.exposure, e.contrast, e.highlights, e.shadows, e.whites, e.blacks, v.map(|t| format!("{:.1},{:.2}", t.0, t.1)).join(",")))
+        }).collect();
+        fs::write(format!("{to}/ra.csv"), rows.join("\n")).unwrap();
+    }
+
+    fn small_of(p: &Photo) -> Option<Plane> {
+        Some(open(p, SKIN).ok()?.small(SKIN))
     }
 
     /// Đo bộ nhớ và thời gian xuất cỡ gốc: CES_NANG=anh_24MP.jpg cargo test --release nang -- --nocapture

@@ -104,7 +104,8 @@ fn cull(s: &Said, what: &str) -> Reply {
     if what == "whole" { team::regroup() }
     if off { return done(format!("Đã tắt <b>{name}</b>.")) }
     go_grid();
-    sift::run();
+    // đã lọc hết rồi mà còn bảo lọc: là muốn lọc lại từ đầu
+    if what.is_empty() && sift::left() == 0 { sift::again(false) } else { sift::run() }
     later(format!("Đang lọc{}. Ảnh không đạt chỉ bị đánh dấu, không bị xoá.", if name.is_empty() { String::new() } else { format!(" theo <b>{name}</b>") }), false)
 }
 

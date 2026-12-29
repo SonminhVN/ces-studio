@@ -2,6 +2,26 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.3.0 (29/12/2026)
+
+### Tính năng mới
+
+- **Retouch: thêm mục Cọ tẩy.** **Tẩy vết** (`Q`): tô lên sẹo, mụn, sợi tóc, app vá bằng phần ảnh lành gần đó, giữ vân da và ánh sáng. **Trả về gốc** (`Shift+Q`): tô lên chỗ không muốn retouch. Giữ `Alt` để đổi tạm sang kiểu kia, `[` `]` hoặc lăn chuột đổi cỡ cọ. Áp vào ảnh xuất, hoàn tác được từng nét.
+- **Crop tự do.** Kéo góc, cạnh không còn bị khoá tỉ lệ; giữ `Shift` thì giữ tỉ lệ. Kéo thẳng trong ảnh, hoặc `Ctrl` + kéo khi đã có khung, để vẽ khung mới. Muốn đúng tỉ lệ thì chọn ở Aspect hoặc bấm ổ khoá, ảnh sau dùng tiếp tỉ lệ đó. Chỗ nắm ở góc, cạnh rộng hơn.
+- **Culling: nút Lọc lại.** Lọc lại từ đầu theo tiêu chí đang đặt, có kết quả ngay vì dùng lại điểm AI đã chấm. Ảnh đã Tag, đã loại bằng tay được giữ nguyên, hoặc tick để lọc lại cả các ảnh đó. Đổi ý thì bấm Trả lại đánh dấu cũ.
+- Đang cầm công cụ mà phóng to: giữ nút giữa của chuột rồi kéo để dời ảnh.
+
+### AI Auto Tone, FULL AUTO
+
+- **Chỉnh các thanh khác trước, còn thiếu sáng mới nâng Exposure**, và nâng vừa phải. Đo trên 132 ảnh: Exposure trung bình từ +0,23 xuống +0,09, độ sáng khuôn mặt gần như cũ.
+- **Giữ mặt và áo của người chính không cháy**, xét từng kênh màu nên áo vàng, áo đỏ không bị bệt. Cũng 132 ảnh đó: số ảnh có áo cháy thêm hơn 5 % giảm từ 31 xuống 5.
+- **Chỉ học thói quen khi bạn xuất ảnh.** Kéo thử, chuyển ảnh, bỏ chỉnh đều không tính. Cách đo sáng đã khác nên các mẫu học trước đây được bỏ, app học lại từ đầu.
+
+### Sửa lỗi
+
+- **Trắng da không còn tô môi lên khẩu trang.** Miệng bị khẩu trang, bàn tay hay vật gì che thì app để nguyên chỗ đó.
+- **Ảnh có người đeo khẩu trang trắng không còn bị kéo tối.** Trước đây AI Auto Tone đo cả khẩu trang như da mặt nên tưởng ảnh đã quá sáng.
+
 ## 2.2.2 (26/12/2026)
 
 ### Sửa lỗi

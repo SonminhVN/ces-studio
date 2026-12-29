@@ -85,7 +85,9 @@ pub const LEVELS: [(&str, Retouch); 4] = [
 pub fn apply_level(name: &'static str, r: Retouch) {
     crate::acts::apply(targets(), if r.on() { "Retouch: ".to_string() + name } else { name.into() }.as_str(), move |old| {
         let on = r.on();
-        Edit { retouch: Retouch { body: old.retouch.body && on, off: if on { old.retouch.off } else { 0 }, ..r }, ..old.clone() }
+        let mut e = Edit { retouch: Retouch { body: old.retouch.body && on, off: if on { old.retouch.off } else { 0 }, ..r }, ..old.clone() };
+        if !on { e.local.rubs.clear() } // Bỏ retouch: bỏ cả nét cọ tẩy
+        e
     });
 }
 
@@ -136,6 +138,7 @@ pub fn use_stage() {
         let mut before = *BEFORE.read();
         if before && face.is_some() {
             (edit.retouch, before) = (Default::default(), false);
+            edit.local.rubs.clear();
         }
         let two = tool == Tool::None && *SPLIT.read() > 0;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]

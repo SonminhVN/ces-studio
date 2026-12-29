@@ -1,6 +1,6 @@
 //! Tab Retouch, cùng bố cục với bản 1.x: cột trái như Develop; bên phải là bốn mức gợi ý, rồi Heal, Dodge & Burn, Portrait Volumes, Làm trắng răng, mỗi mục có ô bật
 //! tắt riêng. Phép tính ở ces_core::retouch.
-use super::{develop::Row, room::Room, Panel};
+use super::{develop::Row, room::Room, rub::RubBox, Panel};
 use crate::{dials::*, model::*};
 use dioxus::prelude::*;
 
@@ -45,6 +45,7 @@ pub fn Retouch() -> Element {
                         button { key: "{name}", class: if r == (ces_core::retouch::Retouch { off: r.off, body: r.body, ..level }) { "on" }, title: if many > 1 { "Áp cho {many} ảnh đang chọn" } else { "Áp cho ảnh này" }, onclick: move |_| apply_level(name, level), "{name}" }
                     }
                 }
+                if SESSION.read().is_none() { RubBox {} } // phiên xuất chỉ chỉnh mức chung, không có ảnh nào để tô
                 Tool { id: "heal", title: "Heal", bit: 1, hint: "Tự tìm và xoá mụn, đốm đỏ nhỏ trên da. Lỗ chân lông và nếp nhăn được giữ lại.",
                     Row { i: 40, name: "Cường độ" }
                     Row { i: 41, name: "Độ nhạy" }

@@ -111,7 +111,6 @@ fn book(dir: &Path) -> PathBuf {
 
 /// Ghi sổ rồi mới trả lời, cho lúc sắp thoát.
 pub fn keep() {
-    taste::flush();
     if let Some(t) = save() {
         let _ = t.join();
     }
@@ -160,13 +159,13 @@ pub fn hand_over(list: &[Photo]) {
 // ------------------------------------------------------------ mở thư mục
 /// Rời thư mục đang mở: ghi sổ, dừng việc nền của nó, dọn lưới. -> số thứ tự cho thư mục kế.
 fn leave() -> u32 {
-    taste::flush();
     save();
     *REST.lock().unwrap() = None;
     taste::new_folder();
     let me = TURN.fetch_add(1, Relaxed) + 1;
     PHOTOS.write().clear();
     crate::team::clear();
+    crate::sift::BACK.write().clear();
     PICKED.write().clear();
     *NOW.write() = None;
     *PAGE.write() = Page::Grid;

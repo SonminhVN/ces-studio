@@ -312,7 +312,6 @@ impl Finder {
     pub fn find(&self, rgb: &Plane) -> Res<Area> {
         let (w, h) = (rgb.w as f32, rgb.h as f32);
         let faces = face::on_large(&self.face, rgb, 0.6)?;
-        let (mouth, lips) = lips::find(&self.points, rgb, &faces[..faces.len().min(40)])?;
         let mut m = vec![0f32; rgb.w * rgb.h];
         let mut jobs = plan(&people::detect(&self.people, rgb)?, w, h);
         if jobs.is_empty() && faces.is_empty() {
@@ -333,6 +332,7 @@ impl Finder {
             .take(MOST)
             .collect();
         self.paste(rgb, &missed, &mut m)?;
+        let (mouth, lips) = lips::find(&self.points, rgb, &faces[..faces.len().min(40)], &m)?;
         let skin = edge(rgb, &m).iter().zip(&mouth).map(|(m, k)| byte(m * (1.0 - k))).collect();
         Ok(Area { w: rgb.w, h: rgb.h, skin, lips: lips.into_iter().map(byte).collect() })
     }

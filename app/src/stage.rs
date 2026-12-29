@@ -1,6 +1,6 @@
 //! Dựng ảnh đang chỉnh. Một luồng riêng luôn nhận yêu cầu mới nhất: đang kéo thanh thì dựng bản nhỏ cho kịp tay, dừng tay thì dựng bản nét.
 use crate::{crew, model::*, pics::Pic, shelf};
-use ces_core::{lens, local::{self, Eye, Spot}, photo::Edit, plane::Plane, retouch::{Canvas, Face, Retouch}, shape::{self, Field}, white::{self, Cover}, whole};
+use ces_core::{lens, local::{self, Eye, Rub, Spot}, photo::Edit, plane::Plane, retouch::{Canvas, Face, Retouch}, shape::{self, Field}, white::{self, Cover}, whole};
 use std::{collections::VecDeque, sync::{atomic::{AtomicU32, Ordering::Relaxed}, Arc, Condvar, Mutex, OnceLock}, time::{Duration, Instant}};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
@@ -47,7 +47,7 @@ struct Want {
 }
 
 /// Thiết lập quyết định các bước trước chỉnh màu: giống nhau thì dùng lại bản cũ.
-type Early = (Retouch, [f32; 17], Vec<Spot>, Vec<Eye>);
+type Early = (Retouch, [f32; 17], Vec<Spot>, Vec<Eye>, Vec<Rub>);
 
 /// Các vùng AI đã uốn hình, đổi cỡ: (loại, co nở, mềm mép, cỡ), theo hình học.
 type Maps = std::collections::HashMap<[u32; 4], ([f32; 17], Arc<Plane>)>;
@@ -310,18 +310,23 @@ impl Base {
     /// Ảnh đã retouch, uốn hình.
     fn early(&mut self, size: usize, photo: &Photo, e: &Edit) -> Arc<Plane> {
         let p = &self.ground(size, photo, e);
-        let key = (if self.faces.is_some() { e.retouch } else { Retouch::default() }, lens::stamp(e), e.local.spots.clone(), e.local.eyes.clone());
+        let key = (if self.faces.is_some() { e.retouch } else { Retouch::default() }, lens::stamp(e), e.local.spots.clone(), e.local.eyes.clone(), e.local.rubs.clone());
         if let Some((_, p)) = self.early[size].as_ref().filter(|s| s.0 == key) {
             return p.clone();
         }
         let soft = if e.retouch.on() { self.canvas[size].as_mut().map(|c| c.apply(p, &e.retouch)) } else { None };
-        let soft = match &self.bent { Some(f) => Some(shape::warp(soft.as_ref().unwrap_or(p), f)), None => soft };
-        let out = match (lens::before(soft.as_ref().unwrap_or(p), e), soft) {
-            (Some(p), _) | (None, Some(p)) => p,
-            (None, None) if e.local.spots.is_empty() && e.local.eyes.is_empty() => return p.clone(),
-            _ => (**p).clone(),
+        let l = &e.local;
+        let bend = |soft: Option<Plane>| {
+            let soft = match &self.bent { Some(f) => Some(shape::warp(soft.as_ref().unwrap_or(p), f)), None => soft };
+            lens::before(soft.as_ref().unwrap_or(p), e).or(soft)
         };
-        let out = Arc::new(whole::mended(out, e));
+        let out = match bend(soft) {
+            Some(p) => p,
+            None if l.spots.is_empty() && l.eyes.is_empty() && l.rubs.is_empty() => return p.clone(),
+            None => (**p).clone(),
+        };
+        let plain = l.rubs.iter().any(|r| r.keep).then(|| bend(None).unwrap_or_else(|| (**p).clone()));
+        let out = Arc::new(whole::mended(out, plain.as_ref(), e));
         self.early[size] = Some((key, out.clone()));
         out
     }
@@ -434,7 +439,7 @@ fn show(b: &mut Base, w: &Want, size: usize) {
         }
     }
     // ở Retouch thì "trước" là ảnh đã chỉnh màu mà chưa retouch
-    let was = how.two.then(|| if how.face.is_some() { new(b, &Edit { retouch: Retouch::default(), ..e.clone() }) } else { old(b) });
+    let was = how.two.then(|| if how.face.is_some() { { let mut q = Edit { retouch: Retouch::default(), ..e.clone() }; q.local.rubs.clear(); new(b, &q) } } else { old(b) });
     let mut out = Vec::with_capacity(8 + p.w * p.h * if how.two { 8 } else { 4 });
     out.extend([p.w as u32, p.h as u32].iter().flat_map(|v| v.to_le_bytes()));
     for p in was.iter().chain([&p]) {

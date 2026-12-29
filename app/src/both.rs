@@ -1,5 +1,5 @@
 //! Phần chạy nền chung của hai giao diện: nhận khung hình, đưa ảnh cho khung web, ghi sổ, câu báo tự tắt.
-use crate::{acts, dials::{FOUND, HIST}, model::*, serve, shell, stage, taste};
+use crate::{acts, dials::{FOUND, HIST}, model::*, serve, shell, stage};
 use dioxus::{core::spawn_forever, document, prelude::*};
 use std::time::Duration;
 
@@ -68,5 +68,4 @@ pub fn use_both(save: fn(), note: u64) {
             }
         });
     });
-    use_effect(|| taste::moved(NOW.read().filter(|_| *PAGE.read() != Page::Grid)));
 }

@@ -2,7 +2,7 @@
 //! auto_tone trong autoedit/engine/develop.py; Python vẫn gọi các bước rời qua ctypes.
 use crate::dev::{ces_dev, ces_dev_dark, ces_dev_lum, Params};
 use crate::local::Local;
-use crate::fit::{ces_tone_fit, guided_parts};
+use crate::fit::{guided_parts, search};
 use crate::more::{Curves, Dial, More};
 use crate::noise::{ces_nr_colour, ces_nr_light};
 use crate::plane::{percentile, Plane};
@@ -377,8 +377,15 @@ impl Goal {
     }
 }
 
-/// Dò sáu thanh sáng tối và Vibrance cho ảnh đạt đích. rgb: cạnh dài khoảng 240; faces: khung mặt chuẩn hoá, dùng khi goal có skin.
-pub fn tone_to(rgb: &[f32], w: usize, h: usize, old: &Edit, g: &Goal, faces: &[[f32; 4]]) -> Edit {
+/// Mặt và áo của các chủ thể: những chỗ Auto Tone không được làm cháy. faces: khung mặt chuẩn hoá.
+pub fn precious(faces: &[[f32; 4]]) -> Vec<[f32; 4]> {
+    let big = faces.iter().map(|f| f[2] * f[3]).fold(0f32, f32::max);
+    faces.iter().filter(|f| f[2] * f[3] >= 0.3 * big).flat_map(|&[x, y, w, h]| [[x + 0.15 * w, y + 0.15 * h, 0.7 * w, 0.75 * h], [x - 0.25 * w, y + 1.35 * h, 1.5 * w, 1.9 * h]]).collect()
+}
+
+/// Dò sáu thanh sáng tối và Vibrance cho ảnh đạt đích: các thanh khác trước, còn thiếu sáng mới nâng Exposure. rgb: cạnh dài khoảng 240;
+/// faces: khung mặt chuẩn hoá, dùng khi goal có skin; keep: chỗ không được làm cháy thêm (precious).
+pub fn tone_to(rgb: &[f32], w: usize, h: usize, old: &Edit, g: &Goal, faces: &[[f32; 4]], keep: &[[f32; 4]]) -> Edit {
     let mut e = Edit { exposure: 0.0, contrast: 0.0, highlights: 0.0, shadows: 0.0, whites: 0.0, blacks: 0.0, vibrance: 0.0, texture: 0.0, clarity: 0.0, ..old.clone() };
     let goal = [g.med, g.p25, g.p75, g.p995, g.p005, g.spread, g.clip, g.hot, g.skin, g.face, g.top, 0.15, g.colour];
     let lims = [-2.0, 2.0, -70.0, 20.0, -15.0, 70.0, -30.0, 30.0, -50.0, 20.0, -30.0, 30.0];
@@ -397,11 +404,11 @@ pub fn tone_to(rgb: &[f32], w: usize, h: usize, old: &Edit, g: &Goal, faces: &[[
     let mut t = Tables::new();
     let mut p = e.params(&mut t);
     p.dehaze = p.dehaze.min(0.0);
-    let mut o = [0f64; 7];
     let r = ((w.max(h) as f32 * SOFT_R) as usize).max(1);
     let faces = if g.skin.is_nan() { &[] } else { faces };
-    // SAFETY: các mảng đủ số phần tử ces_tone_fit cần
-    unsafe { ces_tone_fit(rgb.as_ptr(), (w * 12) as isize, w, h, &p, r, SOFT_EPS, lims.as_ptr(), steps.as_ptr(), 7, goal.as_ptr(), faces.as_ptr() as *const f32, faces.len(), o.as_mut_ptr()) };
+    assert_eq!(rgb.len(), w * h * 3);
+    // SAFETY: vừa kiểm cỡ rgb
+    let (o, _) = unsafe { search(rgb.as_ptr(), (w * 12) as isize, w, h, &p, r, SOFT_EPS, lims, steps, 7, goal, faces, Some(keep)) };
     [e.exposure, e.highlights, e.shadows, e.whites, e.blacks, e.contrast, e.vibrance] = o.map(|v| v as f32);
     (e.texture, e.clarity) = (old.texture, old.clarity);
     e
@@ -430,5 +437,5 @@ pub fn lut3d(rgb: &[f32], lut: &[f32], d: usize) -> Vec<f32> {
 pub fn auto_tone(rgb: &[f32], w: usize, h: usize, old: &Edit) -> Edit {
     let e = Edit { exposure: 0.0, contrast: 0.0, highlights: 0.0, shadows: 0.0, whites: 0.0, blacks: 0.0, vibrance: 0.0, texture: 0.0, clarity: 0.0, ..old.clone() };
     let goal = Goal::of(&stats(&render(rgb, w, h, &e), w, h));
-    Edit { texture: 0.0, clarity: 0.0, ..tone_to(rgb, w, h, old, &goal, &[]) }
+    Edit { texture: 0.0, clarity: 0.0, ..tone_to(rgb, w, h, old, &goal, &[], &[]) }
 }

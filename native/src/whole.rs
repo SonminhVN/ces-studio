@@ -34,16 +34,18 @@ pub fn cover(a: &Area, w: usize, h: usize, e: &Edit, field: Option<&Field>) -> C
 
 /// Mọi bước đứng trước chỉnh màu.
 pub fn before(p: Plane, e: &Edit, faces: Option<&[Face]>, field: Option<&Field>) -> Plane {
+    let bent = |p: Plane| { let p = match field { Some(f) => shape::warp(&p, f), None => p }; lens::before(&p, e).unwrap_or(p) };
+    let plain = e.local.rubs.iter().any(|r| r.keep).then(|| bent(p.clone()));
     let p = match faces.filter(|_| e.retouch.on()) {
         Some(f) => Canvas::new(&p, f).apply(&p, &e.retouch),
         None => p,
     };
-    let p = match field { Some(f) => shape::warp(&p, f), None => p };
-    mended(lens::before(&p, e).unwrap_or(p), e)
+    mended(bent(p), plain.as_ref(), e)
 }
 
-/// Spot Removal, Red Eye: sau khi uốn hình, trước chỉnh màu.
-pub fn mended(mut p: Plane, e: &Edit) -> Plane {
+/// Cọ tẩy ở Retouch, Spot Removal, Red Eye: sau khi uốn hình, trước chỉnh màu. plain: ảnh chưa retouch, đã uốn hình.
+pub fn mended(mut p: Plane, plain: Option<&Plane>, e: &Edit) -> Plane {
+    local::rub(&mut p, plain, &e.local.rubs);
     local::heal(&mut p, &e.local.spots);
     local::unred(&mut p, &e.local.eyes);
     p

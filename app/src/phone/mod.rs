@@ -67,7 +67,6 @@ pub fn App() -> Element {
     use_hook(|| {
         crate::host::settle_window();
         shelf::open();
-        crate::taste::flush(); // lần trước app bị đóng khi vừa chỉnh xong
         spawn_forever(listen());
         #[cfg(feature = "tu_thu")]
         spawn_forever(crate::trial::run());

@@ -66,6 +66,7 @@ const GROUPS: [(&str, &[Act]); 6] = [
         act("even", "Đồng bộ màu theo ảnh đang xem", MIND, "Ctrl+Alt+M", "Các ảnh đang chọn nhận màu và ánh sáng của ảnh đang xem, rồi từng ảnh được bù riêng để cùng một chiếc áo, cùng mặt sân ra cùng một màu"),
         act("light", "Cân sáng theo ảnh đang xem", MIND, "", "Match Total Exposures: tính từ tốc độ, khẩu độ, ISO của từng ảnh (Ctrl+Alt+Shift+M)"),
         act("pile", "Gộp ảnh đang chọn thành stack", FOLDER, "Ctrl+K", "S để mở, gộp; Ctrl+Shift+K để tách"),
+        act("again", "Lọc lại từ đầu", MIND, "", "Lọc tự động lại theo tiêu chí đang đặt, sau khi lỡ bỏ Tag, lỡ lấy lại ảnh hay đổi tiêu chí. Ảnh đang Tag, đang loại bằng tay giữ nguyên"),
         act("twins", "Gom ảnh trùng thành stack", FOLDER, "", "Các ảnh gần giống nhau, chụp liền nhau vào một stack, tấm đẹp nhất đứng đầu. Cần Chạy lọc trước để AI xem ảnh"),
         act("piles", "Mở tất cả stack", FOLDER, "", "Bấm lần nữa để gộp lại"),
         act("quick", "Quick Collection", FLAG, "Ctrl+B", "B: đưa ảnh vào, bỏ ra. Ctrl+Alt+B: lưu thành bộ sưu tập"),
@@ -80,7 +81,7 @@ const GROUPS: [(&str, &[Act]); 6] = [
         act("tour", "Hướng dẫn nhanh tab này", KEYS, "", "Chỉ từng chỗ trên màn hình đang mở"),
         act("book", "Sách hướng dẫn...", KEYS, "F1", "Mọi tính năng, tìm theo từ khoá"),
         act("prefs", "Cài đặt...", KEYS, "Ctrl+,", "Hiệu năng, kho ảnh xem trước, cách làm việc"),
-        act("habits", "Thói quen AI đã học...", MIND, "", "AI học từ cách bạn kéo lại các thanh sau khi chạy Auto"), act("keys", "Phím tắt...", KEYS, "Ctrl+/", "Bảng phím tắt"), act("account", "Tài khoản...", KEYS, "", "Mã thành viên, đăng xuất khỏi máy này"),
+        act("habits", "Thói quen AI đã học...", MIND, "", "Khi bạn xuất ảnh, AI học từ cách bạn đã kéo lại các thanh sau khi chạy Auto"), act("keys", "Phím tắt...", KEYS, "Ctrl+/", "Bảng phím tắt"), act("account", "Tài khoản...", KEYS, "", "Mã thành viên, đăng xuất khỏi máy này"),
         act("about", "Về CES Studio...", KEYS, "", "Số phiên bản, giấy phép của các phần mềm mở"),
     ]),
 ];
@@ -138,6 +139,7 @@ pub fn run(key: &str) {
         "even" => tones::together(),
         "light" => acts::match_light(),
         "pile" => acts::pile(),
+        "again" => sift::again(false),
         "twins" => { let n = sift::pile_twins(); *NOTE.write() = if n > 0 { format!("Đã gom thành {n} stack, tấm đẹp nhất đứng đầu. S để mở ra") } else { "Không có nhóm ảnh trùng nào mới".into() } }
         "piles" => { let on = *ALL_PILES.peek(); *ALL_PILES.write() = !on; PILES.write().clear() }
         "quick" => acts::show_quick(),

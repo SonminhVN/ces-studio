@@ -10,7 +10,7 @@ use crate::photo::{Edit, TONE};
 /// Tên các thanh được học, cùng thứ tự với TONE.
 pub const NAMES: [&str; 7] = ["Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks", "Vibrance"];
 /// Công thức Auto Tone mà các mẫu so với. Đổi cách AI đo sáng thì tăng số này, mẫu cũ không dùng tiếp được.
-pub const FORMULA: u32 = 2;
+pub const FORMULA: u32 = 3;
 pub const MAX_SAMPLES: usize = 600;
 
 pub type Pull = [f32; 7];

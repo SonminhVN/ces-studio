@@ -1,19 +1,18 @@
 //! Thói quen của người dùng: ghi nhớ họ chỉnh lại số của AI ra sao để Auto lần sau làm sẵn. Công thức ở ces_core::habit; file cùng dạng
 //! với presets/ai_style.json của bản 1.x nên hai bản đọc được của nhau.
 //!
-//! Auto đặt số xong gọi put(). Người dùng kéo thanh thì đi qua hand(). Họ làm xong (sang ảnh khác, chạy Auto tiếp, xuất, mở lại app) thì
-//! learn() so hai bên. Chỉ học khi biết chắc họ kéo từ số của AI: lùi về trước, bỏ chỉnh, preset, dán từ ảnh khác không tính. Ảnh giữ
-//! nguyên số của AI mà họ đã xem kỹ hoặc đem xuất thì tính là đồng ý, để sửa 5 tấm trong 200 tấm không thành "tấm nào cũng cần sửa".
+//! Auto đặt số xong gọi put(). Người dùng kéo thanh thì đi qua hand(). Chỉ khi họ xuất ảnh thì learn() mới so hai bên: đang chỉnh dở, chỉnh
+//! thử thì chưa phải ý cuối. Chỉ học khi biết chắc họ kéo từ số của AI: lùi về trước, bỏ chỉnh, preset, dán từ ảnh khác không tính. Ảnh đem
+//! xuất mà còn nguyên số của AI thì tính là đồng ý, để sửa 5 tấm trong 200 tấm không thành "tấm nào cũng cần sửa".
 use crate::{crew, host, model::*};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use ces_core::habit::{self, pulls, Pull, Sample, FORMULA, MAX_SAMPLES};
 use dioxus::{core::spawn_forever, prelude::*};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::{SystemTime, UNIX_EPOCH}};
 
 const KEYS: [&str; 7] = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks", "vibrance"];
-const LOOKED: Duration = Duration::from_millis(1500); // xem một ảnh lâu hơn thế mà không chỉnh gì là đã ưng
 const STEPS: usize = 12;
 const AT_ONCE: usize = 40; // một lượt học tối đa chừng này ảnh sửa và chừng này ảnh giữ nguyên, lấy đều
 
@@ -28,8 +27,6 @@ pub struct Put {
     by: Vec<Pull>,
     told: Option<Pull>, // đã học tới số này
     id: u64,            // mẫu của ảnh này trong bộ nhớ, 0: chưa có
-    #[serde(skip)]
-    ask: bool,
 }
 
 #[derive(Clone, Default)]
@@ -43,8 +40,6 @@ pub struct Memory {
 pub static MEMORY: GlobalSignal<Memory> = Signal::global(|| read(&place()).unwrap_or_default());
 /// Đặc trưng cảnh của các ảnh Auto đã chạy trong lần mở app này.
 static LOOKS: Mutex<Option<HashMap<u32, Vec<i8>>>> = Mutex::new(None);
-/// Ảnh đang xem, từ lúc nào.
-static SINCE: Mutex<Option<(u32, Instant)>> = Mutex::new(None);
 
 fn place() -> PathBuf {
     host::home().join("ai_style.json")
@@ -128,15 +123,14 @@ pub fn known() -> Arc<Vec<Sample>> {
 /// Mở thư mục khác trên máy tính: số thứ tự ảnh dùng lại từ đầu.
 pub fn new_folder() {
     *LOOKS.lock().unwrap() = None;
-    *SINCE.lock().unwrap() = None;
 }
 
 /// AI vừa đặt xong các thanh của ảnh này.
-pub fn put(id: u32, own: Pull, look: Option<Vec<i8>>, ask: bool) {
+pub fn put(id: u32, own: Pull, look: Option<Vec<i8>>) {
     if let Some(l) = look {
         LOOKS.lock().unwrap().get_or_insert_default().insert(id, l);
     }
-    change(&[id], |p| p.ai = Some(Put { v: FORMULA, t: pulls(&p.edit), own, bw: p.edit.bw, ask, ..Default::default() }));
+    change(&[id], |p| p.ai = Some(Put { v: FORMULA, t: pulls(&p.edit), own, bw: p.edit.bw, ..Default::default() }));
 }
 
 /// Bọc quanh một lần người dùng tự kéo thanh của các ảnh này.
@@ -158,30 +152,9 @@ pub fn hand(ids: &[u32], f: impl FnOnce()) {
     }
 }
 
-/// Ảnh đang xem vừa đổi (None: về lưới).
-pub fn moved(now: Option<u32>) {
-    let old = {
-        let mut s = SINCE.lock().unwrap();
-        if s.map(|s| s.0) == now {
-            return;
-        }
-        std::mem::replace(&mut *s, now.map(|n| (n, Instant::now())))
-    };
-    if let Some((id, since)) = old {
-        let ask = PHOTOS.peek().iter().any(|p| p.id == id && p.ai.as_ref().is_some_and(|a| a.ask));
-        learn(&[id], if ask || since.elapsed() >= LOOKED { 0.5 } else { 0.0 });
-    }
-}
-
 // ------------------------------------------------------------ học
-/// Học mọi ảnh đã kéo lại mà chưa học.
-pub fn flush() {
-    let ids: Vec<u32> = PHOTOS.peek().iter().filter(|p| p.ai.as_ref().is_some_and(|a| !a.by.is_empty())).map(|p| p.id).collect();
-    learn(&ids, 0.0);
-}
-
-/// agree: ảnh còn nguyên số của AI thì tính là đồng ý, nặng chừng này; 0 thì bỏ qua.
-pub fn learn(ids: &[u32], agree: f32) {
+/// Học từ các ảnh vừa được đem xuất.
+pub fn learn(ids: &[u32]) {
     if MEMORY.peek().off {
         return;
     }
@@ -192,7 +165,7 @@ pub fn learn(ids: &[u32], agree: f32) {
             continue;
         }
         if now == ai.t {
-            same.extend((agree > 0.0).then_some((p.id, now, agree)));
+            same.push((p.id, now, 1.0));
         } else if ai.by.contains(&now) {
             fixed.push((p.id, now, 1.0));
         }
@@ -269,7 +242,7 @@ pub fn Habits() -> Element {
     rsx! {
         div { class: "habits",
             p {
-                if n == 0 { "Chưa học được gì. Chạy FULL AUTO hoặc AI Auto Tone rồi kéo lại thanh theo ý bạn, AI sẽ nhớ và lần sau làm sẵn." }
+                if n == 0 { "Chưa học được gì. Chạy FULL AUTO hoặc AI Auto Tone rồi kéo lại thanh theo ý bạn. Khi bạn xuất ảnh, AI ghi nhớ và lần sau làm sẵn." }
                 else { "Đã học {n} ảnh: {moved} ảnh bạn chỉnh thêm, {n - moved} ảnh giữ nguyên. " if told.is_empty() { "Nhìn chung bạn giữ gần như nguyên số của AI." } else { "Bạn thường kéo thêm: {told}. Mỗi loại cảnh có thói quen riêng." } }
             }
             label { input { r#type: "checkbox", checked: !m.off, onchange: set(|m, no| m.off = no) } "Học từ chỉnh sửa của tôi" }

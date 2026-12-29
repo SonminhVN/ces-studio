@@ -4,8 +4,8 @@ use crate::{face, taste::{self, Taste}, Net, Res};
 use ces_core::cull::Box4;
 use ces_core::habit::{self, Pull, Sample};
 use ces_core::mixer::{bands, hsv, marks, mixer, night, on_top, undo, SKIN};
-use ces_core::photo::{light, render, stats, tone_to, Edit, Goal, Stats, HUE, TONE};
-use ces_core::plane::{even, Plane};
+use ces_core::photo::{light, precious, render, stats, tone_to, Edit, Goal, Stats, HUE, TONE};
+use ces_core::plane::{even, lab, percentile, Plane};
 use ces_core::settle::Seen;
 
 pub const SIDE: usize = 512; // cạnh dài ảnh vào
@@ -64,6 +64,22 @@ fn measure(p: &Plane, faces: &[Box4]) -> (Stats, Option<(f64, f64)>) {
     let (s, lab) = light(&p.v, p.w, p.h);
     let l: Vec<f32> = lab.iter().step_by(2).map(|v| v / 100.0).collect();
     (s, taste::face_light(&l, p.w, faces).map(|f| (taste::skin_light(&l, p.w, faces) as f64, f.0 as f64)))
+}
+
+/// Khung mặt để đo sáng. Nửa dưới bị khẩu trang (bàn tay, micro) che thì chỉ lấy trán và mắt: khẩu trang trắng mà tính là da thì cả ảnh bị kéo tối.
+fn bare(rgb: &Plane, f: Box4) -> Box4 {
+    let [x, y, w, h] = f;
+    let mid = |from: f32, to: f32| -> Option<[f32; 3]> {
+        let span = |v: f32, d: f32, n: usize| ((v * n as f32).max(0.0) as usize).min(n)..(((v + d) * n as f32).max(0.0) as usize).min(n);
+        let v: Vec<[f32; 3]> = span(y + from * h, (to - from) * h, rgb.h).step_by(2).flat_map(|y| span(x + 0.25 * w, 0.5 * w, rgb.w).step_by(2).map(move |x| (y * rgb.w + x) * 3))
+            .map(|i| lab([0, 1, 2].map(|k| rgb.v[i + k].clamp(0.0, 1.0)))).collect();
+        (v.len() >= 6).then(|| std::array::from_fn(|k| percentile(&mut v.iter().map(|v| v[k]).collect::<Vec<_>>(), 50.0)))
+    };
+    let (Some(up), Some(low)) = (mid(0.15, 0.45), mid(0.62, 0.90)) else { return f };
+    let far = (low[1] - up[1]).hypot(low[2] - up[2]);
+    let covered = far > (0.7 * up[1].hypot(up[2])).max(12.0) || low[0] < 0.45 * up[0] || low[0] > up[0] + 18.0;
+    // các phép đo lấy 60 % ở giữa khung: khung này cho ra dải trán, mắt của mặt
+    if covered { [x, y + 0.06 * h, w, 0.45 * h] } else { f }
 }
 
 fn plus(e: &Edit, p: &Pull) -> Edit {
@@ -179,23 +195,25 @@ impl Tuner {
         let turned = std::mem::take(&mut base.auto_mix);
         undo(&mut base, turned);
         let (w, h) = (rgb.w as f32, rgb.h as f32);
-        let faces: Vec<Box4> = face::find(&self.face, rgb, 0.6)?.into_iter().take(6).map(|f| [f.at[0] / w, f.at[1] / h, f.at[2] / w, f.at[3] / h]).collect();
+        let people: Vec<Box4> = face::find(&self.face, rgb, 0.6)?.into_iter().take(6).map(|f| [f.at[0] / w, f.at[1] / h, f.at[2] / w, f.at[3] / h]).collect();
         let raw = small(rgb, 320);
         let flat = without(&base, &TONE);
+        let faces: Vec<Box4> = people.iter().map(|f| bare(rgb, *f)).collect();
         let (t, look) = self.goal(&raw, &flat, &faces)?;
-        let tiny = small(rgb, 240);
+        let (tiny, keep) = (small(rgb, 240), precious(&people));
         let gap = |s: &(Stats, Option<(f64, f64)>)| s.1.map_or(0.0, |(skin, face)| (skin - t.skin + face - t.face) / 2.0);
-        let mut res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &t, &faces);
+        let mut res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &t, &faces, &keep);
         let mut dark = false;
         if !t.skin.is_nan() {
             let now = measure(&show(&raw, &res), &faces);
-            if now.0.med as f64 > BACKLIT && gap(&now) < -LIFT_FROM {
+            // sáng thêm nữa thì cháy: phần da còn thiếu để Color Mixer lo (lift), không đẩy cả ảnh
+            dark = gap(&now) < -LIFT_FROM;
+            if dark && now.0.med as f64 > BACKLIT {
                 let s0 = stats(&show(&raw, &flat).v, raw.w, raw.h);
-                let keep = |a: f64, b: f32| a.max(b as f64);
-                let (p25, p75) = (keep(t.p25, s0.p25), keep(t.p75, s0.p75));
-                let scene = Goal { med: keep(t.med, s0.med), p25, p75, p995: keep(t.p995, s0.p995), clip: keep(t.clip, s0.clip), spread: p75 - p25, skin: f64::NAN, face: f64::NAN, top: f64::NAN, ..t };
-                res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &scene, &[]);
-                dark = true;
+                let most = |a: f64, b: f32| a.max(b as f64);
+                let (p25, p75) = (most(t.p25, s0.p25), most(t.p75, s0.p75));
+                let scene = Goal { med: most(t.med, s0.med), p25, p75, p995: most(t.p995, s0.p995), clip: most(t.clip, s0.clip), spread: p75 - p25, skin: f64::NAN, face: f64::NAN, top: f64::NAN, ..t };
+                res = tone_to(&tiny.v, tiny.w, tiny.h, &base, &scene, &[], &keep);
             }
         }
         // res: thanh sáng tối mới, Color Mixer của người dùng. Trả lại phần Color Mixer tự động đang có, hoặc tính mới
@@ -211,7 +229,7 @@ impl Tuner {
             out.auto_mix = mixed.auto_mix.clone();
         }
         if dark {
-            let lift = self.lift(&small(rgb, 240), &res, &faces, &gap);
+            let lift = self.lift(&tiny, &res, woody(&tiny, &people), &faces, &keep, &gap);
             let before = out.clone();
             let up: Vec<_> = lift.iter().filter(|l| l.0 != SHADOWS).map(|l| (l.0, l.1 - base.get(l.0))).collect();
             for (k, v) in on_top(&base, &before, &up).into_iter().chain(lift.iter().copied().filter(|l| l.0 == SHADOWS)) {
@@ -226,24 +244,27 @@ impl Tuner {
         for m in out.auto_lum.iter_mut().filter(|m| m.0 as usize == SHADOWS) {
             (m.1, m.2) = (m.1 + pull[3], m.2 + pull[3]);
         }
-        let seen = Seen::new(&show(&raw, &flat).v, &show(&raw, &Edit { skin: Default::default(), ..out.clone() }).v, raw.w, raw.h, &faces);
+        let seen = Seen::new(&show(&raw, &flat).v, &show(&raw, &Edit { skin: Default::default(), ..out.clone() }).v, raw.w, raw.h, &people);
         Ok(Tuned { edit: out, seen, own: pull, look: habit::pack(&look) })
     }
 
     /// Các thanh phải kéo thêm để da lên đúng mốc: Luminance kênh cam, đỏ; còn thiếu thì thêm Shadows.
-    fn lift(&self, p: &Plane, e: &Edit, faces: &[Box4], gap: &dyn Fn(&(Stats, Option<(f64, f64)>)) -> f64) -> Vec<(usize, f32)> {
-        let room = 1.0 - 0.6 * ((woody(p, faces) - 0.25) / 0.25).clamp(0.0, 1.0);
+    fn lift(&self, p: &Plane, e: &Edit, wood: f64, faces: &[Box4], keep: &[Box4], gap: &dyn Fn(&(Stats, Option<(f64, f64)>)) -> f64) -> Vec<(usize, f32)> {
+        let room = 1.0 - 0.6 * ((wood - 0.25) / 0.25).clamp(0.0, 1.0);
         let values = |part: f64, shade: f64| -> Vec<(usize, f32)> {
             let to = |k: usize, v: f64| (k, (e.get(k) as f64 + v).round_ties_even().clamp(-100.0, 100.0) as f32);
             let mut v: Vec<_> = if e.bw { vec![] } else { SKIN.iter().map(|s| to(s.0, s.1 as f64 * room * part)).collect() };
             v.extend((shade > 0.0).then(|| to(SHADOWS, LIFT_SHADOWS as f64 * shade)));
             v
         };
-        let miss = |new: &[(usize, f32)]| {
+        let seen = |new: &[(usize, f32)]| {
             let mut e = e.clone();
             new.iter().for_each(|(k, v)| e.set(*k, *v));
-            gap(&measure(&show(p, &e), faces))
+            show(p, &e)
         };
+        // nâng tới mức mặt, áo cháy thêm thì coi như đủ, dù da chưa tới mốc
+        let most = burnt(&seen(&[]), keep) + 0.01;
+        let miss = |new: &[(usize, f32)]| { let q = seen(new); if burnt(&q, keep) > most { 1.0 } else { gap(&measure(&q, faces)) } };
         // phần nhỏ nhất đủ đưa da tới mốc; 1 nếu hết cỡ vẫn thiếu
         let solve = |f: &dyn Fn(f64) -> Vec<(usize, f32)>| {
             if miss(&f(1.0)) < 0.0 {
@@ -265,6 +286,21 @@ impl Tuner {
         }
         values(part, solve(&|x| values(part, x)))
     }
+}
+
+/// Phần điểm có một kênh màu chạm trần trong các khung.
+fn burnt(p: &Plane, spots: &[Box4]) -> f64 {
+    let (mut hot, mut n) = (0, 0usize);
+    for &[x, y, a, b] in spots {
+        let span = |v: f32, d: f32, n: usize| ((v * n as f32).max(0.0) as usize).min(n)..(((v + d) * n as f32).max(0.0) as usize + 1).min(n);
+        for y in span(y, b, p.h) {
+            for q in p.v[y * p.w * 3..][..p.w * 3].chunks_exact(3).take(span(x, a, p.w).end).skip(span(x, a, p.w).start) {
+                n += 1;
+                hot += (q[0].max(q[1]).max(q[2]) > 0.98) as usize;
+            }
+        }
+    }
+    hot as f64 / n.max(1) as f64
 }
 
 /// Phần khung có màu như da mà nằm ngoài mọi người (sàn gỗ, sân đất).

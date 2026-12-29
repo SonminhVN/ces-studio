@@ -241,7 +241,7 @@ fn blobs(on: &[bool], w: usize) -> Vec<Blob> {
 }
 
 /// Lấp chỗ trống bằng mặt mịn nối từ mép: từ thô tới mịn, mỗi mức vài vòng trung bình bốn hướng.
-fn membrane(p: &Plane, hole: &[bool]) -> Plane {
+pub(crate) fn membrane(p: &Plane, hole: &[bool]) -> Plane {
     if !hole.contains(&true) {
         return p.clone();
     }

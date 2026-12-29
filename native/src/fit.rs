@@ -8,6 +8,9 @@ use rayon::prelude::*;
 use std::ptr::null;
 
 const KEYS: usize = 6; // exposure, highlights, shadows, whites, blacks, contrast
+const NEAR: f32 = 0.80; // từ mức này (tuyến tính, tức 0,906 của sRGB) là sát ngưỡng cháy
+const HEAT: (f64, f64) = (40.0, 2.0); // phạt khi mặt, áo rồi cả ảnh sát ngưỡng cháy hơn trước
+const PUSH: (f64, f64) = (0.4, 8.0);  // phạt nâng Exposure: nhẹ khi nâng ít, nặng dần rất nhanh từ khoảng 0,5
 type Set = [f64; KEYS];
 
 /// Đích và cách chấm điểm. NaN: không có đích đó.
@@ -24,6 +27,8 @@ struct Goal {
     face: f64,
     top: f64,
     frame: f64,
+    heat: f64, // mặt, áo được sát ngưỡng cháy tới mức này; NaN: cách dò cũ, không xét
+    all: f64,
 }
 
 /// Trung bình quanh mỗi điểm trong ô (2r+1)², mép ảnh soi gương như cv2.boxFilter.
@@ -101,6 +106,8 @@ struct Shot<'a> {
     r: usize,
     eps: f32,
     faces: &'a [[f32; 4]],
+    keep: &'a [[f32; 4]],              // mặt, áo của chủ thể: không để cháy thêm
+    guard: bool,                       // có xét chuyện cháy không
     lit: Vec<(f64, Vec<f32>)>,          // theo exposure: ảnh Lab sau bước sáng
     soft: Vec<((f64, f64), Vec<f32>)>, // theo exposure, contrast: kênh sáng đã làm mượt
 }
@@ -117,12 +124,14 @@ struct Seen {
     colour: f64,
     hot: f64,
     face: Option<(f64, f64)>,
+    heat: f64, // mặt, áo của chủ thể đang sát ngưỡng cháy tới đâu
+    all: f64,  // cả ảnh
 }
 
 /// Dựng cả ảnh từ bản Lab (lab, w*h*3 số) và đo luôn: lum nhận độ sáng 0..100 từng điểm. -> (tổng độ đậm màu, số điểm cháy một kênh).
-/// Không đổi sang sRGB rồi đổi ngược như khi hiện ảnh, vì số đo chỉ cần màu tuyến tính đã cắt về 0..1.
+/// peak (có thể rỗng): kênh sáng nhất của từng điểm, tuyến tính. Không đổi sang sRGB rồi đổi ngược như khi hiện ảnh, vì số đo chỉ cần màu tuyến tính đã cắt về 0..1.
 #[inline(always)]
-unsafe fn render(p: &Params, lab: &[f32], soft: Option<&[f32]>, lum: &mut [f32]) -> (f64, u32) {
+unsafe fn render(p: &Params, lab: &[f32], soft: Option<&[f32]>, lum: &mut [f32], peak: &mut [f32]) -> (f64, u32) {
     let (mut sum, mut hot) = (0f64, 0u32);
     for (i, out) in lum.chunks_mut(N).enumerate() {
         let (at, n) = (i * N, out.len());
@@ -144,6 +153,11 @@ unsafe fn render(p: &Params, lab: &[f32], soft: Option<&[f32]>, lum: &mut [f32])
             // 0,985 và 0,6 của sRGB
             one[k] = ((c[0][k].hi(c[1][k]).hi(c[2][k]) > 0.966_36) & (c[0][k].lo(c[1][k]).lo(c[2][k]) < 0.318_55)) as u32;
         }
+        if !peak.is_empty() {
+            for k in 0..n {
+                peak[at + k] = c[0][k].hi(c[1][k]).hi(c[2][k]);
+            }
+        }
         lin_to_lab(&mut c);
         let mut deep = [0f32; N];
         for k in 0..N {
@@ -158,8 +172,8 @@ unsafe fn render(p: &Params, lab: &[f32], soft: Option<&[f32]>, lum: &mut [f32])
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn render_avx2(p: &Params, lab: &[f32], soft: Option<&[f32]>, lum: &mut [f32]) -> (f64, u32) {
-    render(p, lab, soft, lum)
+unsafe fn render_avx2(p: &Params, lab: &[f32], soft: Option<&[f32]>, lum: &mut [f32], peak: &mut [f32]) -> (f64, u32) {
+    render(p, lab, soft, lum, peak)
 }
 
 impl Shot<'_> {
@@ -215,16 +229,33 @@ impl Shot<'_> {
         let (w, h, p) = (self.w, self.h, self.params(e, vib));
         let lab = &self.lit.iter().find(|(k, _)| *k == e[0]).unwrap().1[..];
         let soft = (e[1] != 0.0 || e[2] != 0.0).then(|| &self.soft.iter().find(|(k, _)| *k == (e[0], e[5])).unwrap().1[..]);
-        let mut lum = vec![0f32; w * h];
+        let (mut lum, mut peak) = (vec![0f32; w * h], vec![0f32; if self.guard { w * h } else { 0 }]);
         #[cfg(target_arch = "x86_64")]
-        let (sum, hot) = if is_x86_feature_detected!("avx2") { render_avx2(&p, lab, soft, &mut lum) } else { render(&p, lab, soft, &mut lum) };
+        let (sum, hot) = if is_x86_feature_detected!("avx2") { render_avx2(&p, lab, soft, &mut lum, &mut peak) } else { render(&p, lab, soft, &mut lum, &mut peak) };
         #[cfg(not(target_arch = "x86_64"))]
-        let (sum, hot) = render(&p, lab, soft, &mut lum);
+        let (sum, hot) = render(&p, lab, soft, &mut lum, &mut peak);
         let st = levels_of(&lum, w, h);
         Seen {
             p005: st[0], p25: st[1], med: st[2], p75: st[3], p995: st[4], clip: st[5],
             colour: sum / (w * h) as f64, hot: hot as f64 / (w * h) as f64, face: if skin { self.skin(&lum) } else { None },
+            heat: self.heat(&peak, self.keep), all: self.heat(&peak, &[[0.0, 0.0, 1.0, 1.0]]),
         }
+    }
+
+    /// Trung bình trên các vùng phải giữ: điểm còn xa ngưỡng cháy là 0, có một kênh màu chạm trần là 1. Áo vàng, áo đỏ cháy một kênh là mất
+    /// màu dù chưa trắng xoá, nên xét từng kênh.
+    fn heat(&self, peak: &[f32], spots: &[[f32; 4]]) -> f64 {
+        let (mut sum, mut n) = (0f64, 0usize);
+        for [x, y, a, b] in spots {
+            let span = |v: f32, d: f32, n: usize| ((v * n as f32).max(0.0) as usize).min(n)..(((v + d) * n as f32).max(0.0) as usize + 1).min(n);
+            for y in span(*y, *b, if peak.is_empty() { 0 } else { self.h }) {
+                for x in span(*x, *a, self.w) {
+                    sum += ((peak[y * self.w + x] - NEAR) / (1.0 - NEAR)).max(0.0) as f64;
+                    n += 1;
+                }
+            }
+        }
+        sum / n.max(1) as f64
     }
 
     /// (độ sáng giữa của các khuôn mặt, phần sáng của da), 0..1; None nếu mặt nào cũng quá nhỏ. Như face_lum, skin_lum trong ai_tone.py.
@@ -278,7 +309,11 @@ impl Shot<'_> {
         if !t.p75.is_nan() {
             c += 15.0 * k * sq(s.p75 - t.p75);
         }
-        c + 0.004 * e[0] * e[0] + 1.2e-5 * e[1..].iter().map(|v| v * v).sum::<f64>()
+        if t.heat.is_finite() {
+            c += HEAT.0 * over(s.heat - t.heat) + HEAT.1 * over(s.all - t.all);
+        }
+        // các thanh khác làm được thì chưa đụng tới Exposure
+        c + if t.heat.is_nan() || e[0] < 0.0 { 0.004 } else { PUSH.0 * (1.0 + PUSH.1 * e[0]) } * e[0] * e[0] + 1.2e-5 * e[1..].iter().map(|v| v * v).sum::<f64>()
     }
 
     /// Chấm điểm nhiều lần thử cùng lúc, mỗi nhân một lần.
@@ -303,46 +338,76 @@ pub unsafe extern "C" fn ces_tone_fit(
     src: *const f32, ss: isize, w: usize, h: usize, p: *const Params, r: usize, eps: f32, lims: *const f64, steps: *const f64, rounds: usize,
     goal: *const f64, faces: *const f32, nf: usize, out: *mut f64,
 ) -> usize {
-    let (lims, g) = (std::slice::from_raw_parts(lims, KEYS * 2), std::slice::from_raw_parts(goal, 13));
-    let mut step: Set = std::ptr::read(steps as *const Set);
-    let t = Goal {
-        med: g[0], p25: g[1], p75: g[2], p995: g[3], p005: g[4], spread: g[5], clip: g[6], hot: g[7], skin: g[8], face: g[9], top: g[10], frame: g[11],
-    };
     let faces = if nf == 0 { &[][..] } else { std::slice::from_raw_parts(faces as *const [f32; 4], nf) };
-    let mut shot = Shot { src, ss, w, h, base: &*p, r, eps, faces, lit: vec![], soft: vec![] };
+    let (lims, steps, g) = (std::ptr::read(lims as *const [f64; KEYS * 2]), std::ptr::read(steps as *const Set), std::ptr::read(goal as *const [f64; 13]));
+    let (got, tries) = search(src, ss, w, h, p, r, eps, lims, steps, rounds, g, faces, None);
+    std::slice::from_raw_parts_mut(out, KEYS + 1).copy_from_slice(&got);
+    tries
+}
+
+/// Như ces_tone_fit. keep: mặt, áo của chủ thể, khung chuẩn hoá. Có keep (kể cả rỗng) thì dò hai lượt: lượt đầu chỉ dùng Highlights, Shadows,
+/// Whites, Blacks, Contrast và hạ Exposure nếu ảnh quá sáng; còn thiếu sáng mới tới lượt nâng Exposure, và các vùng đó không được cháy thêm.
+/// # Safety
+/// src trỏ tới w x h x 3 số, p còn sống.
+#[allow(clippy::too_many_arguments)]
+pub(crate) unsafe fn search(
+    src: *const f32, ss: isize, w: usize, h: usize, p: *const Params, r: usize, eps: f32, mut lims: [f64; KEYS * 2], steps: Set, rounds: usize, g: [f64; 13],
+    faces: &[[f32; 4]], keep: Option<&[[f32; 4]]>,
+) -> ([f64; KEYS + 1], usize) {
+    let mut t = Goal {
+        med: g[0], p25: g[1], p75: g[2], p995: g[3], p005: g[4], spread: g[5], clip: g[6], hot: g[7], skin: g[8], face: g[9], top: g[10], frame: g[11], heat: f64::NAN, all: f64::NAN,
+    };
+    let mut shot = Shot { src, ss, w, h, base: &*p, r, eps, faces, keep: keep.unwrap_or(&[]), guard: keep.is_some(), lit: vec![], soft: vec![] };
     let (mut e, mut tries, many): (Set, usize, usize) = ([0.0; KEYS], 1, cores());
+    let most = lims[1];
+    if keep.is_some() {
+        shot.ready(&[e]);
+        let now = shot.measure(&e, 0.0, false);
+        (t.heat, t.all) = (now.heat + 0.004, now.all + 0.004);
+        lims[1] = 0.0;
+    }
     let mut best = shot.costs(&[e], &t)[0];
     let mut seen: Vec<(Set, f64)> = vec![(e, best)];
-    for _ in 0..rounds {
-        let (mut moved, mut turn) = (false, 0);                  // turn: lần thử thứ mấy trong lượt, mỗi thanh hai lần (lên, xuống)
-        while turn < KEYS * 2 {
-            // các lần thử kế tiếp nếu không lần nào khá hơn; thử cả loạt cùng lúc rồi nhận lần đầu tiên khá hơn, như khi thử lần lượt
-            let mut next: Vec<(usize, Set)> = vec![];
-            let mut at = turn;
-            while at < KEYS * 2 && next.len() < many {
-                let (k, d) = (at / 2, if at % 2 == 0 { 1.0 } else { -1.0 });
-                let v = (e[k] + d * step[k]).max(lims[k * 2]).min(lims[k * 2 + 1]);
-                if v != e[k] {
-                    let mut cand = e;
-                    cand[k] = v;
-                    next.push((at, cand));
-                }
-                at += 1;
-            }
-            let new: Vec<Set> = next.iter().map(|(_, c)| *c).filter(|c| !seen.iter().any(|(s, _)| s == c)).collect();
-            tries += new.len();
-            seen.extend(new.iter().copied().zip(shot.costs(&new, &t)));
-            let better = next.iter().find_map(|(i, c)| seen.iter().find(|(s, v)| s == c && *v < best).map(|(_, v)| (*i, *c, *v)));
-            if let Some((i, c, v)) = better {
-                (best, e, moved, turn) = (v, c, true, (i / 2 + 1) * 2);
-            } else {
-                turn = at;
-            }
+    // có keep: lượt đầu chưa được nâng Exposure (lims[1] = 0), lượt sau mới được
+    for lift in [false, true].into_iter().take(1 + keep.is_some() as usize) {
+        if lift {
+            lims[1] = most;
         }
-        if !moved {
-            step.iter_mut().for_each(|s| *s *= 0.5);
-            if step[KEYS - 1] < 2.0 {
-                break;
+        // nâng Exposure một mình thì vùng sáng cháy, nên lượt sau có thêm một nước đi: nâng Exposure, đồng thời hạ Highlights và Whites
+        let moves = KEYS + lift as usize;
+        let mut step = steps;
+        for _ in 0..rounds {
+            let (mut moved, mut turn) = (false, 0);                  // turn: lần thử thứ mấy trong lượt, mỗi thanh hai lần (lên, xuống)
+            while turn < moves * 2 {
+                // các lần thử kế tiếp nếu không lần nào khá hơn; thử cả loạt cùng lúc rồi nhận lần đầu tiên khá hơn, như khi thử lần lượt
+                let mut next: Vec<(usize, Set)> = vec![];
+                let mut at = turn;
+                while at < moves * 2 && next.len() < many {
+                    let (k, d) = (at / 2, if at % 2 == 0 { 1.0 } else { -1.0 });
+                    let mut cand = e;
+                    for (k, d) in if k < KEYS { [(k, d), (k, 0.0), (k, 0.0)] } else { [(0, d), (1, -d), (3, -d)] } {
+                        cand[k] = (cand[k] + d * step[k]).max(lims[k * 2]).min(lims[k * 2 + 1]);
+                    }
+                    if cand != e {
+                        next.push((at, cand));
+                    }
+                    at += 1;
+                }
+                let new: Vec<Set> = next.iter().map(|(_, c)| *c).filter(|c| !seen.iter().any(|(s, _)| s == c)).collect();
+                tries += new.len();
+                seen.extend(new.iter().copied().zip(shot.costs(&new, &t)));
+                let better = next.iter().find_map(|(i, c)| seen.iter().find(|(s, v)| s == c && *v < best).map(|(_, v)| (*i, *c, *v)));
+                if let Some((i, c, v)) = better {
+                    (best, e, moved, turn) = (v, c, true, (i / 2 + 1) * 2);
+                } else {
+                    turn = at;
+                }
+            }
+            if !moved {
+                step.iter_mut().for_each(|s| *s *= 0.5);
+                if step[KEYS - 1] < 2.0 {
+                    break;
+                }
             }
         }
     }
@@ -351,7 +416,8 @@ pub unsafe extern "C" fn ces_tone_fit(
     let mut vib = 0.0;
     if !g[12].is_nan() {
         shot.ready(&[e]);
-        let now = shot.measure(&e, 0.0, false).colour;
+        let now = shot.measure(&e, 0.0, false);
+        let (now, best_heat) = (now.colour, now.heat);
         if (now - g[12]).abs() > 0.8 {
             let (mut lo, mut hi) = (0.0, 20.0);
             for _ in 0..8 {
@@ -363,10 +429,11 @@ pub unsafe extern "C" fn ces_tone_fit(
                 }
             }
             vib = ((lo + hi) / 2.0f64).round_ties_even();
+            // áo đậm màu sẵn mà thêm màu nữa thì một kênh chạm trần, mất nếp vải: bớt Vibrance lại
+            while vib >= 1.0 && shot.measure(&e, vib, false).heat > best_heat + 0.01 {
+                vib = (vib / 2.0).floor();
+            }
         }
     }
-    let out = std::slice::from_raw_parts_mut(out, KEYS + 1);
-    out[..KEYS].copy_from_slice(&e);
-    out[KEYS] = vib;
-    tries
+    (std::array::from_fn(|k| if k < KEYS { e[k] } else { vib }), tries)
 }

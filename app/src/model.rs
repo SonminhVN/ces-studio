@@ -286,6 +286,7 @@ impl Photo {
         use ces_core::more::{at, Dial};
         if face {
             self.edit.retouch = Default::default();
+            self.edit.local.rubs.clear();
         } else {
             let old = std::mem::take(&mut self.edit).live();
             self.edit.take(&old, &[(at(Dial::FixCa), at(Dial::CropH))]);
@@ -321,6 +322,7 @@ pub enum Tool {
     Eye,
     Mask,
     Shape,
+    Rub,     // cọ tẩy ở tab Retouch
     Lines,   // Upright Guided: kẻ các đường phải thẳng
     Pull(u8), // kéo trên ảnh: 0 Hue, 1 Saturation, 2 Luminance, 3 Tone Curve
 }
