@@ -8,7 +8,8 @@ So bản **1.15.1** (Python, Qt) với bản **2.2** (viết lại toàn bộ b�
 |---|---|
 | Dùng Windows, làm buổi chụp mới | **Bản 2** |
 | Dùng Windows, đang làm dở ở bản 1.x | **Bản 2**: mở thư mục là cờ, sao, chỉnh màu tự sang theo |
-| Dùng macOS hoặc Linux | **1.15.1**, bản 2 chưa có cho hai hệ này |
+| Dùng máy Mac | **Bản 2**, có từ 2.4.1 |
+| Dùng Linux | **1.15.1**, bản 2 chưa có cho hệ này |
 | Khử nhiễu nhiều và máy có card đồ hoạ mạnh | **1.15.1** có thể nhanh hơn, vì bản 2 mới chạy AI bằng CPU |
 | Cần Preset màu, bù màu theo máy, hoặc preset riêng cho từng máy ảnh | **1.15.1** |
 
@@ -35,7 +36,8 @@ Bản 2 nhanh rõ ở những việc bạn chờ bằng mắt: mở app, kéo th
 | | 1.15.1 | 2.2 |
 |---|---|---|
 | Windows | có | có |
-| macOS, Linux | có | chưa có |
+| macOS | có | có, từ 2.4.1 |
+| Linux | có | chưa có |
 | File cài cho Windows | 205 MB | khoảng 98 MB |
 | Bản chạy từ USB | Lite, 163 MB, không có Retouch | khoảng 107 MB, đủ bốn tab |
 | Đăng nhập bằng mã thành viên | có | có, dùng chung mã |

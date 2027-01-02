@@ -188,6 +188,9 @@ Menu ☰ → **Learn**: bài học đi qua từng công cụ, chưa mở thư m�
 - Máy ít RAM: đặt Giới hạn RAM thấp xuống, app làm ít ảnh cùng lúc hơn.
 - Ổ đĩa gần đầy: dọn kho ảnh xem trước.
 
+# Phím tắt trên máy Mac
+Chỗ nào ghi `Ctrl` thì bấm **⌘**, `Alt` thì bấm **⌥**. Riêng ⌘H và ⌘M là phím ẩn app, thu nhỏ của macOS: HDR bấm `Control+H`, Panorama và đổi tên ảnh bấm `Control+M`. Bàn phím MacBook không có phím Delete: bấm `fn` + ⌫, hoặc ⌘ + ⌫ để dọn ảnh bị loại. Phím `F2`, `F11`: giữ thêm `fn`.
+
 # Mã thành viên
 Mỗi thành viên có một mã do Ban điều hành cấp, nhập lần đầu mở app. Xem và đăng xuất ở menu ☰ → **Tài khoản**. Đổi máy hay hết lượt máy thì nhắn Ban điều hành. Mất mạng thì app vẫn dùng được trong một thời gian.
 

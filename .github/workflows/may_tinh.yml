@@ -150,6 +150,7 @@ jobs:
         run: rustup toolchain install 1.97.0-${{ matrix.rust }} --profile minimal && rustup default 1.97.0-${{ matrix.rust }}
       - name: Dựng
         run: |
+          command -v nasm > /dev/null || [ ${{ matrix.cpu }} = arm64 ] || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q nasm      # phần xuất AVIF cần khi dựng cho chip Intel
           bash app/thu_vien_mac.sh ${{ matrix.cpu }} "$RUNNER_TEMP/kem"
           cd app && cargo build --release --features tu_thu
           bash dong_goi_mac.sh target/release/ces_app "$RUNNER_TEMP/kem" 0.0.1 ${{ matrix.chip }} "$RUNNER_TEMP/thu"
