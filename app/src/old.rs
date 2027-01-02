@@ -220,7 +220,7 @@ mod book {
         static SEEN: Mutex<BTreeMap<String, Option<u32>>> = Mutex::new(BTreeMap::new());
         let id = key.strip_prefix("lut:").filter(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_hexdigit()))?;
         *SEEN.lock().unwrap().entry(id.into()).or_insert_with(|| {
-            let home = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))?;
+            let home = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(if cfg!(target_os = "macos") { "Library/Application Support" } else { ".local/share" })))?;
             read_lut(&home.join("CES Studio").join("presets").join("profiles").join(format!("{id}.npz")))?.keep().ok()
         })
     }

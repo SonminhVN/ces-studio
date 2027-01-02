@@ -1,4 +1,4 @@
-# Dựng app máy tính 2.0 (thư mục app/) trên Windows rồi cho app tự chạy một lượt các việc chính, hai lần: mở mới, rồi mở lại.
+# Dựng app máy tính 2.0 (thư mục app/) trên Windows và macOS rồi cho app tự chạy một lượt các việc chính, hai lần: mở mới, rồi mở lại.
 # Chạy khi đẩy lên nhánh dt/..., hoặc bấm tay ở Actions: chỉ thử, không đăng gì.
 # Trên nhánh main: đạt hết thì đăng ở Releases, nếu số phiên bản trong app/Cargo.toml chưa có bản nào.
 name: May tinh
@@ -126,8 +126,100 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {chip: AppleSilicon, cpu: arm64, rust: aarch64-apple-darwin, runner: macos-15}
+          - {chip: Intel, cpu: x86_64, rust: x86_64-apple-darwin, runner: macos-15-intel}
+    name: macos (${{ matrix.chip }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: mac-${{ matrix.chip }}-${{ hashFiles('app/Cargo.lock') }}
+      - name: Cài Rust
+        run: rustup toolchain install 1.97.0-${{ matrix.rust }} --profile minimal && rustup default 1.97.0-${{ matrix.rust }}
+      - name: Dựng
+        run: |
+          command -v nasm > /dev/null || [ ${{ matrix.cpu }} = arm64 ] || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q nasm      # phần xuất AVIF cần khi dựng cho chip Intel
+          bash app/thu_vien_mac.sh ${{ matrix.cpu }} "$RUNNER_TEMP/kem"
+          cd app && cargo build --release --features tu_thu
+          bash dong_goi_mac.sh target/release/ces_app "$RUNNER_TEMP/kem" 0.0.1 ${{ matrix.chip }} "$RUNNER_TEMP/thu"
+      # chép app ra từ file .dmg như người dùng làm, vào thư mục tên có dấu, rồi cho tự chạy hai lần: mở mới, mở lại
+      - name: Chạy thử
+        run: |
+          mkdir -p anh kho
+          for i in 1 2 3; do for f in autoedit/assets/khoi_dong/*.jpg; do cp "$f" "anh/${i}_$(basename "$f")"; done; done
+          cp autoedit/assets/demo/demo.jpg anh/CHAN_DUNG.jpg; echo hong > anh/hong.jpg
+          hdiutil attach "$RUNNER_TEMP"/thu/*.dmg -mountpoint "$RUNNER_TEMP/dia" -nobrowse -quiet; ls -la "$RUNNER_TEMP/dia"
+          D="$RUNNER_TEMP/Thử có dấu"; mkdir "$D"; ditto "$RUNNER_TEMP/dia/CES Studio 2.app" "$D/CES Studio 2.app"; hdiutil detach "$RUNNER_TEMP/dia" -quiet
+          export CES_KHO="$PWD/kho" CES_CO=1366x768
+          for lan in moi lai; do
+            "$D/CES Studio 2.app/Contents/MacOS/CES Studio 2" "$PWD/anh" > "$lan.txt" 2> "$lan.loi.txt" & pid=$!
+            for i in $(seq 1 120); do sleep 4; grep -q "^XONG" "$lan.txt" && break; kill -0 $pid 2> /dev/null || { echo "App tự thoát"; break; }; done
+            sleep 2; kill -9 $pid 2> /dev/null || true
+            echo "=== $lan"; cat "$lan.txt"; tail -20 "$lan.loi.txt"
+          done
+          codesign --verify --deep --strict "$D/CES Studio 2.app" && echo "OK   app không ghi gì vào chính nó"
+          grep -q "^HỎNG 0" moi.txt && grep -q "^HỎNG 0" lai.txt
+      # bản gửi người dùng: dựng lại không kèm phần tự thử
+      - name: Bản phát hành
+        run: |
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1)
+          cd app && cargo build --release && bash dong_goi_mac.sh target/release/ces_app "$RUNNER_TEMP/kem" "$V" ${{ matrix.chip }} "$RUNNER_TEMP/ra"
+          ls -la "$RUNNER_TEMP/ra"
+      - name: Mở bản phát hành như người dùng mới
+        run: |
+          hdiutil attach "$RUNNER_TEMP"/ra/*.dmg -mountpoint "$RUNNER_TEMP/dia" -nobrowse -quiet
+          ditto "$RUNNER_TEMP/dia/CES Studio 2.app" "/Applications/CES Studio 2.app"; hdiutil detach "$RUNNER_TEMP/dia" -quiet
+          plutil -lint "/Applications/CES Studio 2.app/Contents/Info.plist"; for f in "/Applications/CES Studio 2.app/Contents/MacOS/"*; do lipo -archs "$f"; done
+          cat > cua_so.swift << 'HET'
+          import CoreGraphics
+          import Foundation
+          // các cửa sổ của app, theo thời gian: màn hình chào phải hiện một mình, vài giây sau mới tới cửa sổ chính
+          let t0 = Date(); var last = "", first = -1.0, main = -1.0
+          while Date().timeIntervalSince(t0) < 120 {
+              usleep(60_000)
+              let t = Date().timeIntervalSince(t0)
+              let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+              let now = all.filter { ($0["kCGWindowOwnerName"] as? String ?? "") == "CES Studio 2" && ($0["kCGWindowLayer"] as? Int ?? 99) < 20 }.compactMap { w -> String? in
+                  guard let b = w["kCGWindowBounds"] as? [String: Double], let x = b["Width"], let y = b["Height"], y > 100 else { return nil }
+                  return "\(Int(x))x\(Int(y))"
+              }.sorted().joined(separator: " + ")
+              if now == last { if main > 0 && t > main + 5 { break }; continue }
+              print(String(format: "%6.2f s: ", t) + now); last = now
+              if !now.isEmpty && first < 0 { first = t }
+              if now.contains("x") && main < 0 && now.split(separator: "+").contains(where: { Int($0.trimmingCharacters(in: .whitespaces).split(separator: "x")[1])! > 480 }) { main = t }
+          }
+          if first < 0 { print("Không thấy cửa sổ nào"); exit(1) }
+          if main < 0 { print("Không thấy cửa sổ chính"); exit(1) }
+          if main - first < 4 { print("Màn hình chào chỉ hiện \(main - first) giây"); exit(1) }
+          if last.contains("+") || last.isEmpty { print("Màn hình chào không rút: \(last)"); exit(1) }
+          HET
+          swiftc -o cua_so cua_so.swift
+          open "/Applications/CES Studio 2.app" & kq=0; ./cua_so || kq=1
+          pgrep -f "CES Studio 2.app/Contents/MacOS" | xargs ps -o rss=,comm= -p
+          osascript -e 'tell application "CES Studio 2" to quit' || true; sleep 3
+          pgrep -f "CES Studio 2.app/Contents/MacOS" && echo "Còn chạy sau khi bảo thoát" || echo "OK   Quit thoát hẳn"
+          ls -la "$HOME/Library/Application Support/CES Studio 2"; exit $kq
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos-2-${{ matrix.chip }}
+          path: ${{ runner.temp }}/ra/*
+          compression-level: 0
+          retention-days: 3
+
   dang:
-    needs: windows
+    needs: [windows, macos]
     if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     permissions:
@@ -136,7 +228,8 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with:
-          name: windows-2
+          pattern: "{windows-2,macos-2-*}"
+          merge-multiple: true
           path: ra
       - name: Đăng ở Releases
         env:
@@ -146,5 +239,5 @@ jobs:
           case "$V" in *-*) echo "Bản thử $V: không đăng"; exit 0;; esac
           if gh release view "v$V" > /dev/null 2>&1; then echo "Bản $V đã có ở Releases: không đăng lại"; exit 0; fi
           python3 tools/ghi_chu_ban.py "$V" notes.md
-          for f in "ra/CES_Studio_2_Setup_$V.exe" "ra/CES_Studio_2_${V}_Portable.zip"; do [ -s "$f" ] || { echo "Thiếu $f"; exit 1; }; done
+          for f in "ra/CES_Studio_2_Setup_$V.exe" "ra/CES_Studio_2_${V}_Portable.zip" "ra/CES_Studio_2_${V}_macOS_AppleSilicon.dmg" "ra/CES_Studio_2_${V}_macOS_Intel.dmg"; do [ -s "$f" ] || { echo "Thiếu $f"; exit 1; }; done
           gh release create "v$V" ra/* --target "$GITHUB_SHA" --title "CES Studio $V" --notes-file notes.md

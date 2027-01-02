@@ -26,18 +26,18 @@ Cài đè lên bản cũ thì cài đặt, FTP, preset và logo được giữ n
 App chưa có chữ ký số nên lần đầu máy sẽ hỏi. Windows: bấm **More info → Run anyway**. macOS 15 trở lên: mở app, bấm **Done**, vào **System Settings → Privacy & Security**, bấm **Open Anyway**. macOS 13, 14: giữ **Control**, nhấp vào app, chọn **Open**.
 """
 
-HEAD2 = """Dành cho **Windows 10, 11 (64 bit)**. Chọn một trong hai file:
+HEAD2 = """Chọn file theo máy của bạn:
 
-| File | Cách dùng |
-|---|---|
-| **`CES_Studio_2_Setup_{v}.exe`** | Nhấp đúp để cài, không cần quyền Admin |
-| **`CES_Studio_2_{v}_Portable.zip`** | Giải nén vào USB hoặc ổ bất kỳ rồi chạy, mọi thứ nằm trong thư mục đó |
+| Máy | File | Cách dùng |
+|---|---|---|
+| Windows 10, 11 (64 bit) | **`CES_Studio_2_Setup_{v}.exe`** | Nhấp đúp để cài, không cần quyền Admin |
+| Windows, chạy từ USB | **`CES_Studio_2_{v}_Portable.zip`** | Giải nén vào USB hoặc ổ bất kỳ rồi chạy, mọi thứ nằm trong thư mục đó |
+| Mac chip Apple (M1 trở lên) | **`CES_Studio_2_{v}_macOS_AppleSilicon.dmg`** | Mở file, kéo CES Studio 2 vào Applications. Cần macOS 13 trở lên |
+| Mac chip Intel | **`CES_Studio_2_{v}_macOS_Intel.dmg`** | như trên |
 
-Bản 2 nằm riêng, không đụng tới CES Studio 1.x đang có trong máy; hai bản dùng song song được. Mở lần đầu cần nhập mã thành viên. [So sánh bản 1.15 và bản 2](https://github.com/SonminhVN/ces-studio/blob/main/SO_SANH.md).
+Bản 2 nằm riêng, không đụng tới CES Studio 1.x đang có trong máy; hai bản dùng song song được. Mở lần đầu cần nhập mã thành viên. [So sánh bản 1.15 và bản 2](https://github.com/SonminhVN/ces-studio/blob/main/SO_SANH.md). Linux tạm thời vẫn dùng [bản 1.15.1](https://github.com/SonminhVN/ces-studio/releases/tag/v1.15.1).
 
-macOS và Linux: tạm thời vẫn dùng [bản 1.15.1](https://github.com/SonminhVN/ces-studio/releases/tag/v1.15.1).
-
-File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**.
+App chưa có chữ ký số nên lần đầu máy sẽ hỏi. Windows: bấm **More info → Run anyway**. macOS 15 trở lên: mở app, bấm **Done**, vào **System Settings → Privacy & Security**, bấm **Open Anyway**. macOS 13, 14: giữ **Control**, nhấp vào app, chọn **Open**.
 """
 
 

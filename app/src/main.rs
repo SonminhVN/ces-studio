@@ -97,7 +97,9 @@ fn studio(hidden: bool) -> shell::Config {
     let size = std::env::var("CES_CO").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))).unwrap_or(if small { (412.0, 860.0) } else { (1440.0, 900.0) });
     let window = shell::WindowBuilder::new().with_title("CES Studio 2").with_inner_size(shell::LogicalSize::<f64>::new(size.0, size.1)).with_visible(!hidden).with_maximized(!hidden && !small && std::env::var_os("CES_CO").is_none()).with_window_icon(icon());
     let page = if small { page!("../assets/phone.css", "../assets/phone.js") } else { page!("../assets/desk.css", "../assets/desk.js") };
-    shell::Config::new().with_background_color((26, 26, 27, 255)).with_disable_context_menu(true).with_menu(None).with_data_directory(host::home().join("web")).with_window(window).with_custom_index(page.into())
+    let c = shell::Config::new().with_background_color((26, 26, 27, 255)).with_disable_context_menu(true).with_data_directory(host::home().join("web")).with_window(window).with_custom_index(page.into());
+    // macOS: thanh menu ở đầu màn hình phải có Quit, Copy, Paste thì các phím đó mới chạy trong ô gõ; phím tắt của app vẫn tới khung web trước
+    if cfg!(target_os = "macos") { c } else { c.with_menu(None) }
 }
 
 fn main() {

@@ -2,6 +2,19 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.4.1 (02/01/2027)
+
+### Có bản cho máy Mac
+
+- **CES Studio 2 chạy trên macOS 13 trở lên**, một file cho chip Apple (M1 trở lên), một file cho chip Intel. Đủ Culling, Develop, Retouch, Export, AI, FTP, đăng nhập bằng cùng mã thành viên.
+- Phím tắt dùng **⌘** thay Ctrl, **⌥** thay Alt. ⌘H ẩn app và ⌘M thu nhỏ như mọi app trên Mac; HDR là Control+H, Panorama và Đổi tên ảnh là Control+M.
+- Ảnh xoá trong app vào Thùng rác của macOS, kể cả ảnh nằm trên ổ ngoài.
+- Mở thư mục đã làm bằng bản 1.x trên máy Mac thì cờ, sao, chỉnh màu tự sang theo.
+
+### Sửa lỗi (mọi máy)
+
+- **File xuất luôn đúng cỡ đã chọn.** Trước đây khi máy còn ít RAM trống (ảnh 24 MP: dưới khoảng 2,5 GB), app lẳng lặng xuất nhỏ hơn cỡ đã chọn. Nay ít RAM thì app làm ít ảnh cùng lúc hơn, cỡ giữ nguyên.
+
 ## 2.4.0 (29/12/2026)
 
 ### AI Auto Tone, FULL AUTO

@@ -62,7 +62,19 @@ pub fn free_memory() -> u64 {
             return s.sizes[1];
         }
     }
+    #[cfg(target_os = "macos")]
+    if let Some(n) = std::process::Command::new("/usr/bin/vm_stat").output().ok().and_then(|o| mac_free(&String::from_utf8_lossy(&o.stdout))) {
+        return n;
+    }
     fs::read_to_string("/proc/meminfo").ok().and_then(|t| t.lines().find(|l| l.starts_with("MemAvailable"))?.split_whitespace().nth(1)?.parse::<u64>().ok()).map_or(6 << 30, |k| k * 1024)
+}
+
+/// Bộ nhớ app xin được, theo bảng của lệnh vm_stat: phần trống, và phần hệ thống trả lại ngay khi cần.
+#[cfg(any(target_os = "macos", test))]
+fn mac_free(table: &str) -> Option<u64> {
+    let page: u64 = table.split("page size of ").nth(1)?.split_whitespace().next()?.parse().ok()?;
+    let of = |name: &str| table.lines().find_map(|l| l.strip_prefix(name)?.trim().trim_end_matches('.').parse::<u64>().ok()).unwrap_or(0);
+    Some(["Pages free:", "Pages inactive:", "Pages speculative:", "Pages purgeable:"].iter().map(|n| of(n)).sum::<u64>() * page).filter(|n| *n > 0)
 }
 
 /// Chỗ trống trên ổ chứa thư mục này. None: không biết.
@@ -135,16 +147,25 @@ pub fn trash(files: &[PathBuf]) -> Result<(), String> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 pub fn trash(files: &[PathBuf]) -> Result<(), String> {
-    if cfg!(target_os = "macos") {
-        let bin = PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".Trash");
-        return files.iter().try_for_each(|f| {
-            let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
-            let to = (0..).map(|k| bin.join(if k == 0 { name.clone() } else { format!("{k} {name}") })).find(|t| !t.exists()).unwrap();
-            fs::rename(f, to).map_err(|e| e.to_string())
-        });
-    }
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    let m = NSFileManager::defaultManager();
+    files.iter().try_for_each(|f| m.trashItemAtURL_resultingItemURL_error(&NSURL::fileURLWithPath(&NSString::from_str(&f.to_string_lossy())), None).map_err(|e| e.localizedDescription().to_string()))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn trash(files: &[PathBuf]) -> Result<(), String> {
     let r = std::process::Command::new("gio").arg("trash").args(files).output().map_err(|e| e.to_string())?;
     if r.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&r.stderr).trim().into()) }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reads_the_mac_memory_table() {
+        let t = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                               10000.\nPages active:                            200000.\nPages inactive:                          150000.\nPages speculative:                         2000.\nPages throttled:                              0.\nPages purgeable:                            500.\n";
+        assert_eq!(super::mac_free(t), Some(162_500 * 16384));
+        assert_eq!(super::mac_free("lỗi"), None);
+    }
 }

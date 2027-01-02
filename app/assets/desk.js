@@ -14,6 +14,7 @@ function combo(e) {
 }
 addEventListener("keydown", e => {
   if (/^(Control|Shift|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(e.key)) return;
+  if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && /^Key[HM]$/.test(e.code)) return;            // macOS: ⌘H ẩn app, ⌘M thu nhỏ; phím của app ở đó là Control+H, Control+M
   const k = combo(e), on = document.activeElement, ctrl = e.ctrlKey || e.metaKey, plain = !ctrl && !e.altKey && !/^F\d+$/.test(e.key);
   if ($(".coach")) { e.preventDefault(); return tell({ t: "key", k: k === "Tab" ? "Right" : k }); }      // đang chỉ chỗ: mũi tên, Enter, Esc
   if (on?.closest(".helper") && (k === "Enter" || k === "Esc")) return;                                 // khung trợ lý tự lo

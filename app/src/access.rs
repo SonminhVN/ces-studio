@@ -114,7 +114,9 @@ fn raw_id() -> String {
 
 /// Tên máy, để người quản lý nhận ra trong bảng.
 pub fn name_of() -> String {
-    std::env::var(if cfg!(windows) { "COMPUTERNAME" } else { "HOSTNAME" }).ok().or_else(|| fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().into())).filter(|s| !s.is_empty()).unwrap_or("Máy không tên".into())
+    std::env::var(if cfg!(windows) { "COMPUTERNAME" } else { "HOSTNAME" }).ok().or_else(|| fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().into()))
+        .or_else(|| cfg!(target_os = "macos").then(|| std::process::Command::new("/bin/hostname").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().into())).flatten())
+        .filter(|s| !s.is_empty()).unwrap_or("Máy không tên".into())
 }
 
 /// Mã máy là chuỗi băm, không suy ngược ra số hiệu thật.

@@ -17,6 +17,15 @@ Phần mềm cho Windows, macOS và Linux, làm trọn một buổi chụp sự 
 
 Viết lại toàn bộ bằng Rust, giao diện mới. Nằm riêng, không thay bản 1.x: hai bản dùng song song được. Mở thư mục đã làm ở bản 1.x thì cờ, sao, chỉnh màu tự sang theo. Mã nguồn và cách dựng: [app/README.md](app/README.md).
 
+### macOS: CES Studio 2 (từ bản 2.4.1)
+
+| Máy | File | Cách cài |
+|---|---|---|
+| Mac chip Apple (M1 trở lên) | `CES_Studio_2_<phiên bản>_macOS_AppleSilicon.dmg` | Mở file, kéo CES Studio 2 vào Applications |
+| Mac chip Intel | `CES_Studio_2_<phiên bản>_macOS_Intel.dmg` | như trên |
+
+Cần macOS 13 trở lên. Đủ bốn tab và mọi chức năng như bản Windows. App chưa có chữ ký của Apple nên lần đầu macOS sẽ chặn: mở app một lần, bấm **Done**, vào **System Settings → Privacy & Security**, kéo xuống cuối rồi bấm **Open Anyway** (macOS 13, 14: giữ **Control**, nhấp vào app, chọn **Open**). Mỗi bản chỉ phải làm một lần. Phím tắt: chỗ nào ghi Ctrl thì bấm **⌘**, Alt thì bấm **⌥**; riêng HDR và Panorama là **Control+H**, **Control+M**, vì ⌘H, ⌘M là phím ẩn và thu nhỏ của macOS.
+
 ### So nhanh 1.15 và 2
 
 | | 1.15.1 | 2 |
@@ -26,7 +35,8 @@ Viết lại toàn bộ bằng Rust, giao diện mới. Nằm riêng, không tha
 | Sang ảnh kế trong Develop | 247 ms | 160 ms |
 | FULL AUTO, mỗi ảnh | 0,65 giây | 0,71 giây |
 | File cài cho Windows | 205 MB | 98 MB |
-| macOS, Linux | có | chưa có |
+| macOS | có | có |
+| Linux | có | chưa có |
 | AI chạy bằng card đồ hoạ | có | chưa có |
 | Preset màu, bù màu theo máy | có | thay bằng Khớp màu, Đồng bộ màu |
 
@@ -45,9 +55,9 @@ File ở trang của [bản 1.15.1](https://github.com/SonminhVN/ces-studio/rele
 
 Cần Windows 10 hoặc 11, 64 bit, RAM từ 4 GB (nên có 8 GB trở lên). File chưa có chữ ký số nên Windows có thể hỏi: bấm **More info → Run anyway**. Cài đè bản mới lên bản cũ thì cài đặt, FTP, preset và logo được giữ nguyên.
 
-### macOS và Linux
+### macOS, Linux: bản 1.x
 
-Các máy này dùng [bản 1.15.1](https://github.com/SonminhVN/ces-studio/releases/tag/v1.15.1); CES Studio 2 hiện mới có cho Windows.
+File ở trang của [bản 1.15.1](https://github.com/SonminhVN/ces-studio/releases/tag/v1.15.1). Linux chưa có CES Studio 2.
 
 | Máy | File | Cách cài |
 |---|---|---|
@@ -158,6 +168,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **2.4.1** | Có bản cho máy Mac, chip Apple và chip Intel; file xuất luôn đúng cỡ đã chọn dù máy ít RAM |
 | **2.4.0** | AI Auto Tone, FULL AUTO có kiểu riêng cho ảnh chân dung: da sáng, vùng tối mở ra, lá cây dịu lại; mặt ngược sáng sáng thêm |
 | **2.3.0** | Cọ tẩy thủ công ở Retouch, crop tự do, nút Lọc lại; AI Auto Tone hạn chế đẩy Exposure, giữ mặt và áo không cháy, chỉ học khi xuất ảnh; trắng da không tô môi lên khẩu trang |
 | **2.2.2** | Sửa lỗi so sánh trước, sau: phóng to thì cả hai ảnh cùng phóng, cùng một chỗ, nét cả hai |

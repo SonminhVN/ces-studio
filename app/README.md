@@ -1,6 +1,6 @@
 # CES Studio 2
 
-Bản viết lại hoàn toàn bằng Rust: một app cho máy tính (Windows, sau đó macOS, Linux) và điện thoại (Android, iPhone, đang làm), dùng chung lõi chỉnh ảnh (`../native`) và AI (`../ai`). Mọi việc chạy trên máy, không gửi ảnh đi đâu.
+Bản viết lại hoàn toàn bằng Rust: một app cho máy tính (Windows, macOS) và điện thoại (Android, iPhone, đang làm), dùng chung lõi chỉnh ảnh (`../native`) và AI (`../ai`). Mọi việc chạy trên máy, không gửi ảnh đi đâu.
 
 ## Trên máy tính
 
@@ -33,6 +33,8 @@ Chưa có so với bản máy tính: Smart Denoise, Masking, nắn dáng, crop, 
 
 **Windows 10, 11 (64 bit):** chạy file `CES_Studio_2_Setup_*.exe`, hoặc giải nén gói `_Portable.zip` rồi mở thẳng (chạy được từ USB: có thư mục `Du lieu` cạnh file chạy thì mọi thứ nằm trong đó). Nằm cạnh bản 1.x, không đụng tới nhau.
 
+**macOS 13 trở lên:** mở file `CES_Studio_2_*_macOS_AppleSilicon.dmg` (M1 trở lên) hoặc `_Intel.dmg`, kéo app vào Applications. App tự ký, không có chữ ký của Apple: lần đầu vào System Settings → Privacy & Security, bấm Open Anyway. Dữ liệu ở `~/Library/Application Support/CES Studio 2`.
+
 **Android 10 trở lên:** mở file `.apk` trên điện thoại, máy hỏi thì cho phép cài từ nguồn này. Bản sau cài đè lên được, ảnh trong app còn nguyên.
 
 **iPhone, iPad (iOS 16 trở lên):** Apple chỉ cho cài app đã ký. Có hai đường: tài khoản Apple Developer (99 USD một năm, phát qua TestFlight), hoặc tự ký file `.ipa` bằng Apple ID của mình với Sideloadly hay AltStore (phải ký lại sau mỗi 7 ngày).
@@ -43,7 +45,8 @@ Chưa có so với bản máy tính: Smart Denoise, Masking, nắn dáng, crop, 
 |---|---|
 | Chạy trên máy đang dùng | `cargo run --release` (thêm `CES_DIEN_THOAI=1` để xem giao diện điện thoại) |
 | File cài Windows, dựng trên Linux | `./dung_windows.sh` |
+| File .dmg cho Mac, dựng trên máy Mac | `cargo build --release && ./thu_vien_mac.sh arm64 kem && ./dong_goi_mac.sh target/release/ces_app kem <phiên bản> AppleSilicon ra` (Intel: `x86_64`, `Intel`, cần `brew install nasm`) |
 | File APK | `./dung_android.sh arm64` (cần dioxus-cli 0.7.10, Android SDK 35, NDK 27, JDK 17), rồi ký bằng `apksigner` |
 | App iPhone | `./dung_ios.sh may` trên máy Mac có Xcode |
-| Tự thử | workflow *May tinh* (Windows, `assets/trial_desk.js`) và *Dien thoai* (máy ảo Android, iOS Simulator, `assets/trial.js`): app tự bấm hết các chức năng |
+| Tự thử | workflow *May tinh* (Windows, macOS, `assets/trial_desk.js`) và *Dien thoai* (máy ảo Android, iOS Simulator, `assets/trial.js`): app tự bấm hết các chức năng |
 | Ghi lại danh sách giấy phép | `python ../tools/giay_phep_app.py` |
