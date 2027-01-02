@@ -211,6 +211,17 @@ jobs:
           osascript -e 'tell application "CES Studio 2" to quit' || true; sleep 3
           pgrep -f "CES Studio 2.app/Contents/MacOS" && echo "Còn chạy sau khi bảo thoát" || echo "OK   Quit thoát hẳn"
           ls -la "$HOME/Library/Application Support/CES Studio 2"; exit $kq
+      - name: Đo từng phần
+        if: always()
+        run: |
+          sysctl hw.memsize hw.ncpu machdep.cpu.brand_string; vm_stat | head -12; uptime
+          sips -z 4000 6000 autoedit/assets/khoi_dong/1_cup.jpg --out to.jpg > /dev/null
+          curl -fsS -o moi.whl https://files.pythonhosted.org/packages/41/f8/d375facf60edaf41f5732f9f689c98a800fcc52df5cf6ddfb406703eb5a1/onnxruntime-1.29.0-cp313-cp313-macosx_14_0_arm64.whl
+          mkdir ort29 && unzip -q -j moi.whl 'onnxruntime/capi/libonnxruntime*' -d ort29; P="$PWD/autoedit/assets/khoi_dong"
+          export CES_DO="$P/1_cup.jpg $P/2_bong.jpg $P/3_lau_san.jpg $P/4_tap_the.jpg" CES_VE="$PWD/to.jpg"
+          cd app; T=$(cargo test --release --no-run 2>&1 | grep -o "target/release/deps/ces_app-[0-9a-f]*"); ls -la $T
+          for o in "$RUNNER_TEMP/kem/libonnxruntime.dylib" 0 "$(ls "$PWD"/../ort29/*.dylib)"; do echo "##### $o"; CES_ORT="$o" ./$T do_tung_phan --nocapture || true; done
+          CES_ORT="$RUNNER_TEMP/kem/libonnxruntime.dylib" ./$T do_ve --nocapture; ./$T --skip do_ 2>&1 | tail -15; uptime
       - uses: actions/upload-artifact@v6
         with:
           name: macos-2-${{ matrix.chip }}
