@@ -9,7 +9,8 @@ const FILE: &str = "_v1p.bin";
 const APART: f64 = 4.0; // đặt Mỗi người vài tấm thì các tấm đó nên khác nhau: chụp cách nhau dưới bấy nhiêu giây coi như một pha
 const TIE: f32 = 0.85;
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Team {
     pub on: bool,
     pub most: usize, // chỉ lấy mấy ảnh, 0: lấy hết
@@ -17,7 +18,13 @@ pub struct Team {
     pub tight: usize,
 }
 
-pub static TEAM: GlobalSignal<Team> = Signal::global(|| Team { on: false, most: 0, each: 0, tight: 1 });
+impl Default for Team {
+    fn default() -> Self {
+        Team { on: false, most: 0, each: 0, tight: 1 }
+    }
+}
+
+pub static TEAM: GlobalSignal<Team> = Signal::global(Team::default);
 /// Cầu thủ thứ mấy của từng ảnh, ở lần gom gần nhất. None: ảnh không có ai đủ lớn hay trọn trong khung.
 pub static WHO: GlobalSignal<HashMap<u32, Option<usize>>> = Signal::global(HashMap::new);
 
@@ -52,7 +59,8 @@ async fn group() {
         let usual = squad::Usual::read(include_bytes!("../../ai/models/players.bin")).expect("số đo sẵn");
         list.iter().map(|l| l.0).zip(squad::gather(&shots, join, whole, &usual)).collect::<HashMap<_, _>>()
     }).await;
-    if let Some(got) = got { *WHO.write() = got }
+    // gom chưa xong mà người dùng đã mở thư mục khác: bỏ
+    if let Some(got) = got.filter(|g| PHOTOS.peek().iter().any(|p| g.contains_key(&p.id))) { *WHO.write() = got }
 }
 
 /// Đổi thiết lập của phần này. Đổi mức tách thì gom lại.
@@ -68,11 +76,14 @@ pub fn set(f: impl FnOnce(&mut Team)) {
 /// Gom lại: vừa đổi mức tách, hay ô Cắt đầu, cắt chân.
 pub fn regroup() {
     if !TEAM.peek().on || WHO.peek().is_empty() { return }
-    spawn_forever(async {
-        group().await;
-        sift::judge();
-        stack();
-    });
+    spawn_forever(again());
+}
+
+/// Gom từ những gì đã quét rồi áp ngay: cả khi vừa mở lại thư mục.
+pub async fn again() {
+    group().await;
+    sift::judge();
+    stack();
 }
 
 fn rank(all: &[Photo], team: &mut [usize], plus: &dyn Fn(&Photo) -> f32) {

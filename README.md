@@ -168,6 +168,7 @@ Mọi việc phân tích, AI, chỉnh và xuất đều chạy trên máy bạn.
 
 | Bản | Điểm chính |
 |---|---|
+| **2.4.2** | Sửa lỗi: tiêu chí lọc được nhớ theo từng thư mục, đánh dấu khi đang hiện Chưa xem thì sang đúng ảnh kế tiếp |
 | **2.4.1** | Có bản cho máy Mac, chip Apple và chip Intel; file xuất luôn đúng cỡ đã chọn dù máy ít RAM |
 | **2.4.0** | AI Auto Tone, FULL AUTO có kiểu riêng cho ảnh chân dung: da sáng, vùng tối mở ra, lá cây dịu lại; mặt ngược sáng sáng thêm |
 | **2.3.0** | Cọ tẩy thủ công ở Retouch, crop tự do, nút Lọc lại; AI Auto Tone hạn chế đẩy Exposure, giữ mặt và áo không cháy, chỉ học khi xuất ảnh; trắng da không tô môi lên khẩu trang |

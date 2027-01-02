@@ -43,7 +43,7 @@ Menu ☰ → **Nhận ảnh từ máy chủ FTP**. Điền máy chủ, bấm K�
 
 # Culling: lọc và chọn ảnh
 ## Lọc tự động
-Mục **Lọc tự động** ở cột trái. Tick tiêu chí rồi bấm **Lọc**. Mỗi ảnh AI chỉ phải xem một lần: đổi tiêu chí thì kết quả đổi ngay. Lỡ bỏ Tag, lỡ lấy lại ảnh bị loại, hoặc muốn làm lại từ đầu theo tiêu chí mới thì bấm **Lọc lại**, có kết quả ngay. Ảnh bạn đã Tag, đã loại bằng tay được giữ nguyên, trừ khi tick **Lọc lại cả ảnh tôi đã Tag, đã loại**; bấm **Trả lại đánh dấu cũ** nếu đổi ý.
+Mục **Lọc tự động** ở cột trái. Tick tiêu chí rồi bấm **Lọc**. Mỗi ảnh AI chỉ phải xem một lần: đổi tiêu chí thì kết quả đổi ngay. Tiêu chí được nhớ riêng cho từng thư mục, mở lại là y như lúc đóng. Lỡ bỏ Tag, lỡ lấy lại ảnh bị loại, hoặc muốn làm lại từ đầu theo tiêu chí mới thì bấm **Lọc lại**, có kết quả ngay. Ảnh bạn đã Tag, đã loại bằng tay được giữ nguyên, trừ khi tick **Lọc lại cả ảnh tôi đã Tag, đã loại**; bấm **Trả lại đánh dấu cũ** nếu đổi ý.
 - **Cắt đầu, cắt chân**: loại ảnh mà người chính bị mép khung cắt. Chụp chân dung, nửa người thì bỏ tick.
 - **Chủ thể mờ**: đo độ nét trên người chính, không tính nền. Ngưỡng 30 là vừa.
 - **Mặt mờ**, **Không có mặt người**, **Cháy sáng, quá tối**.

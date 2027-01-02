@@ -1,5 +1,6 @@
 //! Cài đặt của bản máy tính, nhớ giữa các lần mở app: home()/cai_dat.json.
 use crate::{host, ship::Out, take::Plan};
+use ces_core::cull::Rules;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf};
@@ -37,6 +38,8 @@ pub struct Settings {
     pub clean_level: f32,     // mức Smart Denoise dùng khi bấm nút
     pub skin_look: u8,        // kiểu trắng da dùng khi bấm Auto trắng da
     pub no_next: bool,        // đánh dấu xong không tự sang ảnh kế
+    #[serde(with = "RulesDef")]
+    pub rules: Rules,         // các ô tích ở mục Lọc tự động dùng gần nhất, cho thư mục chưa lọc lần nào
     pub editor: String,       // ứng dụng để mở ảnh (Ctrl+E)
     pub copy_to: Vec<String>, // các nơi vừa chép, chuyển ảnh tới
     pub copy_how: String,     // trùng tên: both | skip | over
@@ -62,6 +65,21 @@ pub struct Settings {
     pub take_sets: Vec<(String, Plan)>,
 }
 
+/// Để ghi được Rules ra file: cùng các mục với bản trong lõi, thêm bớt mà quên ở đây thì không dựng được app.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(remote = "Rules", default)]
+pub struct RulesDef {
+    whole: bool,
+    subject: Option<f32>,
+    face: Option<f32>,
+    need_face: bool,
+    light: bool,
+    best: bool,
+    blink: bool,
+    emotion: bool,
+    eyes: Option<f32>,
+}
+
 /// Vectorscope dưới Histogram.
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -82,7 +100,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             sizes: [67.0, 240.0, 410.0], split: 1, solo: false, ask_out: false, no_flick: false, prefs: Default::default(), helper_known: vec![], learned: vec![], pledged: Default::default(), tone: Default::default(), sync_even: false, tether: Default::default(), vector: Default::default(),
-            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], skip_copy: ces_core::more::OWN.map(String::from).to_vec(), skip_sync: ces_core::more::OWN.map(String::from).to_vec(), clean_level: 80.0, skin_look: 0, no_next: false, editor: String::new(), copy_to: vec![], copy_how: "both".into(), name_as: "{ngay}_{so}".into(), ftp_get: Default::default(), ftp_put: Default::default(), ftp_put_dir: "/".into(), cam: Default::default(), save_dir: String::new(), slide: Default::default(), paper: Default::default(), captions: vec![], out: Out::default(), out_mine: vec![], marks: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
+            recent: vec![], cell: 200, closed: vec![], pinned: vec!["export".into(), "export_tag".into()], live_dir: String::new(), live_copy: false, live_old: false, live_then: String::new(), no_side: false, all_steps: false, presets: vec![], skip_copy: ces_core::more::OWN.map(String::from).to_vec(), skip_sync: ces_core::more::OWN.map(String::from).to_vec(), clean_level: 80.0, skin_look: 0, no_next: false, rules: Rules::default(), editor: String::new(), copy_to: vec![], copy_how: "both".into(), name_as: "{ngay}_{so}".into(), ftp_get: Default::default(), ftp_put: Default::default(), ftp_put_dir: "/".into(), cam: Default::default(), save_dir: String::new(), slide: Default::default(), paper: Default::default(), captions: vec![], out: Out::default(), out_mine: vec![], marks: vec![], out_ticked: vec![], out_each: true, scope: "sel".into(), skip_out: true,
             take: Plan::default(), take_sets: vec![],
         }
     }

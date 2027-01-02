@@ -148,6 +148,7 @@ pub fn App() -> Element {
 #[component]
 fn Studio() -> Element {
     use_hook(|| {
+        *crate::sift::RULES.write() = SETTINGS.peek().rules.clone();
         spawn_forever(login::renew());
         spawn_forever(wire::watch());
         spawn_forever(listen());

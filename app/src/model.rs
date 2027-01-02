@@ -235,7 +235,8 @@ pub static SESSION: GlobalSignal<Option<ces_core::retouch::Retouch>> = Signal::g
 pub static TOGETHER: GlobalSignal<bool> = Signal::global(|| false);
 
 /// Lọc theo khoảnh khắc: có bật không, loại nào không lấy, chỉ lấy mấy ảnh (0: tất cả).
-#[derive(Clone, Default, PartialEq, Debug)]
+#[derive(Clone, Default, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Want {
     pub on: bool,
     pub skip: [bool; 8],
@@ -331,10 +332,15 @@ pub static TOOL: GlobalSignal<Tool> = Signal::global(|| Tool::None);
 
 /// Các ảnh đang hiện, đúng thứ tự trên lưới.
 pub fn shown() -> Vec<u32> {
+    listed(None)
+}
+
+/// also: ảnh luôn có mặt, dù bộ lọc đang giấu nó.
+fn listed(also: Option<u32>) -> Vec<u32> {
     let (all, show, find) = (PHOTOS.read(), *SHOW.read(), FIND.read().to_lowercase());
     let (least, tint) = (*LEAST.read(), *HUE.read());
     let (open, every) = (PILES.read(), *ALL_PILES.read());
-    let mut v: Vec<&Photo> = all.iter().filter(|p| (p.pile == 0 || p.head || every || open.contains(&p.pile)) && show.takes(p) && p.stars >= least && (tint == 0 || p.label == tint) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
+    let mut v: Vec<&Photo> = all.iter().filter(|p| also == Some(p.id) || (p.pile == 0 || p.head || every || open.contains(&p.pile)) && show.takes(p) && p.stars >= least && (tint == 0 || p.label == tint) && (find.is_empty() || p.name.to_lowercase().contains(&find))).collect();
     let (moments, plain) = (WANT.read().on, *ORIGIN.read());
     let score = |p: &Photo| p.report.as_ref().map_or(-1e9, |r| r.score() + if moments { bonus(p.moment.filter(|_| !plain)) } else { 0.0 });
     match *SORT.read() {
@@ -399,7 +405,7 @@ pub fn reach(id: u32) {
 /// Shift + mũi tên: nới hoặc thu dãy đang chọn, xem ảnh ở đầu đang di chuyển.
 pub fn stretch(step: isize) {
     let v = shown();
-    let Some(at) = NOW.peek().and_then(|n| v.iter().position(|i| *i == n)) else { return walk(0) };
+    let Some(at) = NOW.peek().and_then(|n| v.iter().position(|i| *i == n)) else { return walk(step) };
     let to = v[(at as isize + step).clamp(0, v.len() as isize - 1) as usize];
     reach(to);
     *NOW.write() = Some(to);
@@ -436,8 +442,12 @@ pub fn walk(step: isize) {
     if v.is_empty() {
         return;
     }
-    let at = NOW.peek().and_then(|n| v.iter().position(|i| *i == n));
-    pick(v[at.map_or(0, |a| (a as isize + step).clamp(0, v.len() as isize - 1) as usize)]);
+    let to = NOW.peek().filter(|_| step != 0).map_or(0, |n| match v.iter().position(|i| *i == n) {
+        Some(at) => at as isize + step,
+        // ảnh đang xem vừa bị bộ lọc giấu đi (đang hiện Chưa xem mà bấm Tag): đi tiếp từ chỗ của nó, không về đầu dãy
+        None => listed(Some(n)).iter().position(|i| *i == n).unwrap_or(0) as isize + step - (step > 0) as isize,
+    });
+    pick(v[to.clamp(0, v.len() as isize - 1) as usize]);
 }
 
 #[cfg(test)]

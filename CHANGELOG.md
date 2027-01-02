@@ -2,6 +2,14 @@
 
 Quy ước đánh số: số giữa tăng khi có tính năng mới, số cuối tăng khi sửa lỗi. File cài đặt của mọi bản nằm ở [Releases](https://github.com/SonminhVN/ces-studio/releases).
 
+## 2.4.2 (02/01/2027)
+
+### Sửa lỗi
+
+- **Tiêu chí lọc được nhớ theo từng thư mục.** Trước đây đóng app rồi mở lại thì các ô tích ở mục Lọc tự động về mặc định, nên một số ảnh đã bị loại (nhắm mắt, trùng, ngoài số ảnh muốn lấy...) quay về Chưa xem. Nay mở lại thư mục nào thì ô tích, kết quả lọc và stack theo cầu thủ của thư mục đó y như lúc đóng. Thư mục chưa lọc lần nào dùng các ô tích gần nhất.
+- **Đang hiện Chưa xem mà đánh dấu thì sang đúng ảnh kế tiếp.** Trước đây bấm `T`, `X` khi xem ảnh lớn là nhảy về ảnh đầu danh sách. Các bộ lọc khác (Đã Tag, sao, nhãn màu) và phím mũi tên cũng vậy.
+- Hình sói ở màn hình chào và trong khung trợ lý hiện đúng cỡ, không còn bị bóp nhỏ. Ô "Thư mục vừa mở" ở cột trái không còn bị cắt chữ.
+
 ## 2.4.1 (02/01/2027)
 
 ### Có bản cho máy Mac
