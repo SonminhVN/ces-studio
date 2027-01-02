@@ -284,10 +284,12 @@ pub fn take_in(id: u32, name: String) -> Res<Photo> {
     Ok(p)
 }
 
-/// Cạnh dài lớn nhất dựng được với bộ nhớ đang trống, tối đa `want`.
+/// Cạnh dài lớn nhất dựng được với bộ nhớ đang trống, tối đa `want`. Chỉ cho điện thoại: hết bộ nhớ là app bị đóng. Máy tính có bộ nhớ ảo, và file xuất phải đúng
+/// cỡ đã chọn; ít RAM thì `exporters` làm ít ảnh cùng lúc hơn.
 fn fits(retouch: bool, w: usize, h: usize, want: usize) -> usize {
     let each = if retouch { 80.0 } else { 62.0 }; // số byte mỗi điểm ảnh lúc dựng; đo thật: 55 tới 67 (test nang), retouch thêm một bản ảnh
     let long = w.max(h);
+    if !cfg!(any(target_os = "android", target_os = "ios")) { return want.min(long) }
     let most = (crate::host::free_memory() as f64 * 0.6 / each / (w * h) as f64).sqrt() * long as f64;
     want.min(long).min((most as usize).max(2048))
 }
@@ -395,6 +397,12 @@ pub async fn refresh(ids: Vec<u32>) {
 mod tests {
     use super::*;
     use rayon::prelude::*;
+
+    #[test]
+    fn computers_never_shrink_an_export() {
+        assert_eq!(fits(true, 600_000, 400_000, usize::MAX), 600_000); // lớn hơn RAM của mọi máy
+        assert_eq!(fits(false, 6000, 4000, 2048), 2048);
+    }
 
     /// Cả đường đi của một ảnh trong kho: nhận, chấm, FULL AUTO, xuất.
     #[test]

@@ -181,7 +181,7 @@ jobs:
         run: |
           hdiutil attach "$RUNNER_TEMP"/ra/*.dmg -mountpoint "$RUNNER_TEMP/dia" -nobrowse -quiet
           ditto "$RUNNER_TEMP/dia/CES Studio 2.app" "/Applications/CES Studio 2.app"; hdiutil detach "$RUNNER_TEMP/dia" -quiet
-          plutil -lint "/Applications/CES Studio 2.app/Contents/Info.plist"; lipo -archs "/Applications/CES Studio 2.app/Contents/MacOS/"*
+          plutil -lint "/Applications/CES Studio 2.app/Contents/Info.plist"; for f in "/Applications/CES Studio 2.app/Contents/MacOS/"*; do lipo -archs "$f"; done
           cat > cua_so.swift << 'HET'
           import CoreGraphics
           import Foundation
@@ -206,11 +206,11 @@ jobs:
           if last.contains("+") || last.isEmpty { print("Màn hình chào không rút: \(last)"); exit(1) }
           HET
           swiftc -o cua_so cua_so.swift
-          open "/Applications/CES Studio 2.app" & ./cua_so
+          open "/Applications/CES Studio 2.app" & kq=0; ./cua_so || kq=1
           pgrep -f "CES Studio 2.app/Contents/MacOS" | xargs ps -o rss=,comm= -p
           osascript -e 'tell application "CES Studio 2" to quit' || true; sleep 3
           pgrep -f "CES Studio 2.app/Contents/MacOS" && echo "Còn chạy sau khi bảo thoát" || echo "OK   Quit thoát hẳn"
-          ls -la "$HOME/Library/Application Support/CES Studio 2"
+          ls -la "$HOME/Library/Application Support/CES Studio 2"; exit $kq
       - uses: actions/upload-artifact@v6
         with:
           name: macos-2-${{ matrix.chip }}
